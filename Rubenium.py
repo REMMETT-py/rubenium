@@ -35999,7 +35999,7 @@ class Daily(Game):
     # (coins, keys) on each slice
     PRIZES = [(120, 0), (200, 0), (300, 0), (450, 0), (700, 0), (1200, 0), (2500, 0), (0, 1)]   # 6.0: pays more      # as the server numbers them
 
-    PRIZES_90 = [100, 200, 400, 750, 1500, 3000, 7500]         # 9.4: times your wealth tier
+    PRIZES_90 = [250, 500, 750, 1000, 2000, 4000, 10000]       # 10.0.3: times your wealth tier (as the server pays)
 
     def prizes(self) -> list:
         """3.1: a 9th slice, GOLD (the Golden Wheel). 4.0: a 10th, an XP coupon (keys = -3). 9.0: scaled by tier."""
@@ -36019,6 +36019,7 @@ class Daily(Game):
         self._t0 = 0.0
         self.result = -1
         self.collect = None                      # the prize waiting for "Collect": (coins, keys)
+        self._won = None                         # 10.0.3: (text, colour, when): the prize shown in the middle
         self.wallet.time_checked.connect(self._checked)
 
     def always_moving(self) -> bool:
@@ -36061,6 +36062,13 @@ class Daily(Game):
         self.result = int(ans.get("slot", 0))
         self._prize = (int(ans.get("won", 0)), -1 if ans.get("gold") else (-3 if ans.get("coupon") else int(ans.get("won_keys", 0))))
         self._ans = ans
+        self._won = None
+        slots = ans.get("slots")                      # 10.0.3: the slices as they were paid: the labels always match
+        if isinstance(slots, list) and len(slots) == 10:
+            try:
+                self.ctx.econ.spin_slots = [int(v) for v in slots]
+            except (TypeError, ValueError):
+                pass
         self.econ.hold_round(True)                    # 4.0: paid by the server already; shown when the wheel stops
         self.wallet.spin_used()
         seg = 360.0 / len(self.prizes())
@@ -36086,15 +36094,16 @@ class Daily(Game):
         coins, keys = self._prize
         sfx.play("on")
         if keys == -1:
-            pass
+            self._won = (tr("GOLD"), "#FFD36B", time.monotonic())
             open_gold_wheel(self.ctx)
         elif keys == -3:
-            pass
-            self.flash("+ " + tr("XP coupon"), WIN)
+            self._won = ("XP", "#B78CFF", time.monotonic())
             self.ctx.toast(tr("{name} added to your Inventory > Levels", name=tr(COUPONS.get(ans.get("coupon"), ("XP coupon",))[0])))
             self.econ.refresh()
         else:
-            self.flash("+" + (coins_text(coins) if coins else f"{keys} " + (tr("key") if keys == 1 else tr("keys"))), WIN)
+            self._won = ("+" + (coins_text(coins) if coins else f"{keys} " + (tr("key") if keys == 1 else tr("keys"))), WIN,
+                         time.monotonic())
+        self.animate(6.5)                                # 10.0.3: the prize stays in the middle, no box over the clock
         self.page.sync()
 
     def take_prize(self) -> None:
@@ -36126,73 +36135,99 @@ class Daily(Game):
         return [(tr("Free spin"), "primary", self.spin, wait == 0 and not self.busy)]
 
     def draw(self, p: QPainter, r: QRectF, now: float) -> None:
+        """10.0.3: the wheel stays readable while it waits (it was faded to a third), the slice you won lights up, and
+        the prize sits in the middle on its own, with the clock to the next spin under it."""
         if self.busy:
             self.angle = self._from + (self._to - self._from) * ease_out((now - self._t0) / 4.6, 4)
         radius = min(r.width(), r.height()) / 2 - S(16)
         c = QPointF(r.center().x(), r.center().y() + S(4))
-        n = len(self.prizes())
+        prizes = self.prizes()
+        n = len(prizes)
         seg = 360.0 / n
         box = QRectF(c.x() - radius, c.y() - radius, radius * 2, radius * 2)
         wait = self.wallet.daily_wait()
         ready = wait == 0 or self.busy or self.collect is not None
-        p.setOpacity(1.0 if ready else 0.35)
-        for i, (coins, keys) in enumerate(self.prizes()):
+        won = self._won if self._won is not None and now - self._won[2] < 6.0 else None
+        lit = self.result if (won is not None or self.collect is not None) and not self.busy else -1
+        p.setOpacity(1.0 if ready or won is not None else 0.62)
+        top = max([v for v, _k in prizes if v > 0] or [1])
+        low = min([v for v, _k in prizes if v > 0] or [1])
+        for i, (coins, keys) in enumerate(prizes):
             start = 90.0 - (i * seg - self.angle)
-            worth = coins if coins else max(1, keys) * 400 if keys > 0 else 400         # a key is shown about as rich as 400 coins
-            col = mix(QColor("#182024"), QColor("#E8C26A"), 0.15 + 0.75 * (math.log(worth) - math.log(50)) / (math.log(1200) - math.log(50)))
-            if keys > 0:
-                col = mix(QColor("#182024"), ui.accent, 0.55 + 0.15 * keys)
-            if keys == -3:
+            if keys == -3:                                   # an XP coupon
                 col = QColor("#7A3FD1")
-            elif keys < 0:                                    # GOLD
+            elif keys < 0:                                   # GOLD
                 gg = QRadialGradient(c, radius)
                 gg.setColorAt(0, QColor("#FFF1B8"))
                 gg.setColorAt(1, QColor("#C9922A"))
                 col = gg
+            elif keys > 0:                                   # a key
+                col = mix(QColor("#182024"), ui.accent, 0.7)
+            else:                                            # coins: richer slices are brighter gold
+                t = 0.0 if top <= low else (math.log(coins) - math.log(low)) / (math.log(top) - math.log(low))
+                col = mix(QColor("#2A2412"), QColor("#E8C26A"), 0.25 + 0.7 * t)
             p.setPen(QPen(QColor("#0A0D0E"), 1.4))
             p.setBrush(col)
             p.drawPie(box, int(start * 16), int(-seg * 16))
+            if i == lit:                                     # the slice you won
+                p.setPen(QPen(QColor("#FFFFFF"), S(3)))
+                p.setBrush(alpha("#FFFFFF", 0.18))
+                p.drawPie(box.adjusted(S(1.5), S(1.5), -S(1.5), -S(1.5)), int(start * 16), int(-seg * 16))
             mid = math.radians(start - seg / 2)
             tp = QPointF(c.x() + radius * 0.72 * math.cos(mid), c.y() - radius * 0.72 * math.sin(mid))
-            p.setPen(QColor("#FFFFFF"))
-            p.setFont(font(9.5, QFont.Weight.Bold))
-            if keys == -3:                                  # an XP coupon
+            if keys == -3:
                 p.setPen(QColor("#FFFFFF"))
-                p.setFont(font(9, QFont.Weight.Black))
+                p.setFont(font(10, QFont.Weight.Black))
                 p.drawText(QRectF(tp.x() - S(22), tp.y() - S(9), S(44), S(18)), int(Qt.AlignmentFlag.AlignCenter), "XP")
             elif keys < 0:
                 p.setPen(QColor("#3A2606"))
                 p.setFont(font(9, QFont.Weight.Black))
-                p.drawText(QRectF(tp.x() - S(22), tp.y() - S(9), S(44), S(18)), int(Qt.AlignmentFlag.AlignCenter), tr("GOLD"))
+                p.drawText(QRectF(tp.x() - S(24), tp.y() - S(9), S(48), S(18)), int(Qt.AlignmentFlag.AlignCenter), tr("GOLD"))
             elif keys:
                 p.save()
-                p.translate(tp.x() - (S(6) if keys > 1 else 0), tp.y())
-                p.scale(S(13) / 20, S(13) / 20)
+                p.translate(tp.x() - S(9), tp.y() - S(9))
+                p.scale(S(18) / 20, S(18) / 20)
                 draw_icon(p, "key", QColor("#FFFFFF"))
                 p.restore()
-                if keys > 1:
-                    p.drawText(QRectF(tp.x() + S(2), tp.y() - S(9), S(16), S(18)), int(Qt.AlignmentFlag.AlignCenter), str(keys))
             else:
-                p.drawText(QRectF(tp.x() - S(20), tp.y() - S(9), S(40), S(18)), int(Qt.AlignmentFlag.AlignCenter), str(coins))
+                p.setPen(QColor("#FFFFFF") if coins < top else QColor("#2B1D03"))
+                p.setFont(font(9.5, QFont.Weight.ExtraBold))
+                p.drawText(QRectF(tp.x() - S(22), tp.y() - S(9), S(44), S(18)), int(Qt.AlignmentFlag.AlignCenter),
+                           coins_text(coins) if coins < 10000 else f"{coins // 1000}k")
         p.setOpacity(1.0)
         p.setPen(QPen(alpha("#FFFFFF", 0.14), 1.2))
         p.setBrush(QColor("#0A0D0E"))
-        p.drawEllipse(c, radius * 0.42, radius * 0.42)
-        mid_box = QRectF(c.x() - radius * 0.42, c.y() - S(12), radius * 0.84, S(24))
-        if wait is None:
+        hub = radius * 0.42
+        p.drawEllipse(c, hub, hub)
+        if won is not None:                                  # the prize, big, then the clock under it
+            text, colour, _t = won
+            p.setPen(QColor(colour))
+            p.setFont(font(15 if len(text) <= 6 else 12, QFont.Weight.Black))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(17), hub * 2, S(24)), int(Qt.AlignmentFlag.AlignCenter), text)
+            if wait:
+                p.setPen(QColor(TEXT_DIM))
+                p.setFont(font(8.5, QFont.Weight.Bold))
+                p.drawText(QRectF(c.x() - hub, c.y() + S(6), hub * 2, S(14)), int(Qt.AlignmentFlag.AlignCenter),
+                           clock_text(wait))
+        elif wait is None:
             p.setPen(QColor(TEXT_DIM))
             p.setFont(font(10, QFont.Weight.DemiBold))
-            p.drawText(mid_box, int(Qt.AlignmentFlag.AlignCenter), "…" if self.wallet.checking() else tr("Offline"))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(12), hub * 2, S(24)), int(Qt.AlignmentFlag.AlignCenter),
+                       "…" if self.wallet.checking() else tr("Offline"))
         elif wait > 0 and not self.busy:
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(7.5, QFont.Weight.ExtraBold, 0.6))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(16), hub * 2, S(12)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("NEXT SPIN"))
             p.setPen(QColor(TEXT))
             p.setFont(font(12, QFont.Weight.Bold))
-            p.drawText(mid_box, int(Qt.AlignmentFlag.AlignCenter), clock_text(wait))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(4), hub * 2, S(20)), int(Qt.AlignmentFlag.AlignCenter), clock_text(wait))
         else:
             paint_coin(p, c, S(13))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#FFFFFF"))
-        p.drawPolygon(QPolygonF([QPointF(c.x() - S(7), c.y() - radius - S(9)), QPointF(c.x() + S(7), c.y() - radius - S(9)),
-                                 QPointF(c.x(), c.y() - radius + S(6))]))
+        p.drawPolygon(QPolygonF([QPointF(c.x() - S(8), c.y() - radius - S(10)), QPointF(c.x() + S(8), c.y() - radius - S(10)),
+                                 QPointF(c.x(), c.y() - radius + S(7))]))
 
 
 # --------------------------------------------------------------------------- #
@@ -41090,7 +41125,7 @@ BOARDS = [("coins", "Richest"), ("worth", "Worth"), ("level", "Level"), ("badges
           ("horses", "Horse Racing"), ("ships", "Battleships"), ("arena", "All duels"),
           ("a:c4", "Connect 4 duels"), ("a:ships", "Battleships duels"),           # 9.2: no Reversi
           ("maze", "Mazelock"), ("a:maze", "Mazelock duels"), ("tri", "Trifade"), ("a:tri", "Trifade duels"),
-          ("kart", "Karting")]
+          ("kart", "Karting"), ("hoops", "Hoops")]                                   # 10.0.3: Hoops
 # 5.13: the boards in three sections (no more one long row of buttons)
 # 9.1: four sections, the same as the Play screen: the casino, the mini games, the duels
 BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", "hours", "streak"]),
@@ -41098,7 +41133,7 @@ BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", 
                               "g:tower", "g:dice", "horses", "flips"]),
                   ("Mini games", ["c4", "ships", "maze", "tri", "cups", "g:timing", "g:colour", "g:sfx", "tap", "park",
                                   "memory", "blocks", "sweeper"]),
-                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart"])]
+                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart", "hoops"])]
 BOARD_NOTES = {"coins": "Most coins right now", "worth": "What their items are worth", "badges": "Different badges owned",
                "hours": "Hours with Rubenium", "streak": "Days in a row of daily rewards", "tap": "Best Beat Tap score (%)",
                "park": "Parking puzzles solved", "memory": "Memory games finished", "level": "Highest level (by XP)",
@@ -41115,7 +41150,9 @@ BOARD_NOTES.update({"g:timing": "Best pay in one round", "g:colour": "Best pay i
                     "maze": "Mazelock wins against the bots (Easy 1, Medium 2, Hard 4, Professional 10 points)",
                     "tri": "Trifade wins against the bots (Easy 1, Medium 2, Hard 4, Professional 10 points)",
                     "a:maze": "Mazelock duels won", "a:tri": "Trifade duels won",
-                    "kart": "Best Karting score (%) on any circuit"})
+                    "kart": "Best Karting score (%) on any circuit",
+                    "hoops": "Hoops wins against the bots (Club 1, Regional 2, National 4, Professional 10 points)",
+                    "hours": "Hours with Rubenium since the 10.0 reset"})
 
 
 def leader_value(kind: str, row: dict) -> tuple:
@@ -41137,7 +41174,11 @@ def leader_value(kind: str, row: dict) -> tuple:
         return f"{v}%", TEXT
     if kind == "streak":
         return tr("{n} days", n=v), TEXT
-    if kind == "hours":
+    if kind == "hours":                                 # 10.0.3: hours and minutes (it showed whole hours only)
+        mins = row.get("mins")
+        if mins is not None:
+            m = int(mins)
+            return (f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"), TEXT
         return f"{v} h", TEXT
     return str(v), TEXT
 
@@ -42941,7 +42982,10 @@ def paint_name_tags(p: QPainter, x: float, cy: float, ctx, name: str, admin: boo
 
 TITLE_NAMES = {"coins": "RICH", "worth": "VALUE", "level": "LEVEL", "hours": "HOURS", "badges": "BADGES",
                "streak": "STREAK", "blocks": "BLOCKBLAST", "wave": "WAVE", "tap": "BEAT TAP", "park": "PARKING",
-               "memory": "MEMORY", "flip": "COINFLIP", "golf": "GOLF"}      # 5.5: coinflip and golf wins
+               "memory": "MEMORY", "flip": "COINFLIP", "golf": "GOLF",      # 5.5: coinflip and golf wins
+               # 10.0.3: the newer modes (top 3 of their board, the same as the server's rb_title_kinds)
+               "kart": "KARTING", "hoops": "HOOPS", "maze": "MAZELOCK", "tri": "TRIFADE", "ships": "BATTLESHIPS",
+               "c4": "CONNECT 4", "cups": "CUP GAME", "arena": "DUELS", "horses": "HORSE RACING"}
 RANK_COLOURS = {1: ("#FFE9A8", "#E8B13A", "#B87A16"), 2: ("#FFFFFF", "#C9D2DC", "#8E9AA8"),
                 3: ("#FFD2A8", "#C8783A", "#8A4A1E")}
 
