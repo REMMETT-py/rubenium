@@ -73273,9 +73273,9 @@ def slipstream(k, others, dt):
 # player's kart: Elite laps about 6 % quicker than the best players, Professional about 14 % (it can't be beaten).
 BOT_LEVELS = [(100, "Rookie"), (500, "Amateur"), (1000, "Racer"), (1500, "Expert"), (2000, "Elite"), (2500, "Professional"),
               (5000, "World Champion")]
-KART_ELOS = [e for e, _n in BOT_LEVELS]          # 10.0.2: the only bot levels there are (no 110: it changed nothing)
+KART_ELOS = [e for e, _n in BOT_LEVELS]          # 10.0.3: the only bot levels there are (no 110: it changed nothing)
 KART_CHAMP = 5000
-KART_LAPS = 3                                    # 10.0.2: every race is 3 laps (the bots' times and the boards are)
+KART_LAPS = 3                                    # 10.0.3: every race is 3 laps (the bots' times and the boards are)
 CHAMP_SETTLE, CHAMP_NEAR, CHAMP_LAUNCH = 0.02, 1.04, 1.4
 CHAMP_DRIFT = (0.9, 1 / 650, 100)                # the bends it drifts: slower than 90 % of top speed, gentle ones too
 #            elo    pace   wobble react  brake_late mistakes drift  boost  avoid  start  corner look0 lookk  gain  damp  pw    gp
@@ -73300,7 +73300,7 @@ def bot_level_name(elo):
 
 
 def kart_elo(elo) -> int:
-    """10.0.2: any number to the nearest bot level there is (an old setting like 1100 becomes Racer)."""
+    """10.0.3: any number to the nearest bot level there is (an old setting like 1100 becomes Racer)."""
     try:
         elo = int(elo)
     except (TypeError, ValueError):
@@ -73332,7 +73332,7 @@ class KartBot:
         self.k, self.tr, self.elo = kart, track, int(elo)
         self.p = bot_params(elo)
         kart.pw, kart.gp = self.p["pw"], self.p["gp"]
-        self.champ = self.elo >= KART_CHAMP           # 10.0.2: World Champion
+        self.champ = self.elo >= KART_CHAMP           # 10.0.3: World Champion
         self.launched = False
         self.rng = random.Random(seed * 7919 + int(elo))
         self.wob_phase = self.rng.random() * 6.28
@@ -74144,7 +74144,7 @@ class KartFx:
 
 
 def kart_prism(p: QPainter, k, now: float) -> None:
-    """10.0.2: the World Champion glows: a soft rainbow halo that turns slowly, and a prismatic trail at speed."""
+    """10.0.3: the World Champion glows: a soft rainbow halo that turns slowly, and a prismatic trail at speed."""
     if k.dead > 0:
         return
     p.save()
@@ -74386,7 +74386,7 @@ class KartView(QWidget):
         self.last_input = time.monotonic()  # 9.5: AFK
         self.dq = False
         self.board = False             # 9.5: Tab held: the standings
-        self.pts_feed: list = []       # 9.5: [label, pts, t0] (10.0.2: was self.feed, which hid feed() below)
+        self.pts_feed: list = []       # 9.5: [label, pts, t0] (10.0.3: was self.feed, which hid feed() below)
         self.pts = 0                   # 9.5: my race points
         self.split_cur: dict = {}      # 9.5: this lap: track bucket -> seconds into the lap
         self.split_best: dict = {}     # ... the best lap's
@@ -74404,7 +74404,7 @@ class KartView(QWidget):
         if seat not in self.race.remote:
             return
         old = self.remote_seen.get(seat)
-        if old is not None and float(their_t) < old[1]:          # 10.0.2: an older answer that came late
+        if old is not None and float(their_t) < old[1]:          # 10.0.3: an older answer that came late
             return
         self.remote_seen[seat] = (snap, float(their_t))
         self.race.apply_remote(seat, snap, max(0.0, self.race.t - float(their_t)))
@@ -74747,7 +74747,7 @@ class KartView(QWidget):
             p.setOpacity(max(0.0, min(1.0, fade)))
             champ = bot and self.bot_elo >= KART_CHAMP
             if champ:
-                kart_prism(p, k, time.monotonic())                      # 10.0.2: World Champion's rainbow glow
+                kart_prism(p, k, time.monotonic())                      # 10.0.3: World Champion's rainbow glow
             col = QColor.fromHsvF((time.monotonic() * 0.35) % 1.0, 0.55, 1.0) if champ else kart_col(k.seat, bot)
             kart_paint(p, k, col, t, label, k.seat == self.me, z)
             p.setOpacity(1.0)
@@ -75424,7 +75424,7 @@ KART_LEVEL_COL = {"Rookie": "#7BE0A0", "Amateur": "#5EEAD4", "Racer": "#4FC3FF",
 
 
 class EloSlider(QWidget):
-    """9.2: the bot's level. 10.0.2: only the real levels (Rookie 100 to Professional 2500, then World Champion
+    """9.2: the bot's level. 10.0.3: only the real levels (Rookie 100 to Professional 2500, then World Champion
     5000), evenly spaced: every stop is a different bot, nothing in between that changes nothing."""
     changed = pyqtSignal(int)
 
@@ -75609,7 +75609,7 @@ def kart_save_opts(ctx) -> None:
 
 
 def build_kart(page, lay) -> None:
-    """9.2: Karting in Play. 10.0.2: one thing at a time in three tabs. Race: set up a race in three steps (circuit,
+    """9.2: Karting in Play. 10.0.3: one thing at a time in three tabs. Race: set up a race in three steps (circuit,
     players, bot) with the options in one row and one big button. Rooms: the rooms waiting for players. Fastest times:
     each circuit's top 10. Every race is 3 laps. The race itself opens over the menu."""
     ctx = page.ctx
@@ -75742,7 +75742,7 @@ def build_kart(page, lay) -> None:
 
 
 def _kart_rooms_tab(page, hl, rooms: list) -> None:
-    """10.0.2: the rooms waiting for players, on a tab of their own."""
+    """10.0.3: the rooms waiting for players, on a tab of their own."""
     ctx = page.ctx
     hl.addWidget(Label(tr("Rooms other players opened. Join one and the race starts when it is full, or when its host "
                           "starts it. To open your own, pick 2 or 3 players on the Race tab."), 10.5, TEXT_DIM, wrap_w=page.W))
@@ -75775,14 +75775,14 @@ def _kart_rooms_tab(page, hl, rooms: list) -> None:
 
 
 # 9.5: each bot level's best clean 3 lap race on each circuit (measured with the bot driving alone), shown on the
-# time boards beside the players' times. 10.0.2: measured again (they were right), and the World Champion.
+# time boards beside the players' times. 10.0.3: measured again (they were right), and the World Champion.
 KART_BOT_TIMES = {0: {100: 122.78, 500: 115.45, 1000: 107.84, 1500: 96.24, 2000: 87.73, 2500: 82.83, 5000: 75.88},
                   1: {100: 136.06, 500: 124.65, 1000: 114.65, 1500: 99.59, 2000: 90.34, 2500: 84.57, 5000: 77.21},
                   2: {100: 143.71, 500: 134.78, 1000: 127.18, 1500: 115.77, 2000: 106.92, 2500: 100.73, 5000: 90.64}}
 
 
 def _kart_times_panel(page, hl, o) -> None:
-    """9.4: each circuit's 10 fastest 3 lap races, the bots' best times slotted in by time. 10.0.2: a plain board
+    """9.4: each circuit's 10 fastest 3 lap races, the bots' best times slotted in by time. 10.0.3: a plain board
     (no replays): every 3 lap race you finish counts, straight from the race."""
     ctx = page.ctx
     if getattr(ctx, "kart_times_missing", False):
@@ -76568,7 +76568,7 @@ class KartStage(QWidget):
         nxt = getattr(getattr(ctx, "kart_link", None), "win", None)
         hst = getattr(HoopsLink._cur, "win", None) if HoopsLink._cur is not None else None
         if any(w is not None and w is not self and not getattr(w, "closing", True) for w in (nxt, hst)):
-            # 10.0.2: another race or match opened meanwhile: it keeps the menu wide and the keyboard
+            # 10.0.3: another race or match opened meanwhile: it keeps the menu wide and the keyboard
             self.hide()
             self.link.window_closed(self)
             self.deleteLater()
@@ -76603,7 +76603,7 @@ class KartStage(QWidget):
         if self.wait_label is not None:
             self.wait_label.setParent(None)
             self.wait_label = None
-        if self.view is not None and self.view is not view:       # 10.0.2: Race again: the new race replaces the old
+        if self.view is not None and self.view is not view:       # 10.0.3: Race again: the new race replaces the old
             try:
                 self.view.timer.stop()
                 self.view.setParent(None)
@@ -76618,7 +76618,7 @@ class KartStage(QWidget):
         self.focus()
 
     def restart(self) -> None:
-        """10.0.2: Race again: the screen stays open (still wide, still taking the keyboard) while the next race is
+        """10.0.3: Race again: the screen stays open (still wide, still taking the keyboard) while the next race is
         made; the old race and its results go, "Loading the circuit…" shows meanwhile."""
         if self.over is not None:
             self.over.setParent(None)
@@ -76737,7 +76737,7 @@ class KartLink(QObject):
         self.ctx = ctx
         self.rid = st.get("id")
         self.st = st
-        self.win = stage                    # 10.0.2: Race again keeps the race screen it was in
+        self.win = stage                    # 10.0.3: Race again keeps the race screen it was in
         if stage is not None:
             stage.link = self
         self.ctx.kart_link = self           # (set before the race opens: the menu places the race screen by it)
@@ -76846,7 +76846,7 @@ class KartLink(QObject):
             return
         now = time.monotonic()
         state = (self.st or {}).get("state")
-        if self.in_flight >= 2:                                      # 10.0.2: two on the way at most (a slow line
+        if self.in_flight >= 2:                                      # 10.0.3: two on the way at most (a slow line
             return                                                   # still gets ~12 a second)
         if state == "live" and self.view is not None:
             if now - getattr(self, "_sent", 0.0) < 0.08:             # ~12 a second
@@ -76870,7 +76870,7 @@ class KartLink(QObject):
                     try:
                         v.feed(int(snap[0]), snap[2:], float(snap[1]))
                     except (TypeError, ValueError, IndexError):
-                        if not getattr(self, "_feed_err", False):        # 10.0.2: never silent again (said once)
+                        if not getattr(self, "_feed_err", False):        # 10.0.3: never silent again (said once)
                             self._feed_err = True
                             log.exception("kart feed")
                 if d.get("bot_here") and v.bot_seat in v.race.remote:
@@ -76968,7 +76968,7 @@ class KartLink(QObject):
                                               "prog": k.prog, "is_bot": False}, done)
 
     def _save_run(self) -> None:
-        """A 3 lap race you finished is on the time board by itself (10.0.2: the server reads it from the race, no
+        """A 3 lap race you finished is on the time board by itself (10.0.3: the server reads it from the race, no
         replay is sent any more). A top 10 time says so."""
         v = self.view
         if v is None or int((self.st or {}).get("laps") or 3) != 3 or not v.kart.done:
@@ -76995,7 +76995,7 @@ class KartLink(QObject):
         self.ctx.econ.call("rb_kart_leave", {"rid": self.rid}, done)
 
     def again(self) -> None:
-        """Solo: the same race again at once, in the same race screen (10.0.2: closing it first shrank the menu back
+        """Solo: the same race again at once, in the same race screen (10.0.3: closing it first shrank the menu back
         while the new race opened, and the keyboard was given back to Windows: the race started but you could not
         drive). In a room: back to Karting to set up the next one."""
         st = self.st or {}
@@ -78508,6 +78508,17 @@ class HoopsGame:
                 self._ball_to(c.x + c.fx * (0.18 if up else 0.33), c.z + c.fz * (0.18 if up else 0.33), dt)
                 b.h = c.h + (lerp(1.2, 2.3, c.shot_m if c.act == "shoot" else 0.7) if up else 1.15)
             return
+        if b.mode in ("pass", "shot") and getattr(self, "net_guest", False):
+            # 10.0.3: the guest's PC runs the match ahead of the host's last state; a ball in the air just flies on
+            # (the host says where it is caught or if it goes in)
+            b.vh -= GRAV * dt
+            b.x += b.vx * dt
+            b.z += b.vz * dt
+            b.h = max(HB_BALL_R, b.h + b.vh * dt)
+            b.spin += dt * (14 if b.mode == "shot" else 9)
+            if b.f is not None:
+                b.f["t"] = b.f.get("t", 0.0) + dt
+            return
         if b.mode in ("pass", "shot"):
             f = b.f
             f["t"] += dt
@@ -78745,6 +78756,7 @@ class HoopsGame:
                 "ct": {str(k): v for k, v in self.ctrl.items()}, "pr": self.press, "hi": r3(self.hold_idle),
                 "pl": r3(self.press_lim), "ls": dict(ls) if ls else None, "res": self.result,
                 "lh": getattr(self, "_last_how", ""), "P": pl,
+                "Z": [[r3(getattr(p, "zx", p.x)), r3(getattr(p, "zz", p.z))] for p in self.players],   # 10.0.3
                 "B": [r3(b.x), r3(b.z), r3(b.h), r3(b.spin % 1000), b.owner, b.mode, r3(b.vx), r3(b.vz), r3(b.vh), fs or None]}
 
     @staticmethod
@@ -78805,6 +78817,12 @@ class HoopsGame:
                         dk[k] = -dk[k]
             p.dk = dk
             p.st = dict(st)
+        for i, zz in enumerate(d.get("Z") or []):               # 10.0.3: the dribble zones (the guest runs ahead)
+            try:
+                q = self.players[m(i)]
+                q.zx, q.zz = float(zz[0]) * sx, float(zz[1])
+            except (TypeError, ValueError, IndexError):
+                pass
         bx, bz, bh, bspin, bown, bmode, bvx, bvz, bvh, fs = d["B"]
         b = self.ball
         b.x, b.z, b.h, b.spin, b.owner, b.mode = bx * sx, bz, bh, bspin, m(bown), bmode
@@ -78842,6 +78860,30 @@ class HoopsGame:
         return ([(p.x, p.z, p.h, p.fx, p.fz, p.act, p.run_ph, p.arms_up, p.speed(), p.hand, p.phase, p.celebrate,
                   p.vx, p.vz) for p in self.players],
                 (b.x, b.z, b.h, b.spin, b.owner, b.mode))
+
+
+HOOPS_NET_FADE = 7.0                 # 10.0.3: how fast the guest's corrections fade (per s)
+
+
+def hoops_snap_diff(a, b):
+    """10.0.3: how far each player and the ball moved from a to b (a restart, more than 2 m, counts as none): the
+    guest draws the difference on top and lets it fade, so a correction from the host never jumps."""
+    pa, ba = a
+    pb, bb = b
+    po = []
+    for qa, qb in zip(pa, pb):
+        dx, dz = qa[0] - qb[0], qa[1] - qb[1]
+        po.append((dx, dz) if abs(dx) + abs(dz) < 2.0 else (0.0, 0.0))
+    dx, dz, dh = ba[0] - bb[0], ba[1] - bb[1], ba[2] - bb[2]
+    return po, ((dx, dz, dh) if abs(dx) + abs(dz) + abs(dh) < 2.5 else (0.0, 0.0, 0.0))
+
+
+def hoops_snap_add(s, off):
+    """10.0.3: a drawing snapshot moved by the guest's fading corrections."""
+    players, ball = s
+    po, bo = off
+    out = [(q[0] + o[0], q[1] + o[1]) + tuple(q[2:]) for q, o in zip(players, po)] + list(players[len(po):])
+    return out, (ball[0] + bo[0], ball[1] + bo[1], max(0.0, ball[2] + bo[2])) + tuple(ball[3:])
 
 
 def hoops_lerp_snap(a, b, t):
@@ -80284,6 +80326,16 @@ class HoopsView(QWidget):
         self.remote_inp = HoopsInput()
         self.remote_gone = False
         self._st_l = self._st_r = False
+        # 10.0.3: the guest runs the match itself between the host's states (your player answers at once), and every
+        # correction is blended away over a tenth of a second
+        self.net_age = 0.0                   # how old the host's latest state was when it got here (s)
+        self.host_inp = HoopsInput()         # the host's movement keys (their player keeps running between states)
+        self._inp_hist: list = []            # [(view time, input)] the last half second of my input
+        self._net_hold = False               # the guess went past something only the host decides: wait
+        self._net_off = None                 # ([(dx, dz) per player], (dx, dz, dh) ball): drawn on top, fading
+        self._net_err = False
+        self.in_q = 0                        # my input's number (the host keeps the newest)
+        self.in_q_seen = -1
 
     # -- 9.6: online duels
     def set_online(self, role: str, mode: str, other: str) -> None:
@@ -80301,6 +80353,7 @@ class HoopsView(QWidget):
         if role == "guest":
             self.perm = [2, 3, 0, 1] if mode == "vs" else [1, 0, 2, 3]
             self.mirror = mode == "vs"
+            self.g.net_guest = True
         self.names = {2 if mode == "vs" else 1: other}
         self.g.events.clear()
         if role == "host":
@@ -80308,7 +80361,8 @@ class HoopsView(QWidget):
 
     def net_payload(self) -> dict:
         if self.role == "host":
-            return {"s": self.g.net_state(), "e": self.ev_log[-48:]}
+            hi = self._inp(consume=False)
+            return {"s": self.g.net_state(), "e": self.ev_log[-48:], "hi": [round(hi.mx, 3), round(hi.mz, 3)]}
         lmb, rmb = self.lmb, self.rmb
         self.lmb, self.rmb = lmb or self._st_l, rmb or self._st_r      # a quick click between two sends still counts
         try:
@@ -80318,19 +80372,30 @@ class HoopsView(QWidget):
         self._st_l, self._st_r = lmb, rmb
         sx = -1.0 if self.mirror else 1.0
         aim = i.aim
+        self.in_q += 1
         return {"i": [round(i.mx * sx, 3), round(i.mz, 3), i.space, i.shift, i.lmb, i.rmb,
-                      round(aim[0] * sx, 3) if aim else None, round(aim[1], 3) if aim else None, i.key, i.kid]}
+                      round(aim[0] * sx, 3) if aim else None, round(aim[1], 3) if aim else None, i.key, i.kid],
+                "q": self.in_q}
 
-    def net_in(self, d: dict) -> None:
+    def net_in(self, d: dict, age: float = 0.0) -> None:
         if self.role == "host":
             v = d.get("i")
+            q = d.get("q")
+            if isinstance(q, int):                     # 10.0.3: two sends can cross: keep the newest
+                if q <= self.in_q_seen:
+                    return
+                self.in_q_seen = q
             if isinstance(v, list) and len(v) >= 10:
                 aim = (float(v[6]), float(v[7])) if v[6] is not None and v[7] is not None else None
                 self.remote_inp = HoopsInput(float(v[0]), float(v[1]), bool(v[2]), bool(v[3]), bool(v[4]), bool(v[5]),
                                              aim, str(v[8] or ""), int(v[9] or 0))
             return
         st = d.get("s")
-        if isinstance(st, dict) and st.get("t") != (self.net_state or {}).get("t"):
+        try:
+            newer = isinstance(st, dict) and float(st.get("t")) > float((self.net_state or {}).get("t", -1.0))
+        except (TypeError, ValueError):
+            newer = False
+        if newer:
             now = time.monotonic()
             if self.net_at:
                 self.net_iv = clamp(self.net_iv * 0.8 + (now - self.net_at) * 0.2, 0.03, 0.3)
@@ -80338,6 +80403,15 @@ class HoopsView(QWidget):
             self.net_events = d.get("e") or []
             self.net_new = True
             self.net_at = now
+            a = clamp(float(age or 0.0), 0.0, 0.3)
+            self.net_age = a if not self.net_age else self.net_age * 0.75 + a * 0.25   # (steady, not every bump)
+            hi = d.get("hi")
+            if isinstance(hi, list) and len(hi) >= 2:
+                sx = -1.0 if self.mirror else 1.0
+                try:
+                    self.host_inp = HoopsInput(float(hi[0]) * sx, float(hi[1]))
+                except (TypeError, ValueError):
+                    pass
 
     def drop_remote(self, name: str) -> None:
         """9.6: the other player left: a bot plays for them (host), or the match stops (guest)."""
@@ -80354,12 +80428,16 @@ class HoopsView(QWidget):
         else:
             self._msg(tr("The host left the match"), "#FF5A5A", 60, True)
 
-    def _guest_step(self) -> None:
-        """9.6: the guest's PC: show the host's latest state (drawn between the last two, like the steps)."""
+    def _guest_step(self, dt: float = 0.0) -> None:
+        """9.6: the guest's PC shows the host's match. 10.0.3: in open play it runs the match itself from the host's
+        latest state to now (your own keys move your player at once, everyone else carries on), and when the next
+        state comes it starts again from there; the difference is blended away. Anything only the host decides (a
+        basket, the clock running out) waits for the host. Outside open play: the host's states, drawn between."""
         g = self.g
         if self.net_new and self.net_state is not None:
             self.net_new = False
-            self._prev = g.snap() if g.phase != "intro" else None
+            before = g.snap() if g.phase != "intro" else None
+            self._prev = before
             g.apply_net(self.net_state, self.mirror, self.perm, me=0)
             n = len(g.players)
             for e in self.net_events:
@@ -80377,7 +80455,64 @@ class HoopsView(QWidget):
                 self._events()
             else:
                 g.events.clear()
-        self._acc = clamp((time.monotonic() - self.net_at) / max(0.03, self.net_iv), 0.0, 1.0) * HOOPS_DT
+            self._net_hold = False
+            if g.phase == "play" and self.replay is None:
+                # from the host's state to now, with the keys I was pressing then
+                now, age = self.T, self.net_age
+                for j in range(int(age / HOOPS_DT)):
+                    self._local_step(self._inp_at(now - age + j * HOOPS_DT))
+                after = g.snap()
+                self._net_off = hoops_snap_diff(before, after) if before is not None else None
+                self._prev = after
+                self._acc = 0.0
+            else:
+                self._net_off = None
+        if g.phase == "play" and self.replay is None and self._prev is not None:
+            self._acc += dt
+            k = 0
+            while self._acc >= HOOPS_DT and k < 12:
+                self._acc -= HOOPS_DT
+                self._prev = g.snap()
+                self._local_step(self._inp_hist[-1][1] if self._inp_hist else HoopsInput())
+                k += 1
+            if k >= 12:
+                self._acc = 0.0
+        else:
+            self._acc = clamp((time.monotonic() - self.net_at) / max(0.03, self.net_iv), 0.0, 1.0) * HOOPS_DT
+        if self._net_off is not None:                     # the corrections fade out (about 0.1 s)
+            f = math.exp(-dt * HOOPS_NET_FADE)
+            po, bo = self._net_off
+            self._net_off = ([(x * f, z * f) for x, z in po], tuple(v * f for v in bo))
+
+    def _local_step(self, inp) -> None:
+        """10.0.3: one step of the guest's own run of the match (only open play; never a basket or a whistle)."""
+        g = self.g
+        if self._net_hold or g.phase != "play":
+            return
+        sc, ph, pt, cl = list(g.score), g.phase, g.phase_t, g.clock
+        try:
+            g.step({-1: inp, ("g" if self.mode == "coop" else -2): self.host_inp})
+        except Exception:  # noqa: BLE001
+            self._net_hold = True
+            if not self._net_err:
+                self._net_err = True
+                log.exception("hoops guest step")
+            return
+        g.events.clear()
+        if g.score != sc or g.phase != ph:
+            g.score, g.phase, g.phase_t, g.clock = sc, ph, pt, cl
+            self._net_hold = True
+
+    def _inp_at(self, t: float) -> "HoopsInput":
+        h = self._inp_hist
+        if not h:
+            return HoopsInput()
+        best = h[0][1]
+        for at, i in h:
+            if at > t:
+                break
+            best = i
+        return best
 
     # -- input
     def _inp(self, consume: bool = True) -> "HoopsInput":
@@ -80478,6 +80613,9 @@ class HoopsView(QWidget):
     def focusOutEvent(self, _e) -> None:
         self.keys.clear()
         self.lmb = self.rmb = False
+        if self.role:                     # 10.0.3: online the match never pauses (Esc's "Leave?" bar took the focus,
+            self.paused = False           # this paused the match, and the whole game froze for both players)
+            return
         if self.g.phase in ("play", "count") and self.replay is None:
             self.paused = True
 
@@ -80520,13 +80658,21 @@ class HoopsView(QWidget):
             self._frame = now
             self.T += dt
             g = self.g
+            if self.role:
+                self.paused = False                     # 10.0.3: online, never paused
             if not self.paused:
                 if self.role == "guest":                # 9.6: the host runs the match; this PC shows it
                     if self.replay is not None:
                         self._replay_step(dt)
                         if self.g.phase != "score" and self.wipe_then is None:
                             self._end_replay()
-                    self._guest_step()
+                    if self.isActiveWindow() or self.hasFocus():
+                        self._inp_hist.append((self.T, self._inp(consume=False)))
+                    else:
+                        self._inp_hist.append((self.T, HoopsInput()))
+                    while len(self._inp_hist) > 2 and self._inp_hist[1][0] < self.T - 0.5:
+                        del self._inp_hist[0]
+                    self._guest_step(dt)
                 elif self.replay is not None:
                     self._replay_step(dt)
                 elif self.wipe_then is None or self.wipe < 0.5:
@@ -80633,21 +80779,30 @@ class HoopsView(QWidget):
         frames = [(t, s) for t, s, ph in self.rec if t_start <= t <= t_end and ph in ("play", "score")]
         if len(frames) < 30:
             return self._after_replay()
-        self.replay = {"frames": frames, "pos": 0.0, "info": dict(ls), "t_score": ls["t"], "slow": False,
-                       "net_done": False}
+        self.replay = {"frames": frames, "pos": 0.0, "clk": frames[0][0], "i": 0, "info": dict(ls), "t_score": ls["t"],
+                       "slow": False, "net_done": False}
         self.fx.clear()
 
     def _replay_step(self, dt) -> None:
+        """10.0.3: the replay runs on the match's own clock, drawn between the two frames around it. It counted
+        frames before, and the guest's PC keeps far fewer frames (one per state from the host): its replay ran many
+        times too fast, then the screen waited frozen for the host's to end."""
         r = self.replay
         fr = r["frames"]
-        i = int(r["pos"])
-        if i >= len(fr) - 1:
+        t = r["clk"]
+        if t >= fr[-1][0] or len(fr) < 2:
+            r["pos"] = float(len(fr) - 1)
             return self._end_replay()
-        t = fr[i][0]
         # slow motion for the last second before the ball drops through
         slow = r["t_score"] - 0.8 <= t <= r["t_score"] + 0.15
         r["slow"] = slow
-        r["pos"] += dt * 60 * (0.33 if slow else 1.0)
+        r["clk"] = t + dt * (0.33 if slow else 1.0)
+        i = r["i"]
+        while i + 2 < len(fr) and fr[i + 1][0] <= r["clk"]:
+            i += 1
+        r["i"] = i
+        a, b = fr[i][0], fr[i + 1][0]
+        r["pos"] = i + (clamp((r["clk"] - a) / (b - a), 0.0, 1.0) if b > a else 0.0)
         if t >= r["t_score"] - 0.02 and not r["net_done"]:
             r["net_done"] = True
             team = r["info"]["team"]
@@ -80982,8 +81137,10 @@ class HoopsView(QWidget):
         else:
             s = g.snap()
             prev = getattr(self, "_prev", None)
-            if prev is not None and not self.paused and g.phase != "intro":
+            if prev is not None and (not self.paused or self.role) and g.phase != "intro":
                 s = hoops_lerp_snap(prev, s, clamp(self._acc / HOOPS_DT, 0.0, 1.0))
+            if self.role == "guest" and self._net_off is not None:
+                s = hoops_snap_add(s, self._net_off)
             players, ball = s
         self._arena(p)
         self._floor(p)
@@ -82536,7 +82693,7 @@ class HoopsLink(QObject):
 class HoopsDuelLink(HoopsLink):
     """9.6: an online duel. The host's PC runs the match and sends it ~15 times a second; the guest's PC sends its
     controls and shows the host's match. Each player's prize is the usual Hoops prize for the bots' level."""
-    PING = 66                                   # ms between two sends
+    PING = 50                                   # ms between two sends (10.0.3: was 66)
     GONE = 8.0                                  # seconds without news: the other player has left
 
     @classmethod
@@ -82558,8 +82715,9 @@ class HoopsDuelLink(HoopsLink):
         self.role = "host" if room.get("me_host") else "guest"
         self.mode = room.get("mode") or "vs"
         self.other = (room.get("guest") if self.role == "host" else room.get("host")) or tr("Player")
-        self.in_flight = False
+        self.in_flight = 0
         self.flight_at = 0.0
+        self.rtt = 0.15
         self.opened_at = time.monotonic()
         self.heard_at = 0.0
         self.gone = False
@@ -82604,16 +82762,20 @@ class HoopsDuelLink(HoopsLink):
         v = self.view
         if v is None:
             return
-        if self.in_flight and now - self.flight_at < 3.0:
+        if self.in_flight >= 2 and now - self.flight_at < 3.0:        # 10.0.3: two on the way (was one)
             return
+        if self.in_flight >= 2:
+            self.in_flight = 0                                       # (an answer that never came)
         try:
             data = v.net_payload()
         except RuntimeError:
             return
-        self.in_flight, self.flight_at = True, now
+        self.in_flight, self.flight_at = self.in_flight + 1, now
+        t0 = now
 
         def got(ok: bool, d) -> None:
-            self.in_flight = False
+            self.in_flight = max(0, self.in_flight - 1)
+            self.rtt = self.rtt * 0.8 + min(1.0, time.monotonic() - t0) * 0.2
             if self.view is None:
                 return
             if not ok:
@@ -82626,7 +82788,8 @@ class HoopsDuelLink(HoopsLink):
             fresh = isinstance(other, dict) and age is not None and float(age) < self.GONE
             if fresh and not other.get("left"):
                 self.heard_at = time.monotonic()
-                self.view.net_in(other)
+                # how old the other PC's data is here: its age on the server, plus its way in and my way back
+                self.view.net_in(other, float(age) + self.rtt)
             elif (isinstance(other, dict) and other.get("left")) or \
                     time.monotonic() - max(self.heard_at, self.opened_at + 12.0) > self.GONE:
                 self._other_gone()

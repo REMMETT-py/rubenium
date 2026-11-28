@@ -1,4 +1,4 @@
--- 10.0.2 (101): Karting: always 3 laps, only the real bot levels (World Champion at 5000), its time floor and prize,
+-- 10.0.3 (104): Karting: always 3 laps, only the real bot levels (World Champion at 5000), its time floor and prize,
 -- time boards straight from the races (no replays kept).
 begin;
 update public.rb_config set value = extract(epoch from now())::bigint - 60 where key = 'board_from';   -- (made a moment ago)
