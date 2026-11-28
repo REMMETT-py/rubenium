@@ -81486,7 +81486,7 @@ class HoopsView(QWidget):
         return c[name][1]
 
     def _arena(self, p: QPainter) -> None:
-        w, h = self.width(), self.height()
+        w = self.width()
         cam = self.cam
         cs = hoops_court(self.court)
 
