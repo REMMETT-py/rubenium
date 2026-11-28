@@ -287,4 +287,7 @@ grant execute on function public.rb_hoops_lobby(), public.rb_hoops_rank_top(), p
     public.rb_hoops_ranked_start(), public.rb_hoops_forfeit(uuid), public.rb_hoops_finish(uuid, integer, integer, boolean, jsonb),
     public.rb_hoops_room_create(text, text, integer) to authenticated;
 
+-- Rubenium League is removed from the app: its two admin switches go too (they came from 096 and 098)
+delete from public.rb_features where name in ('league', 'league_ranked');
+
 commit;

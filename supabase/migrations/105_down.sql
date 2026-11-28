@@ -1,5 +1,6 @@
 -- Undo of 105_v1003_hoops.sql: Hoops as 090, 096 and 099 left it. Ranked Hoops (the MMR table and the ranked
 -- matches) is removed; matches against Street or NBA bots are moved to Club and Professional so the old level lists fit.
+-- (The League switches 105 deleted are not put back: the League is gone from the app.)
 begin;
 drop function if exists public.rb_hoops_ranked_start();
 drop function if exists public.rb_hoops_forfeit(uuid);
