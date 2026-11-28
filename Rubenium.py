@@ -3070,6 +3070,14 @@ class Online(QObject):
 
     def ask(self, fn: str, args: dict, done, raw: bool = False) -> None:
         """Call a server function for the logged-in account; `done(ok, answer or message)` runs on the main thread."""
+        if fn in FREE_RPCS:                         # 10.0.3: after a free game, what is left of the allowance
+            inner = done
+
+            def done(ok, ans, _inner=inner) -> None:
+                _inner(ok, ans)
+                if ok:
+                    free_check_soon(self.ctx)
+
         def emit(job) -> None:
             try:
                 self._back.emit(job)
@@ -26469,6 +26477,44 @@ def show_preview_item(p: QPainter, item: str, rect: QRectF, now: float = 0.0, ef
     show_item(p, item, rect, now, effects)
 
 
+_THUMBS: dict = {}
+
+
+def item_thumb(item: str, w: float, h: float, dpr: float = 1.0, dim: float = 1.0, case: bool = False) -> tuple:
+    """10.0.3: a still picture of an item, drawn once and kept: (pixmap, pad). The case lists used to draw every
+    reward again on every frame (the Crown Vault has about 900 of them: 0.4 s a frame). case=True hides a Mythic this
+    account never had, like show_preview_item."""
+    secret = bool(case and is_mythic(item) and ECON is not None and ECON.secret(item))
+    key = (item, int(round(w)), int(round(h)), round(float(dpr or 1.0), 2), round(float(dim), 2), case, secret)
+    got = _THUMBS.get(key)
+    if got is None:
+        if len(_THUMBS) > 3000:
+            _THUMBS.clear()
+        from PyQt6.QtGui import QPixmap
+        pad = int(math.ceil(max(key[1], key[2]) * 0.15))            # room for a glow that leaves the box
+        pm = QPixmap(max(1, int(math.ceil((key[1] + 2 * pad) * key[3]))), max(1, int(math.ceil((key[2] + 2 * pad) * key[3]))))
+        pm.setDevicePixelRatio(key[3])
+        pm.fill(Qt.GlobalColor.transparent)
+        q = QPainter(pm)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        box = QRectF(pad, pad, key[1], key[2])
+        if case:
+            show_preview_item(q, item, box, 0.6, effects=False)
+        else:
+            paint_cosmetic(q, item, box, 0.6, effects=False, dim=dim)
+        q.end()
+        got = _THUMBS[key] = (pm, pad)
+    return got
+
+
+def draw_thumb(p: QPainter, item: str, rect: QRectF, case: bool = False, dim: float = 1.0) -> None:
+    """10.0.3: draw the kept still picture of an item into rect (see item_thumb)."""
+    dev = p.device()
+    dpr = dev.devicePixelRatioF() if dev is not None else 1.0
+    pm, pad = item_thumb(item, rect.width(), rect.height(), dpr, dim, case)
+    p.drawPixmap(QPointF(round(rect.left()) - pad, round(rect.top()) - pad), pm)
+
+
 # 4.7: every badge case has a grid, the chance (in billionths) of each rarity (Common..Epic) x finish (Basic..Gold).
 # Every badge a case can give is at least 1 in: Basic 250, Painted 1 000, Shiny 10 000, Titanium 50 000, Gold 100 000.
 DAILY_GRID = [139748124, 38113125, 76226, 0, 0, 71144500, 5005524, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]   # 5.3
@@ -27684,19 +27730,23 @@ class CaseItemsGrid(QWidget):
                 return
         self.setToolTip("")
 
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for k, (item, _ch) in enumerate(self.items):
+        seen = QRectF(e.rect())
+        first = max(0, int(seen.top() // self.cell)) * self.per            # 10.0.3: only the rows on screen,
+        last = min(len(self.items), (int(seen.bottom() // self.cell) + 1) * self.per)   # from kept pictures
+        cat = self.ctx.econ.catalog or {}
+        for k in range(first, last):
+            item = self.items[k][0]
             r = self._rect(k).adjusted(S(2), S(2), -S(2), -S(2))
             p.setPen(Qt.PenStyle.NoPen)
-            info = (self.ctx.econ.catalog or {}).get(item, {})
-            col = RARITY_COLOURS.get(info.get("rarity"), "#FFFFFF")
+            col = RARITY_COLOURS.get(cat.get(item, {}).get("rarity"), "#FFFFFF")
             p.setBrush(alpha(col, 0.10))
             p.drawRoundedRect(r, S(6), S(6))
             p.setBrush(alpha(col, 0.8))
             p.drawRoundedRect(QRectF(r.left() + S(6), r.bottom() - S(3), r.width() - S(12), S(2)), S(1), S(1))
-            show_preview_item(p, item, r.adjusted(S(4), S(3), -S(4), -S(5)), 0.6, effects=False)
+            draw_thumb(p, item, r.adjusted(S(4), S(3), -S(4), -S(5)), case=True)
 
 
 class DropList(QWidget):
@@ -27713,19 +27763,23 @@ class DropList(QWidget):
         self.setFixedSize(page.W, max(1, int(n * self.row_h)))
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         ec = self.page.ctx.econ
         cw = self.width() / self.cols
-        for i, (item, chance) in enumerate(self.rows):
+        seen = QRectF(e.rect())                              # 10.0.3: only the rows on screen, from kept pictures
+        first = max(0, int(seen.top() // self.row_h)) * self.cols
+        last = min(len(self.rows), (int(seen.bottom() // self.row_h) + 1) * self.cols)
+        for i in range(first, last):
+            item, chance = self.rows[i]
             r = QRectF((i % self.cols) * cw, (i // self.cols) * self.row_h, cw, self.row_h).adjusted(S(1), S(1.5), -S(1), -S(1.5))
             col = QColor(RARITY_COLOURS.get(ec.rarity(item), "#9AA4AD"))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(alpha(col, 0.08))
             p.drawRoundedRect(r, S(6), S(6))
             icon = QRectF(r.left() + S(4), r.top() + S(2), r.height() - S(4), r.height() - S(4))
-            show_preview_item(p, item, icon, 0, effects=False)
+            draw_thumb(p, item, icon, case=True)
             name = badge_label(item).replace(" · " + tr("Basic"), "") if item.startswith("badge:") else item_name(item)
             if item.startswith("badge:"):
                 secret = is_mythic(item) and ECON is not None and ECON.secret(item)
@@ -28756,14 +28810,19 @@ class ItemGrid(QWidget):
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._hover = -1
-        self._timer = QTimer(self)
-        self._timer.setInterval(70)
-        self._timer.timeout.connect(self.update)
+        self._timer = QTimer(self)               # 10.0.3: only the item under the mouse moves (all of them lagged)
+        self._timer.setInterval(50)
+        self._timer.timeout.connect(self._tick)
         self._moving = moving and bool(entries)
 
-    def showEvent(self, _e) -> None:
-        if self._moving:
-            self._timer.start()
+    def _cell(self, i: int) -> QRectF:
+        return QRectF((i % self.cols) * self.cw, (i // self.cols) * self.ch, self.cw, self.ch)
+
+    def _tick(self) -> None:
+        if self._hover < 0 or not self.isVisible():
+            self._timer.stop()
+            return
+        self.update(self._cell(self._hover).toAlignedRect())
 
     def hideEvent(self, _e) -> None:
         self._timer.stop()
@@ -28775,14 +28834,22 @@ class ItemGrid(QWidget):
     def mouseMoveEvent(self, e) -> None:
         i = self._at(e.position())
         if i != self._hover:
+            for k in (self._hover, i):
+                if k >= 0:
+                    self.update(self._cell(k).toAlignedRect())
             self._hover = i
             item = self.entries[i].get("item") if i >= 0 else ""
             self.setToolTip(item_name(item) if item else "")
-            self.update()
+            if i >= 0 and self._moving and not self.entries[i].get("empty"):
+                self._timer.start()
+            else:
+                self._timer.stop()
 
     def leaveEvent(self, _e) -> None:
+        if self._hover >= 0:
+            self.update(self._cell(self._hover).toAlignedRect())
         self._hover = -1
-        self.update()
+        self._timer.stop()
 
     def mousePressEvent(self, e) -> None:
         e.accept()
@@ -28794,13 +28861,17 @@ class ItemGrid(QWidget):
                 show_item_tip(self.ctx, self, cell, en.get("item", ""), en.get("worth"))
             self.picked.emit(i)
 
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         now = time.monotonic()
         ec = self.ctx.econ
-        for i, en in enumerate(self.entries):
-            cell = QRectF((i % self.cols) * self.cw, (i // self.cols) * self.ch, self.cw, self.ch).adjusted(S(2), S(2), -S(2), -S(2))
+        seen = QRectF(e.rect())                          # 10.0.3: only the rows on screen
+        first = max(0, int(seen.top() // self.ch)) * self.cols
+        last = min(len(self.entries), (int(seen.bottom() // self.ch) + 1) * self.cols)
+        for i in range(first, last):
+            en = self.entries[i]
+            cell = self._cell(i).adjusted(S(2), S(2), -S(2), -S(2))
             item = en.get("item", "")
             hov, sel = i == self._hover, i == self.selected
             if en.get("empty"):
@@ -28818,7 +28889,10 @@ class ItemGrid(QWidget):
             has_text = en.get("text") is not None or en.get("price") is not None
             size = min(cell.width() - S(18), cell.height() - (S(30) if has_text else S(14)))
             pic = QRectF(cell.center().x() - size / 2, cell.top() + S(7), size, size)
-            paint_cosmetic(p, item, pic, now, effects=True, dim=float(en.get("dim", 1.0)))
+            if hov and self._moving:                       # the one under the mouse moves, the rest are still
+                paint_cosmetic(p, item, pic, now, effects=True, dim=float(en.get("dim", 1.0)))
+            else:
+                draw_thumb(p, item, pic, dim=float(en.get("dim", 1.0)))
             line = QRectF(cell.left() + S(2), cell.bottom() - S(19), cell.width() - S(4), S(16))
             if en.get("price") is not None:
                 paint_price(p, line, en["price"], 9.5, GOLD_TEXT)
@@ -35221,6 +35295,13 @@ class Game(QWidget):
         p.setPen(QPen(alpha("#FFFFFF", 0.08), 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, S(12), S(12))
+        if self.FREE:
+            text, colour = free_left_text(self.ctx)
+            if text:
+                p.setFont(font(9, QFont.Weight.Bold))
+                p.setPen(QColor(colour))
+                p.drawText(QRectF(r.left() + S(10), r.bottom() - S(20), r.width() - S(20), S(16)),
+                           int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), text)
         self._draw_flash(p, r)
         if time.monotonic() > self._until and not self.always_moving():
             self._frames.stop()
@@ -35240,6 +35321,8 @@ class Game(QWidget):
     def showEvent(self, _e) -> None:
         if self.always_moving():
             self._frames.start()
+        if self.FREE:                                 # 10.0.3: what is left of the free-game coins, in a corner
+            free_check_soon(self.ctx, 300)
 
     def hideEvent(self, _e) -> None:
         self._frames.stop()
@@ -35999,7 +36082,7 @@ class Daily(Game):
     # (coins, keys) on each slice
     PRIZES = [(120, 0), (200, 0), (300, 0), (450, 0), (700, 0), (1200, 0), (2500, 0), (0, 1)]   # 6.0: pays more      # as the server numbers them
 
-    PRIZES_90 = [100, 200, 400, 750, 1500, 3000, 7500]         # 9.4: times your wealth tier
+    PRIZES_90 = [250, 500, 750, 1000, 2000, 4000, 10000]       # 10.0.3: times your wealth tier (as the server pays)
 
     def prizes(self) -> list:
         """3.1: a 9th slice, GOLD (the Golden Wheel). 4.0: a 10th, an XP coupon (keys = -3). 9.0: scaled by tier."""
@@ -36019,6 +36102,7 @@ class Daily(Game):
         self._t0 = 0.0
         self.result = -1
         self.collect = None                      # the prize waiting for "Collect": (coins, keys)
+        self._won = None                         # 10.0.3: (text, colour, when): the prize shown in the middle
         self.wallet.time_checked.connect(self._checked)
 
     def always_moving(self) -> bool:
@@ -36061,6 +36145,13 @@ class Daily(Game):
         self.result = int(ans.get("slot", 0))
         self._prize = (int(ans.get("won", 0)), -1 if ans.get("gold") else (-3 if ans.get("coupon") else int(ans.get("won_keys", 0))))
         self._ans = ans
+        self._won = None
+        slots = ans.get("slots")                      # 10.0.3: the slices as they were paid: the labels always match
+        if isinstance(slots, list) and len(slots) == 10:
+            try:
+                self.ctx.econ.spin_slots = [int(v) for v in slots]
+            except (TypeError, ValueError):
+                pass
         self.econ.hold_round(True)                    # 4.0: paid by the server already; shown when the wheel stops
         self.wallet.spin_used()
         seg = 360.0 / len(self.prizes())
@@ -36086,15 +36177,16 @@ class Daily(Game):
         coins, keys = self._prize
         sfx.play("on")
         if keys == -1:
-            pass
+            self._won = (tr("GOLD"), "#FFD36B", time.monotonic())
             open_gold_wheel(self.ctx)
         elif keys == -3:
-            pass
-            self.flash("+ " + tr("XP coupon"), WIN)
+            self._won = ("XP", "#B78CFF", time.monotonic())
             self.ctx.toast(tr("{name} added to your Inventory > Levels", name=tr(COUPONS.get(ans.get("coupon"), ("XP coupon",))[0])))
             self.econ.refresh()
         else:
-            self.flash("+" + (coins_text(coins) if coins else f"{keys} " + (tr("key") if keys == 1 else tr("keys"))), WIN)
+            self._won = ("+" + (coins_text(coins) if coins else f"{keys} " + (tr("key") if keys == 1 else tr("keys"))), WIN,
+                         time.monotonic())
+        self.animate(6.5)                                # 10.0.3: the prize stays in the middle, no box over the clock
         self.page.sync()
 
     def take_prize(self) -> None:
@@ -36126,74 +36218,116 @@ class Daily(Game):
         return [(tr("Free spin"), "primary", self.spin, wait == 0 and not self.busy)]
 
     def draw(self, p: QPainter, r: QRectF, now: float) -> None:
+        """10.0.3: the wheel stays readable while it waits (it was faded to a third), the slice you won lights up, and
+        the prize sits in the middle on its own, with the clock to the next spin under it."""
         if self.busy:
             self.angle = self._from + (self._to - self._from) * ease_out((now - self._t0) / 4.6, 4)
         radius = min(r.width(), r.height()) / 2 - S(16)
         c = QPointF(r.center().x(), r.center().y() + S(4))
-        n = len(self.prizes())
+        prizes = self.prizes()
+        n = len(prizes)
         seg = 360.0 / n
         box = QRectF(c.x() - radius, c.y() - radius, radius * 2, radius * 2)
         wait = self.wallet.daily_wait()
         ready = wait == 0 or self.busy or self.collect is not None
-        p.setOpacity(1.0 if ready else 0.35)
-        for i, (coins, keys) in enumerate(self.prizes()):
+        won = self._won if self._won is not None and now - self._won[2] < 6.0 else None
+        lit = self.result if (won is not None or self.collect is not None) and not self.busy else -1
+        p.setOpacity(1.0 if ready or won is not None else 0.62)
+        top = max([v for v, _k in prizes if v > 0] or [1])
+        low = min([v for v, _k in prizes if v > 0] or [1])
+        for i, (coins, keys) in enumerate(prizes):
             start = 90.0 - (i * seg - self.angle)
-            worth = coins if coins else max(1, keys) * 400 if keys > 0 else 400         # a key is shown about as rich as 400 coins
-            col = mix(QColor("#182024"), QColor("#E8C26A"), 0.15 + 0.75 * (math.log(worth) - math.log(50)) / (math.log(1200) - math.log(50)))
-            if keys > 0:
-                col = mix(QColor("#182024"), ui.accent, 0.55 + 0.15 * keys)
-            if keys == -3:
+            if keys == -3:                                   # an XP coupon
                 col = QColor("#7A3FD1")
-            elif keys < 0:                                    # GOLD
+            elif keys < 0:                                   # GOLD
                 gg = QRadialGradient(c, radius)
                 gg.setColorAt(0, QColor("#FFF1B8"))
                 gg.setColorAt(1, QColor("#C9922A"))
                 col = gg
+            elif keys > 0:                                   # a key
+                col = mix(QColor("#182024"), ui.accent, 0.7)
+            else:                                            # coins: richer slices are brighter gold
+                t = 0.0 if top <= low else (math.log(coins) - math.log(low)) / (math.log(top) - math.log(low))
+                col = mix(QColor("#2A2412"), QColor("#E8C26A"), 0.25 + 0.7 * t)
             p.setPen(QPen(QColor("#0A0D0E"), 1.4))
             p.setBrush(col)
             p.drawPie(box, int(start * 16), int(-seg * 16))
+            if i == lit:                                     # the slice you won
+                p.setPen(QPen(QColor("#FFFFFF"), S(3)))
+                p.setBrush(alpha("#FFFFFF", 0.18))
+                p.drawPie(box.adjusted(S(1.5), S(1.5), -S(1.5), -S(1.5)), int(start * 16), int(-seg * 16))
             mid = math.radians(start - seg / 2)
             tp = QPointF(c.x() + radius * 0.72 * math.cos(mid), c.y() - radius * 0.72 * math.sin(mid))
-            p.setPen(QColor("#FFFFFF"))
-            p.setFont(font(9.5, QFont.Weight.Bold))
-            if keys == -3:                                  # an XP coupon
+            if keys == -3:
                 p.setPen(QColor("#FFFFFF"))
-                p.setFont(font(9, QFont.Weight.Black))
+                p.setFont(font(10, QFont.Weight.Black))
                 p.drawText(QRectF(tp.x() - S(22), tp.y() - S(9), S(44), S(18)), int(Qt.AlignmentFlag.AlignCenter), "XP")
             elif keys < 0:
                 p.setPen(QColor("#3A2606"))
                 p.setFont(font(9, QFont.Weight.Black))
-                p.drawText(QRectF(tp.x() - S(22), tp.y() - S(9), S(44), S(18)), int(Qt.AlignmentFlag.AlignCenter), tr("GOLD"))
+                p.drawText(QRectF(tp.x() - S(24), tp.y() - S(9), S(48), S(18)), int(Qt.AlignmentFlag.AlignCenter), tr("GOLD"))
             elif keys:
                 p.save()
-                p.translate(tp.x() - (S(6) if keys > 1 else 0), tp.y())
-                p.scale(S(13) / 20, S(13) / 20)
+                p.translate(tp.x() - S(9), tp.y() - S(9))
+                p.scale(S(18) / 20, S(18) / 20)
                 draw_icon(p, "key", QColor("#FFFFFF"))
                 p.restore()
-                if keys > 1:
-                    p.drawText(QRectF(tp.x() + S(2), tp.y() - S(9), S(16), S(18)), int(Qt.AlignmentFlag.AlignCenter), str(keys))
             else:
-                p.drawText(QRectF(tp.x() - S(20), tp.y() - S(9), S(40), S(18)), int(Qt.AlignmentFlag.AlignCenter), str(coins))
+                p.setPen(QColor("#FFFFFF") if coins < top else QColor("#2B1D03"))
+                p.setFont(font(9.5, QFont.Weight.ExtraBold))
+                p.drawText(QRectF(tp.x() - S(22), tp.y() - S(9), S(44), S(18)), int(Qt.AlignmentFlag.AlignCenter),
+                           coins_text(coins) if coins < 10000 else f"{coins // 1000}k")
         p.setOpacity(1.0)
         p.setPen(QPen(alpha("#FFFFFF", 0.14), 1.2))
         p.setBrush(QColor("#0A0D0E"))
-        p.drawEllipse(c, radius * 0.42, radius * 0.42)
-        mid_box = QRectF(c.x() - radius * 0.42, c.y() - S(12), radius * 0.84, S(24))
-        if wait is None:
+        hub = radius * 0.42
+        p.drawEllipse(c, hub, hub)
+        if won is not None:                                  # the prize, big, then the clock under it
+            text, colour, _t = won
+            p.setPen(QColor(colour))
+            p.setFont(font(15 if len(text) <= 6 else 12, QFont.Weight.Black))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(17), hub * 2, S(24)), int(Qt.AlignmentFlag.AlignCenter), text)
+            if wait:
+                p.setPen(QColor(TEXT_DIM))
+                p.setFont(font(8.5, QFont.Weight.Bold))
+                p.drawText(QRectF(c.x() - hub, c.y() + S(6), hub * 2, S(14)), int(Qt.AlignmentFlag.AlignCenter),
+                           clock_text(wait))
+        elif wait is None:
             p.setPen(QColor(TEXT_DIM))
             p.setFont(font(10, QFont.Weight.DemiBold))
-            p.drawText(mid_box, int(Qt.AlignmentFlag.AlignCenter), "…" if self.wallet.checking() else tr("Offline"))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(12), hub * 2, S(24)), int(Qt.AlignmentFlag.AlignCenter),
+                       "…" if self.wallet.checking() else tr("Offline"))
         elif wait > 0 and not self.busy:
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(7.5, QFont.Weight.ExtraBold, 0.6))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(16), hub * 2, S(12)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("NEXT SPIN"))
             p.setPen(QColor(TEXT))
             p.setFont(font(12, QFont.Weight.Bold))
-            p.drawText(mid_box, int(Qt.AlignmentFlag.AlignCenter), clock_text(wait))
+            p.drawText(QRectF(c.x() - hub, c.y() - S(4), hub * 2, S(20)), int(Qt.AlignmentFlag.AlignCenter), clock_text(wait))
         else:
             paint_coin(p, c, S(13))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#FFFFFF"))
-        p.drawPolygon(QPolygonF([QPointF(c.x() - S(7), c.y() - radius - S(9)), QPointF(c.x() + S(7), c.y() - radius - S(9)),
-                                 QPointF(c.x(), c.y() - radius + S(6))]))
+        p.drawPolygon(QPolygonF([QPointF(c.x() - S(8), c.y() - radius - S(10)), QPointF(c.x() + S(8), c.y() - radius - S(10)),
+                                 QPointF(c.x(), c.y() - radius + S(7))]))
 
+
+FR.update({'NEXT SPIN': 'PROCHAIN TOUR', 'KARTING': 'KARTING', 'HOOPS': 'HOOPS', 'MAZELOCK': 'MAZELOCK', 'TRIFADE': 'TRIFADE',
+           'BATTLESHIPS': 'BATAILLE NAVALE', 'CONNECT 4': 'PUISSANCE 4', 'CUP GAME': 'GOBELETS', 'DUELS': 'DUELS',
+           'Hoops wins against the bots (Club 1, Regional 2, National 4, Professional 10 points)':
+               'Victoires à Hoops contre les bots (Club 1, Régional 2, National 4, Professionnel 10 points)',
+           'Hours with Rubenium since the 10.0 reset': 'Heures avec Rubenium depuis la remise à zéro de la 10.0',
+           'Add {name} as a friend': 'Ajoute {name} en ami',
+           "Friends can chat, trade, send gifts and see each other's full profile.":
+               'Les amis peuvent discuter, échanger, s’offrir des cadeaux et voir le profil complet de l’autre.',
+           'Show fewer': 'En montrer moins', 'Show {n} more': 'En montrer {n} de plus',
+           'This is your profile as other players see it.': 'Voici ton profil tel que les autres joueurs le voient.',
+           'View my profile': 'Voir mon profil', 'Your profile exactly as other players see it': 'Ton profil exactement comme les autres joueurs le voient',
+           'Free game coins used up: more in {t}': 'Pièces des jeux gratuits épuisées : de nouveau dans {t}',
+           '{n} free game coins left this hour': 'Encore {n} pièces des jeux gratuits cette heure-ci',
+           '{n} free game coins left today': 'Encore {n} pièces des jeux gratuits aujourd’hui',
+           'A bot is searching for items…': 'Un bot cherche des objets…', 'Last 10 Bets': '10 dernières mises'})   # 10.0.3
 
 # --------------------------------------------------------------------------- #
 # The page
@@ -41090,7 +41224,7 @@ BOARDS = [("coins", "Richest"), ("worth", "Worth"), ("level", "Level"), ("badges
           ("horses", "Horse Racing"), ("ships", "Battleships"), ("arena", "All duels"),
           ("a:c4", "Connect 4 duels"), ("a:ships", "Battleships duels"),           # 9.2: no Reversi
           ("maze", "Mazelock"), ("a:maze", "Mazelock duels"), ("tri", "Trifade"), ("a:tri", "Trifade duels"),
-          ("kart", "Karting")]
+          ("kart", "Karting"), ("hoops", "Hoops")]                                   # 10.0.3: Hoops
 # 5.13: the boards in three sections (no more one long row of buttons)
 # 9.1: four sections, the same as the Play screen: the casino, the mini games, the duels
 BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", "hours", "streak"]),
@@ -41098,7 +41232,7 @@ BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", 
                               "g:tower", "g:dice", "horses", "flips"]),
                   ("Mini games", ["c4", "ships", "maze", "tri", "cups", "g:timing", "g:colour", "g:sfx", "tap", "park",
                                   "memory", "blocks", "sweeper"]),
-                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart"])]
+                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart", "hoops"])]
 BOARD_NOTES = {"coins": "Most coins right now", "worth": "What their items are worth", "badges": "Different badges owned",
                "hours": "Hours with Rubenium", "streak": "Days in a row of daily rewards", "tap": "Best Beat Tap score (%)",
                "park": "Parking puzzles solved", "memory": "Memory games finished", "level": "Highest level (by XP)",
@@ -41115,7 +41249,9 @@ BOARD_NOTES.update({"g:timing": "Best pay in one round", "g:colour": "Best pay i
                     "maze": "Mazelock wins against the bots (Easy 1, Medium 2, Hard 4, Professional 10 points)",
                     "tri": "Trifade wins against the bots (Easy 1, Medium 2, Hard 4, Professional 10 points)",
                     "a:maze": "Mazelock duels won", "a:tri": "Trifade duels won",
-                    "kart": "Best Karting score (%) on any circuit"})
+                    "kart": "Best Karting score (%) on any circuit",
+                    "hoops": "Hoops wins against the bots (Club 1, Regional 2, National 4, Professional 10 points)",
+                    "hours": "Hours with Rubenium since the 10.0 reset"})
 
 
 def leader_value(kind: str, row: dict) -> tuple:
@@ -41137,7 +41273,11 @@ def leader_value(kind: str, row: dict) -> tuple:
         return f"{v}%", TEXT
     if kind == "streak":
         return tr("{n} days", n=v), TEXT
-    if kind == "hours":
+    if kind == "hours":                                 # 10.0.3: hours and minutes (it showed whole hours only)
+        mins = row.get("mins")
+        if mins is not None:
+            m = int(mins)
+            return (f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"), TEXT
         return f"{v} h", TEXT
     return str(v), TEXT
 
@@ -42941,7 +43081,10 @@ def paint_name_tags(p: QPainter, x: float, cy: float, ctx, name: str, admin: boo
 
 TITLE_NAMES = {"coins": "RICH", "worth": "VALUE", "level": "LEVEL", "hours": "HOURS", "badges": "BADGES",
                "streak": "STREAK", "blocks": "BLOCKBLAST", "wave": "WAVE", "tap": "BEAT TAP", "park": "PARKING",
-               "memory": "MEMORY", "flip": "COINFLIP", "golf": "GOLF"}      # 5.5: coinflip and golf wins
+               "memory": "MEMORY", "flip": "COINFLIP", "golf": "GOLF",      # 5.5: coinflip and golf wins
+               # 10.0.3: the newer modes (top 3 of their board, the same as the server's rb_title_kinds)
+               "kart": "KARTING", "hoops": "HOOPS", "maze": "MAZELOCK", "tri": "TRIFADE", "ships": "BATTLESHIPS",
+               "c4": "CONNECT 4", "cups": "CUP GAME", "arena": "DUELS", "horses": "HORSE RACING"}
 RANK_COLOURS = {1: ("#FFE9A8", "#E8B13A", "#B87A16"), 2: ("#FFFFFF", "#C9D2DC", "#8E9AA8"),
                 3: ("#FFD2A8", "#C8783A", "#8A4A1E")}
 
@@ -43056,12 +43199,22 @@ class TitleChips(QWidget):
 
 
 class Ticker(QTimer):
-    """Redraws a widget a few times a second while it shows something that moves (a frame, a tag, a banner)."""
+    """Redraws a widget a few times a second while it shows something that moves (a frame, a tag, a banner).
+    10.0.3: never faster than 80 ms, and only while some of it is really on screen (not scrolled away)."""
 
     def __init__(self, widget, ms: int = 80) -> None:
         super().__init__(widget)
-        self.setInterval(ms)
-        self.timeout.connect(widget.update)
+        self._w = widget
+        self.setInterval(max(80, int(ms)))
+        self.timeout.connect(self._beat)
+
+    def _beat(self) -> None:
+        try:
+            w = self._w
+            if w.isVisible() and not w.visibleRegion().isEmpty():
+                w.update()
+        except RuntimeError:
+            self.stop()
 
 
 def friend_game_name(game: str) -> str:
@@ -43124,6 +43277,12 @@ class PlayerRow(QWidget):
     def mouseReleaseEvent(self, e) -> None:
         if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
             self.page.open_profile(self.info["username"])
+
+    def moves(self) -> bool:
+        """Its frame or a tag it wears moves (10.0.3: the others are never redrawn by the clock)."""
+        look = self.ctx.econ.look_of(self.info.get("username", ""))
+        titles = look.get("titles") if isinstance(look.get("titles"), list) else []
+        return any(look_moves(str(x or "")) for x in [look.get("frame"), look.get("tag")] + list(titles))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
@@ -43475,8 +43634,8 @@ def profile_numbers(prof: dict, width: int) -> QWidget:
     st = prof.get("stats") or {}
     bet, won = int(st.get("bet") or 0), int(st.get("won") or 0)
     seen = tr("Online") if prof.get("online") else (ago_text(prof.get("seen")) or "—")
-    return Numbers([
-            (played_text(int(prof.get("minutes") or 0)), tr("Played")), (seen, tr("Last Seen")),
+    return Numbers([                                    # 10.0.3: the twelve that matter (each game's own count is
+            (played_text(int(prof.get("minutes") or 0)), tr("Played")), (seen, tr("Last Seen")),   # on its leaderboard)
             (int(st.get("friends") or 0), tr("Friends")),
             (int(st.get("items") or 0), tr("Items")), (coins_text(int(st.get("worth") or 0)), tr("Collection Worth")),
             (int(st.get("badges") or 0), tr("Badges")),
@@ -43484,16 +43643,7 @@ def profile_numbers(prof: dict, width: int) -> QWidget:
             (int(st.get("trades") or 0), tr("Trades")),
             (int(st.get("rounds") or 0), tr("Casino Bets")), (coins_text(int(st.get("best") or 0)), tr("Best Win")),
             (("+" if won >= bet else "−") + coins_text(abs(won - bet)), tr("Casino Result"),
-             "#5BE08A" if won >= bet else "#FF7A7A"),
-            (int(st.get("mini") or 0), tr("Beat Tap")), (int(st.get("park") or 0), tr("Parking")),
-            (int(st.get("spins") or 0), tr("Free Spins")),
-            (f"{coins_text(int(st.get('wave') or 0))} m", tr("Wave Rush best"), "#7FE8FF"),     # 5.13: records
-            (int(st.get("flip") or 0), tr("Coinflips won")), (int(st.get("golf") or 0), tr("Golf games")),
-            (int(st.get("c4") or 0), tr("Connect 4 wins")), (int(st.get("cups") or 0), tr("Cups won")),
-            (int(st.get("ships") or 0), tr("Battleships wins")),   # 9.1
-            (int(st.get("insane") or 0), tr("Professional bots beaten"), "#FF7AD9"),
-            (int(st.get("arena") or 0), tr("Duels won")), (coins_text(int(st.get("horses") or 0)), tr("Best horse win")),
-            (coins_text(int(st.get("skill") or 0)), tr("Mini game coins"))], width)   # 9.2: trophies only in their tab
+             "#5BE08A" if won >= bet else "#FF7A7A")], width)
 
 
 class FriendsPage(Page):
@@ -43508,14 +43658,24 @@ class FriendsPage(Page):
         self._poll.setInterval(10000)                 # live: hours, coins, online, trades
         self._poll.timeout.connect(self.refresh)
         self._anim = QTimer(self)                     # frames and tags that move, in the lists
-        self._anim.setInterval(90)
-        self._anim.timeout.connect(self._redraw_rows)
+        self._anim.setInterval(100)
+        self._anim.timeout.connect(self._animate_rows)
         ctx.econ.looks_changed.connect(self._redraw_rows)
         self._build()
 
     def _redraw_rows(self) -> None:
         for row in self.findChildren(PlayerRow):
             row.update()
+
+    def _animate_rows(self) -> None:
+        """10.0.3: only the rows on screen whose frame or tag moves (every row of every user was redrawn ten times a
+        second, which made a long list lag)."""
+        for row in self.findChildren(PlayerRow):
+            try:
+                if row.isVisible() and row.moves() and not row.visibleRegion().isEmpty():
+                    row.update()
+            except RuntimeError:
+                pass
 
     def _redo(self) -> None:
         if self.ctx.window.showing("friends") and self.ctx.window.expanded:
@@ -43543,14 +43703,18 @@ class FriendsPage(Page):
             ctx.social_edit = True
             ctx.reload_page()
         edit.clicked.connect(open_edit)
+        view = Button(tr("View my profile"), "ghost", 30, icon="eye")    # 10.0.3: your profile as others see it
+        view.setToolTip(tr("Your profile exactly as other players see it"))
+        view.clicked.connect(lambda: self.open_profile(ctx.online.username()))
         songs = Button(tr("Songs"), "ghost", 30, icon="note")
 
         def open_songs() -> None:
             pass
             ctx._hist = HistoryWindow(ctx)
         songs.clicked.connect(open_songs)
-        line.addWidget(edit, 1)
-        line.addWidget(songs, 1)
+        line.addWidget(edit, 4)
+        line.addWidget(view, 4)
+        line.addWidget(songs, 3)
         self.lay.addLayout(line)
         build_activity(self, self.lay)               # 4.0: everything waiting for you, in one place
         tab = int(getattr(ctx, "social_tab", 0) or 0)
@@ -43604,10 +43768,18 @@ class FriendsPage(Page):
         others = [r for r in rows if r.get("username") not in known and not r.get("me")]
         if not others:
             return self.lay.addWidget(Label(tr("Nobody else yet"), 11, TEXT_DIM))
-        self.lay.addWidget(Label(tr("1 user. Click it to see their profile.") if len(others) == 1 else
-                                tr("{n} users. Click one to see their profile.", n=len(others)), 10.5, TEXT_DIM))
-        for info in others:
+        every = bool(getattr(ctx, "social_all", False))
+        cut = len(others) if every else 10                 # 10.0.3: the last ones online first, the rest on demand
+        for info in others[:cut]:
             self.lay.addWidget(PlayerRow(self, info))
+        if len(others) > 10:
+            more = Button(tr("Show fewer") if every else tr("Show {n} more", n=len(others) - cut), "quiet", 26)
+
+            def toggle() -> None:
+                ctx.social_all = not every
+                ctx.reload_page()
+            more.clicked.connect(toggle)
+            self.lay.addWidget(more, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def _duel(self, name: str) -> None:
         """3.2: no more invitations: open the Mini Golf lobby (open a match there and your friend joins it)."""
@@ -43852,6 +44024,9 @@ class FriendsPage(Page):
             self.lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
             return ctx.online.ask("rb_profile", {"name": name}, self._got_profile)
         prof = data.get("profile") or {}
+        if prof.get("me"):                                 # 10.0.3: your own profile, as everyone else sees it
+            self.lay.addWidget(Label(tr("This is your profile as other players see it."), 11, TEXT_DIM,
+                                     wrap_w=self.W))
         self.lay.addWidget(ProfileCard(ctx, prof, self.W))
         badges = list(prof.get("badges") or [])
         owned = set(badges)
@@ -43883,7 +44058,7 @@ class FriendsPage(Page):
                 self.lay.addWidget(Label(tr("Hidden by this user"), 11, TEXT_FAINT))
             else:
                 pass
-                for row in (songs.get("rows") or [])[:10]:
+                for row in (songs.get("rows") or [])[:5]:          # 10.0.3: the last five
                     self.lay.addWidget(HistoryRow(row, self.W))
 
     PERKS = [("users", "Chat", "Send messages"), ("swap", "Trading", "Swap items and coins"),
@@ -43897,15 +44072,13 @@ class FriendsPage(Page):
         state = prof.get("state")
         if prof.get("friend"):
             self.lay.addWidget(Label("✓ " + tr("You are friends"), 12, "#3DDC84", bold=True))
-            acts = [(tr("Message"), "users"), (tr("Mini Golf"), "shield"), (tr("Trade"), "chip"), (tr("Gift a Case"), "gift")]
-            grid = NavTiles(acts, -1, select=False)
+            acts = [(tr("Message"), "users"), (tr("Trade"), "chip"), (tr("Gift a Case"), "gift")]   # 10.0.3: no golf tile
+            grid = NavTiles(acts, -1, select=False, per_row=3)
 
             def act(i: int) -> None:
                 if i == 0:
                     open_chat(ctx, name)
                 elif i == 1:
-                    self._duel(name)
-                elif i == 2:
                     self.ask_trade(name)
                 else:
                     ctx.shop_tab, ctx.shop_case = 3, None
@@ -43926,10 +44099,11 @@ class FriendsPage(Page):
         card.setStyleSheet(f"background: rgba(255,255,255,0.04); border-radius: {S(12)}px;")
         cl = vbox(card, 6, (12, 10, 12, 12))
         title = {"asks": tr("{name} wants to be your friend", name=name),
-                 "asked": tr("Friend request sent to {name}", name=name)}.get(state, tr("Add {name} as a friend to:", name=name))
+                 "asked": tr("Friend request sent to {name}", name=name)}.get(state, tr("Add {name} as a friend", name=name))
         cl.addWidget(Label(title, 12.5, TEXT, bold=True, wrap_w=self.W - S(24)))
-        for icon, head, text in self.PERKS:
-            cl.addWidget(PerkRow(icon, tr(head), tr(text), self.W - S(24)))
+        if state not in ("asks", "asked"):                 # 10.0.3: one line, not a list of six perks
+            cl.addWidget(Label(tr("Friends can chat, trade, send gifts and see each other's full profile."), 11, TEXT_DIM,
+                               wrap_w=self.W - S(24)))
         if state == "asks":
             b = Button(tr("Accept Friend"), "primary", 34)
             b.clicked.connect(lambda: self.act("rb_friend_add", name, lambda _ok: self.open_profile(name)))
@@ -51833,7 +52007,10 @@ class PlayHistory(RaceHistory):
             q["streak"] = max(q["streak"], q["cur"])
         self.games = sorted(games.values(), key=lambda q: -q["n"])[:16]
         self.hover = self.hover_day = self.hover_g = None
-        self.setFixedHeight(self._layout())
+        h = self._layout()
+        if h != self.height():
+            self.setFixedHeight(h)
+            refit_scroll(self)          # 10.0.3: it grows when the rounds arrive: the page grows too (it overlapped)
         self.update()
 
     # ---- geometry ----------------------------------------------------------------------------------------------------
@@ -53589,6 +53766,68 @@ def skill_pay(ctx, game: str, key, factor: float = 1.0) -> int:
     except Exception:  # noqa: BLE001
         m = 1.0
     return scaled(int(round(SKILL_PAY.get(game, {}).get(key, 0) * factor)), m)
+
+
+# 10.0.3: free games (mini games, skill games against the bots) share one allowance an hour and one a day, bigger at
+# a higher casino rank (the server's rb_free_caps). These are the calls that can pay from it.
+FREE_RPCS = {"rb_timing", "rb_cups", "rb_colour", "rb_sfx", "rb_c4_move", "rb_bg_move", "rb_mini_finish", "rb_park_finish",
+             "rb_tap_finish", "rb_mem_flip", "rb_mg_pay", "rb_golf_solo_shot", "rb_wave_finish", "rb_blocks_finish",
+             "rb_sweep_open"}
+
+
+def free_check_soon(ctx, delay_ms: int = 1200) -> None:
+    """Ask the server what is left of the free-game allowance, once things settle (one ask for a burst of moves)."""
+    t = getattr(ctx, "_free_timer", None)
+    if t is None:
+        t = ctx._free_timer = QTimer()
+        t.setSingleShot(True)
+        t.timeout.connect(lambda: free_check(ctx))
+    t.start(delay_ms)
+
+
+def free_check(ctx) -> None:
+    if not ctx.online.logged_in():
+        return
+
+    def got(ok: bool, data) -> None:
+        if not ok or not isinstance(data, dict):
+            return
+        before = getattr(ctx, "free_state", None) or {}
+        ctx.free_state = dict(data, _at=time.monotonic())
+        cap, left = int(data.get("hour_cap") or 0), int(data.get("left") or 0)
+        if cap > 0 and left <= 0 and int(before.get("left", 1) or 0) > 0:       # it just ran out: say so once
+            ctx.toast(free_left_text(ctx)[0], "warn")
+        try:
+            for w in QApplication.topLevelWidgets():
+                for g in w.findChildren(Game):
+                    if g.FREE and g.isVisible():
+                        g.update()
+        except RuntimeError:
+            pass
+    ctx.online.ask("rb_free_state", {}, got)
+
+
+def free_left_text(ctx) -> tuple:
+    """(text, colour) for what is left of the free-game coins, or ("", "") when unknown or unlimited."""
+    st = getattr(ctx, "free_state", None)
+    if not isinstance(st, dict) or int(st.get("hour_cap") or 0) <= 0 and int(st.get("day_cap") or 0) <= 0:
+        return "", ""
+    age = int(time.monotonic() - float(st.get("_at") or 0))
+    hour, day = int(st.get("hour_left") or 0), int(st.get("day_left") or 0)
+    if int(st.get("hour_cap") or 0) <= 0:
+        hour = day
+    if int(st.get("day_cap") or 0) <= 0:
+        day = hour
+    if min(hour, day) <= 0:
+        wait = int((st.get("day_resets") if day <= 0 else st.get("hour_resets")) or 0) - age
+        if wait <= 0:
+            return "", ""
+        mins = (wait + 59) // 60
+        when = f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} min"
+        return tr("Free game coins used up: more in {t}", t=when), "#FFB25B"
+    if day <= hour:
+        return tr("{n} free game coins left today", n=coins_text(day)), TEXT_FAINT
+    return tr("{n} free game coins left this hour", n=coins_text(hour)), TEXT_FAINT
 
 
 def tier_info(ctx) -> dict:
@@ -55398,8 +55637,8 @@ class StatsPage(Page):
         add_play_history(self, lay, name)
         lay.addWidget(profile_numbers(prof, self.W))
         for key, title in (("trades", tr("Last 3 Trades")), ("cases", tr("Last 3 Cases")), ("spins", tr("Last 3 Spins")),
-                           ("bets", tr("Last 30 Bets"))):
-            rows = hist.get(key) or []
+                           ("bets", tr("Last 10 Bets"))):
+            rows = (hist.get(key) or [])[:10]                  # 10.0.3: ten bets, not thirty
             lay.addWidget(heading(title))
             if not rows:
                 lay.addWidget(Label(tr("Nothing yet"), 11, TEXT_FAINT))
@@ -56986,8 +57225,10 @@ class FlipStage(QWidget):
         p.setFont(font(12.5, QFont.Weight.ExtraBold))
         line = QRectF(r.left(), r.top() + S(135), r.width(), S(22))
         if state == "locked" and (searching or join_left > 0):
-            p.setPen(QColor("#FFB16B"))
-            p.drawText(line, int(Qt.AlignmentFlag.AlignCenter), bot_phase_text(f, elapsed))
+            p.setPen(QColor("#FFB16B"))                   # 10.0.3: under the two seats, never across them
+            p.setFont(font(11.5, QFont.Weight.ExtraBold))
+            p.drawText(QRectF(r.left() + S(10), r.top() + S(166), r.width() - S(20), S(20)), int(Qt.AlignmentFlag.AlignCenter),
+                       bot_phase_text(f, elapsed))
         elif state == "locked" and count_left > 0:          # 4.2: the bot joined: 3, 2, 1
             k = count_left - math.floor(count_left)
             p.setPen(QColor(ui.accent))
@@ -57135,9 +57376,7 @@ def bot_phases(f: dict, elapsed: float) -> tuple:
 def bot_phase_text(f: dict, elapsed: float) -> str:
     found, join, count = bot_phases(f, elapsed)
     if found > 0 or (join > 0 and not f.get("b")):
-        if found > 12:                                   # 9.2: big flips take the bots a while (up to 2 min)
-            return tr("Big flip: bots take up to 2 min to find these items ({t})", t=jp_clock(found))
-        return tr("Searching for a bot…")
+        return tr("A bot is searching for items…")       # 10.0.3: no countdown (it looked fake), short enough to fit
     if join > 0:
         return tr("{name} is choosing items…", name=show_name(f, "b"))
     if count > 0:
@@ -62623,19 +62862,22 @@ class FxOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setGeometry(screen.geometry())
-        self.fx: list = []                       # [start, duration, paint(p, k, now), done]
+        self.fx: list = []                       # [start, duration, paint(p, k, now), done, area]
+        self._dirty = None                       # 10.0.3: what was drawn last frame (only that is redrawn)
         self.shake = (0.0, 0.0, 0.0)             # (start, length, strength)
         self._t = QTimer(self)
         self._t.setTimerType(Qt.TimerType.PreciseTimer)
         self._t.setInterval(16)
         self._t.timeout.connect(self._step)
 
-    def add(self, duration: float, painter, done=None, delay: float = 0.0) -> None:
+    def add(self, duration: float, painter, done=None, delay: float = 0.0, area=None) -> None:
+        """area: where the effect draws (a QRectF, or area(k, now) -> QRectF). With it, only that part of the screen
+        is redrawn each frame (10.0.3: the whole screen was, which made the flight and the sparks stutter)."""
         if no_motion():                          # 10.0 DEV sandbox: no effects, what comes after happens at once
             if done is not None:
                 QTimer.singleShot(0, done)
             return
-        self.fx.append([time.monotonic() + delay, duration, painter, done])
+        self.fx.append([time.monotonic() + delay, duration, painter, done, area])
         if not self.isVisible():
             self.show()
             self.raise_()
@@ -62663,7 +62905,27 @@ class FxOverlay(QWidget):
             self.hide()
             self.deleteLater()
             return
-        self.update()
+        box = QRectF()
+        for start, dur, _painter, _done, area in self.fx:
+            if now < start:
+                continue
+            if area is None:
+                box = None                       # an effect that does not say where it draws: everything
+                break
+            try:
+                r = area(max(0.0, min(1.0, (now - start) / max(0.001, dur))), now) if callable(area) else area
+            except Exception:  # noqa: BLE001
+                box = None
+                break
+            box = box.united(QRectF(r)) if not box.isEmpty() else QRectF(r)
+        if box is None:
+            self._dirty = None
+            return self.update()
+        rect = box.toAlignedRect().adjusted(-3, -3, 3, 3)
+        todo = rect if self._dirty is None else rect.united(self._dirty)
+        self._dirty = rect
+        if not todo.isEmpty():
+            self.update(todo)
 
     def local(self, pt: QPoint) -> QPointF:
         return QPointF(self.mapFromGlobal(pt))
@@ -62672,7 +62934,7 @@ class FxOverlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         now = time.monotonic()
-        for start, dur, painter, _done in list(self.fx):
+        for start, dur, painter, _done, _area in list(self.fx):
             if now < start:
                 continue
             k = max(0.0, min(1.0, (now - start) / max(0.001, dur)))
@@ -62739,7 +63001,8 @@ def spark_burst(fx: FxOverlay, at: QPointF, colour: QColor, n: int = 26, reach: 
             p.setBrush(c)
             p.drawEllipse(QPointF(at.x() + math.cos(ang) * d, at.y() + math.sin(ang) * d + k * k * S(30)),
                           S(size) * (1 - k * 0.5), S(size) * (1 - k * 0.5))
-    fx.add(dur, paint, delay=delay)
+    far = S(reach) + S(8)
+    fx.add(dur, paint, delay=delay, area=QRectF(at.x() - far, at.y() - far, 2 * far, 2 * far + S(30)))
 
 
 def ring_wave(fx: FxOverlay, at: QPointF, colour: QColor, reach: float = 220.0, dur: float = 0.7, delay: float = 0.0) -> None:
@@ -62748,7 +63011,8 @@ def ring_wave(fx: FxOverlay, at: QPointF, colour: QColor, reach: float = 220.0, 
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(alpha(colour, 0.85 * (1 - k)), S(4) * (1 - k) + 1))
         p.drawEllipse(at, r, r * 0.55)
-    fx.add(dur, paint, delay=delay)
+    far = S(20) + S(reach) + S(8)
+    fx.add(dur, paint, delay=delay, area=QRectF(at.x() - far, at.y() - far * 0.55, 2 * far, 2 * far * 0.55))
 
 
 # ================================================================ the banner
@@ -63868,16 +64132,14 @@ def _make_class():
             self.update()
 
         # -------------------------------------------------------------- in and out
-        def open(self) -> None:
-            """Drop down from the top of the screen."""
+        def prepare(self) -> None:
+            """10.0.3: the slow part of opening (making the page, a picture of it, the window itself), done before
+            anything moves. It used to run in the middle of the ball's arrival and the drop, which froze them."""
             self.phase = "dropping"
             self.expanded = True
-            self.ctx.cfg["card_open"] = True
             self._place()
             self.morph.jump(1.0)
             self.chrome.jump(1.0)
-            self._anim_in = self._anim_pick()
-            self.drop.setEasingCurve(QEasingCurve.Type.Linear if self._anim_in else QEasingCurve.Type.OutBack)
             self.drop.jump(0.0)
             self._layout_body()
             self.body.show()
@@ -63886,10 +64148,34 @@ def _make_class():
                 sa, page, _ = self._ensure_page(key)
                 page.on_show()
             self._layout_body()
-            self._pm = snapshot(self.body)
+            doors = self.ctx.door_mode() if hasattr(self.ctx, "door_mode") else None
+            self._pm = None if doors else snapshot(self.body)     # (the doors hide the page: no picture needed)
+            self._comp = None
+            self.body.hide()
+            try:
+                self.winId()                                   # the window is made now, not on its first frame
+            except RuntimeError:
+                pass
+            self._prepared = True
+
+        def open(self) -> None:
+            """Drop down from the top of the screen."""
+            if not getattr(self, "_prepared", False):
+                self.prepare()
+            self._prepared = False
+            self.phase = "dropping"
+            self.expanded = True
+            self.ctx.cfg["card_open"] = True
+            self._anim_in = self._anim_pick()
+            self.drop.setEasingCurve(QEasingCurve.Type.Linear if self._anim_in else QEasingCurve.Type.OutBack)
+            self.drop.jump(0.0)
             self._stage_mode = self.ctx.door_mode() if hasattr(self.ctx, "door_mode") else None
             if self._stage_mode:                           # 5.0: the doors are shut while it drops, nothing shows
                 self._pm = door_pixmap(self.body.size(), ui.accent)
+            elif self._pm is None:
+                self.body.show()
+                self._pm = snapshot(self.body)
+            self._comp = None
             self.body.hide()
             self.show()
             if win.IS_WIN:
@@ -63930,13 +64216,14 @@ def _make_class():
                 self._was_down = True
                 self._watch.start()
                 sfx.play("on")
-                shake(self, 5.0, 300)
+                self._comp = None
+                shake(self, 3.0, 220)                          # 10.0.3: a lighter landing (it shook the whole screen)
                 fx = getattr(self.ctx, "_fx", None)
                 if fx is not None:
                     try:
                         c = self.mapToGlobal(self._card_rect().center().toPoint())
                         bottom = QPoint(c.x(), self.mapToGlobal(self._card_rect().bottomLeft().toPoint()).y())
-                        spark_burst(fx, fx.local(bottom), ui.accent, n=34, reach=180)
+                        spark_burst(fx, fx.local(bottom), ui.accent, n=16, reach=150)
                     except RuntimeError:
                         pass
             elif self.phase == "stowing":
@@ -63963,6 +64250,7 @@ def _make_class():
             self.drawer.close_now()
             self._watch.stop()
             self._pm = snapshot(self.body)
+            self._comp = None
             self.body.hide()
             self.expanded = False
             self.ctx.cfg["card_open"] = False
@@ -64086,6 +64374,7 @@ def _make_class():
             for page in self.each_page():
                 page.on_hide()
             self._pm = snapshot(self.body)
+            self._comp = None
             self.body.hide()
             self.phase = "leaving"
             self.expanded = False
@@ -64098,14 +64387,14 @@ def _make_class():
             if self.phase == "stowing":
                 self.phase = "stowed"
                 self.hide()
-                self._pm = None
+                self._pm = self._comp = None
                 return self._show_stowed_ball()
             if self.phase != "leaving":
                 return
             self.phase = "hidden"
             self.hide()
             self.ball.hide()
-            self._pm = None
+            self._pm = self._comp = None
             for key in list(self.pages):
                 self._drop_page(key)
             then, self._leave_then = self._leave_then, None
@@ -64134,6 +64423,13 @@ def _make_class():
                     p.setClipping(False)
             shape, radius = self._shape()
             level = self.ctx.glow_level()
+            if self.phase == "dropping" and self._pm is not None:     # 10.0.3: one ready picture a frame
+                comp = self._comp_pm(True)
+                if comp is not None:
+                    paint_halo(p, self.ctx, shape, radius, level, self.devicePixelRatioF())
+                    p.drawPixmap(QPointF(round(shape.left()), round(shape.top())), comp)
+                    paint_edge(p, self.ctx, shape, radius, level)
+                    return
             path = paint_shape(p, self.ctx, shape, radius, level, self.devicePixelRatioF())
             th = self.ctx.theme()
             if th["layers"] or self._sparks or ui.accent2 is not None:
@@ -64154,10 +64450,61 @@ def _make_class():
                 p.restore()
             paint_edge(p, self.ctx, shape, radius, level)
 
+        def _comp_pm(self, pattern: bool = False):
+            """10.0.3: the banner as one picture (the glass, the theme pattern when asked, the picture of the page,
+            with its round corners), made once per move. Each frame of a drop or a lift is then one plain copy
+            instead of a full redraw with a clip (that was the jitter)."""
+            if self._pm is None:
+                return None
+            key = (id(self._pm), pattern, ui.accent.rgba())
+            got = getattr(self, "_comp", None)
+            if got is not None and got[0] == key:
+                return got[1]
+            from PyQt6.QtGui import QPixmap
+            m = self._max_l
+            dpr = self.devicePixelRatioF()
+            pm = QPixmap(max(1, int(math.ceil(m.width() * dpr))), max(1, int(math.ceil(m.height() * dpr))))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            box = QRectF(0, 0, m.width(), m.height())
+            r = S(ui.radius)
+            path = QPainterPath()
+            path.addRoundedRect(box, r, r)
+            grad = QLinearGradient(box.topLeft(), box.bottomLeft())
+            grad.setColorAt(0.0, ui.bg_top)
+            grad.setColorAt(1.0, ui.bg_bottom)
+            q.fillPath(path, grad)
+            tint = QLinearGradient(box.topLeft(), QPointF(0, min(box.height(), S(110))))
+            tint.setColorAt(0.0, alpha(ui.accent, 0.08))
+            tint.setColorAt(1.0, alpha(ui.accent, 0.0))
+            q.fillPath(path, tint)
+            q.setClipPath(path)
+            th = self.ctx.theme()
+            if pattern and (th["layers"] or ui.accent2 is not None):
+                tp = extras.theme_pattern(th, int(m.width()), int(m.height()), self._accent_to, dpr, ui.scale, S(160))
+                if tp is not None:
+                    q.drawPixmap(QPointF(0, 0), tp)
+            q.drawPixmap(QPointF(0, 0), self._pm)
+            q.end()
+            self._comp = (key, pm)
+            return pm
+
         def _banner(self, p: QPainter, m: QRectF, opacity: float) -> None:
             pass
             p.setOpacity(max(0.0, opacity))
-            path = paint_shape(p, self.ctx, m, S(ui.radius), self.ctx.glow_level() * opacity, self.devicePixelRatioF())
+            radius = S(ui.radius)
+            comp = self._comp_pm()
+            if comp is not None:                            # 10.0.3: the ready picture, copied (scaled only if asked)
+                paint_halo(p, self.ctx, m, radius, self.ctx.glow_level() * opacity, self.devicePixelRatioF())
+                if abs(m.width() - self._max_l.width()) < 0.5 and abs(m.height() - self._max_l.height()) < 0.5:
+                    p.drawPixmap(QPointF(round(m.left()), round(m.top())), comp)
+                else:
+                    p.drawPixmap(m, comp, QRectF(comp.rect()))
+                p.setOpacity(1.0)
+                return
+            path = paint_shape(p, self.ctx, m, radius, self.ctx.glow_level() * opacity, self.devicePixelRatioF())
             if self._pm is not None:
                 p.save()
                 p.setClipPath(path)
@@ -64169,11 +64516,8 @@ def _make_class():
             """Lifts, shrinks very slightly and fades: no spinning."""
             k = self.suck.level
             m = self._max_l
-            s = 1.0 - 0.04 * k
-            lift = S(70) * k * k
-            w, h = m.width() * s, m.height() * s
-            box = QRectF(m.center().x() - w / 2, m.top() - lift + (m.height() - h) * 0.15, w, h)
-            self._banner(p, box, 1.0 - k)
+            lift = S(70) * k * k                             # 10.0.3: lifts and fades, never resized (no jitter)
+            self._banner(p, m.translated(0, -lift), 1.0 - k)
 
         def _anim_pick(self):
             """6.9: the animation you wear, when it is yours and has not bugged out: (design, finish) or None."""
@@ -64261,10 +64605,7 @@ def _make_class():
                     p.setClipping(False)
             e = min(1.0, k / 0.72)
             e = e * e * (3 - 2 * e)
-            s = 1.0 - 0.06 * e
-            w, h = m.width() * s, m.height() * s
-            box = QRectF(m.center().x() - w / 2, m.top() - S(110) * e * e + (m.height() - h) * 0.3, w, h)
-            self._banner(p, box, (1.0 - e) ** 1.2)
+            self._banner(p, m.translated(0, -S(110) * e * e), (1.0 - e) ** 1.2)     # 10.0.3: never resized
             if k > 0.55:
                 r_k = _e3_safe((k - 0.55) / 0.45)
                 hole = QPointF(m.center().x(), m.top() + S(30))
@@ -64329,13 +64670,23 @@ def fly_up(ctx, main, then) -> None:
             p.drawEllipse(tp, r, r)
         s = 1.0 + 0.25 * math.sin(k * math.pi) - 0.35 * k * k
         fx.paint_ball(p, pos, d * s)
-    fx.add(0.72, paint, done=lambda: _arrived(ctx, fx, QPointF(geo.width() / 2, 0), then))
-    spark_burst(fx, start, ui.accent, n=18, reach=70, dur=0.5)
+
+    def area(k: float, _now: float) -> QRectF:
+        e = k * k * (3 - 2 * k)
+        q = 1 - e                                   # where paint() is about to put the ball
+        now_at = QPointF(q * q * start.x() + 2 * q * e * mid.x() + e * e * top.x(),
+                         q * q * start.y() + 2 * q * e * (start.y() * 0.35 + mid.y() * 0.65) + e * e * top.y())
+        pts = [tp for tp, _tt in trail] + [now_at, start if not trail else now_at]
+        xs, ys = [q.x() for q in pts], [q.y() for q in pts]
+        g = d * 0.8 + S(GLOW)                       # the ball, its glow and its streak
+        return QRectF(min(xs) - g, min(ys) - g, max(xs) - min(xs) + 2 * g, max(ys) - min(ys) + 2 * g)
+    fx.add(0.72, paint, done=lambda: _arrived(ctx, fx, QPointF(geo.width() / 2, 0), then), area=area)
+    spark_burst(fx, start, ui.accent, n=12, reach=70, dur=0.5)
 
 
 def _arrived(ctx, fx, at, then) -> None:
     ring_wave(fx, at + QPointF(0, S(4)), ui.accent, reach=260, dur=0.6)
-    spark_burst(fx, at + QPointF(0, S(8)), ui.accent, n=30, reach=160, dur=0.7)
+    spark_burst(fx, at + QPointF(0, S(8)), ui.accent, n=16, reach=160, dur=0.7)
 
     def flash(p: QPainter, k: float, _now: float) -> None:
         g = QRadialGradient(at, S(420))
@@ -64344,7 +64695,7 @@ def _arrived(ctx, fx, at, then) -> None:
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(g)
         p.drawEllipse(at, S(420), S(240))
-    fx.add(0.45, flash)
+    fx.add(0.45, flash, area=QRectF(at.x() - S(424), at.y() - S(244), S(848), S(488)))
     then()
 
 
@@ -64371,14 +64722,21 @@ def float_down(ctx, main, then) -> None:
         y = start.y() + (end.y() - start.y()) * e
         appear = min(1.0, k / 0.25)
         fx.paint_ball(p, QPointF(x, y), d * (0.55 + 0.45 * appear), appear)
-        if int(now * 30) % 2 == 0:
-            pass
 
     def landed() -> None:
         ring_wave(fx, end, ui.accent, reach=90, dur=0.45)
-        spark_burst(fx, end, ui.accent, n=16, reach=60, dur=0.45)
+        spark_burst(fx, end, ui.accent, n=10, reach=60, dur=0.45)
         then()
-    fx.add(0.85, paint, done=landed)
+    far = d + S(GLOW) + S(18)
+    path_box = QRectF(min(start.x(), end.x()) - far, min(start.y(), end.y()) - far,
+                      abs(end.x() - start.x()) + 2 * far, abs(end.y() - start.y()) + 2 * far)
+
+    def area(k: float, _now: float) -> QRectF:
+        e = 1 - (1 - k) ** 3                         # around where the ball is now (the path is a long way)
+        x = start.x() + (end.x() - start.x()) * e
+        y = start.y() + (end.y() - start.y()) * e
+        return QRectF(x - far, y - far, 2 * far, 2 * far).intersected(path_box)
+    fx.add(0.85, paint, done=landed, area=area)
 
 
 # ==================================================================================================
@@ -67827,8 +68185,8 @@ def draw_glow(p: QPainter, shape: QRectF, radius: float, level: float, dpr: floa
     p.setOpacity(old)
 
 
-def paint_shape(p: QPainter, ctx, shape: QRectF, radius: float, level: float, dpr: float) -> QPainterPath:
-    """Glow + dark glass body. Returns the body path (for clipping content)."""
+def paint_halo(p: QPainter, ctx, shape: QRectF, radius: float, level: float, dpr: float) -> None:
+    """The glow around a card (paint_shape without the glass)."""
     if ctx.cfg["halo"]:
         power = GLOW_POWER[ctx.cfg["glow_power"] if 0 <= ctx.cfg["glow_power"] < 3 else 1]
         power = max(1.0, power)                             # two strengths: normal and strong
@@ -67838,6 +68196,11 @@ def paint_shape(p: QPainter, ctx, shape: QRectF, radius: float, level: float, dp
         extra = ctx.theme().get("glow", 1.0) - 1.0          # richer themes get a stronger halo
         if extra > 0.01:
             draw_glow(p, shape, radius, level * extra, dpr)
+
+
+def paint_shape(p: QPainter, ctx, shape: QRectF, radius: float, level: float, dpr: float) -> QPainterPath:
+    """Glow + dark glass body. Returns the body path (for clipping content)."""
+    paint_halo(p, ctx, shape, radius, level, dpr)
     path = QPainterPath()
     path.addRoundedRect(shape, radius, radius)
     grad = QLinearGradient(shape.topLeft(), shape.bottomLeft())
@@ -72231,6 +72594,11 @@ class App(QObject):
                     ow.current = focus
                 self.online_mode = True
                 self.window = ow
+                try:                                       # 10.0.3: the page is made now, while nothing moves,
+                    ow.prepare()                           # not in the middle of the flight and the drop
+                except Exception:  # noqa: BLE001
+                    log.exception("online menu could not be made ahead")
+                    ow._prepared = False
                 fly_up(self, main, drop)
             except Exception:  # noqa: BLE001
                 log.exception("entering online mode failed")
