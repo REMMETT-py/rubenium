@@ -24924,7 +24924,7 @@ class SettingsPage(StylePart, Page):
             r_ui.released.connect(lambda _v: sfx.play("on"))
             lay.addWidget(r_ui)
             lay.addWidget(heading(tr("Karting and Hoops")))
-            for key, label, dflt in (("vol_fx", tr("Game effects"), 40), ("vol_amb", tr("Crowd and engines"), 60)):
+            for key, label, dflt in (("vol_fx", tr("Game effects"), 40), ("vol_amb", tr("Karting engines"), 60)):
                 rr = SliderRow(label, 0, 100, cfg[key], 5, dflt, pct, label_w=120)
                 rr.changed.connect(lambda v, key=key: (cfg.__setitem__(key, int(v)), KartAudio.levels(cfg)))
                 lay.addWidget(rr)
@@ -57730,17 +57730,17 @@ HELP = {
         "off. A charged pass goes by itself after a moment, and the shot meter never waits for ever.",
         "Keep the ball moving: stand still with it, or charge a pass too long, and a defender can smack it out of your "
         "hands. The longer you wait, the more likely.",
-        "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Three keys then "
-        "show (E, R, C or X), each with a ring closing on it: press each key as its ring closes. All three: a monster "
-        "dunk that even goes in over a defender. Two: a dunk. Fewer: you blow it off the rim. A defender in the air at "
-        "the rim blocks anything but a monster dunk.",
+        "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. A circle with E in "
+        "it then shows, and a ring closes in on it three times: press E each time the ring meets the circle. All "
+        "three: a monster dunk that even goes in over a defender. Two: a dunk. Fewer: you blow it off the rim. A "
+        "defender in the air at the rim blocks anything but a monster dunk.",
         "WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other "
         "player, Space jumps to block, Shift slides in a defensive stance."], [
         "Passing beats pressing: a bot team-mate who is open will usually score. Lobs go over defenders, bounce passes "
         "under jumping ones.",
         "Pump fake a defender who flies at you, then drive past while they are in the air.",
-        "No shot clock and no fouls. Inside the arc is 2 points, outside 3. Throw the ball out and the other team "
-        "gets it."], [
+        "A 14 second shot clock (under the score) and no fouls. Inside the arc is 2 points, outside 3. Throw the ball "
+        "out, or run out the shot clock, and the other team gets it."], [
         "The bots play by the same rules as you: the same speed, the same dribble circle and the same shot meter. "
         "Levels differ in how quickly they react, how well they time things and how good their decisions are. "
         "Professional is very strong.",
@@ -76296,7 +76296,7 @@ GUIDES = {
         ("shoot", lambda: tr("Shoot"), lambda: tr("Hold left click, let go in the green. Past half-way only.")),
         ("steal", lambda: tr("Defend and steal"), lambda: tr("No ball: left click steals, Shift guards, Space blocks.")),
         ("fake", lambda: tr("Fakes and moves"), lambda: tr("F: fake a shot, then drive past. Back + Space: spin move.")),
-        ("dunk", lambda: tr("Dunk"), lambda: tr("Near the hoop press E, then each key as its ring closes.")),
+        ("dunk", lambda: tr("Dunk"), lambda: tr("Near the hoop press E, then E again each time the ring meets the circle.")),
     ], lambda: tr("Tab scoreboard  ·  Esc pause.  Don't stand still with the ball: the defenders rush you.")),
     "kart": (lambda: tr("How to play Karting"), _guide_kart, [
         ("drive", lambda: tr("Drive"), lambda: tr("Throttle and steer. Stay on the tarmac: grass slows you down.")),
@@ -76436,11 +76436,14 @@ class GameVolume(QWidget):
     """9.5: in the race / match top bar: two small sliders, effects and crowd/engines (left = off). They are the same
     settings as Settings > Sounds."""
 
-    def __init__(self, ctx, on_change=None) -> None:
+    def __init__(self, ctx, on_change=None, amb: bool = True) -> None:
         super().__init__()
         self.ctx = ctx
         lay = hbox(self, 6)
-        for key, icon_txt, tip in (("vol_fx", tr("Effects"), tr("Game effects")), ("vol_amb", tr("Crowd / engines"), tr("Crowd and engines"))):
+        keys = [("vol_fx", tr("Effects"), tr("Game effects")), ("vol_amb", tr("Engines"), tr("Engines"))]
+        if not amb:
+            keys = keys[:1]                                 # 10.0.3: Hoops has no background sound, only effects
+        for key, icon_txt, tip in keys:
             lab = Label(icon_txt, 10, TEXT_DIM, bold=True)
             lab.setFixedWidth(lab.text_width() + S(6))
             sl = Slider(0, 100, float(ctx.cfg[key]), 5, None)
@@ -76462,6 +76465,7 @@ class GameVolume(QWidget):
 
 
 class KartStage(QWidget):
+    AMB = True                      # 10.0.3: a background-sound slider (engines); Hoops has none
     """9.2: the race. 9.3.2: inside the online menu, not a window of its own: the menu first grows sideways (as wide as
     the screen allows), then the race fades in over it; when you leave it fades out and the menu goes back to its
     size. The menu takes the keyboard while the race is on (it gives it back after). The top bar says where you are;
@@ -76478,7 +76482,7 @@ class KartStage(QWidget):
         bl = hbox(self.bar, 8, (S(14), 0, S(10), 0))
         self.title = Label("", 13, TEXT, bold=True)
         bl.addWidget(self.title, 1)
-        self.sound = GameVolume(link.ctx, self.focus)          # 9.5: sliders instead of on / off
+        self.sound = GameVolume(link.ctx, self.focus, self.AMB)          # 9.5: sliders instead of on / off
         bl.addWidget(self.sound)
         self.leave = Button(tr("Leave"), "ghost", 30)
         self.leave.clicked.connect(self.ask_leave)
@@ -77176,11 +77180,11 @@ COUNT_START, COUNT_AFTER = 5.0, 2.0
 # ring closing on it: press each key as its ring closes. 3 of 3: a monster dunk (it even goes in over a defender),
 # 2 of 3: a dunk, fewer: blown off the rim. A defender in the air at the rim blocks anything but a monster dunk.
 DUNK_R = 2.6                           # the furthest from the hoop's centre you can take off
-DUNK_KEYS = "ERCX"                     # next to the movement keys, the same on QWERTY and AZERTY
+DUNK_KEYS = "E"                        # 10.0.3: always E E E (it was a random mix of E R C X)
 DUNK_LOAD = 0.35                       # two steps on the floor, then off
-DUNK_BEATS = (0.40, 0.70, 1.00)        # when each key's ring closes (seconds after E)
-DUNK_WIN = 0.12                        # how far off a press can be and still count
-DUNK_SLAM = 1.15
+DUNK_BEATS = (0.45, 0.82, 1.19)        # when each ring closes (seconds after E); 10.0.3: a little more time
+DUNK_WIN = 0.16                        # how far off a press can be and still count (10.0.3: was 0.12)
+DUNK_SLAM = 1.34
 DUNK_PEAK = 1.05                       # metres off the floor at the slam (hands above the rim)
 DUNK_G = 2 * DUNK_PEAK / (DUNK_SLAM - DUNK_LOAD) ** 2        # floatier than a jump: the hang time
 DUNK_V = DUNK_G * (DUNK_SLAM - DUNK_LOAD)
@@ -77358,6 +77362,7 @@ class HoopsBall:
         self.last_team = -1
         self.spin = 0.0           # for the drawing
         self.from_shot = False    # a loose ball that came off the rim (for rebounds)
+        self.steal_by, self.steal_until = -1, 0.0      # 10.0.3: a ball just stolen: that team's for a moment
 
 
 class HoopsGame:
@@ -77550,6 +77555,10 @@ class HoopsGame:
             self.clock = max(0.0, self.clock - dt)
         if self.ball.mode in ("held",) or (self.ball.mode == "pass" and self.ball.f.get("kind") != "toss"):
             self.shot_clock = max(0.0, self.shot_clock - dt)
+            c_sc = self.carrier()
+            if self.shot_clock <= 0 and c_sc is not None and c_sc.act not in ("shoot", "dunk"):
+                # 10.0.3: the shot clock is real again (it was lost in 10.0): nobody can keep the ball for ever
+                return self.violation("shot_clock")
         self.hist.append((self.t, [(p.x, p.z, p.vx, p.vz) for p in self.players]))
         if len(self.hist) > 150:
             del self.hist[:30]
@@ -77902,13 +77911,24 @@ class HoopsGame:
         p.vz += dvz
         nx, nz = p.x + p.vx * dt, p.z + p.vz * dt
         # the zone: holding the ball, you can't leave it
-        if has and p.act in ("hold", "passwind", "gather", "fake") or (has and p.act == "shoot" and p.h <= 0):
-            if hyp(p.x - p.zx, p.z - p.zz) > ZONE_R:     # 9.5: a stale zone (left from the dribble): start it here
+        zone_act = has and p.act in ("hold", "passwind", "gather", "fake") or (has and p.act == "shoot" and p.h <= 0)
+        if zone_act and getattr(p, "was_drib", False):
+            p.zx, p.zz = p.x, p.z                         # 10.0.3: off the dribble, the zone starts where you stop
+        p.was_drib = has and p.act in ("dribble", "spin")
+        if zone_act:
+            d0 = hyp(p.x - p.zx, p.z - p.zz)
+            if d0 > ZONE_R + 0.6:                         # 9.5: a stale zone (left from the dribble): start it here
                 p.zx, p.zz = p.x, p.z
+            elif d0 > ZONE_R:
+                # 10.0.3: pushed out (a bump, or a rounding error on the edge): the zone follows by the overshoot only.
+                # It used to restart where you stood, so wiggling the keys walked you across the court.
+                k = (d0 - ZONE_R) / d0
+                p.zx += (p.x - p.zx) * k
+                p.zz += (p.z - p.zz) * k
             dx, dz = nx - p.zx, nz - p.zz
             d = hyp(dx, dz)
             if d > ZONE_R:
-                nx, nz = p.zx + dx / d * ZONE_R, p.zz + dz / d * ZONE_R
+                nx, nz = p.zx + dx / d * (ZONE_R - 1e-6), p.zz + dz / d * (ZONE_R - 1e-6)
                 # slide along the edge
                 rx, rz = dx / d, dz / d
                 vn = p.vx * rx + p.vz * rz
@@ -78067,11 +78087,7 @@ class HoopsGame:
         ux, uz = norm(p.x - hx, p.z - HOOP_Z)
         if not (ux or uz):
             ux, uz = (-1.0 if hx > 0 else 1.0), 0.0
-        seq, last = "", ""
-        for _ in DUNK_BEATS:
-            k = self.rng.choice([c for c in DUNK_KEYS if c != last])
-            seq += k
-            last = k
+        seq = DUNK_KEYS * len(DUNK_BEATS)                  # 10.0.3: E E E, every time
         p.dk = {"seq": seq, "hits": [None] * len(DUNK_BEATS), "x0": p.x, "z0": p.z,
                 "sx": hx + ux * 0.55, "sz": HOOP_Z + uz * 0.55, "ux": ux, "uz": uz}
         p.act, p.act_t = "dunk", 0.0
@@ -78276,12 +78292,17 @@ class HoopsGame:
     def _strip(self, p, c):
         b = self.ball
         c.act, c.act_t = "free", 0.0
-        c.stun = 0.3
+        c.stun = 0.45
+        c.steal_cd = max(c.steal_cd, 0.6)                # 10.0.3: no swiping it straight back
         b.owner, b.mode, b.f = -1, "loose", None
-        dx, dz = norm(b.x - c.x, b.z - c.z)
-        ex, ez = norm(p.fx, p.fz)
-        b.vx, b.vz, b.vh = (dx * 0.4 - ex * 0.3) * 4.0, (dz * 0.4 - ez * 0.3) * 4.0, 1.2
-        b.vx, b.vz = -p.fx * 2.6 + dx * 1.0, -p.fz * 2.6 + dz * 1.0       # back towards the defender
+        # 10.0.3: the ball pops to the defender who took it, and for a moment only their team can pick it up (it used
+        # to roll between the two, so the player who lost it got it back just by walking forward)
+        tx, tz = norm(p.x - b.x, p.z - b.z)
+        if not (tx or tz):
+            tx, tz = -p.fx, -p.fz
+        b.vx, b.vz, b.vh = tx * 3.2, tz * 3.2, 1.0
+        b.h = max(b.h, 0.5)
+        b.steal_by, b.steal_until = p.team, self.t + 0.8
         b.from_shot = False
         b.last_team = p.team
         p.st["stl"] += 1
@@ -78327,7 +78348,7 @@ class HoopsGame:
         # lead the receiver: where they will be when the ball gets there (their bot runs on to it)
         d = hyp(m.x - p.x, m.z - p.z)
         T = d / speed
-        lx, lz = m.x + m.vx * T * 0.9, m.z + m.vz * T * 0.9
+        lx, lz = m.x + m.vx * T * 0.6, m.z + m.vz * T * 0.6      # 10.0.3: less lead (the ball finds the hands at the end)
         if aim is not None and hyp(aim[0] - lx, aim[1] - lz) < 5.0:
             # the mouse near the receiver leads the pass into space, up to 3.5 m from them
             ax, az = aim
@@ -78341,7 +78362,7 @@ class HoopsGame:
         sp = speed * {"chest": 1.0, "bounce": 0.85, "lob": 0.62, "curve_l": 0.88, "curve_r": 0.88}[kind]
         T = d / sp + (0.12 if kind == "lob" else 0.0)
         apex = {"chest": 1.55, "bounce": 0.0, "lob": 3.4 + d * 0.05, "curve_l": 1.6, "curve_r": 1.6}[kind]
-        curve = {"curve_l": 1.0, "curve_r": -1.0}.get(kind, 0.0) * min(2.2, d * 0.22)
+        curve = {"curve_l": 1.0, "curve_r": -1.0}.get(kind, 0.0) * min(1.2, d * 0.12)   # 10.0.3: a gentle bend
         return (p.x + p.fx * 0.3, p.z + p.fz * 0.3, p.h + 1.2, lx, lz, 1.25, T, apex, curve, m.i)
 
     def path_at(self, f, s):
@@ -78524,10 +78545,18 @@ class HoopsGame:
             f["t"] += dt
             s = min(1.0, f["t"] / f["T"])
             ox, oz, oh = b.x, b.z, b.h
-            if b.mode == "shot":
-                b.x, b.z, b.h = self.path_at(f, s)
-            else:
-                b.x, b.z, b.h = self.path_at(f, s)
+            b.x, b.z, b.h = self.path_at(f, s)
+            if b.mode == "pass" and f.get("kind") != "toss" and 0 <= f.get("to", -1) < len(self.players):
+                # 10.0.3: the last part of a pass bends onto the receiver's hands (if they're near where it was
+                # thrown), so a pass to a player who moved a little no longer flies past them
+                m = self.players[f["to"]]
+                ox_, oz_ = m.x - f["x1"], m.z - f["z1"]
+                od = hyp(ox_, oz_)
+                if s > 0.35 and od < 3.5:
+                    u = clamp((s - 0.35) / 0.65, 0.0, 1.0)
+                    w = u * u * (3 - 2 * u)
+                    b.x += ox_ * w
+                    b.z += oz_ * w
             b.vx, b.vz, b.vh = (b.x - ox) / dt, (b.z - oz) / dt, (b.h - oh) / dt
             b.spin += dt * (14 if b.mode == "shot" else 9)
             if b.mode == "pass":
@@ -78698,12 +78727,15 @@ class HoopsGame:
             return
         # someone picks it up: the nearest player whose hands reach it
         best, bd = None, 9.0
+        stolen = getattr(b, "steal_until", 0.0) > self.t
         for q in self.players:
             if q.stun > 0.2:
                 continue
+            if stolen and q.team != b.steal_by:          # 10.0.3: just stolen: the other team can't touch it yet
+                continue
             d = hyp(b.x - q.x, b.z - q.z)
             reach = q.h + (HAND_UP + 0.2 if q.h > 0 else HAND_H)
-            if d < 0.58 and b.h < reach and (b.h < 1.6 or q.h > 0 or b.from_shot):
+            if d < (0.8 if stolen else 0.58) and b.h < reach and (b.h < 1.6 or q.h > 0 or b.from_shot):
                 if d < bd:
                     best, bd = q, d
         if best is not None:
@@ -79547,24 +79579,49 @@ class HoopsCam:
         return x, z
 
 
+# 10.0.3: three courts. Only the look changes (the court's size, the hoops and the rules are the same everywhere).
+HOOPS_COURTS = [
+    {"name": "Rubenium Arena", "label": "RUBENIUM ARENA", "floor": "maple", "apron": ("#202838", "#141923"),
+     "line": "#F7F3EA", "accent": "#F5C04A", "sky": ("#05070D", "#0D1220", "#0A0D16"), "stands": "crowd",
+     "shirts": ["#2F7BFF", "#FF3B4E", "#F5C04A", "#E8E8E8", "#3A3F4B", "#2BD48F", "#8E6BFF", "#1F2430"],
+     "step": (18, 20, 30), "lamp": (255, 244, 220), "pool": (70, 55, 35, 60), "board": ("#141A2A", "#0B0F1A"),
+     "centre": (25, 30, 45), "rig_h": 13.5},
+    {"name": "Harbour Street", "label": "HARBOUR STREET", "floor": "street", "apron": ("#2B2E34", "#1B1D21"),
+     "line": "#F4F4F0", "accent": "#FF8A3D", "sky": ("#070B1A", "#1A2446", "#0B0E16"), "stands": "city",
+     "shirts": [], "step": (0, 0, 0), "lamp": (255, 206, 140), "pool": (80, 58, 28, 70), "board": ("#2A2C31", "#18191D"),
+     "centre": (20, 52, 48), "rig_h": 7.0},
+    {"name": "Royal Dome", "label": "ROYAL DOME", "floor": "royal", "apron": ("#17112A", "#0C0818"),
+     "line": "#E8C15A", "accent": "#E8C15A", "sky": ("#07040F", "#170C2C", "#0A0612"), "stands": "crowd",
+     "shirts": ["#7B3FE4", "#E8C15A", "#F2F2F2", "#4A2A8C", "#2A1A4A", "#C04AE8", "#E8C15A", "#141020"],
+     "step": (22, 14, 34), "lamp": (225, 210, 255), "pool": (52, 36, 80, 64), "board": ("#1B1030", "#0E0820"),
+     "centre": (40, 24, 66), "rig_h": 15.0},
+]
+
+
+def hoops_court(i) -> dict:
+    return HOOPS_COURTS[int(i or 0) % len(HOOPS_COURTS)]
+
+
 class HoopsArt:
-    """The things painted once: the floor (top-down), the crowd strip."""
-    _floor = None
-    _crowd = None
+    """The things painted once: the floor (top-down) and the stands strip, for each court."""
+    _floor: dict = {}
+    _crowd: dict = {}
 
     @classmethod
-    def floor(cls) -> QImage:
-        if cls._floor is None:
-            cls._floor = cls._paint_floor()
-        return cls._floor
+    def floor(cls, court: int = 0) -> QImage:
+        court = int(court or 0) % len(HOOPS_COURTS)
+        if court not in cls._floor:
+            cls._floor[court] = cls._paint_floor(court)
+        return cls._floor[court]
 
     @classmethod
-    def _paint_floor(cls) -> QImage:
+    def _paint_floor(cls, court: int = 0) -> QImage:
+        cs = HOOPS_COURTS[court]
         k = HOOPS_PPM
         W = int((COURT_L + 2 * HOOPS_APRON) * k)
         H = int((COURT_W + 2 * HOOPS_APRON) * k)
         img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
-        img.fill(QColor("#1A1F2B"))
+        img.fill(QColor(cs["apron"][1]))
         p = QPainter(img)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -79577,42 +79634,68 @@ class HoopsArt:
         rng = random.Random(5)
         # the apron: dark with a sheen
         g = QLinearGradient(0, 0, 0, H)
-        g.setColorAt(0, QColor("#202838"))
-        g.setColorAt(1, QColor("#141923"))
+        g.setColorAt(0, QColor(cs["apron"][0]))
+        g.setColorAt(1, QColor(cs["apron"][1]))
         p.fillRect(QRectF(0, 0, W, H), QBrush(g))
-        # maple planks along the court
-        court = QRectF(X(-HALF_L), Z(COURT_W), COURT_L * k, COURT_W * k)
-        p.save()
-        p.setClipRect(court)
-        pw = 0.22 * k
-        y = court.top()
-        row = 0
-        while y < court.bottom():
-            x = court.left() - rng.uniform(0, 3) * k
-            while x < court.right():
-                L = rng.uniform(1.6, 3.4) * k
-                tone = rng.uniform(-1, 1)
-                base = QColor.fromHsvF(0.085 + tone * 0.008, 0.48 + tone * 0.05, 0.80 + tone * 0.05)
-                p.fillRect(QRectF(x, y, L, pw), base)
-                p.fillRect(QRectF(x, y, L, pw * 0.18), QColor(255, 255, 255, 14))
-                p.fillRect(QRectF(x + L - 1, y, 1.2, pw), QColor(60, 30, 10, 60))
-                x += L
-            p.fillRect(QRectF(court.left(), y + pw - 0.8, court.width(), 0.8), QColor(70, 35, 10, 55))
-            y += pw
-            row += 1
-        # a soft varnish shine down the middle
-        sh = QLinearGradient(0, court.top(), 0, court.bottom())
-        sh.setColorAt(0.0, QColor(255, 240, 220, 0))
-        sh.setColorAt(0.5, QColor(255, 240, 220, 26))
-        sh.setColorAt(1.0, QColor(255, 240, 220, 0))
-        p.fillRect(court, QBrush(sh))
-        p.restore()
+        court_r = QRectF(X(-HALF_L), Z(COURT_W), COURT_L * k, COURT_W * k)
+        kind = cs["floor"]
+        if kind == "street":
+            # asphalt all round (speckles and a few cracks), the court painted on it in a worn sport green
+            for _ in range(9000):
+                v = rng.randint(0, 60)
+                p.fillRect(QRectF(rng.uniform(0, W), rng.uniform(0, H), 1.4, 1.4), QColor(v + 40, v + 42, v + 46, 70))
+            p.fillRect(court_r, QColor("#2D6A5C"))
+            for _ in range(5000):
+                v = rng.randint(-16, 16)
+                p.fillRect(QRectF(rng.uniform(court_r.left(), court_r.right()), rng.uniform(court_r.top(), court_r.bottom()),
+                                  1.6, 1.6), QColor(45 + v, 106 + v, 92 + v, 90))
+            p.setPen(QPen(QColor(10, 12, 14, 90), 1.1))
+            for _ in range(7):
+                x, y = rng.uniform(0, W), rng.uniform(0, H)
+                path = QPainterPath(QPointF(x, y))
+                for _j in range(6):
+                    x += rng.uniform(-30, 30)
+                    y += rng.uniform(-14, 14)
+                    path.lineTo(x, y)
+                p.drawPath(path)
+            p.setPen(Qt.PenStyle.NoPen)
+        else:
+            # planks along the court: maple (the arena) or a dark lacquered wood (the dome)
+            p.save()
+            p.setClipRect(court_r)
+            pw = 0.22 * k
+            y = court_r.top()
+            while y < court_r.bottom():
+                x = court_r.left() - rng.uniform(0, 3) * k
+                while x < court_r.right():
+                    L = rng.uniform(1.6, 3.4) * k
+                    tone = rng.uniform(-1, 1)
+                    if kind == "royal":
+                        base = QColor.fromHsvF(0.74 + tone * 0.01, 0.42 + tone * 0.05, 0.20 + tone * 0.03)
+                    else:
+                        base = QColor.fromHsvF(0.085 + tone * 0.008, 0.48 + tone * 0.05, 0.80 + tone * 0.05)
+                    p.fillRect(QRectF(x, y, L, pw), base)
+                    p.fillRect(QRectF(x, y, L, pw * 0.18), QColor(255, 255, 255, 14))
+                    p.fillRect(QRectF(x + L - 1, y, 1.2, pw), QColor(60, 30, 10, 60) if kind != "royal" else QColor(0, 0, 0, 70))
+                    x += L
+                p.fillRect(QRectF(court_r.left(), y + pw - 0.8, court_r.width(), 0.8),
+                           QColor(70, 35, 10, 55) if kind != "royal" else QColor(0, 0, 0, 60))
+                y += pw
+            # a soft varnish shine down the middle
+            sh = QLinearGradient(0, court_r.top(), 0, court_r.bottom())
+            shine = QColor(255, 240, 220) if kind != "royal" else QColor(200, 170, 255)
+            for at, al in ((0.0, 0), (0.5, 26 if kind != "royal" else 34), (1.0, 0)):
+                c = QColor(shine)
+                c.setAlpha(al)
+                sh.setColorAt(at, c)
+            p.fillRect(court_r, QBrush(sh))
+            p.restore()
         lw = 0.06 * k
-        white = QColor("#F7F3EA")
+        white = QColor(cs["line"])
         # the painted areas, in each team's colour (blue defends the left)
         for sgn, team in ((-1, 0), (1, 1)):
             col = QColor(HOOPS_TEAM[team]["main"])
-            col.setAlpha(150)
+            col.setAlpha(150 if kind != "street" else 190)
             base_x = X(sgn * HALF_L)
             inner_x = X(sgn * (HALF_L - KEY_LEN))
             r = QRectF(min(base_x, inner_x), Z(HOOP_Z + KEY_HW), abs(inner_x - base_x), 2 * KEY_HW * k)
@@ -79645,59 +79728,91 @@ class HoopsArt:
         # the outline, the halfway line, the centre circle and the logo
         p.setPen(QPen(white, lw * 1.4))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRect(court)
+        p.drawRect(court_r)
         p.drawLine(QPointF(X(0), Z(COURT_W)), QPointF(X(0), Z(0)))
         c = QPointF(X(0), Z(HOOP_Z))
         p.setPen(Qt.PenStyle.NoPen)
         cg = QRadialGradient(c, 1.8 * k)
-        cg.setColorAt(0, QColor(25, 30, 45, 210))
-        cg.setColorAt(1, QColor(25, 30, 45, 150))
+        cr, cg_, cb = cs["centre"]
+        cg.setColorAt(0, QColor(cr, cg_, cb, 210))
+        cg.setColorAt(1, QColor(cr, cg_, cb, 150))
         p.setBrush(QBrush(cg))
         p.drawEllipse(c, 1.8 * k, 1.8 * k)
         p.setPen(QPen(white, lw))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(c, 1.8 * k, 1.8 * k)
         p.drawEllipse(c, 0.6 * k, 0.6 * k)
-        # the logo: an R in a hexagon, gold
+        # the logo: an R in a hexagon, in the court's colour
+        acc = QColor(cs["accent"])
         hexp = QPainterPath()
         for i in range(7):
             a = math.radians(60 * i + 30)
             q = QPointF(c.x() + math.cos(a) * 1.15 * k, c.y() + math.sin(a) * 1.15 * k)
             hexp.moveTo(q) if i == 0 else hexp.lineTo(q)
-        p.setPen(QPen(QColor("#F5C04A"), lw * 1.2))
+        p.setPen(QPen(acc, lw * 1.2))
         p.drawPath(hexp)
         f = QFont()
         f.setPixelSize(int(1.3 * k))
         f.setWeight(QFont.Weight.Black)
         p.setFont(f)
-        p.setPen(QColor("#F5C04A"))
+        p.setPen(acc)
         p.drawText(QRectF(c.x() - k, c.y() - k, 2 * k, 2 * k), int(Qt.AlignmentFlag.AlignCenter), "R")
         # the name along the near sideline, on the apron
         f.setPixelSize(int(0.75 * k))
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.35 * k)
         p.setFont(f)
         p.setPen(QColor(255, 255, 255, 70))
-        p.drawText(QRectF(X(-6), Z(0) + 0.25 * k, 12 * k, 1.1 * k), int(Qt.AlignmentFlag.AlignCenter), "RUBENIUM ARENA")
+        p.drawText(QRectF(X(-6), Z(0) + 0.25 * k, 12 * k, 1.1 * k), int(Qt.AlignmentFlag.AlignCenter), cs["label"])
         p.end()
         return img
 
     @classmethod
-    def crowd(cls) -> QImage:
-        """A strip of the crowd in the stands (tiles across), 2048 x 300."""
-        if cls._crowd is None:
-            W, H = 2048, 300
-            img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
-            img.fill(Qt.GlobalColor.transparent)
-            p = QPainter(img)
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            rng = random.Random(11)
-            shirts = ["#2F7BFF", "#FF3B4E", "#F5C04A", "#E8E8E8", "#3A3F4B", "#2BD48F", "#8E6BFF", "#1F2430"]
+    def crowd(cls, court: int = 0) -> QImage:
+        """The strip behind the far side (tiles across), 2048 x 300: the crowd in the stands, or for the street court
+        the city at night behind a fence."""
+        court = int(court or 0) % len(HOOPS_COURTS)
+        if court in cls._crowd:
+            return cls._crowd[court]
+        cs = HOOPS_COURTS[court]
+        W, H = 2048, 300
+        img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(Qt.GlobalColor.transparent)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rng = random.Random(11 + court)
+        if cs["stands"] == "city":
+            # two rows of buildings with lit windows, then a chain-link fence in front
+            for row, (lo, hi, shade) in enumerate(((120, 290, 22), (60, 200, 34))):
+                x = rng.uniform(-40, 0)
+                while x < W:
+                    bw = rng.uniform(70, 150)
+                    bh = rng.uniform(lo, hi)
+                    top = H - bh
+                    p.fillRect(QRectF(x, top, bw - 4, bh), QColor(shade, shade + 4, shade + 14))
+                    for wy in range(int(top + 10), H - 10, 16):
+                        for wx in range(int(x + 8), int(x + bw - 14), 14):
+                            if rng.random() < 0.34:
+                                warm = rng.random() < 0.8
+                                c = QColor(255, 214, 140, rng.randint(120, 220)) if warm else QColor(150, 200, 255, 160)
+                                p.fillRect(QRectF(wx, wy, 7, 9), c)
+                    x += bw
+            p.setPen(QPen(QColor(190, 200, 215, 70), 1.2))
+            for i in range(-H, W, 14):
+                p.drawLine(QPointF(i, H), QPointF(i + H * 0.55, H - H * 0.55))
+                p.drawLine(QPointF(i + H * 0.55, H), QPointF(i, H - H * 0.55))
+            p.setPen(QPen(QColor(150, 160, 175, 160), 3))
+            for x in range(0, W, 256):
+                p.drawLine(QPointF(x, H), QPointF(x, H - H * 0.58))
+            p.drawLine(QPointF(0, H - H * 0.56), QPointF(W, H - H * 0.56))
+        else:
+            shirts = cs["shirts"]
+            r0, g0, b0 = cs["step"]
             rows = 9
             for r in range(rows):
                 y = H - (r + 1) * (H / rows) + 6
                 sc = 1.0 - r * 0.045
                 # the row's step
-                p.fillRect(QRectF(0, y + 22 * sc, W, H / rows), QColor(18 + r * 2, 20 + r * 2, 30 + r * 3))
+                p.fillRect(QRectF(0, y + 22 * sc, W, H / rows), QColor(r0 + r * 2, g0 + r * 2, b0 + r * 3))
                 x = rng.uniform(-10, 6)
                 while x < W:
                     w = rng.uniform(15, 21) * sc
@@ -79712,9 +79827,9 @@ class HoopsArt:
                     p.setBrush(skin)
                     p.drawEllipse(QPointF(x + w * 0.45, y + 4 * sc), 5.2 * sc, 5.8 * sc)
                     x += w
-            p.end()
-            cls._crowd = img
-        return cls._crowd
+        p.end()
+        cls._crowd[court] = img
+        return img
 
 
 class HoopsFx:
@@ -79835,6 +79950,8 @@ def hoops_draw_player(p: QPainter, cam: HoopsCam, d: tuple, team: int, num: int,
         # sock and shoe
         p.setPen(QPen(QColor("#F2F2F2"), 0.11, cap=Qt.PenCapStyle.RoundCap))
         p.drawLine(QPointF(lerp(knee_x, fx_, 0.72), lerp(knee_y, fy_, 0.72)), QPointF(fx_, fy_ - 0.02))
+        if mirror:                                  # 10.0.3: the faint reflection skips the small details
+            return fx_, fy_
         p.setPen(outline)
         p.setBrush(QColor(T["dark"]) if back else QColor("#F4F4F4"))
         shoe = QPainterPath()
@@ -79858,6 +79975,8 @@ def hoops_draw_player(p: QPainter, cam: HoopsCam, d: tuple, team: int, num: int,
         p.setPen(pen)
         p.drawLine(QPointF(sx_, sy_), QPointF(ex_, ey_))
         p.drawLine(QPointF(ex_, ey_), QPointF(hx_, hy_))
+        if mirror:
+            return
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(col)
         p.drawEllipse(QPointF(hx_, hy_), 0.065, 0.065)
@@ -79918,9 +80037,18 @@ def hoops_draw_player(p: QPainter, cam: HoopsCam, d: tuple, team: int, num: int,
     g.setColorAt(0, jersey_d)
     g.setColorAt(0.55, jersey)
     g.setColorAt(1, QColor(T["light"]))
-    p.setPen(outline)
-    p.setBrush(QBrush(g))
+    p.setPen(outline if not mirror else Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(g) if not mirror else jersey)
     p.drawPath(body)
+    if mirror:
+        p.restore()
+        hx0 = lean * (sho - hip) * 1.0 + 0.02
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(skin_c)
+        p.drawEllipse(QPointF(hx0, -head_c), 0.125, 0.14)
+        p.restore()
+        p.restore()
+        return
     # trim and number
     p.setPen(QPen(QColor(T["trim"]), 0.025))
     p.drawLine(QPointF(-0.05, -(sho - hip) - 0.01), QPointF(0.03, -(sho - hip) + 0.08))
@@ -80105,8 +80233,8 @@ def hoops_draw_hoop(p: QPainter, cam: HoopsCam, sgn: int, team_col: str, net_kic
 
 
 class HoopsAudio(KartAudio):
-    """Hoops' sound: Karting's little mixer, with a crowd instead of the engine: the arena murmurs, swells when the
-    play gets close to a hoop, and roars on a basket. Everything is made in code."""
+    """Hoops' sound: Karting's little mixer, with only the effects (10.0.3: the crowd's constant murmur, which sounded
+    like static, is gone, and so is its slider). Everything is made in code."""
     _one = None
 
     @classmethod
@@ -80206,10 +80334,13 @@ class HoopsAudio(KartAudio):
             "count": tone(660, 660, 0.18, 7, 0.2),
             "go": tone(1320, 1320, 0.45, 3.5, 0.25),
             "coin": mix((tone(1900, 1900, 0.5, 5, 0.1), 0.5), (tone(2800, 2800, 0.4, 6, 0.1), 0.3)),
-            "roar": roar(3.2),
+            # 10.0.3: no more crowd noise (it hissed like static): a short bright chord instead of the roar, a soft
+            # falling note instead of the "ooh"
+            "roar": mix((tone(523, 523, 0.9, 3.2, 0.15), 0.35), (tone(659, 659, 0.9, 3.2, 0.15), 0.3),
+                        (tone(784, 784, 0.9, 3.2, 0.15), 0.3)),
             "boom": mix((noise(1.1, 4.0, 0.08), 1.4), (tone(90, 30, 1.1, 3.5, 0.5), 0.9)),
             "jump": tone(300, 520, 0.08, 10, 0.1),
-            "ooh": [v * 0.6 for v in roar(1.4)],
+            "ooh": tone(440, 330, 0.35, 6, 0.1),
             "tick": tone(1500, 1500, 0.04, 20, 0.1),
             "spin": mix((noise(0.15, 8, 0.6, 0.01), 0.3), (tone(2500, 3300, 0.08, 6, 0.1), 0.4)),
         }
@@ -80224,16 +80355,9 @@ class HoopsAudio(KartAudio):
 
     def _render(self, n: int) -> bytes:
         out = [0.0] * n
-        a = self.crowd["a"] * (1 + self.crowd["hype"] * 1.4)
-        y1, y2, y3 = self._c
-        rnd = self.noise.random
-        for i in range(n):
-            y1 += (rnd() * 2 - 1 - y1) * 0.05
-            y2 += (rnd() * 2 - 1 - y2) * 0.18
-            y3 += (rnd() * 2 - 1 - y3) * 0.5
-            out[i] = (y1 * 1.6 + y2 * 0.55 + y3 * 0.08) * a * KartAudio.amb_l
-        self._c = [y1, y2, y3]
         with self.lock:
+            if not self.voices:                             # 10.0.3: nothing playing: plain silence, no work
+                return bytes(2 * n)
             keep = []
             for v in self.voices:
                 smp, pos, g = v
@@ -80257,8 +80381,10 @@ class HoopsView(QWidget):
     quit_req = pyqtSignal()                  # 9.5: Leave the match from the pause menu (the stage asks the link)
     AFK_WARN, AFK_KICK = 30.0, 45.0          # 9.5: no input this long: a warning, then disqualified
 
-    def __init__(self, level: str = "National", mins: float = 3.0, seed: int = 0, name: str = "", replays: int = 1) -> None:
+    def __init__(self, level: str = "National", mins: float = 3.0, seed: int = 0, name: str = "", replays: int = 1,
+                 court: int = 0) -> None:
         super().__init__()
+        self.court = int(court or 0) % len(HOOPS_COURTS)          # 10.0.3: which of the three courts (only the look)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         self.setMinimumSize(S(720), S(420))
@@ -81101,6 +81227,8 @@ class HoopsView(QWidget):
         target = clamp(target, -max(0.0, lim), max(0.0, lim))
         cam.cx = lerp(cam.cx, target, clamp(dt * 3.2, 0, 1))
         cam.zoom = lerp(cam.zoom, zoom, clamp(dt * 3, 0, 1))
+        if abs(cam.zoom - zoom) < 0.002:
+            cam.zoom = zoom
         a = self.shake
         cam.shx = math.sin(self.T * 53) * a * S(9)
         cam.shy = math.cos(self.T * 41) * a * S(7)
@@ -81343,34 +81471,59 @@ class HoopsView(QWidget):
         p.setPen(QColor(255, 255, 255, 150))
         p.drawText(QRectF(x0, y + S(4), bw, S(20)), int(Qt.AlignmentFlag.AlignCenter), tr("Let go of Tab to play"))
 
+    def _screen_cache(self, name: str, make, opaque: bool = False):
+        """10.0.3: a full-screen layer that only changes with the window's size (or the court), painted once."""
+        key = (self.width(), self.height(), self.court)
+        c = self.__dict__.setdefault("_layers", {})
+        if c.get(name, (None,))[0] != key:
+            img = QImage(max(1, self.width()), max(1, self.height()),
+                         QImage.Format.Format_RGB32 if opaque else QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.black if opaque else Qt.GlobalColor.transparent)
+            q = QPainter(img)
+            make(q, self.width(), self.height())
+            q.end()
+            c[name] = (key, img)
+        return c[name][1]
+
     def _arena(self, p: QPainter) -> None:
         w, h = self.width(), self.height()
         cam = self.cam
-        g = QLinearGradient(0, 0, 0, h)
-        g.setColorAt(0, QColor("#05070D"))
-        g.setColorAt(0.5, QColor("#0D1220"))
-        g.setColorAt(1, QColor("#0A0D16"))
-        p.fillRect(self.rect(), QBrush(g))
+        cs = hoops_court(self.court)
+
+        def sky(q, w_, h_):
+            g = QLinearGradient(0, 0, 0, h_)
+            g.setColorAt(0, QColor(cs["sky"][0]))
+            g.setColorAt(0.5, QColor(cs["sky"][1]))
+            g.setColorAt(1, QColor(cs["sky"][2]))
+            q.fillRect(QRectF(0, 0, w_, h_), QBrush(g))
+        p.drawImage(0, 0, self._screen_cache("sky", sky, True))
         # the stands: the crowd strip behind the far sideline, moving with the camera at that depth
-        img = HoopsArt.crowd()
+        img = HoopsArt.crowd(self.court)
         far = cam.pt(cam.cx, COURT_W + 3.0, 0.0)
         top = cam.pt(cam.cx, COURT_W + 3.0, 7.5)
         sh = far.y() - top.y()
         if sh > 4:
-            sw = img.width() * sh / img.height()
+            # 10.0.3: the strip is scaled once for this height, then only copied across (no scaling each frame)
+            ih = max(1, int(round(sh)))
+            sc_ = self.__dict__.get("_crowd_sc")
+            if sc_ is None or sc_[0] != (ih, self.court):
+                sc_ = ((ih, self.court), img.scaledToHeight(ih, Qt.TransformationMode.SmoothTransformation))
+                self._crowd_sc = sc_
+            tile = sc_[1]
+            sw = tile.width()
             s = cam.scale(COURT_W + 3.0)
             off = -(cam.cx * s) % sw
-            bob = math.sin(self.T * 9) * self.hype * S(3)
+            bob = math.sin(self.T * 9) * self.hype * S(3) if cs["stands"] != "city" else 0.0
             x = off - sw
             while x < w:
-                p.drawImage(QRectF(x, top.y() + bob, sw, sh), img)
+                p.drawImage(QPointF(round(x), round(top.y() + bob)), tile)
                 x += sw
-            # the ad boards along the far side
+            # the ad boards along the far side (on the street court, a low wall)
             ad = [cam.pt(-HALF_L - 6, COURT_W + 1.2, 0), cam.pt(HALF_L + 6, COURT_W + 1.2, 0),
                   cam.pt(HALF_L + 6, COURT_W + 1.2, 0.9), cam.pt(-HALF_L - 6, COURT_W + 1.2, 0.9)]
             gg = QLinearGradient(ad[3], ad[0])
-            gg.setColorAt(0, QColor("#141A2A"))
-            gg.setColorAt(1, QColor("#0B0F1A"))
+            gg.setColorAt(0, QColor(cs["board"][0]))
+            gg.setColorAt(1, QColor(cs["board"][1]))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(gg))
             p.drawPolygon(QPolygonF(ad))
@@ -81382,55 +81535,63 @@ class HoopsView(QWidget):
             sc = cam.scale(COURT_W + 1.2)
             seg = 9.0
             k0 = int((cam.cx - 30) // seg)
+            word = cs["label"].split()[0]
             for i in range(k0, k0 + 10):
                 xx = i * seg
                 a = cam.pt(xx, COURT_W + 1.2, 0.45)
-                c = QColor(HOOPS_TEAM[i % 2]["main"]) if i % 3 else QColor("#F5C04A")
+                c = QColor(HOOPS_TEAM[i % 2]["main"]) if i % 3 else QColor(cs["accent"])
                 c.setAlpha(170 + int(80 * self.hype))
                 p.setPen(c)
                 p.drawText(QRectF(a.x() - seg * sc / 2, ad[3].y(), seg * sc, ad[0].y() - ad[3].y()),
-                           int(Qt.AlignmentFlag.AlignCenter), "RUBENIUM" if i % 3 else "HOOPS")
+                           int(Qt.AlignmentFlag.AlignCenter), word if i % 3 else "HOOPS")
             p.restore()
-        # light rigs high up: a row of lamps
+        # light rigs high up: a row of lamps (street lamps on the street court)
+        lr, lg, lb = cs["lamp"]
         for i in range(-3, 4):
-            q = cam.pt(cam.cx * 0.3 + i * 7.5, COURT_W + 6, 13.5)
+            if cs["stands"] == "city" and i % 2:
+                continue
+            q = cam.pt(cam.cx * 0.3 + i * 7.5, COURT_W + 6, cs["rig_h"])
             rg = QRadialGradient(q, S(60))
-            rg.setColorAt(0, QColor(255, 244, 220, 120))
-            rg.setColorAt(1, QColor(255, 244, 220, 0))
+            rg.setColorAt(0, QColor(lr, lg, lb, 120))
+            rg.setColorAt(1, QColor(lr, lg, lb, 0))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(rg))
             p.drawEllipse(q, S(60), S(60))
-            p.setBrush(QColor(255, 250, 235, 230))
+            p.setBrush(QColor(min(255, lr + 10), min(255, lg + 10), min(255, lb + 15), 230))
             p.drawEllipse(q, S(5), S(3))
 
-    def _floor(self, p: QPainter) -> None:
-        cam = self.cam
-        img = HoopsArt.floor()
+    def _floor_quad(self, cam):
         x0, x1 = -HALF_L - HOOPS_APRON, HALF_L + HOOPS_APRON
         z0, z1 = -HOOPS_APRON, COURT_W + HOOPS_APRON
+        img = HoopsArt.floor(self.court)
         src = QPolygonF([QPointF(0, 0), QPointF(img.width(), 0), QPointF(img.width(), img.height()),
                          QPointF(0, img.height())])
-        dst = QPolygonF([cam.pt(x0, z1), cam.pt(x1, z1), cam.pt(x1, z0), cam.pt(x0, z0)])
+        dst = [cam.pt(x0, z1), cam.pt(x1, z1), cam.pt(x1, z0), cam.pt(x0, z0)]
+        return img, src, dst
+
+    def _paint_floor_on(self, p: QPainter, cam, dx: float = 0.0, dy: float = 0.0) -> None:
+        """The floor in perspective and its pools of light, shifted by (dx, dy)."""
+        img, src, dst = self._floor_quad(cam)
+        dstp = QPolygonF([QPointF(q.x() - dx, q.y() - dy) for q in dst])
         tf = QTransform()
-        if QTransform.quadToQuad(src, dst, tf):
+        if QTransform.quadToQuad(src, dstp, tf):
             p.save()
             p.setTransform(tf)
             p.drawImage(0, 0, img)
             p.restore()
-        # the floor's edge (a dark lip towards the camera)
-        near_l, near_r = cam.pt(x0, z0), cam.pt(x1, z0)
-        p.fillRect(QRectF(0, max(near_l.y(), near_r.y()), self.width(), self.height()), QColor("#0B0E16"))
-
-    def _lights(self, p: QPainter) -> None:
-        """Pools of light on the floor (warm) and a vignette."""
-        cam = self.cam
+        cs = hoops_court(self.court)
+        pr, pg, pb, pa = cs["pool"]
         p.save()
+        path = QPainterPath()
+        path.addPolygon(dstp)
+        p.setClipPath(path)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         for x in (-HOOP_X + 2.5, 0.0, HOOP_X - 2.5):
             c = cam.pt(x, HOOP_Z, 0)
+            c = QPointF(c.x() - dx, c.y() - dy)
             s = cam.scale(HOOP_Z)
             rg = QRadialGradient(c, 7.5 * s)
-            rg.setColorAt(0, QColor(70, 55, 35, 60))
+            rg.setColorAt(0, QColor(pr, pg, pb, pa))
             rg.setColorAt(1, QColor(0, 0, 0, 0))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(rg))
@@ -81440,11 +81601,60 @@ class HoopsView(QWidget):
             p.drawEllipse(QPointF(0, 0), 7.5 * s, 7.5 * s)
             p.restore()
         p.restore()
-        w, h = self.width(), self.height()
-        vg = QRadialGradient(QPointF(w / 2, h * 0.55), max(w, h) * 0.75)
-        vg.setColorAt(0.55, QColor(0, 0, 0, 0))
-        vg.setColorAt(1, QColor(0, 0, 0, 150))
-        p.fillRect(self.rect(), QBrush(vg))
+
+    def _floor(self, p: QPainter) -> None:
+        """10.0.3: the camera only slides along the court, which moves each row of the floor sideways by an amount that
+        grows evenly towards the camera: a plain shear. So the floor (and its pools of light) is drawn in perspective
+        once, from the middle of the court, and each frame that picture is just sheared into place (about 4x cheaper
+        than drawing it in perspective every frame). While the camera zooms (a replay starting) it's drawn directly."""
+        cam = self.cam
+        key = (int(cam.W), int(cam.H), round(cam.zoom, 4), round(cam.lift, 3), self.court)
+        fl = self.__dict__.get("_fl")
+        if fl is None or fl[0] != key:
+            settled = abs(cam.zoom - self.__dict__.get("_zoom_was", cam.zoom)) < 1e-5
+            if settled:
+                c0 = HoopsCam()
+                c0.W, c0.H, c0.CD, c0.CH, c0.F, c0.Y0, c0.zoom, c0.lift = cam.W, cam.H, cam.CD, cam.CH, cam.F, cam.Y0, \
+                    cam.zoom, cam.lift
+                c0.cx = c0.shx = c0.shy = 0.0
+                _img, _src, dst = self._floor_quad(c0)
+                L = math.floor(min(q.x() for q in dst)) - 2
+                Rr = math.ceil(max(q.x() for q in dst)) + 2
+                top = math.floor(min(q.y() for q in dst)) - 2
+                bot = math.ceil(max(q.y() for q in dst)) + 2
+                wide = QImage(max(1, Rr - L), max(1, bot - top), QImage.Format.Format_ARGB32_Premultiplied)
+                wide.fill(Qt.GlobalColor.transparent)
+                q = QPainter(wide)
+                q.setRenderHint(QPainter.RenderHint.Antialiasing)
+                q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                self._paint_floor_on(q, c0, L, top)
+                q.end()
+                fl = self._fl = (key, wide, L, top)
+            else:
+                fl = None
+        self._zoom_was = cam.zoom
+        if fl is not None:
+            _k, wide, L, top = fl
+            a = -cam.cx / cam.CH
+            p.save()
+            p.setTransform(QTransform(1.0, 0.0, a, 1.0, L + a * (top - cam.Y0) + cam.shx, top + cam.shy))
+            p.drawImage(0, 0, wide)
+            p.restore()
+        else:
+            self._paint_floor_on(p, cam)
+        # the floor's edge (a dark lip towards the camera)
+        x0, x1, z0 = -HALF_L - HOOPS_APRON, HALF_L + HOOPS_APRON, -HOOPS_APRON
+        near_l, near_r = cam.pt(x0, z0), cam.pt(x1, z0)
+        p.fillRect(QRectF(0, max(near_l.y(), near_r.y()), self.width(), self.height()), QColor("#0B0E16"))
+
+    def _lights(self, p: QPainter) -> None:
+        """A vignette (the pools of light are part of the floor)."""
+        def vig(q, w, h):
+            vg = QRadialGradient(QPointF(w / 2, h * 0.55), max(w, h) * 0.75)
+            vg.setColorAt(0.55, QColor(0, 0, 0, 0))
+            vg.setColorAt(1, QColor(0, 0, 0, 150))
+            q.fillRect(QRectF(0, 0, w, h), QBrush(vg))
+        p.drawImage(0, 0, self._screen_cache("vignette", vig))
 
     def _ellipse(self, p: QPainter, x, z, r, h=0.0) -> None:
         """A circle on the floor (or at height h), in perspective."""
@@ -81702,43 +81912,57 @@ class HoopsView(QWidget):
                    tr("DUNK"))
 
     def _dunk_hud(self, p: QPainter, me) -> None:
-        """9.6: the dunk's keys over my player: each ring closes on its key; press the key as it closes."""
+        """10.0.3: the dunk, Beat Tap style: one circle over my player with E in it; a ring closes in on it three times.
+        Press E as the ring meets the circle. Three dots under it show each press (green made, red missed)."""
         dk = me.dk
         t = me.act_t
+        hits = dk["hits"]
         top = self.cam.pt(me.x, me.z, me.h + 2.4)
+        c = QPointF(top.x(), top.y() - S(52))
+        size = S(36)
+        gold = QColor("#F5C04A")
+        cur = next((i for i, h in enumerate(hits) if h is None), None)
+        # the target circle, semi-clear so the play behind still shows
+        p.setPen(QPen(QColor(255, 255, 255, 150), S(2.5)))
+        p.setBrush(QColor(10, 12, 20, 110))
+        p.drawEllipse(c, size * 0.78, size * 0.78)
+        # the ring closing in (from 0.5 s before its beat)
+        if cur is not None:
+            left = DUNK_BEATS[cur] - t
+            if left <= 0.5:
+                k = clamp(left / 0.5, 0.0, 1.0)
+                rad = size * 0.78 + S(46) * k
+                now = abs(left) <= DUNK_WIN
+                ring = QColor(gold if now else QColor("#FFFFFF"))
+                ring.setAlpha(int(110 + 145 * (1 - k)))
+                p.setPen(QPen(ring, S(3.5) if now else S(2.5)))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(c, rad, rad)
+                if now:
+                    glow = QColor(gold)
+                    glow.setAlpha(60)
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(glow)
+                    p.drawEllipse(c, size * 0.95, size * 0.95)
+        # the key in the middle: gold while a press would count
+        on = cur is not None and abs(DUNK_BEATS[cur] - t) <= DUNK_WIN
+        last = next((h for h in reversed(hits) if h is not None), None)
+        fill = QColor(20, 22, 30, 200)
+        edge = gold if on else QColor("#3BE38A") if last else QColor("#FF5A5A") if last is False else QColor(255, 255, 255, 190)
+        self._keycap(p, c, "E", size * 0.92, fill, edge, QColor("#FFFFFF"))
+        # three dots: one per ring
         n = len(DUNK_BEATS)
-        size = S(34)
-        gap = S(14)
-        x0 = top.x() - (n * size + (n - 1) * gap) / 2 + size / 2
-        y = top.y() - S(44)
-        for i, bt in enumerate(DUNK_BEATS):
-            c = QPointF(x0 + i * (size + gap), y)
-            hit = dk["hits"][i]
-            if hit is None:
-                near = clamp(1 - abs(t - bt) / 0.3, 0, 1)
-                fill, edge = QColor(20, 22, 30, 235), mix(QColor("#FFFFFF"), QColor("#F5C04A"), near)
-                tcol = QColor("#FFFFFF")
-                left = bt - t
-                if -DUNK_WIN <= left <= 0.45:                     # the ring closing on the key
-                    k = clamp(left / 0.45, 0, 1)
-                    rad = size * 0.55 + S(34) * k
-                    ring = QColor("#F5C04A") if abs(left) <= DUNK_WIN else QColor("#FFFFFF")
-                    ring.setAlpha(int(255 * (1 - 0.5 * k)))
-                    p.setPen(QPen(ring, S(3)))
-                    p.setBrush(Qt.BrushStyle.NoBrush)
-                    p.drawEllipse(c, rad, rad)
-                elif left > 0.45:
-                    fill = QColor(20, 22, 30, 150)
-                    tcol = QColor(255, 255, 255, 120)
-            elif hit:
-                fill, edge, tcol = QColor("#1F8F57"), QColor("#3BE38A"), QColor("#FFFFFF")
-            else:
-                fill, edge, tcol = QColor("#7A1F27"), QColor("#FF5A5A"), QColor(255, 255, 255, 200)
-            self._keycap(p, c, dk["seq"][i], size, fill, edge, tcol)
+        for i in range(n):
+            d = QPointF(c.x() + (i - (n - 1) / 2) * S(16), c.y() + size * 0.78 + S(12))
+            h = hits[i]
+            col = QColor("#3BE38A") if h else QColor("#FF5A5A") if h is False else QColor(255, 255, 255, 90)
+            p.setPen(QPen(QColor(0, 0, 0, 140), S(1.5)))
+            p.setBrush(col)
+            p.drawEllipse(d, S(4.5), S(4.5))
         p.setFont(font(10, QFont.Weight.Black))
-        p.setPen(QColor("#F5C04A"))
-        p.drawText(QRectF(top.x() - S(120), y + size / 2 + S(4), S(240), S(16)), int(Qt.AlignmentFlag.AlignCenter),
-                   tr("Press each key as its ring closes"))
+        p.setPen(QColor(245, 192, 74, 200))
+        p.drawText(QRectF(c.x() - S(140), c.y() + size * 0.78 + S(20), S(280), S(16)), int(Qt.AlignmentFlag.AlignCenter),
+                   tr("Press E as the ring meets the circle"))
 
     def _meter(self, p: QPainter, me, released: bool = False) -> None:
         """The shot meter beside my player: red, a yellow band, the green window; the marker rises."""
@@ -81907,6 +82131,18 @@ class HoopsView(QWidget):
             p.setPen(QColor("#F5C04A"))
             p.drawText(QRectF(r.center().x() - S(60), r.top() + S(36), S(120), S(16)), int(Qt.AlignmentFlag.AlignCenter),
                        tr("NEXT BASKET WINS"))
+        # 10.0.3: the shot clock, in a small box under the scoreboard (red for the last 5 seconds)
+        if g.phase in ("play", "count", "dead") and g.poss in (0, 1):
+            sc = max(0.0, g.shot_clock)
+            low = sc < 5.0
+            txt = f"{sc:.1f}" if low else str(int(math.ceil(sc)))
+            sr = QRectF(r.center().x() - S(28), r.bottom() + S(4), S(56), S(22))
+            p.setPen(QPen(QColor(255, 90, 90, 200) if low else QColor(255, 255, 255, 40), 1))
+            p.setBrush(QColor(8, 10, 18, 225))
+            p.drawRoundedRect(sr, S(8), S(8))
+            p.setFont(font(12, QFont.Weight.Black))
+            p.setPen(QColor("#FF5A5A") if low else QColor("#F5C04A"))
+            p.drawText(sr, int(Qt.AlignmentFlag.AlignCenter), txt)
         # the controls hint, small, bottom left; it changes with what you can do
         if self.replay is None and g.phase in ("play", "count"):
             keys = hoops_keys()
@@ -81921,7 +82157,7 @@ class HoopsView(QWidget):
                 elif me.act == "shoot":
                     tips = [(tr("Let go of left"), tr("in the green")), (tr("Right"), tr("call it off"))]
                 elif me.act == "dunk":
-                    tips = [("E R C X", tr("each key as its ring closes"))]
+                    tips = [("E", tr("as each ring closes on the circle"))]
                 else:
                     tips = [(tr("Space") + " + " + mv, tr("dribble")), (tr("Left"), tr("shoot")), (tr("Right"), tr("pass")),
                             ("F", tr("fake"))]
@@ -82526,6 +82762,7 @@ class HoopsResults(QWidget):
 class HoopsStage(KartStage):
     """9.5: the match inside the online menu, like Karting (9.3 opened its own window, which could fall behind
     Rubenium): the menu grows sideways, then the court fades in over it; Leave or Esc asks while the match runs."""
+    AMB = False
 
     def __init__(self, link) -> None:
         super().__init__(link)
