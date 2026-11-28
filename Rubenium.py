@@ -77173,7 +77173,7 @@ FAKE_T = 0.32
 PASS_WIND = 0.70                       # charging a pass to full
 PASS_HOLD = 0.55                       # 10.0.1: then it goes by itself this long after it's full
 SHOT_CANCEL = 0.65                     # 10.0.1: a shot can be called off until the meter is this full
-SMACK = {"Club": 0.75, "Regional": 0.9, "National": 1.0, "Professional": 1.2}   # 10.0.1: how often a swipe knocks a held ball loose
+SMACK = {"Street": 0.6, "Club": 0.75, "Regional": 0.9, "National": 1.0, "Professional": 1.2, "NBA": 1.4}   # 10.0.1: how often a swipe knocks a held ball loose
 SHOT_CLOCK = 14.0
 COUNT_START, COUNT_AFTER = 5.0, 2.0
 # 9.6: the dunk. Close to the hoop with the ball, E takes off; then three keys show one after the other, each with a
@@ -77188,14 +77188,18 @@ DUNK_SLAM = 1.34
 DUNK_PEAK = 1.05                       # metres off the floor at the slam (hands above the rim)
 DUNK_G = 2 * DUNK_PEAK / (DUNK_SLAM - DUNK_LOAD) ** 2        # floatier than a jump: the hang time
 DUNK_V = DUNK_G * (DUNK_SLAM - DUNK_LOAD)
-DUNK_SKILL = {"Club": 0.55, "Regional": 0.70, "National": 0.86, "Professional": 1.0}   # a bot's chance per key
-DUNK_WANT = {"Club": 0.25, "Regional": 0.45, "National": 0.7, "Professional": 1.0}     # ... and how keen it is
+DUNK_SKILL = {"Street": 0.45, "Club": 0.55, "Regional": 0.70, "National": 0.86, "Professional": 1.0, "NBA": 1.0}   # a bot's chance per key
+DUNK_WANT = {"Street": 0.15, "Club": 0.25, "Regional": 0.45, "National": 0.7, "Professional": 1.0, "NBA": 1.0}     # ... and how keen it is
 REF_SIGMA = 0.05                       # the release spread the shown % assumes (a good, not perfect, shooter)
 
-HOOPS_LEVELS = ["Club", "Regional", "National", "Professional"]
+# 10.0.3: Street (an easier team under Club) and NBA (above Professional, the strongest) join; Professional is unchanged
+HOOPS_LEVELS = ["Street", "Club", "Regional", "National", "Professional", "NBA"]
 # Every bot uses the same rules, speeds and shot meter as you. Levels differ in how fast they see things, how well
 # they time things, and how good their decisions are.
 HOOPS_BOT = {
+    "Street":       {"react": 0.70, "speed": 0.78, "sigma": 0.16, "shoot_min": 0.18, "risk": 0.9, "spin": 0.00,
+                     "fake": 0.0, "bite": 0.95, "steal": 0.2, "steal_read": 0.12, "help": 0.05, "space": 0.2,
+                     "cut": 0.00, "fancy": 0.00, "box": 0.1, "deny": 0.0, "gap": 2.0, "jump_read": 0.15},
     "Club":         {"react": 0.42, "speed": 0.86, "sigma": 0.10, "shoot_min": 0.24, "risk": 0.75, "spin": 0.00,
                      "fake": 0.05, "bite": 0.85, "steal": 0.30, "steal_read": 0.25, "help": 0.15, "space": 0.35,
                      "cut": 0.00, "fancy": 0.00, "box": 0.2, "deny": 0.10, "gap": 1.75, "jump_read": 0.3},
@@ -77210,12 +77214,18 @@ HOOPS_BOT = {
     "Professional": {"react": 0.017, "speed": 1.05, "sigma": 0.0, "shoot_min": 0.50, "risk": 0.0, "spin": 1.0,
                      "fake": 0.5, "bite": 0.0, "steal": 1.0, "steal_read": 1.0, "help": 1.0, "space": 1.0,
                      "cut": 1.0, "fancy": 1.0, "box": 1.0, "deny": 1.0, "gap": 1.0, "jump_read": 1.0},
+    # 10.0.3: NBA: Professional's mind in a quicker, springier body (it runs, jumps and reaches a little further than
+    # anyone), swipes harder, and closes out faster
+    "NBA":          {"react": 0.012, "speed": 1.15, "sigma": 0.0, "shoot_min": 0.50, "risk": 0.0, "spin": 1.0,
+                     "fake": 0.55, "bite": 0.0, "steal": 1.0, "steal_read": 1.0, "help": 1.0, "space": 1.0,
+                     "cut": 1.0, "fancy": 1.0, "box": 1.0, "deny": 1.0, "gap": 0.9, "jump_read": 1.0, "jump": 1.10,
+                     "reach": 1.22, "lock": True},
 }
 
 
 # 9.5: stand still with the ball this long (seconds, by the bots' level) and both defenders rush you to take it; aiming
 # a shot gives one more second. A red edge builds up on screen as it gets close.
-HOOPS_PRESS = {"Club": 6.0, "Regional": 5.0, "National": 4.0, "Professional": 3.0}
+HOOPS_PRESS = {"Street": 7.0, "Club": 6.0, "Regional": 5.0, "National": 4.0, "Professional": 3.0, "NBA": 2.6}
 HOOPS_PRESS_ONLINE = 4.5                # 10.0.1: in an online duel, the same for both players whatever the bots
 HOOPS_MATE_MIN = "National"           # 9.5: your team-mate reads the game at least this well (it gets open, it defends)
 
@@ -77881,7 +77891,7 @@ class HoopsGame:
             if lmb_down and p.act == "free" and p.steal_cd <= 0 and p.stun <= 0 and p.h <= 0:
                 self._steal(p)
             if space_down and p.h <= 0 and p.jump_cd <= 0 and p.stun <= 0:
-                p.vh = JUMP_V
+                p.vh = JUMP_V * (HOOPS_BOT[p.level].get("jump", 1.0) if not p.ctrl else 1.0)     # 10.0.3: NBA springs
                 p.arms_up = 1.0
                 self.ev("jump", p=p.i)
             if rmb_down and p.ctrl:
@@ -78245,6 +78255,8 @@ class HoopsGame:
                 self._take(p)
             return
         d_ball = hyp(b.x - hx, b.z - hz)
+        if not p.ctrl:                                   # 10.0.3: NBA reaches a little further
+            d_ball /= HOOPS_BOT[p.level].get("reach", 1.0)
         if d_ball > STEAL_REACH + 0.25:
             p.stun = OFF_BAL
             return
@@ -78476,10 +78488,18 @@ class HoopsGame:
         else:
             zone = "red"
             chance = RED_IN
-        perfect = off <= g * 0.3 or (zone == "green" and not p.ctrl and p.level == "Professional")   # 10.0.1: NBA: every green is pure
+        perfect = off <= g * 0.3 or (zone == "green" and not p.ctrl and p.level in ("Professional", "NBA"))   # 10.0.1: NBA: every green is pure
         if perfect:
             chance = 0.995 if d < 9 else 0.98
+            if not p.ctrl and p.level == "NBA":
+                chance = 1.0                                 # 10.0.3: NBA never rims out a pure release
             p.st["perfect"] += 1
+        # 10.0.3: an NBA defender right in the shooter's face (up in the air or hands high) takes a good share off
+        for q in self.opps(p):
+            if not q.ctrl and HOOPS_BOT[q.level].get("lock") and hyp(q.x - p.x, q.z - p.z) < 1.8 \
+                    and (q.h > 0.1 or q.arms_up > 0.5):
+                chance *= 0.6
+                break
         made = self.rng.random() < chance
         three = is_three(p.team, p.x, p.z)
         hx = hoop_of(p.team)
@@ -78592,7 +78612,8 @@ class HoopsGame:
                 d = hyp(b.x - q.x, b.z - q.z)
                 lo = 0.15 if q.act != "free" or q.h > 0 else 0.15
                 hi = q.h + (HAND_UP + 0.25 if q.arms_up > 0.5 or q.h > 0 else HAND_H)
-                if d < 0.62 and lo <= b.h <= hi and q.stun <= 0:
+                reach_q = 0.62 * (HOOPS_BOT[q.level].get("reach", 1.0) if not q.ctrl else 1.0)    # 10.0.3: NBA
+                if d < reach_q and lo <= b.h <= hi and q.stun <= 0:
                     speed = hyp(b.vx, b.vz)
                     if d > 0.45 and speed > 13:
                         self._deflect(q)
@@ -79524,7 +79545,8 @@ HOOPS_TEAM = [{"main": "#2F7BFF", "dark": "#123A8C", "trim": "#FFFFFF", "light":
               {"main": "#EDEDED", "dark": "#1A1A1A", "trim": "#1A1A1A", "light": "#FFFFFF", "name": "Ref"}]
 HOOPS_SKIN = ["#8D5524", "#C68642", "#E0AC69", "#F1C27D", "#5C3A1E", "#FFDBAC"]
 HOOPS_HAIR = ["#1B1B1B", "#3B2416", "#1B1B1B", "#6B4423", "#0E0E0E", "#B8860B"]
-HOOPS_LEVEL_COL = {"Club": "#7BE0A0", "Regional": "#4FC3FF", "National": "#9B7BFF", "Professional": "#F5C04A"}
+HOOPS_LEVEL_COL = {"Street": "#B0B8C8", "Club": "#7BE0A0", "Regional": "#4FC3FF", "National": "#9B7BFF",
+                   "Professional": "#F5C04A", "NBA": "#FF5A3C"}
 HOOPS_PPM = 44                 # floor image pixels per metre
 HOOPS_APRON = 1.6              # metres of floor drawn past the lines
 
@@ -79532,7 +79554,8 @@ HOOPS_APRON = 1.6              # metres of floor drawn past the lines
 def hoops_lv(level: str) -> str:
     """A bot level's name ("Club" has another meaning in the French dictionary: the card suit)."""
     if lang() == "fr":
-        return {"Club": "Club", "Regional": "Régional", "National": "National", "Professional": "Professionnel"}.get(level, level)
+        return {"Street": "Street", "Club": "Club", "Regional": "Régional", "National": "National",
+                "Professional": "Professionnel", "NBA": "NBA"}.get(level, level)
     return level
 
 
@@ -82371,12 +82394,15 @@ class HoopsView(QWidget):
 
 # ================================================================================================== Hoops: the app
 HOOPS_ABOUT = {
+    "Street": "Playground ball: slow, wild shots and no defence to speak of. The place to learn.",
     "Club": "Easy-going: slow to react, takes bad shots and bites on every fake.",
     "Regional": "Solid basketball, but makes mistakes you can punish.",
     "National": "Quick and smart: reads passes, times steals, rarely misses an open shot.",
     "Professional": "No human limits: instant reactions, every shot released on the perfect mark, never fooled by a fake.",
+    "NBA": "The strongest: Professional's mind, quicker and springier than anyone, and it swipes harder.",
 }
-HOOPS_PAY = {"Club": (150, 30), "Regional": (350, 50), "National": (900, 80), "Professional": (2500, 120)}  # win, loss (3 min)
+HOOPS_PAY = {"Street": (60, 15), "Club": (150, 30), "Regional": (350, 50), "National": (900, 80), "Professional": (2500, 120),
+             "NBA": (4000, 150)}  # win, loss (3 min)
 
 
 def hoops_opts(ctx) -> dict:
