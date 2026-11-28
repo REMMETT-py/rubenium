@@ -39799,6 +39799,10 @@ class GamesPage(Page):
             QTimer.singleShot(420, door.open_now)
         if aerial_enabled(self.ctx):                                 # Rubenium League (admins can hide it)
             lay.addWidget(AerialBanner(ctx_ := self.ctx, lambda: open_games_part(ctx_, "aerial", back="games")))
+        # 10.0.3: the Ranked area, apart from the mini games (Hoops ranked against bot teams)
+        lay.addWidget(help_row(tr("Ranked"), tr("Hoops ranked: 4 minute matches against bot teams picked for your MMR. "
+                                                "Win to climb from Rookie to Rubenite.")))
+        lay.addWidget(HoopsRankBanner(self.ctx, lambda: open_hoops_ranked(self.ctx)))
         advent_card(self, lay)
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
@@ -39823,7 +39827,7 @@ class GamesPage(Page):
         lay.addWidget(help_row(tr("Multiplayer"), tr("Play with up to 4 players at once, for fun or for a bet.")))
         multi = [("Mini Golf", "Up to 4 players", lambda: open_games_part(ctx, "duels", back="games")),
                  ("Karting", "3 players + bot", lambda: open_games_part(ctx, "kart", back="games")),
-                 ("Hoops", "2 v 2 against bots", lambda: open_games_part(ctx, "hoops", back="games"))]
+                 ("Hoops", "Ranked, bots or 1 v 1", lambda: open_games_part(ctx, "hoops", back="games"))]
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(multi)], 2))
 
     def _hall(self, lay) -> None:
@@ -79648,7 +79652,25 @@ def hoops_lv(level: str) -> str:
     return level
 
 
-HOOPS_RANK_COL = {"Rookie": "#7BE0A0", "Challenger": "#4FC3FF", "Master": "#F5C04A", "Rubenite": "#FF4F7A"}
+# 10.0.3: ranked. Four families, ten ranks (the server's rb_hoops_rank_name): name, colour, emblem shape
+HOOPS_RANK_FAM = [("Rookie", "#7BE0A0", 0), ("Challenger", "#4FC3FF", 1), ("Master", "#F5C04A", 3), ("Rubenite", "#FF2E63", 4)]
+HOOPS_RANK_COL = {n: c for n, c, _s in HOOPS_RANK_FAM}
+HOOPS_RANK_STEPS = [(0, "Rookie 1"), (300, "Rookie 2"), (600, "Rookie 3"), (900, "Challenger 1"), (1200, "Challenger 2"),
+                    (1500, "Challenger 3"), (1800, "Master 1"), (2050, "Master 2"), (2300, "Master 3"), (2500, "Rubenite")]
+HOOPS_RANK_BOTS = {"Rookie": ("Club", "Regional"), "Challenger": ("National", "Professional"),
+                   "Master": ("Professional", "NBA"), "Rubenite": ("NBA",)}      # the bots each family meets
+
+
+def hoops_rank_of(mmr) -> dict:
+    """An MMR to its rank: family, tier, colour, and how far to the next rank."""
+    mmr = max(0, int(mmr or 0))
+    i = max(k for k, (lo, _n) in enumerate(HOOPS_RANK_STEPS) if mmr >= lo)
+    lo, name = HOOPS_RANK_STEPS[i]
+    nxt = HOOPS_RANK_STEPS[i + 1] if i + 1 < len(HOOPS_RANK_STEPS) else None
+    fam = next(k for k, f in enumerate(HOOPS_RANK_FAM) if name.startswith(f[0]))
+    tier = int(name.split(" ")[1]) if " " in name else 0
+    return {"name": name, "fam": fam, "tier": tier, "col": HOOPS_RANK_FAM[fam][1], "lo": lo, "next": nxt, "mmr": mmr,
+            "frac": 1.0 if nxt is None else (mmr - lo) / float(nxt[0] - lo)}
 
 
 def hoops_rank_name(rank: str) -> str:
@@ -79663,6 +79685,169 @@ def hoops_rank_name(rank: str) -> str:
 
 def hoops_rank_col(rank: str) -> str:
     return HOOPS_RANK_COL.get(str(rank or "").split(" ")[0], "#B0B8C8")
+
+
+def hoops_draw_emblem(p: QPainter, r: QRectF, rank: int, tier: int = 1, t: float = 0.0, glow: bool = True) -> None:
+    """10.0.3: a Hoops rank emblem (it was Rubenium League's): one family whose shape grows with rank. Rookie a bolt on
+    a hex plate, Challenger twin chevrons, Master a crowned flame with wings, Rubenite a faceted ruby with the Rubenium
+    R and a slow shine. Tier: pips under it."""
+    col = QColor(HOOPS_RANK_FAM[rank][1])
+    fam = rank
+    rank = HOOPS_RANK_FAM[fam][2]                     # the shape: 0 hex, 1 chevrons, 3 crown, 4 ruby
+    dark = col.darker(260)
+    light = col.lighter(150)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    c = r.center()
+    s = min(r.width(), r.height()) / 2.0
+    p.translate(c)
+    p.scale(s / 50.0, s / 50.0)                      # draw in a 100 x 100 box
+    if glow:
+        g = QRadialGradient(QPointF(0, 0), 52)
+        g.setColorAt(0, alpha(col, 0.35 + 0.1 * fam))
+        g.setColorAt(1, alpha(col, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(g)
+        p.drawEllipse(QPointF(0, 0), 52, 52)
+    # wings (Elite and up), longer with rank
+    if rank >= 2:
+        wl = 16 + 8 * (rank - 2)
+        for sx in (-1, 1):
+            w = QPainterPath()
+            w.moveTo(sx * 18, -6)
+            w.cubicTo(sx * (18 + wl), -22, sx * (24 + wl), -4, sx * (20 + wl * 0.9), 10)
+            w.cubicTo(sx * (14 + wl * 0.6), 6, sx * 22, 12, sx * 16, 16)
+            w.closeSubpath()
+            wg = QLinearGradient(QPointF(sx * 18, 0), QPointF(sx * (22 + wl), 0))
+            wg.setColorAt(0, light)
+            wg.setColorAt(1, alpha(col, 0.55))
+            p.setPen(QPen(dark, 1.6))
+            p.setBrush(wg)
+            p.drawPath(w)
+    # the plate
+    plate = QPainterPath()
+    if rank == 0:
+        for i in range(6):
+            a = math.pi / 3 * i + math.pi / 6
+            pt = QPointF(30 * math.cos(a), 30 * math.sin(a))
+            plate.moveTo(pt) if i == 0 else plate.lineTo(pt)
+    elif rank == 1:
+        plate.moveTo(0, -34)
+        plate.lineTo(28, -16)
+        plate.lineTo(28, 14)
+        plate.lineTo(0, 34)
+        plate.lineTo(-28, 14)
+        plate.lineTo(-28, -16)
+    elif rank == 2:
+        plate.moveTo(0, -38)
+        plate.lineTo(24, -12)
+        plate.lineTo(16, 30)
+        plate.lineTo(0, 38)
+        plate.lineTo(-16, 30)
+        plate.lineTo(-24, -12)
+    elif rank == 3:
+        plate.moveTo(0, -40)
+        plate.cubicTo(18, -26, 30, -8, 22, 16)
+        plate.cubicTo(16, 30, 6, 36, 0, 38)
+        plate.cubicTo(-6, 36, -16, 30, -22, 16)
+        plate.cubicTo(-30, -8, -18, -26, 0, -40)
+    else:
+        plate.moveTo(0, -42)
+        plate.lineTo(26, -20)
+        plate.lineTo(30, 6)
+        plate.lineTo(14, 32)
+        plate.lineTo(0, 42)
+        plate.lineTo(-14, 32)
+        plate.lineTo(-30, 6)
+        plate.lineTo(-26, -20)
+    plate.closeSubpath()
+    pg = QLinearGradient(QPointF(0, -40), QPointF(0, 40))
+    pg.setColorAt(0, light)
+    pg.setColorAt(0.5, col)
+    pg.setColorAt(1, dark)
+    p.setPen(QPen(QColor("#0B0E16"), 2.4))
+    p.setBrush(pg)
+    p.drawPath(plate)
+    # facets (Elite and up)
+    if rank >= 2:
+        p.setPen(QPen(alpha("#FFFFFF", 0.35), 1.2))
+        p.drawLine(QPointF(0, -36), QPointF(0, 36))
+        p.drawLine(QPointF(-22, -12), QPointF(0, 6))
+        p.drawLine(QPointF(22, -12), QPointF(0, 6))
+    # the crown (Champion) / the shine (Rubenite)
+    if rank == 3:
+        cr = QPainterPath()
+        cr.moveTo(-16, -38)
+        cr.lineTo(-10, -50)
+        cr.lineTo(-4, -42)
+        cr.lineTo(0, -54)
+        cr.lineTo(4, -42)
+        cr.lineTo(10, -50)
+        cr.lineTo(16, -38)
+        cr.closeSubpath()
+        p.setPen(QPen(dark, 1.4))
+        p.setBrush(QColor("#FFE08A"))
+        p.drawPath(cr)
+    if rank == 4:
+        p.save()
+        p.setClipPath(plate)
+        x = -60 + ((t * 30) % 160)
+        sh = QLinearGradient(QPointF(x - 14, -40), QPointF(x + 14, 40))
+        sh.setColorAt(0, alpha("#FFFFFF", 0.0))
+        sh.setColorAt(0.5, alpha("#FFFFFF", 0.45))
+        sh.setColorAt(1, alpha("#FFFFFF", 0.0))
+        p.fillRect(QRectF(-50, -50, 100, 100), QBrush(sh))
+        p.restore()
+    # the symbol
+    p.setPen(QPen(QColor("#0B0E16"), 1.4))
+    p.setBrush(QColor("#FFFFFF"))
+    if rank == 0:
+        b = QPainterPath()
+        b.moveTo(4, -20)
+        b.lineTo(-10, 4)
+        b.lineTo(0, 4)
+        b.lineTo(-4, 20)
+        b.lineTo(10, -4)
+        b.lineTo(0, -4)
+        b.closeSubpath()
+        p.drawPath(b)
+    elif rank == 1:
+        for dy in (-8, 6):
+            ch = QPainterPath()
+            ch.moveTo(-14, dy + 6)
+            ch.lineTo(0, dy - 6)
+            ch.lineTo(14, dy + 6)
+            ch.lineTo(14, dy + 12)
+            ch.lineTo(0, dy)
+            ch.lineTo(-14, dy + 12)
+            ch.closeSubpath()
+            p.drawPath(ch)
+    elif rank == 2:
+        cy = QPainterPath()
+        cy.moveTo(0, -18)
+        cy.lineTo(10, -4)
+        cy.lineTo(0, 18)
+        cy.lineTo(-10, -4)
+        cy.closeSubpath()
+        p.drawPath(cy)
+    elif rank == 3:
+        fl = QPainterPath()
+        fl.moveTo(0, -20)
+        fl.cubicTo(12, -6, 12, 8, 0, 18)
+        fl.cubicTo(-12, 8, -10, -4, -2, -8)
+        fl.cubicTo(-4, 0, 2, 2, 0, -20)
+        p.drawPath(fl)
+    else:
+        p.setFont(font(26, QFont.Weight.Black))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(-20, -22, 40, 40), int(Qt.AlignmentFlag.AlignCenter), "R")
+    # tier pips (none on Rubenite)
+    for i in range(3 if tier else 0):
+        on = i < tier
+        p.setPen(QPen(dark, 1.0))
+        p.setBrush(light if on else alpha("#000000", 0.4))
+        p.drawEllipse(QPointF(-12 + i * 12, 47), 4, 4)
+    p.restore()
 
 
 def hoops_keys() -> dict:
@@ -82552,7 +82737,8 @@ def hoops_opts(ctx) -> dict:
             d = {}
         lv = d.get("level", "Regional")
         d = {"level": lv if lv in HOOPS_LEVELS else "Regional", "mins": int(d.get("mins", 3)) if int(d.get("mins", 3)) in (2, 3, 4, 5) else 3,
-             "replays": int(d.get("replays", 1)) if int(d.get("replays", 1)) in (0, 1, 2) else 1}
+             "replays": int(d.get("replays", 1)) if int(d.get("replays", 1)) in (0, 1, 2) else 1,
+             "court": int(d.get("court", 0)) if int(d.get("court", 0)) in (0, 1, 2) else 0}
         ctx.hoops_opts = d
     return d
 
@@ -82594,9 +82780,9 @@ class HoopsLevelCard(QWidget):
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         paint_surface(p, r, S(14), 0.10 if self.on else 0.04, 0.04 if self._hover else 0.0,
                       edge=alpha(col, 0.9 if self.on else 0.25))
-        # the level's pips (1 to 4)
+        # the level's pips (1 to 6)
         k = HOOPS_LEVELS.index(self.level) + 1
-        for i in range(4):
+        for i in range(len(HOOPS_LEVELS)):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(col if i < k else QColor(255, 255, 255, 30))
             p.drawRoundedRect(QRectF(S(14) + i * S(14), S(14), S(10), S(6)), S(3), S(3))
@@ -82614,19 +82800,330 @@ class HoopsLevelCard(QWidget):
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), tr("Win: {c}", c=coins_text(win)))
 
 
+class HoopsCourtCard(QWidget):
+    """10.0.3: a court to pick: its floor seen from above, its name."""
+    clicked = pyqtSignal()
+    _pics: dict = {}
+
+    def __init__(self, court: int, on: bool, width: int) -> None:
+        super().__init__()
+        self.court, self.on = court, on
+        self.setFixedSize(width, S(92))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hover = False
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, _e) -> None:
+        sfx.play("pick")
+        self.clicked.emit()
+
+    def _pic(self) -> QPixmap:
+        key = (self.court, self.width(), self.height())
+        pm = HoopsCourtCard._pics.get(key)
+        if pm is None:
+            img = HoopsArt.floor(self.court)
+            w, h = self.width(), self.height()
+            sc = max(w / img.width(), h / img.height()) * 1.35           # the middle of the court, a little closer
+            iw, ih = w / sc, h / sc
+            src = img.copy(int((img.width() - iw) / 2), int((img.height() - ih) / 2), int(iw), int(ih))
+            pm = QPixmap.fromImage(src.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                              Qt.TransformationMode.SmoothTransformation))
+            HoopsCourtCard._pics[key] = pm
+        return pm
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cs = hoops_court(self.court)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(r, S(12), S(12))
+        p.save()
+        p.setClipPath(path)
+        p.drawPixmap(0, 0, self._pic())
+        g = QLinearGradient(QPointF(0, r.top()), QPointF(0, r.bottom()))
+        g.setColorAt(0, alpha("#000000", 0.05 if self.on else 0.35))
+        g.setColorAt(1, alpha("#000000", 0.80))
+        p.fillRect(r, QBrush(g))
+        p.restore()
+        p.setPen(QPen(QColor(cs["accent"]) if self.on else alpha("#FFFFFF", 0.22 if self._hover else 0.10),
+                      S(2.4) if self.on else S(1.2)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(12), S(12))
+        p.setFont(font(12.5, QFont.Weight.Black))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(r.adjusted(S(12), 0, -S(12), -S(10)), int(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft),
+                   tr(cs["name"]))
+        if self.on:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(cs["accent"]))
+            p.drawEllipse(QPointF(r.right() - S(16), r.top() + S(16)), S(6), S(6))
+
+
+def hoops_court_row(ctx, hl, o, page) -> None:
+    """The three courts, side by side."""
+    row = hbox(spacing=8)
+    cw = (page.W - S(16)) // 3
+    for i in range(len(HOOPS_COURTS)):
+        card = HoopsCourtCard(i, int(o.get("court", 0)) == i, cw)
+        card.clicked.connect(lambda i=i: (o.__setitem__("court", i), hoops_save_opts(ctx), ctx.reload_page("games")))
+        row.addWidget(card)
+    hl.addLayout(row)
+
+
+class HoopsRankCard(QWidget):
+    """10.0.3: your ranked place: the emblem, the rank, the MMR and how far to the next rank, wins and losses."""
+
+    def __init__(self, rk: dict, width: int) -> None:
+        super().__init__()
+        self.rk = rk or {}
+        self.info = hoops_rank_of(self.rk.get("mmr"))
+        self.setFixedSize(width, S(150))
+        self._t = QTimer(self)
+        self._t.setInterval(50)
+        self._t.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        if self.info["fam"] == 3:                     # Rubenite shines
+            self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        i, rk = self.info, self.rk
+        col = QColor(i["col"])
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        paint_surface(p, r, S(16), 0.08, 0.0, edge=alpha(col, 0.55))
+        g = QRadialGradient(QPointF(r.left() + S(80), r.center().y()), S(150))
+        g.setColorAt(0, alpha(col, 0.16))
+        g.setColorAt(1, alpha(col, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(g)
+        p.drawRoundedRect(r, S(16), S(16))
+        em = QRectF(r.left() + S(18), r.center().y() - S(56), S(112), S(112))
+        hoops_draw_emblem(p, em, i["fam"], i["tier"], time.monotonic(), glow=True)
+        x = em.right() + S(18)
+        tw = r.right() - x - S(18)
+        p.setFont(font(10, QFont.Weight.Black, 1.5))
+        p.setPen(QColor(TEXT_DIM))
+        pos = rk.get("pos")
+        p.drawText(QRectF(x, r.top() + S(16), tw, S(16)), int(Qt.AlignmentFlag.AlignLeft),
+                   tr("YOUR RANK") + (f"   ·   #{int(pos)}" if pos else ""))
+        p.setFont(font(24, QFont.Weight.Black))
+        p.setPen(col)
+        p.drawText(QRectF(x, r.top() + S(32), tw, S(34)), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                   hoops_rank_name(i["name"]))
+        p.setFont(font(15, QFont.Weight.Black))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(x, r.top() + S(32), tw, S(34)), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                   f"{i['mmr']} MMR")
+        # how far to the next rank
+        bar = QRectF(x, r.top() + S(76), tw, S(10))
+        p.setBrush(alpha("#FFFFFF", 0.08))
+        p.drawRoundedRect(bar, S(5), S(5))
+        fill = QRectF(bar.left(), bar.top(), max(S(10), bar.width() * clamp(i["frac"], 0.0, 1.0)), bar.height())
+        bg = QLinearGradient(fill.topLeft(), fill.topRight())
+        bg.setColorAt(0, col.darker(140))
+        bg.setColorAt(1, col)
+        p.setBrush(bg)
+        p.drawRoundedRect(fill, S(5), S(5))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        if i["next"] is None:
+            nxt = tr("The top rank. Your MMR keeps climbing from here.")
+        else:
+            nxt = tr("{n} MMR to {rank}", n=i["next"][0] - i["mmr"], rank=hoops_rank_name(i["next"][1]))
+        p.drawText(QRectF(x, bar.bottom() + S(6), tw, S(18)), int(Qt.AlignmentFlag.AlignLeft), nxt)
+        p.setFont(font(11, QFont.Weight.Bold))
+        p.setPen(QColor(TEXT))
+        w_, l_ = int(rk.get("wins") or 0), int(rk.get("losses") or 0)
+        line = tr("{w} wins  ·  {l} losses", w=w_, l=l_)
+        if int(rk.get("peak") or 0) > i["mmr"]:
+            line += "  ·  " + tr("best {n} MMR", n=int(rk.get("peak") or 0))
+        if not w_ + l_:
+            line = tr("No ranked match yet: everyone starts at Rookie 1.")
+        p.drawText(QRectF(x, r.bottom() - S(34), tw, S(20)), int(Qt.AlignmentFlag.AlignLeft), line)
+
+
+class HoopsRankLadder(QWidget):
+    """10.0.3: the four rank families in a row: the emblem, from how much MMR, and the bots you meet there."""
+
+    def __init__(self, mmr: int, width: int) -> None:
+        super().__init__()
+        self.cur = hoops_rank_of(mmr)["fam"]
+        self.setFixedSize(width, S(132))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        n = len(HOOPS_RANK_FAM)
+        gap = S(8)
+        cw = (self.width() - gap * (n - 1)) / n
+        starts = {"Rookie": 0, "Challenger": 900, "Master": 1800, "Rubenite": 2500}
+        for k, (name, colr, _shape) in enumerate(HOOPS_RANK_FAM):
+            r = QRectF(k * (cw + gap), 0, cw, self.height()).adjusted(0.5, 0.5, -0.5, -0.5)
+            on = k == self.cur
+            col = QColor(colr)
+            paint_surface(p, r, S(12), 0.08 if on else 0.04, 0.0, edge=alpha(col, 0.8 if on else 0.18))
+            hoops_draw_emblem(p, QRectF(r.center().x() - S(24), r.top() + S(8), S(48), S(48)), k, 0, time.monotonic(), glow=on)
+            p.setFont(font(11.5, QFont.Weight.Black))
+            p.setPen(col)
+            p.drawText(QRectF(r.left(), r.top() + S(62), r.width(), S(18)), int(Qt.AlignmentFlag.AlignHCenter),
+                       hoops_rank_name(name))
+            p.setFont(font(9.5, QFont.Weight.Bold))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(r.left(), r.top() + S(80), r.width(), S(16)), int(Qt.AlignmentFlag.AlignHCenter),
+                       tr("from {n} MMR", n=starts[name]) if starts[name] else tr("the start"))
+            p.setFont(font(9, QFont.Weight.DemiBold))
+            p.setPen(QColor(TEXT_FAINT))
+            p.drawText(QRectF(r.left() + S(4), r.top() + S(96), r.width() - S(8), S(30)),
+                       int(Qt.AlignmentFlag.AlignHCenter | Qt.TextFlag.TextWordWrap),
+                       tr("vs {lv}", lv=" / ".join(hoops_lv(x) for x in HOOPS_RANK_BOTS[name])))
+
+
+class HoopsRankBanner(QWidget):
+    """10.0.3: the Ranked area at the top of Play: Hoops ranked, your rank and MMR, one click to the Ranked tab."""
+
+    def __init__(self, ctx, on_click) -> None:
+        super().__init__()
+        self.ctx, self.on_click = ctx, on_click
+        self.setFixedHeight(S(118))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hover = Tween(self, on_change=self.update)
+        self._t = QTimer(self)
+        self._t.setInterval(50)
+        self._t.timeout.connect(self.update)
+        if not isinstance(getattr(ctx, "hoops_lobby", None), dict):
+            def got(ok: bool, d) -> None:
+                if ok and isinstance(d, dict):
+                    ctx.hoops_lobby = d
+                    try:
+                        self.update()
+                    except RuntimeError:
+                        pass
+            ctx.online.ask("rb_hoops_lobby", {}, got)
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def enterEvent(self, _e) -> None:
+        self._hover.to(1.0, 160)
+
+    def leaveEvent(self, _e) -> None:
+        self._hover.to(0.0, 240)
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            sfx.play("pick")
+            self.on_click()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        hv = self._hover.level
+        t = time.monotonic()
+        rk = ((getattr(self.ctx, "hoops_lobby", None) or {}).get("ranked") or {}) if isinstance(
+            getattr(self.ctx, "hoops_lobby", None), dict) else {}
+        info = hoops_rank_of(rk.get("mmr"))
+        col = QColor(info["col"])
+        path = QPainterPath()
+        path.addRoundedRect(r, S(18), S(18))
+        p.save()
+        p.setClipPath(path)
+        g = QLinearGradient(r.topLeft(), r.bottomRight())
+        g.setColorAt(0, QColor("#0B1024"))
+        g.setColorAt(0.6, QColor("#1A0F2E"))
+        g.setColorAt(1, QColor("#3A1020"))
+        p.fillRect(r, QBrush(g))
+        # a half court in lines, the hoop at the right
+        p.setPen(QPen(alpha("#FFFFFF", 0.07 + 0.04 * hv), S(2)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        hx, hy = r.right() - S(70), r.center().y()
+        for k, rad in enumerate((S(150), S(70))):
+            p.drawEllipse(QPointF(hx, hy), rad, rad * (0.62 if k == 0 else 1.0))
+        p.drawRect(QRectF(hx - S(90), hy - S(30), S(90), S(60)))
+        # a ball arcing in
+        u = (t * 0.45) % 1.0
+        bx = r.right() - S(300) + (S(230)) * u
+        by = hy + S(10) - math.sin(u * math.pi) * S(46)
+        bgr = QRadialGradient(QPointF(bx - S(3), by - S(3)), S(12))
+        bgr.setColorAt(0, QColor("#FFB066"))
+        bgr.setColorAt(1, QColor("#C9581C"))
+        p.setPen(QPen(QColor("#3A1A08"), S(1.2)))
+        p.setBrush(bgr)
+        p.drawEllipse(QPointF(bx, by), S(9), S(9))
+        p.setPen(QPen(QColor("#FF6A3C"), S(3)))
+        p.drawLine(QPointF(hx - S(14), hy - S(6)), QPointF(hx + S(14), hy - S(6)))
+        p.restore()
+        p.setPen(QPen(alpha(info["col"], 0.35 + 0.45 * hv), 1.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(18), S(18))
+        hoops_draw_emblem(p, QRectF(r.left() + S(16), r.center().y() - S(38), S(76), S(76)), info["fam"], info["tier"], t,
+                          glow=True)
+        x = r.left() + S(106)
+        p.setFont(font(22, QFont.Weight.Black, 1.5))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(x, r.top() + S(16), r.width(), S(30)), int(Qt.AlignmentFlag.AlignLeft), tr("HOOPS RANKED"))
+        p.setFont(font(11, QFont.Weight.DemiBold))
+        p.setPen(alpha("#FFFFFF", 0.72))
+        p.drawText(QRectF(x, r.top() + S(48), r.width() - S(260), S(20)), int(Qt.AlignmentFlag.AlignLeft),
+                   tr("4 minutes against bot teams picked for your MMR"))
+        p.setFont(font(13, QFont.Weight.Black))
+        p.setPen(col)
+        p.drawText(QRectF(x, r.bottom() - S(40), S(320), S(22)), int(Qt.AlignmentFlag.AlignLeft),
+                   hoops_rank_name(info["name"]) + "   ·   %d MMR" % info["mmr"])
+        p.setFont(font(12, QFont.Weight.Black))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(r.right() - S(150), r.bottom() - S(42), S(130), S(24)),
+                   int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), tr("PLAY") + "  ›")
+
+
+def open_hoops_ranked(ctx) -> None:
+    """From the Ranked area in Play: Hoops, on its Ranked tab."""
+    ctx.hoops_tab = 1
+    open_games_part(ctx, "hoops", back="games")
+
+
 def build_hoops_online(page, hl, o) -> None:
-    """9.6: online duels. Make a room (the level and length picked above) or join one. 1 v 1: you and a bot against
-    another player and a bot. 2 v 2 together: you and another player against two bots. The list keeps itself up to
-    date (filled in place, never by laying out the page again)."""
+    """9.6: online duels. 10.0.3: 1 v 1 is just the two players (no bots); 2 v 2 is the two of you against 2 bots at
+    the level you pick. Make a room or join one. The list keeps itself up to date (filled in place, never by laying
+    out the page again)."""
     ctx = page.ctx
-    hl.addWidget(heading(tr("Online duels")))
-    modes = [("vs", tr("1 v 1: each with a bot")), ("coop", tr("2 v 2 together: against 2 bots"))]
+    modes = [("vs", tr("1 v 1: just the two of you")), ("coop", tr("2 players vs 2 bots"))]
     cur = getattr(ctx, "hoops_duel_mode", "vs")
-    seg = Segmented([n for _k, n in modes], [k for k, _n in modes].index(cur) if cur in ("vs", "coop") else 0)
-    seg.changed.connect(lambda i: setattr(ctx, "hoops_duel_mode", modes[i][0]))
+    cur = cur if cur in ("vs", "coop") else "vs"
+    hl.addWidget(heading(tr("Mode")))
+    seg = Segmented([n for _k, n in modes], [k for k, _n in modes].index(cur))
+    seg.changed.connect(lambda i: (setattr(ctx, "hoops_duel_mode", modes[i][0]), ctx.reload_page("games")))
     hl.addWidget(seg)
-    hl.addWidget(Label(tr("Your room uses the bots' level and the match length picked above. Each player wins the usual "
-                          "Hoops prize for that level."), 10, TEXT_FAINT, wrap_w=page.W))
+    if cur == "coop":
+        hl.addWidget(heading(tr("The bots")))
+        lv = Segmented([hoops_lv(x) for x in HOOPS_LEVELS], HOOPS_LEVELS.index(o["level"]))
+        lv.changed.connect(lambda i: (o.__setitem__("level", HOOPS_LEVELS[i]), hoops_save_opts(ctx)))
+        hl.addWidget(lv)
+    hl.addWidget(heading(tr("Length")))
+    mins = Segmented([tr("{n} min", n=n) for n in (2, 3, 4, 5)], [2, 3, 4, 5].index(o["mins"]))
+    mins.changed.connect(lambda i: (o.__setitem__("mins", [2, 3, 4, 5][i]), hoops_save_opts(ctx)))
+    hl.addWidget(mins)
+    hl.addWidget(Label(tr("You and another player against 2 bots. Each player wins the usual Hoops prize for the bots' "
+                          "level. Online matches never change your MMR.") if cur == "coop" else
+                       tr("You against another player, one each side, no bots. Each player wins the usual Hoops prize, "
+                          "as against National. Online matches never change your MMR."), 10, TEXT_FAINT, wrap_w=page.W))
+    hl.addWidget(heading(tr("Rooms")))
     box = QWidget()
     bl = vbox(box, 6)
     hl.addWidget(box)
@@ -82652,15 +83149,18 @@ def build_hoops_online(page, hl, o) -> None:
 
     def create() -> None:
         sfx.play("pick")
-        ask("rb_hoops_room_create", {"mode": getattr(ctx, "hoops_duel_mode", "vs"), "level": o["level"],
+        mode = getattr(ctx, "hoops_duel_mode", "vs")
+        ask("rb_hoops_room_create", {"mode": mode, "level": o["level"] if mode == "coop" else "National",
                                      "mins": int(o["mins"])})
 
     def join(rid) -> None:
         sfx.play("pick")
         ask("rb_hoops_room_join", {"rid": rid}, lambda d: HoopsDuelLink.start_room(ctx, d) if isinstance(d, dict) else None)
 
-    def mode_name(m) -> str:
-        return tr("1 v 1") if m == "vs" else tr("2 v 2 together")
+    def what(r) -> str:
+        if r.get("mode") == "vs":
+            return tr("1 v 1")
+        return tr("2 v 2 together") + "  ·  " + hoops_lv(r.get("level", ""))
 
     def fill(d) -> None:
         try:
@@ -82686,14 +83186,14 @@ def build_hoops_online(page, hl, o) -> None:
             HoopsDuelLink.start_room(ctx, mine)
         if isinstance(mine, dict) and mine.get("state") == "open":
             row = hbox(spacing=8)
-            row.addWidget(Label(tr("Your room ({mode}, {level}, {n} min): waiting for a player…", mode=mode_name(mine.get("mode")),
-                                   level=hoops_lv(mine.get("level", "")), n=mine.get("mins")), 10.5, TEXT, wrap_w=page.W - S(130)), 1)
+            row.addWidget(Label(tr("Your room ({mode}, {n} min): waiting for a player…", mode=what(mine), n=mine.get("mins")),
+                                10.5, TEXT, wrap_w=page.W - S(130)), 1)
             cancel = Button(tr("Cancel"), "ghost", 34)
             cancel.clicked.connect(lambda: ask("rb_hoops_room_leave", {"rid": mine["id"]}))
             row.addWidget(cancel)
             bl.addLayout(row)
         else:
-            mk = Button(tr("Make a room"), "primary", 38, icon="play")
+            mk = Button(tr("Make a room"), "primary", 42, icon="play")
             mk.clicked.connect(create)
             bl.addWidget(mk)
         rooms = (d or {}).get("rooms") or []
@@ -82702,8 +83202,8 @@ def build_hoops_online(page, hl, o) -> None:
         for r in rooms[:8]:
             row = hbox(spacing=8)
             who = str(r.get("host") or "?") + ("  ★" if r.get("friend") else "")
-            row.addWidget(Label(who + "  ·  " + mode_name(r.get("mode")) + "  ·  " + hoops_lv(r.get("level", ""))
-                                + "  ·  " + tr("{n} min", n=r.get("mins")), 10.5, TEXT, wrap_w=page.W - S(110)), 1)
+            row.addWidget(Label(who + "  ·  " + what(r) + "  ·  " + tr("{n} min", n=r.get("mins")), 10.5, TEXT,
+                                wrap_w=page.W - S(110)), 1)
             jb = Button(tr("Join"), "primary", 32)
             jb.clicked.connect(lambda _=False, rid=r.get("id"): join(rid))
             row.addWidget(jb)
@@ -82730,9 +83230,76 @@ def build_hoops_online(page, hl, o) -> None:
     refresh()
 
 
+def _hoops_ranked_tab(page, hl, data: dict) -> None:
+    """10.0.3: Ranked: your rank card, Play ranked, the four rank families, your last matches and the top players."""
+    ctx = page.ctx
+    rk = data.get("ranked") if isinstance(data.get("ranked"), dict) else {}
+    hl.addWidget(HoopsRankCard(rk, page.W))
+    go = Button(tr("Play ranked"), "primary", 48, icon="play")
+    go.clicked.connect(lambda: HoopsLink.start(ctx, "National", 4, 0, kind="ranked"))
+    hl.addWidget(go)
+    hl.addWidget(Label(tr("2 v 2 with a bot team-mate, 4 minutes, against a bot team picked for your MMR. The wheel picks "
+                          "the court. A win moves you up, a loss down (never under 0), and leaving a match counts as a "
+                          "loss. Ranked pays like the same level unranked."), 10, TEXT_FAINT, wrap_w=page.W))
+    hl.addWidget(heading(tr("Ranks")))
+    hl.addWidget(HoopsRankLadder(int(rk.get("mmr") or 0), page.W))
+    last = list(rk.get("last") or [])
+    if last:
+        hl.addWidget(heading(tr("Your last matches")))
+        for m in last[:6]:
+            row = hbox(spacing=8)
+            won, left = bool(m.get("won")), bool(m.get("left"))
+            res = Label(tr("Left") if left else (tr("Win") if won else tr("Loss")), 11.5,
+                        "#3BE38A" if won and not left else "#FF6B78", bold=True)
+            res.setFixedWidth(S(52))
+            row.addWidget(res)
+            row.addWidget(Label(tr("vs {lv}", lv=hoops_lv(m.get("level", ""))), 11.5, TEXT), 1)
+            if not left:
+                row.addWidget(Label(f"{int(m.get('me') or 0)} – {int(m.get('opp') or 0)}", 11.5, TEXT_DIM).fit())
+                row.addSpacing(S(12))
+            d = m.get("d")
+            dl = Label(("+" if (d or 0) >= 0 else "") + str(int(d or 0)), 11.5, "#3BE38A" if (d or 0) >= 0 else "#FF6B78", bold=True)
+            dl.setFixedWidth(S(48))
+            row.addWidget(dl)
+            hl.addLayout(row)
+    hl.addWidget(heading(tr("Top players")))
+    top = getattr(ctx, "hoops_top", None)
+    if not isinstance(top, tuple) or time.monotonic() - top[0] > 60:
+        def got(ok: bool, d) -> None:
+            if ok and isinstance(d, list):
+                old = getattr(ctx, "hoops_top", None)
+                ctx.hoops_top = (time.monotonic(), d)
+                if (not isinstance(old, tuple) or old[1] != d) and ctx.window.showing("games") \
+                        and getattr(ctx, "games_sub", None) == "hoops" and int(getattr(ctx, "hoops_tab", 0)) == 1:
+                    ctx.reload_page("games")
+        ctx.online.ask("rb_hoops_rank_top", {}, got)
+    rows = list(top[1]) if isinstance(top, tuple) else None
+    if rows is None:
+        hl.addWidget(Label(tr("Loading…"), 11, TEXT_FAINT))
+    elif not rows:
+        hl.addWidget(Label(tr("Nobody has played ranked yet. Be the first on the board."), 11, TEXT_FAINT, wrap_w=page.W))
+    try:
+        me = ctx.online.username()
+    except Exception:  # noqa: BLE001
+        me = ""
+    for k, r in enumerate((rows or [])[:10]):
+        row = hbox(spacing=8)
+        num = Label(f"{k + 1}.", 12, MEDALS.get(k + 1, TEXT_DIM), bold=True)
+        num.setFixedWidth(S(34))
+        row.addWidget(num)
+        row.addWidget(Label(str(r.get("name") or "?"), 12, TEXT, bold=str(r.get("name")) == me), 1)
+        row.addWidget(Label(hoops_rank_name(r.get("rank", "")), 11, hoops_rank_col(r.get("rank")), bold=True).fit())
+        row.addSpacing(S(10))
+        mm = Label(f"{int(r.get('mmr') or 0)}", 12, GOLD_TEXT, bold=True, align=Qt.AlignmentFlag.AlignRight)
+        mm.setFixedWidth(S(54))
+        row.addWidget(mm)
+        hl.addLayout(row)
+
+
 def build_hoops(page, lay) -> None:
-    """9.3: Hoops in Play > Multiplayer: 2 v 2 basketball, you and a bot team-mate against two bots. Pick the level
-    and the length; the match opens in its own big window."""
+    """9.3: Hoops in Play. 10.0.3: four tabs so nothing is crammed. Unranked: 2 v 2 against bots at any level, on any
+    court, for any length. Ranked: against bot teams picked for your MMR (4 minutes, the wheel picks the court). Online:
+    another player, 1 v 1 or together against 2 bots. Freeplay: you and the ball (Tab for a team-mate)."""
     ctx = page.ctx
     top = hbox(spacing=8)
     back = IconButton("back", 32, tip=tr("Back"))
@@ -82760,8 +83327,44 @@ def build_hoops(page, lay) -> None:
     data = data or {}
     o = hoops_opts(ctx)
     mult = float(data.get("mult") or 1.0)
-    hl.addWidget(Label(tr("2 v 2 basketball, side on. You and a bot team-mate against two bots. Dribble, pass round "
-                          "the defence, time your shots, and win the game on the last basket."), 10.5, TEXT_DIM, wrap_w=page.W))
+    tab = int(getattr(ctx, "hoops_tab", 0) or 0)
+    tab = tab if tab in (0, 1, 2, 3) else 0
+    tabs = Segmented([tr("Unranked"), tr("Ranked"), tr("Online"), tr("Freeplay")], tab)
+    tabs.changed.connect(lambda i: (setattr(ctx, "hoops_tab", i), ctx.reload_page("games")))
+    hl.addWidget(tabs)
+    keys = hoops_keys()
+    controls = [([keys["up"], keys["left"], keys["down"], keys["right"]], tr("Move")),
+                ([tr("Left click")], tr("Shoot (no ball: steal)")),
+                ([tr("Right click")], tr("Pass (no ball: switch player)")),
+                (["F"], tr("Fake a shot")),
+                (["E"], tr("Dunk (near the hoop)")),
+                (["Space"], tr("Dribble (no ball: jump)")),
+                (["Shift"], tr("Guard (no ball)")),
+                ([tr("Esc")], tr("Pause"))]
+    QTimer.singleShot(450, lambda: open_guide(ctx, "hoops"))
+    if tab == 1:
+        _hoops_ranked_tab(page, hl, data)
+        hl.addWidget(ControlsBar(controls, page.W))
+        return
+    if tab == 2:
+        hl.addWidget(Label(tr("Play another player online: 1 v 1 with no bots, or the two of you together against 2 bots."),
+                           10.5, TEXT_DIM, wrap_w=page.W))
+        build_hoops_online(page, hl, o)
+        hl.addWidget(ControlsBar(controls, page.W))
+        return
+    if tab == 3:
+        hl.addWidget(Label(tr("Just you, a ball and a hoop: no clock, no defenders, no prize. Press Tab to call a team-mate "
+                              "on to pass with, and again to send it off."), 10.5, TEXT_DIM, wrap_w=page.W))
+        hl.addWidget(heading(tr("Court")))
+        hoops_court_row(ctx, hl, o, page)
+        go = Button(tr("Start freeplay"), "primary", 46, icon="play")
+        go.clicked.connect(lambda: HoopsLink.start(ctx, o["level"], o["mins"], 0, court=int(o.get("court", 0)), kind="free"))
+        hl.addSpacing(S(4))
+        hl.addWidget(go)
+        hl.addWidget(ControlsBar([(["Tab"], tr("Team-mate on or off"))] + controls, page.W))
+        return
+    hl.addWidget(Label(tr("2 v 2 against bots, for fun and coins: you and a bot team-mate. Pick the bots' level, the court "
+                          "and the length. Unranked never changes your MMR."), 10.5, TEXT_DIM, wrap_w=page.W))
     hl.addWidget(heading(tr("Opponents")))
     grid = QGridLayout()
     grid.setSpacing(S(8))
@@ -82772,31 +83375,22 @@ def build_hoops(page, lay) -> None:
         card.clicked.connect(lambda lv=lv: (o.__setitem__("level", lv), hoops_save_opts(ctx), ctx.reload_page("games")))
         grid.addWidget(card, i // 2, i % 2)
     hl.addLayout(grid)
-    hl.addWidget(heading(tr("Match")))
+    hl.addWidget(heading(tr("Court")))
+    hoops_court_row(ctx, hl, o, page)
+    hl.addWidget(heading(tr("Length")))
     mins = Segmented([tr("{n} min", n=n) for n in (2, 3, 4, 5)], [2, 3, 4, 5].index(o["mins"]))
     mins.changed.connect(lambda i: (o.__setitem__("mins", [2, 3, 4, 5][i]), hoops_save_opts(ctx)))
     hl.addWidget(mins)
     hl.addWidget(Label(tr("A tie at the buzzer goes to overtime: the next basket wins."), 10, TEXT_FAINT, wrap_w=page.W))
-    # 9.5: replays are always on (the big plays and every swish); the choice is gone
-    go = Button(tr("Play"), "primary", 44, icon="play")
-    go.clicked.connect(lambda: HoopsLink.start(ctx, o["level"], o["mins"], 0))
-    how = Button(tr("How to play"), "ghost", 44)            # 9.5: the animated guide (shown by itself the first time)
+    go = Button(tr("Play"), "primary", 46, icon="play")
+    go.clicked.connect(lambda: HoopsLink.start(ctx, o["level"], o["mins"], 0, court=int(o.get("court", 0))))
+    how = Button(tr("How to play"), "ghost", 46)            # 9.5: the animated guide (shown by itself the first time)
     how.clicked.connect(lambda: open_guide(ctx, "hoops", force=True))
     prow = hbox(spacing=8)
     prow.addWidget(how)
     prow.addWidget(go, 1)
+    hl.addSpacing(S(4))
     hl.addLayout(prow)
-    build_hoops_online(page, hl, o)
-    QTimer.singleShot(450, lambda: open_guide(ctx, "hoops"))
-    keys = hoops_keys()
-    hl.addWidget(ControlsBar([([keys["up"], keys["left"], keys["down"], keys["right"]], tr("Move")),
-                              ([tr("Left click")], tr("Shoot (no ball: steal)")),
-                              ([tr("Right click")], tr("Pass (no ball: switch player)")),
-                              (["F"], tr("Fake a shot")),
-                              (["E"], tr("Dunk (near the hoop)")),
-                              (["Space"], tr("Dribble (no ball: jump)")),
-                              (["Shift"], tr("Guard (no ball)")),
-                              ([tr("Esc")], tr("Pause"))], page.W))
     if not data:
         pass                                          # the prizes line comes once the server answered
     elif data.get("off"):
@@ -82806,6 +83400,7 @@ def build_hoops(page, lay) -> None:
         txt = tr("Prizes today: {a}", a=coins_text(int(data.get("today") or 0)))
         txt += ("  ·  " + tr("limit {b}", b=coins_text(int(cap)))) if cap else ("  ·  " + tr("no daily limit"))
         hl.addWidget(Label(txt, 10.5, TEXT_DIM, wrap_w=page.W))
+    hl.addWidget(ControlsBar(controls, page.W))
 
 
 class HoopsResults(QWidget):
