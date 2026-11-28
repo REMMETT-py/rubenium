@@ -65528,12 +65528,13 @@ def open_pawn(ctx, ids: list, item: str, what: str) -> None:
 # SECTION: wave
 # ==================================================================================================
 import bisect
+import collections
 import math
 import random
 import time
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PyQt6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 from PyQt6.QtWidgets import QWidget
 
 
@@ -65764,6 +65765,137 @@ class WaveRunner:
         return bisect.bisect_right(self.tg, t) % 2 == 0
 
 
+class WaveTiles:
+    """10.0.3: the walls drawn once, in strips PX wide, and kept while they are on screen. Each frame only copies a
+    few strips (the walls used to be worked out and drawn again every frame: most of a frame's time, and the cause of
+    its spikes). The walls take the colour of the difficulty where they are, so the red comes at you."""
+    PX = 256                                  # a strip's width (whole device pixels at 100, 125, 150, 175, 200 % scale)
+    STEP = 6                                  # the walls are sampled every 6 course units (the same points in every strip)
+
+    def __init__(self, course, sc: float, h: float, dpr: float) -> None:
+        self.course, self.sc, self.h, self.dpr = course, sc, h, dpr
+        self.map: dict = {}
+
+    def key(self) -> tuple:
+        return (id(self.course), round(self.sc, 6), int(self.h), round(self.dpr, 3))
+
+    def get(self, k: int) -> QPixmap:
+        pm = self.map.get(k)
+        if pm is None:
+            pm = self.map[k] = self._make(k)
+        return pm
+
+    def drop_before(self, k: int) -> None:
+        for old in [i for i in self.map if i < k]:
+            del self.map[old]
+
+    def _make(self, k: int) -> QPixmap:
+        sc, h, px = self.sc, self.h, self.PX
+        pm = QPixmap(int(round(px * self.dpr)), int(round(h * self.dpr)))
+        pm.setDevicePixelRatio(self.dpr)
+        pm.fill(Qt.GlobalColor.transparent)
+        x0 = k * px / sc                                   # course units at the strip's left edge
+        x1 = (k + 1) * px / sc
+        c = self.course
+        st = self.STEP
+        xa = int(x0) - 3 * st
+        xa -= xa % st
+        xb = int(x1) + 3 * st
+        c.ensure(max(0, xb))
+        xs, tops, bots = [], [], []
+        x = max(0, xa)
+        i = c.index(x)
+        while x <= xb:
+            while i + 1 < len(c.segs) and x >= c.segs[i + 1][0]:
+                i += 1
+            t, b = c.bounds(i, x)
+            xs.append((x - x0) * sc)
+            tops.append(t * sc)
+            bots.append(b * sc)
+            x += st
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if xa < 0:                                         # before the start: a closed wall behind the wave
+            p.fillRect(QRectF(0, 0, (0 - x0) * sc, h), mix(QColor("#0B0F14"), level_colour(0), 0.18))
+        if len(xs) >= 2:
+            # the colour of the difficulty along the strip
+            edge = QLinearGradient(QPointF(xs[0], 0), QPointF(xs[-1], 0))
+            fillg = QLinearGradient(QPointF(xs[0], 0), QPointF(xs[-1], 0))
+            span = max(1.0, xs[-1] - xs[0])
+            for j in range(0, len(xs), 6):
+                xx = x0 + xs[j] / sc
+                col = level_colour(wave_level(max(0, int(xx))))
+                f = (xs[j] - xs[0]) / span
+                edge.setColorAt(f, col)
+                fillg.setColorAt(f, mix(QColor("#0B0F14"), col, 0.20))
+            col = level_colour(wave_level(max(0, int(x0 + xs[-1] / sc))))
+            edge.setColorAt(1.0, col)
+            fillg.setColorAt(1.0, mix(QColor("#0B0F14"), col, 0.20))
+            top_poly = QPolygonF([QPointF(xs[0], -4)] + [QPointF(a, b) for a, b in zip(xs, tops)] + [QPointF(xs[-1], -4)])
+            bot_poly = QPolygonF([QPointF(xs[0], h + 4)] + [QPointF(a, b) for a, b in zip(xs, bots)] + [QPointF(xs[-1], h + 4)])
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(fillg))
+            p.drawPolygon(top_poly)
+            p.drawPolygon(bot_poly)
+            # a faint diagonal texture inside the walls, darker away from the edge
+            walls = QPainterPath()
+            walls.addPolygon(top_poly)
+            walls.addPolygon(bot_poly)
+            p.save()
+            p.setClipPath(walls)
+            p.setPen(QPen(QColor(255, 255, 255, 10), 1.0))
+            gx = -(int(x0 * sc) % 14) - h
+            while gx < px + h:
+                p.drawLine(QPointF(gx, 0), QPointF(gx + h, h))
+                gx += 14
+            shade = QLinearGradient(QPointF(0, 0), QPointF(0, h))
+            shade.setColorAt(0.0, QColor(0, 0, 0, 90))
+            shade.setColorAt(0.5, QColor(0, 0, 0, 0))
+            shade.setColorAt(1.0, QColor(0, 0, 0, 90))
+            p.fillRect(QRectF(0, 0, px, h), QBrush(shade))
+            p.restore()
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for w, a in ((S(11), 0.07), (S(5), 0.20), (S(2.2), 1.0)):     # the glowing edge
+                g = QLinearGradient(edge)
+                for stop, cc in edge.stops():
+                    g.setColorAt(stop, alpha(cc, a))
+                p.setPen(QPen(QBrush(g), w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPolyline(QPolygonF([QPointF(a_, b_) for a_, b_ in zip(xs, tops)]))
+                p.drawPolyline(QPolygonF([QPointF(a_, b_) for a_, b_ in zip(xs, bots)]))
+        p.end()
+        return pm
+
+
+class WaveStars:
+    """10.0.3: two layers of faint stars behind the course, each drawn once and slid slower than the walls."""
+    _cache: dict = {}
+
+    @classmethod
+    def layer(cls, i: int, h: int, dpr: float) -> QPixmap:
+        key = (i, int(h), round(dpr, 3))
+        pm = cls._cache.get(key)
+        if pm is None:
+            w = 512
+            pm = QPixmap(int(w * dpr), int(h * dpr))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            rnd = random.Random(91 + i)
+            p.setPen(Qt.PenStyle.NoPen)
+            for _ in range(46 if i == 0 else 22):
+                x, y = rnd.uniform(0, w), rnd.uniform(0, h)
+                rad = rnd.uniform(0.6, 1.3) if i == 0 else rnd.uniform(1.0, 1.9)
+                p.setBrush(QColor(200, 220, 255, rnd.randint(25, 70) if i == 0 else rnd.randint(40, 95)))
+                p.drawEllipse(QPointF(x, y), rad, rad)
+                if x < 4 or x > w - 4:                     # the strip repeats: stars on the seam drawn on both sides
+                    p.drawEllipse(QPointF(x - w if x > w / 2 else x + w, y), rad, rad)
+            p.end()
+            cls._cache = {k: v for k, v in cls._cache.items() if k[1:] == key[1:]}
+            cls._cache[key] = pm
+        return pm
+
+
 # ================================================================ the game view
 class WaveView(QWidget):
     """The run. ready -> (press) -> run -> dead. on_end(ticks, toggles, x) is called once when a run ends."""
@@ -65810,14 +65942,19 @@ class WaveView(QWidget):
         self.keys.setParent(self)
 
     # -- set up
+    CATCH = 3                    # 10.0.3: ticks a frame may catch up; after a longer freeze the run waits for you
+
     def _reset(self) -> None:
         self.t, self.x, self.y = 0, 0, 500
         self.held, self.held_in = True, False
+        self.press_now = False               # 10.0.3: the key or button right now (held_in is what the next tick uses)
+        self.inq = collections.deque()       # 10.0.3: presses and releases with their time, each used at its own tick
         self.toggles: list = []
         self.trail: list = [(0, 500)]
         self.i = 0
-        self.acc = 0.0
-        self.last = time.monotonic()
+        self.base = time.monotonic()         # 10.0.3: when tick 0 was (moved on after a freeze, so no tick is lost blind)
+        self.last = self.base
+        self.hitches = 0
         self.dead_at = 0.0
         self.parts: list = []
         self._cam = None
@@ -65842,7 +65979,11 @@ class WaveView(QWidget):
 
     # -- input
     def _press(self, on: bool) -> None:
-        self.held_in = on
+        self.press_now = on
+        if self.state == "run":
+            self.inq.append((time.monotonic(), on))
+        else:
+            self.held_in = on
         if on and self.state == "ready":
             self._go()
 
@@ -65856,7 +65997,9 @@ class WaveView(QWidget):
             self.autopilot = False
         self.autobot = WaveBot(WaveCourse(self.seed)) if self.autopilot else None
         self.held, self.t = True, 0
-        self.acc, self.last = 0.0, time.monotonic()
+        self.held_in = self.press_now or self.held_in
+        self.inq.clear()
+        self.base = self.last = time.monotonic()
         self.run_t0 = self.last
         sfx.play("pick")
         GamePerf.enter(self.ctx)                          # 6.0: the hidden performance mode, for this run only
@@ -65959,7 +66102,7 @@ class WaveView(QWidget):
 
     def _key(self, _name: str, _down: bool) -> None:
         held = any(self.keys.down.values())
-        if held != self.held_in or held:
+        if held != self.press_now:
             self._press(held)
 
     def keyPressEvent(self, e) -> None:
@@ -66067,18 +66210,30 @@ class WaveView(QWidget):
             if done:
                 done()
         if self.state == "run":
-            self.acc += min(0.5, now - self.last)          # 5.13: a hitch of up to half a second is caught up, not lost
-            self.last = now
-            step = 1.0 / WAVE_TPS
-            while self.acc >= step and self.state == "run":
-                self.acc -= step
+            # 10.0.3: tick n is due at base + n / 60. Up to 3 late ticks are caught up (a slow frame); after a longer
+            # freeze (Windows, another program, the disk) the clock waits instead: the run never jumps ahead while
+            # you can't see it (that's what crashed waves into walls). Each press counts at the tick it was made in.
+            target = (now - self.base) * WAVE_TPS
+            if target - self.t > self.CATCH:
+                self.base += (target - self.t - self.CATCH) / WAVE_TPS
+                target = self.t + self.CATCH
+                self.hitches += 1
+            while self.t + 1 <= target and self.state == "run":
+                due = self.base + (self.t + 1) / WAVE_TPS
+                while self.inq and self.inq[0][0] <= due:
+                    self.held_in = self.inq.popleft()[1]
                 self._tick()
+            self.last = now
+            if self.bot_on and self.bot is not None:      # 10.0.3: the practice bot thinks a little each frame
+                self.bot.work(self.t + 40 + 360, 0.003)
             GamePerf.alive()
             try:
                 self.ctx.notifier.hold(0.5)                # 6.0: no pop-up in the middle of a run
             except Exception:  # noqa: BLE001
                 pass
         elif self.state in ("wait", "ready") and self.watch is None and self.replay is None:
+            if self.bot_on and self.bot is not None and self.state == "ready":
+                self.bot.work(40 + 360, 0.004)
             if now - self._idle_paint < 0.05:              # 6.0: nothing moving: 20 frames a second is plenty
                 return
             self._idle_paint = now
@@ -66112,20 +66267,21 @@ class WaveView(QWidget):
         bg.setColorAt(0, mix(QColor("#06080C"), col, 0.10))
         bg.setColorAt(1, QColor("#050608"))
         p.fillRect(r, bg)
+        dpr = max(1.0, float(self.devicePixelRatioF()))
         cam = focus - r.width() * 0.28 / sc                 # course x at the left edge
+        cam = round(cam * sc * dpr) / (sc * dpr)            # 10.0.3: whole device pixels (the strips line up exactly)
         if self.state == "dead":                            # a short shake when it crashes
             k = max(0.0, 1.0 - (now - self.dead_at) / 0.35)
             p.translate(math.sin(now * 90) * S(5) * k, math.cos(now * 70) * S(4) * k)
-        p.setPen(QPen(alpha("#FFFFFF", 0.035), 1))          # a grid that scrolls slower than the course
-        step = 200
-        first = int((cam * 0.5) // step) * step
-        gx = first if self.state != "run" else 10 ** 9      # 6.0: skipped while running (performance mode)
-        while (gx - cam * 0.5) * sc < r.width():
-            xx = (gx - cam * 0.5) * sc
-            p.drawLine(QPointF(xx, 0), QPointF(xx, r.height()))
-            gx += step
+        for li, speed in ((0, 0.18), (1, 0.42)):            # 10.0.3: stars, slower than the course (depth)
+            lay = WaveStars.layer(li, r.height(), dpr)
+            off = (cam * sc * speed) % 512
+            xx = -round(off * dpr) / dpr
+            while xx < r.width():
+                p.drawPixmap(QPointF(xx, 0), lay)
+                xx += 512
         if self.course is not None:
-            self._paint_course(p, r, cam, sc, col)
+            self._paint_tiles(p, r, cam, sc, dpr)
             if self.replay is None and self.watch is None:   # 5.3: where the coins start (the first 100 m pay nothing)
                 self._paint_pay_line(p, r, cam, sc, now)
             if self.replay is not None:
@@ -66175,6 +66331,21 @@ class WaveView(QWidget):
         p.setPen(QPen(alpha(gold, 0.55 + 0.35 * pulse), S(2), Qt.PenStyle.DashLine))
         p.drawLine(QPointF(xx, 0), QPointF(xx, r.height()))
         paint_coin(p, QPointF(xx, r.height() * 0.5), S(11))         # 6.0: the line and the coin say it, no words
+
+    def _paint_tiles(self, p, r, cam, sc, dpr) -> None:
+        """10.0.3: the walls: the strips on screen (made the first time they are needed), and the next one made ahead."""
+        tl = getattr(self, "_tiles", None)
+        if tl is None or tl.course is not self.course or tl.key() != (id(self.course), round(sc, 6), int(r.height()), round(dpr, 3)):
+            tl = self._tiles = WaveTiles(self.course, sc, int(r.height()), dpr)
+        px = WaveTiles.PX
+        cpx = cam * sc
+        k0 = int(math.floor(cpx / px))
+        k1 = int(math.floor((cpx + r.width()) / px))
+        for k in range(k0, k1 + 1):
+            p.drawPixmap(QPointF(k * px - cpx, 0), tl.get(k))
+        if k1 + 1 not in tl.map:
+            tl.get(k1 + 1)
+        tl.drop_before(k0 - 1)
 
     def _paint_course(self, p, r, cam, sc, col) -> None:
         c = self.course
@@ -66232,7 +66403,7 @@ class WaveView(QWidget):
         """5.7: how far into the next 1/60 s step we are (0-1), to draw between steps: smooth at any frame rate."""
         if self.state != "run":
             return 0.0
-        return max(0.0, min(1.0, self.acc * WAVE_TPS))
+        return max(0.0, min(1.0, (time.monotonic() - self.base) * WAVE_TPS - self.t))
 
     def _replay_t(self, now: float) -> int:
         rp = self.replay
@@ -66387,7 +66558,7 @@ class WaveView(QWidget):
             return
         t = (self.t + 40) if self.state == "run" else 40
         try:
-            pts = [QPointF((k * WAVE_VX - cam) * sc, self.bot.y(k) * sc) for k in range(max(0, t - 90), t + 1, 2)]
+            pts = [QPointF((k * WAVE_VX - cam) * sc, self.bot.peek(k) * sc) for k in range(max(0, t - 90), t + 1, 2)]
         except Exception:  # noqa: BLE001
             return
         cyan = QColor("#4FE3FF")
@@ -66467,14 +66638,23 @@ class WaveView(QWidget):
     def _paint_wave(self, p, r, cam, sc, col, now) -> None:
         f = self._sub()
         hx = self.x + f * WAVE_VX                          # 5.7: the head drawn between steps (never ahead of a wall hit)
-        hy = self.y + f * (-WAVE_VX if self.held_in else WAVE_VX) if self.state == "run" else self.y
-        pts = [QPointF((tx - cam) * sc, ty * sc) for tx, ty in self.trail if (tx - cam) * sc > -S(10)]
+        nxt = self.inq[-1][1] if self.inq else self.held_in
+        hy = self.y + f * (-WAVE_VX if nxt else WAVE_VX) if self.state == "run" else self.y
+        tr_, lim = self.trail, cam - S(10) / sc
+        k = len(tr_)
+        while k > 0 and tr_[k - 1][0] > lim:                # 10.0.3: only the part on screen (from the newest back)
+            k -= 1
+        pts = [QPointF((tx - cam) * sc, ty * sc) for tx, ty in tr_[k:]]
         if self.state == "run":
             pts.append(QPointF((hx - cam) * sc, hy * sc))
-        if len(pts) >= 2:                                  # the trail: the zigzag you drew
-            for w, a in (((S(3), 0.85),) if self.state == "run" else ((S(7), 0.12), (S(3), 0.85))):
-                p.setPen(QPen(alpha(mix(col, QColor("#FFFFFF"), 0.55), a), w, Qt.PenStyle.SolidLine,
-                              Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.MiterJoin))
+        if len(pts) >= 2:                                  # the trail: the zigzag you drew, fading out behind you
+            tc = mix(col, QColor("#FFFFFF"), 0.55)
+            for w, a in ((S(8), 0.14), (S(3), 0.9)):
+                g = QLinearGradient(QPointF(pts[0].x(), 0), QPointF(pts[-1].x(), 0))
+                g.setColorAt(0.0, alpha(tc, 0.0))
+                g.setColorAt(0.35, alpha(tc, a * 0.6))
+                g.setColorAt(1.0, alpha(tc, a))
+                p.setPen(QPen(QBrush(g), w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.MiterJoin))
                 p.drawPolyline(QPolygonF(pts))
         c = QPointF((hx - cam) * sc, hy * sc)
         if self.state in ("wait",) and self.result:
@@ -66489,6 +66669,12 @@ class WaveView(QWidget):
                 p.drawEllipse(q, S(sz) * (1 - 0.5 * k), S(sz) * (1 - 0.5 * k))
             return
         up = self.held if self.state == "run" else True
+        glow = QRadialGradient(c, S(22))                   # 10.0.3: a soft light round the head
+        glow.setColorAt(0, alpha(col, 0.35))
+        glow.setColorAt(1, alpha(col, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(glow)
+        p.drawEllipse(c, S(22), S(22))
         p.save()
         p.translate(c)
         p.rotate(-45 if up else 45)
@@ -66722,16 +66908,42 @@ class WaveBot:
     def __init__(self, course) -> None:
         self.course = course
         self.ys = [500]
+        self._gen = None                     # 10.0.3: a plan in progress (worked on a few milliseconds each frame)
+
+    def peek(self, t: int) -> int:
+        """Where it is at tick t as far as it has planned (never plans: drawing never waits for it)."""
+        return self.ys[max(0, min(int(t), len(self.ys) - 1))]
+
+    def work(self, upto: int, budget: float) -> None:
+        """10.0.3: plan ahead until tick `upto`, for at most `budget` seconds (a whole plan took 20 to 30 ms at once:
+        a stutter every 2 seconds with the practice bot on)."""
+        end = time.perf_counter() + budget
+        while len(self.ys) <= upto + 1 and time.perf_counter() < end:
+            if self._gen is None:
+                self._gen = self._plan_steps()
+            try:
+                next(self._gen)
+            except StopIteration:
+                self._gen = None
 
     def y(self, t: int) -> int:
         t = max(0, int(t))
         guard = 0
         while len(self.ys) <= t + 1 and guard < 50:
-            self._plan()
+            if self._gen is not None:                     # finish the plan already started
+                for _ in self._gen:
+                    pass
+                self._gen = None
+            else:
+                self._plan()
             guard += 1
         return self.ys[min(t, len(self.ys) - 1)]
 
     def _plan(self) -> None:
+        for _ in self._plan_steps():
+            pass
+
+    def _plan_steps(self):
         """5.13: plays like a person: it holds or lets go for a while (every change costs), keeps a safe distance from
         the walls and only aims roughly for the middle. Before, it switched every tick and flew in straight lines."""
         t0, y0 = len(self.ys) - 1, self.ys[-1]
@@ -66754,6 +66966,8 @@ class WaveBot:
                 nxt[(jj, 1)] = nxt[(jj, -1)] = 0.0
         choice = [None] * W
         for k in range(W - 1, -1, -1):
+            if k % 24 == 0:
+                yield
             cost, pick = {}, {}
             mid = (tops[k] + bots[k]) / 2
             room = max(1.0, (bots[k] - tops[k]) / 2)
@@ -75698,6 +75912,7 @@ def build_kart(page, lay) -> None:
     elo.changed.connect(lambda v: (o.__setitem__("elo", int(v)), kart_save_opts(ctx)))
     hl.addWidget(elo)
     # the options: one row
+    hl.addWidget(heading(tr("4  ·  Rules")))
     opts = QGridLayout()
     opts.setHorizontalSpacing(S(14))
     opts.setVerticalSpacing(S(4))
