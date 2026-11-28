@@ -74320,7 +74320,7 @@ class KartView(QWidget):
         self.last_input = time.monotonic()  # 9.5: AFK
         self.dq = False
         self.board = False             # 9.5: Tab held: the standings
-        self.feed: list = []           # 9.5: [label, pts, t0]
+        self.pts_feed: list = []       # 9.5: [label, pts, t0] (10.0.2: was self.feed, which hid feed() below)
         self.pts = 0                   # 9.5: my race points
         self.split_cur: dict = {}      # 9.5: this lap: track bucket -> seconds into the lap
         self.split_best: dict = {}     # ... the best lap's
@@ -74390,6 +74390,9 @@ class KartView(QWidget):
     def feed(self, seat: int, snap: list, their_t: float) -> None:
         """Another PC's kart (or the bot it drives), with the race time it was sent at."""
         if seat not in self.race.remote:
+            return
+        old = self.remote_seen.get(seat)
+        if old is not None and float(their_t) < old[1]:          # 10.0.2: an older answer that came late
             return
         self.remote_seen[seat] = (snap, float(their_t))
         self.race.apply_remote(seat, snap, max(0.0, self.race.t - float(their_t)))
@@ -74532,8 +74535,8 @@ class KartView(QWidget):
     def award(self, label: str, pts: int) -> None:
         """9.5: race points (Rocket League style), shown at the top."""
         self.pts += pts
-        self.feed = [f for f in self.feed if time.monotonic() - f[2] < 2.6][-3:]
-        self.feed.append([label, pts, time.monotonic()])
+        self.pts_feed = [f for f in self.pts_feed if time.monotonic() - f[2] < 2.6][-3:]
+        self.pts_feed.append([label, pts, time.monotonic()])
 
     def result(self, k) -> dict:
         tot = k.finish_t
@@ -74912,9 +74915,9 @@ class KartView(QWidget):
 
     def _feed_paint(self, p: QPainter, w: float) -> None:
         now = time.monotonic()
-        self.feed = [f for f in self.feed if now - f[2] < 2.6]
+        self.pts_feed = [f for f in self.pts_feed if now - f[2] < 2.6]
         y = S(18)
-        for label, pts, t0 in reversed(self.feed):
+        for label, pts, t0 in reversed(self.pts_feed):
             age = now - t0
             a = clamp(min(age / 0.12, (2.6 - age) / 0.35), 0, 1)
             p.setFont(font(13, QFont.Weight.Black, 1.2))
@@ -76847,7 +76850,7 @@ class KartLink(QObject):
         self.my_result = None
         self.sent_finish = False
         self.sent_bot = False
-        self.in_flight = False
+        self.in_flight = 0
         self.last_state = 0.0
         self.closed = False
         self.rtt = 0.12
@@ -76955,18 +76958,18 @@ class KartLink(QObject):
             return
         now = time.monotonic()
         state = (self.st or {}).get("state")
-        if self.in_flight:
-            return
+        if self.in_flight >= 2:                                      # 10.0.2: two on the way at most (a slow line
+            return                                                   # still gets ~12 a second)
         if state == "live" and self.view is not None:
             if now - getattr(self, "_sent", 0.0) < 0.08:             # ~12 a second
                 return
             self._sent = now
-            self.in_flight = True
+            self.in_flight += 1
             t0 = now
             snaps = self.view.snapshot()
 
             def got(ok: bool, d) -> None:
-                self.in_flight = False
+                self.in_flight = max(0, self.in_flight - 1)
                 if not ok or not isinstance(d, dict) or self.view is None:
                     return
                 self.rtt = self.rtt * 0.8 + (time.monotonic() - t0) * 0.2
@@ -76979,7 +76982,9 @@ class KartLink(QObject):
                     try:
                         v.feed(int(snap[0]), snap[2:], float(snap[1]))
                     except (TypeError, ValueError, IndexError):
-                        pass
+                        if not getattr(self, "_feed_err", False):        # 10.0.2: never silent again (said once)
+                            self._feed_err = True
+                            log.exception("kart feed")
                 if d.get("bot_here") and v.bot_seat in v.race.remote:
                     v.take_bot()
                 for seat in d.get("gone") or []:
