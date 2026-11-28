@@ -36313,6 +36313,22 @@ class Daily(Game):
                                  QPointF(c.x(), c.y() - radius + S(7))]))
 
 
+FR.update({'NEXT SPIN': 'PROCHAIN TOUR', 'KARTING': 'KARTING', 'HOOPS': 'HOOPS', 'MAZELOCK': 'MAZELOCK', 'TRIFADE': 'TRIFADE',
+           'BATTLESHIPS': 'BATAILLE NAVALE', 'CONNECT 4': 'PUISSANCE 4', 'CUP GAME': 'GOBELETS', 'DUELS': 'DUELS',
+           'Hoops wins against the bots (Club 1, Regional 2, National 4, Professional 10 points)':
+               'Victoires à Hoops contre les bots (Club 1, Régional 2, National 4, Professionnel 10 points)',
+           'Hours with Rubenium since the 10.0 reset': 'Heures avec Rubenium depuis la remise à zéro de la 10.0',
+           'Add {name} as a friend': 'Ajoute {name} en ami',
+           "Friends can chat, trade, send gifts and see each other's full profile.":
+               'Les amis peuvent discuter, échanger, s’offrir des cadeaux et voir le profil complet de l’autre.',
+           'Show fewer': 'En montrer moins', 'Show {n} more': 'En montrer {n} de plus',
+           'This is your profile as other players see it.': 'Voici ton profil tel que les autres joueurs le voient.',
+           'View my profile': 'Voir mon profil', 'Your profile exactly as other players see it': 'Ton profil exactement comme les autres joueurs le voient',
+           'Free game coins used up: more in {t}': 'Pièces des jeux gratuits épuisées : de nouveau dans {t}',
+           '{n} free game coins left this hour': 'Encore {n} pièces des jeux gratuits cette heure-ci',
+           '{n} free game coins left today': 'Encore {n} pièces des jeux gratuits aujourd’hui',
+           'A bot is searching for items…': 'Un bot cherche des objets…', 'Last 10 Bets': '10 dernières mises'})   # 10.0.3
+
 # --------------------------------------------------------------------------- #
 # The page
 # --------------------------------------------------------------------------- #
@@ -43618,8 +43634,8 @@ def profile_numbers(prof: dict, width: int) -> QWidget:
     st = prof.get("stats") or {}
     bet, won = int(st.get("bet") or 0), int(st.get("won") or 0)
     seen = tr("Online") if prof.get("online") else (ago_text(prof.get("seen")) or "—")
-    return Numbers([
-            (played_text(int(prof.get("minutes") or 0)), tr("Played")), (seen, tr("Last Seen")),
+    return Numbers([                                    # 10.0.3: the twelve that matter (each game's own count is
+            (played_text(int(prof.get("minutes") or 0)), tr("Played")), (seen, tr("Last Seen")),   # on its leaderboard)
             (int(st.get("friends") or 0), tr("Friends")),
             (int(st.get("items") or 0), tr("Items")), (coins_text(int(st.get("worth") or 0)), tr("Collection Worth")),
             (int(st.get("badges") or 0), tr("Badges")),
@@ -43627,16 +43643,7 @@ def profile_numbers(prof: dict, width: int) -> QWidget:
             (int(st.get("trades") or 0), tr("Trades")),
             (int(st.get("rounds") or 0), tr("Casino Bets")), (coins_text(int(st.get("best") or 0)), tr("Best Win")),
             (("+" if won >= bet else "−") + coins_text(abs(won - bet)), tr("Casino Result"),
-             "#5BE08A" if won >= bet else "#FF7A7A"),
-            (int(st.get("mini") or 0), tr("Beat Tap")), (int(st.get("park") or 0), tr("Parking")),
-            (int(st.get("spins") or 0), tr("Free Spins")),
-            (f"{coins_text(int(st.get('wave') or 0))} m", tr("Wave Rush best"), "#7FE8FF"),     # 5.13: records
-            (int(st.get("flip") or 0), tr("Coinflips won")), (int(st.get("golf") or 0), tr("Golf games")),
-            (int(st.get("c4") or 0), tr("Connect 4 wins")), (int(st.get("cups") or 0), tr("Cups won")),
-            (int(st.get("ships") or 0), tr("Battleships wins")),   # 9.1
-            (int(st.get("insane") or 0), tr("Professional bots beaten"), "#FF7AD9"),
-            (int(st.get("arena") or 0), tr("Duels won")), (coins_text(int(st.get("horses") or 0)), tr("Best horse win")),
-            (coins_text(int(st.get("skill") or 0)), tr("Mini game coins"))], width)   # 9.2: trophies only in their tab
+             "#5BE08A" if won >= bet else "#FF7A7A")], width)
 
 
 class FriendsPage(Page):
@@ -52000,7 +52007,10 @@ class PlayHistory(RaceHistory):
             q["streak"] = max(q["streak"], q["cur"])
         self.games = sorted(games.values(), key=lambda q: -q["n"])[:16]
         self.hover = self.hover_day = self.hover_g = None
-        self.setFixedHeight(self._layout())
+        h = self._layout()
+        if h != self.height():
+            self.setFixedHeight(h)
+            refit_scroll(self)          # 10.0.3: it grows when the rounds arrive: the page grows too (it overlapped)
         self.update()
 
     # ---- geometry ----------------------------------------------------------------------------------------------------
@@ -53812,7 +53822,9 @@ def free_left_text(ctx) -> tuple:
         wait = int((st.get("day_resets") if day <= 0 else st.get("hour_resets")) or 0) - age
         if wait <= 0:
             return "", ""
-        return tr("Free game coins used up: more in {t}", t=clock_text(wait)), "#FFB25B"
+        mins = (wait + 59) // 60
+        when = f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} min"
+        return tr("Free game coins used up: more in {t}", t=when), "#FFB25B"
     if day <= hour:
         return tr("{n} free game coins left today", n=coins_text(day)), TEXT_FAINT
     return tr("{n} free game coins left this hour", n=coins_text(hour)), TEXT_FAINT
@@ -55625,8 +55637,8 @@ class StatsPage(Page):
         add_play_history(self, lay, name)
         lay.addWidget(profile_numbers(prof, self.W))
         for key, title in (("trades", tr("Last 3 Trades")), ("cases", tr("Last 3 Cases")), ("spins", tr("Last 3 Spins")),
-                           ("bets", tr("Last 30 Bets"))):
-            rows = hist.get(key) or []
+                           ("bets", tr("Last 10 Bets"))):
+            rows = (hist.get(key) or [])[:10]                  # 10.0.3: ten bets, not thirty
             lay.addWidget(heading(title))
             if not rows:
                 lay.addWidget(Label(tr("Nothing yet"), 11, TEXT_FAINT))
@@ -57213,8 +57225,10 @@ class FlipStage(QWidget):
         p.setFont(font(12.5, QFont.Weight.ExtraBold))
         line = QRectF(r.left(), r.top() + S(135), r.width(), S(22))
         if state == "locked" and (searching or join_left > 0):
-            p.setPen(QColor("#FFB16B"))
-            p.drawText(line, int(Qt.AlignmentFlag.AlignCenter), bot_phase_text(f, elapsed))
+            p.setPen(QColor("#FFB16B"))                   # 10.0.3: under the two seats, never across them
+            p.setFont(font(11.5, QFont.Weight.ExtraBold))
+            p.drawText(QRectF(r.left() + S(10), r.top() + S(166), r.width() - S(20), S(20)), int(Qt.AlignmentFlag.AlignCenter),
+                       bot_phase_text(f, elapsed))
         elif state == "locked" and count_left > 0:          # 4.2: the bot joined: 3, 2, 1
             k = count_left - math.floor(count_left)
             p.setPen(QColor(ui.accent))
@@ -57362,9 +57376,7 @@ def bot_phases(f: dict, elapsed: float) -> tuple:
 def bot_phase_text(f: dict, elapsed: float) -> str:
     found, join, count = bot_phases(f, elapsed)
     if found > 0 or (join > 0 and not f.get("b")):
-        if found > 12:                                   # 9.2: big flips take the bots a while (up to 2 min)
-            return tr("Big flip: bots take up to 2 min to find these items ({t})", t=jp_clock(found))
-        return tr("Searching for a bot…")
+        return tr("A bot is searching for items…")       # 10.0.3: no countdown (it looked fake), short enough to fit
     if join > 0:
         return tr("{name} is choosing items…", name=show_name(f, "b"))
     if count > 0:
