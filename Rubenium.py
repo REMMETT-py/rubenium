@@ -77348,6 +77348,9 @@ class HoopsPlayer:
         self.kid_seen = 0         # ... the last key press already used
         self.key_now = ""         # ... a key pressed this step
         self.hang = 0.0           # ... hanging on the rim after a dunk
+        self.off = False          # 10.0.3: not playing (freeplay: the other team, and the team-mate on the bench)
+        self.hidden = False       # ... and not drawn either (freeplay's other team)
+        self.leaving = False      # ... walking off to the bench (freeplay, Tab)
         self.st = {"pts": 0, "fg": 0, "fga": 0, "three": 0, "threea": 0, "ast": 0, "stl": 0, "blk": 0, "reb": 0,
                    "to": 0, "perfect": 0, "sc": 0.0}
 
@@ -77378,8 +77381,9 @@ class HoopsBall:
 class HoopsGame:
     """One match: 2 v 2 (or 1 v 1 for tests). HoopsPlayer 0 is blue's human (if any). Steps at 120 Hz."""
 
-    def __init__(self, level="National", mins=3.0, seed=1, humans=(0,), team_size=2, mate_level=None):
+    def __init__(self, level="National", mins=3.0, seed=1, humans=(0,), team_size=2, mate_level=None, practice=False):
         self.rng = random.Random(seed)
+        self.practice = practice   # 10.0.3: freeplay: no clocks, no other team, Tab brings a team-mate on or off
         self.seed = seed
         self.level = level
         self.mins = mins
@@ -77429,6 +77433,8 @@ class HoopsGame:
         self.press_lim = HOOPS_PRESS.get(level, 5.0)
         self.locked = {}           # 9.6: online with a friend: player index -> the input it always takes (no switching)
         self.reset_positions()
+        if practice:
+            self._practice_setup()
 
     # ---------------------------------------------------------------------------------------------- helpers
     def ev(self, what, **data):
@@ -77438,8 +77444,70 @@ class HoopsGame:
         return [p for p in self.players if p.team == t]
 
     def mate(self, p):
-        m = [q for q in self.players if q.team == p.team and q is not p]
+        m = [q for q in self.players if q.team == p.team and q is not p and not q.off]
         return m[0] if m else None
+
+    # ---------------------------------------------------------------------------------------------- 10.0.3: freeplay
+    BENCH = (-1.6, -1.35)                                  # where a benched team-mate stands (near sideline)
+
+    def _practice_setup(self):
+        """Freeplay: you with the ball, nobody against you; the team-mate waits on the bench until Tab."""
+        for q in self.team(1):
+            q.off = q.hidden = True
+            q.x, q.z = 0.0, COURT_W + 60.0                 # far away, out of everything
+            q.vx = q.vz = 0.0
+        me = self.players[0]
+        for q in self.team(0):
+            if q is not me:
+                q.off = True
+                q.x, q.z = self.BENCH
+                q.fx, q.fz = 0.0, 1.0
+        me.x, me.z = -3.0, HOOP_Z
+        self.poss = 0
+        self.phase, self.phase_t = "play", 0.0
+        self._give(me)
+
+    def toggle_mate(self):
+        """Freeplay, Tab: the team-mate walks on from the bench, or walks back off to it."""
+        if not self.practice:
+            return
+        me = self.players[self.ctrl.get(0, 0)]
+        for q in self.team(0):
+            if q is me:
+                continue
+            if q.off or q.leaving:
+                q.off = q.leaving = False
+                self.ev("mate_on", p=q.i)
+            else:
+                if self.ball.owner == q.i:                 # it hands the ball back before it goes
+                    self._pass(q, "chest", 0.6, None)
+                    if self.ball.owner == q.i:
+                        self._give(me)
+                q.leaving = True
+                self.ev("mate_off", p=q.i)
+            self.bots.setdefault(q.i, HoopsBot(self, q))
+
+    def _bench_step(self, p, dt):
+        """A team-mate walking off to the bench (and standing there once it's off)."""
+        tx, tz = self.BENCH
+        dx, dz = tx - p.x, tz - p.z
+        d = hyp(dx, dz)
+        if p.leaving and d > 0.05:
+            v = min(RUN * 0.8, d / dt)
+            p.vx, p.vz = dx / d * v, dz / d * v
+            p.x += p.vx * dt
+            p.z += p.vz * dt
+            p.fx, p.fz = norm(lerp(p.fx, dx / d, 0.2), lerp(p.fz, dz / d, 0.2))
+            p.run_ph += v * dt * 1.25
+            p.act = "free"
+            return
+        if p.leaving:
+            p.leaving = False
+            p.off = True
+        p.vx = p.vz = 0.0
+        p.fx, p.fz = norm(lerp(p.fx, 0.0, 0.1), lerp(p.fz, 1.0, 0.1))
+        p.act = "free"
+        self._air(p, dt)
 
     def opps(self, p):
         return [q for q in self.players if q.team != p.team]
@@ -77561,9 +77629,11 @@ class HoopsGame:
             self._ball_step(dt) if self.ball.mode != "held" else self._hold_ball()
             return
         # -- play
-        if not self.overtime:
+        if not self.overtime and not self.practice:
             self.clock = max(0.0, self.clock - dt)
-        if self.ball.mode in ("held",) or (self.ball.mode == "pass" and self.ball.f.get("kind") != "toss"):
+        if self.practice:
+            self.shot_clock = SHOT_CLOCK                     # 10.0.3: freeplay: no clocks
+        elif self.ball.mode in ("held",) or (self.ball.mode == "pass" and self.ball.f.get("kind") != "toss"):
             self.shot_clock = max(0.0, self.shot_clock - dt)
             c_sc = self.carrier()
             if self.shot_clock <= 0 and c_sc is not None and c_sc.act not in ("shoot", "dunk"):
@@ -77577,7 +77647,9 @@ class HoopsGame:
         for p in self.players:
             # the player a human controls (on a team with a human) takes that human's input; everyone else is a bot
             p.ctrl = (p.team in self.human_teams and self.ctrl.get(p.team, -1) == p.i) or p.i in self.locked
-            if p.i in self.locked:
+            if p.off or p.leaving:
+                ins[p.i] = HoopsInput()
+            elif p.i in self.locked:
                 ins[p.i] = src.get(self.locked[p.i], HoopsInput())
             else:
                 ins[p.i] = src.get(p.i, src.get(-p.team - 1, HoopsInput())) if p.ctrl else None
@@ -77598,6 +77670,11 @@ class HoopsGame:
                     self.fire_n[t_] = 0
                     self.ev("fire_out", team=t_)
         for p in self.players:
+            if p.off or p.leaving:
+                if not p.hidden:
+                    self._bench_step(p, dt)
+                p.prev = ins[p.i]
+                continue
             self._player_step(p, ins[p.i], dt)
             p.prev = ins[p.i]
         self._collide(dt)
@@ -77633,6 +77710,9 @@ class HoopsGame:
         """9.5: a human holding the ball without moving: after their level's time (one more while aiming a shot) the
         defenders rush them, and a swipe can take a held ball."""
         c = self.carrier()
+        if self.practice:
+            self.press = False
+            return
         if c is None or not c.ctrl or c.i != getattr(self, "_press_c", -1):
             self._press_c = c.i if c is not None and c.ctrl else -1
             self.hold_idle = 0.0
@@ -77680,6 +77760,8 @@ class HoopsGame:
         """Whistle: the other team gets the ball where it happened (inside the court), after a short pause."""
         b = self.ball
         lose = self.poss if team is None else team         # 9.5: the team that put it out loses it
+        if self.practice:
+            lose = 1                                       # 10.0.3: freeplay: always back to you
         to = 1 - lose
         sx, sz = spot if spot else (b.x, b.z)
         sx, sz = clamp(sx, -HALF_L + 0.6, HALF_L - 0.6), clamp(sz, 0.6, COURT_W - 0.6)
@@ -77694,11 +77776,11 @@ class HoopsGame:
         self.ev("whistle")
         self.ev("violation", kind=kind, team=to)
         # 9.5: during the pause the inbounder runs to the spot and everyone near it steps away (no teleporting)
-        tm = self.team(to)
+        tm = [q for q in self.team(to) if not q.off and not q.leaving] or self.team(to)
         inb = min(tm, key=lambda q: hyp(q.x - sx, q.z - sz))
         self.walk = {inb.i: (sx, sz)}
         for q in self.players:
-            if q is not inb and hyp(q.x - sx, q.z - sz) < 1.7:
+            if q is not inb and hyp(q.x - sx, q.z - sz) < 1.7 and not q.off:
                 dx, dz = norm(q.x - sx, q.z - sz) if hyp(q.x - sx, q.z - sz) > 0.01 else (0.0, 1.0)
                 self.walk[q.i] = (clamp(sx + dx * 1.8, -HALF_L + 0.4, HALF_L - 0.4), clamp(sz + dz * 1.8, 0.4, COURT_W - 0.4))
 
@@ -77707,7 +77789,7 @@ class HoopsGame:
             p = inb
             p.x, p.z = sx, sz
             for q in self.players:                            # nobody stands on top of the inbound spot
-                if q is not p and hyp(q.x - sx, q.z - sz) < 1.6:
+                if q is not p and hyp(q.x - sx, q.z - sz) < 1.6 and not q.off:
                     dx, dz = norm(q.x - sx, q.z - sz) if hyp(q.x - sx, q.z - sz) > 0.01 else (0.0, 1.0)
                     q.x, q.z = sx + dx * 1.7, sz + dz * 1.7
             self._give(p)
@@ -77757,7 +77839,7 @@ class HoopsGame:
         if c is not None and c.team == team:
             return
         cur = self.ctrl[team]
-        others = [q.i for q in self.team(team) if q.i != cur]
+        others = [q.i for q in self.team(team) if q.i != cur and not q.off and not q.leaving]
         if others:
             self.ctrl[team] = others[0]
             self.bots.setdefault(cur, HoopsBot(self, self.players[cur]))
@@ -77795,6 +77877,11 @@ class HoopsGame:
 
     def after_score(self):
         """Called by the view once the replay is done (or straight away in a test): the other team's kick-off."""
+        if self.practice:                                  # 10.0.3: freeplay: straight back to you
+            me = self.players[self.ctrl.get(0, 0)]
+            self.phase, self.phase_t = "play", 0.0
+            self._give(me)
+            return
         if self.overtime:
             return self.finish()
         if self.clock <= 0:
@@ -78052,10 +78139,10 @@ class HoopsGame:
             p.act, p.act_t = "fake", 0.0
             self.ev("pump_fake", p=p.i)
             return 0.0
-        if rmb_down:                                      # a quick pass to the team-mate
+        if rmb_down and self.mate(p) is not None:         # a quick pass to the team-mate
             self._pass(p, "chest", 0.55, None)
             return 0.0
-        if lmb_down and not inp.shift:
+        if lmb_down and not inp.shift and self.mate(p) is not None:     # 10.0.3: nobody to pass to: nothing
             p.act, p.act_t = "passwind", 0.0
             p.pass_c = 0.0
             return 0.0
@@ -78750,7 +78837,7 @@ class HoopsGame:
         best, bd = None, 9.0
         stolen = getattr(b, "steal_until", 0.0) > self.t
         for q in self.players:
-            if q.stun > 0.2:
+            if q.stun > 0.2 or q.off or q.leaving:
                 continue
             if stolen and q.team != b.steal_by:          # 10.0.3: just stolen: the other team can't touch it yet
                 continue
@@ -78767,6 +78854,8 @@ class HoopsGame:
         for i in range(len(ps)):
             for j in range(i + 1, len(ps)):
                 a, c = ps[i], ps[j]
+                if a.off or c.off or a.leaving or c.leaving:
+                    continue
                 dx, dz = c.x - a.x, c.z - a.z
                 d = hyp(dx, dz)
                 if d < 2 * P_R and d > 1e-6:
@@ -79557,6 +79646,23 @@ def hoops_lv(level: str) -> str:
         return {"Street": "Street", "Club": "Club", "Regional": "Régional", "National": "National",
                 "Professional": "Professionnel", "NBA": "NBA"}.get(level, level)
     return level
+
+
+HOOPS_RANK_COL = {"Rookie": "#7BE0A0", "Challenger": "#4FC3FF", "Master": "#F5C04A", "Rubenite": "#FF4F7A"}
+
+
+def hoops_rank_name(rank: str) -> str:
+    """10.0.3: a ranked tier as the server names it ("Rookie 2", "Master 3", "Rubenite"), in the app's language."""
+    rank = str(rank or "")
+    if lang() != "fr":
+        return rank
+    head, _sp, tail = rank.partition(" ")
+    head = {"Rookie": "Débutant", "Challenger": "Challenger", "Master": "Maître", "Rubenite": "Rubenite"}.get(head, head)
+    return (head + " " + tail).strip()
+
+
+def hoops_rank_col(rank: str) -> str:
+    return HOOPS_RANK_COL.get(str(rank or "").split(" ")[0], "#B0B8C8")
 
 
 def hoops_keys() -> dict:
@@ -80405,9 +80511,11 @@ class HoopsView(QWidget):
     AFK_WARN, AFK_KICK = 30.0, 45.0          # 9.5: no input this long: a warning, then disqualified
 
     def __init__(self, level: str = "National", mins: float = 3.0, seed: int = 0, name: str = "", replays: int = 1,
-                 court: int = 0) -> None:
+                 court: int = 0, mate_level: str = None, practice: bool = False) -> None:
         super().__init__()
         self.court = int(court or 0) % len(HOOPS_COURTS)          # 10.0.3: which of the three courts (only the look)
+        self.mate_level = mate_level                              # ... ranked: your team-mate is the bots' level
+        self.practice = practice                                  # ... freeplay
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         self.setMinimumSize(S(720), S(420))
@@ -80417,7 +80525,7 @@ class HoopsView(QWidget):
         self.last_perfect = False
         self.seed = seed or random.randrange(1, 10 ** 9)
         self.name = name or tr("You")
-        self.g = HoopsGame(level=level, mins=mins, seed=self.seed, humans=(0,))
+        self.g = HoopsGame(level=level, mins=mins, seed=self.seed, humans=(0,), mate_level=mate_level, practice=practice)
         self.cam = HoopsCam()
         self.fx = HoopsFx()
         self.audio = HoopsAudio.get()
@@ -80456,7 +80564,8 @@ class HoopsView(QWidget):
         self.timer.timeout.connect(self._tick)
         self.timer.start()
         self.audio.set_crowd(0.18, 0.0)
-        self.g.ev("flip", team=self.g.flip_team)
+        if not practice:
+            self.g.ev("flip", team=self.g.flip_team)
         # 9.6: online duels (set_online): the host runs the match, the guest shows it and sends its controls
         self.role = ""
         self.mode = ""
@@ -80491,19 +80600,19 @@ class HoopsView(QWidget):
         """role: host or guest. mode: vs (each with a bot team-mate, against each other) or coop (together against
         two bots). Everyone sees themselves as blue, playing left to right."""
         self.role, self.mode = role, mode
-        humans = (0, 2) if mode == "vs" else (0, 1)
-        self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=humans,
-                           mate_level=self.level if mode == "vs" else None)
+        # 10.0.3: 1 v 1 is just the two of you (no bots); coop is the two of you against two bots
         if mode == "vs":
-            self.g.ctrl[1] = 2
+            self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1), team_size=1)
+            self.g.ctrl[1] = 1
         else:
+            self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1))
             self.g.locked = {1: "g"}
         self.g.online = True
         if role == "guest":
-            self.perm = [2, 3, 0, 1] if mode == "vs" else [1, 0, 2, 3]
+            self.perm = [1, 0] if mode == "vs" else [1, 0, 2, 3]
             self.mirror = mode == "vs"
             self.g.net_guest = True
-        self.names = {2 if mode == "vs" else 1: other}
+        self.names = {1: other}
         self.g.events.clear()
         if role == "host":
             self.g.ev("flip", team=self.g.flip_team)
@@ -80702,6 +80811,9 @@ class HoopsView(QWidget):
             return
         key = e.key()
         self.last_input = self.T
+        if key == Qt.Key.Key_Tab and self.practice:   # 10.0.3: freeplay: Tab brings the team-mate on or off
+            self.g.toggle_mate()
+            return
         if key == Qt.Key.Key_Tab:                     # 9.5: hold Tab for the scoreboard
             self.board = True
             return
@@ -80785,8 +80897,10 @@ class HoopsView(QWidget):
 
     def restart(self) -> None:
         self.seed = random.randrange(1, 10 ** 9)
-        self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0,))
-        self.g.ev("flip", team=self.g.flip_team)
+        self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0,), mate_level=self.mate_level,
+                           practice=self.practice)
+        if not self.practice:
+            self.g.ev("flip", team=self.g.flip_team)
         self.fx.clear()
         self.msgs = []
         self.rec = []
@@ -80861,7 +80975,7 @@ class HoopsView(QWidget):
     def _afk(self) -> None:
         """9.5: 45 s without touching anything during the match: disqualified (a loss, no prize)."""
         g = self.g
-        if self.dq or g.phase == "over" or self.role:      # 9.6: online, the other player isn't kept waiting by a DQ
+        if self.dq or g.phase == "over" or self.role or self.practice:      # 9.6: online, the other player isn't kept waiting by a DQ
             return
         if g.phase == "intro" or self.replay is not None or self.keys or self.lmb or self.rmb:
             self.last_input = self.T
@@ -80898,8 +81012,8 @@ class HoopsView(QWidget):
                 self.finished.emit(self.result())
 
     def _want_replay(self) -> bool:
-        """9.5: every basket gets its replay (there is no choice any more); Space skips it."""
-        return True
+        """9.5: every basket gets its replay (there is no choice any more); Space skips it. Not in freeplay."""
+        return not self.practice
 
     def _start_wipe(self, then, col) -> None:
         self.wipe = 0.0
@@ -81131,6 +81245,10 @@ class HoopsView(QWidget):
                        "charge": tr("Charge! Offensive foul")}.get(k, k)
                 self._msg(txt, "#FFFFFF", 1.5, False)
                 self._msg(tr("BLUE BALL") if d["team"] == 0 else tr("RED BALL"), HOOPS_TEAM[d["team"]]["light"], 1.5, True)
+            elif kind == "mate_on":                       # 10.0.3: freeplay
+                self._msg(tr("Your team-mate is on"), "#8CB8FF", 1.4, False)
+            elif kind == "mate_off":
+                self._msg(tr("Your team-mate goes off"), "#8CB8FF", 1.4, False)
             elif kind == "count_start":
                 self.last_count = 99
             elif kind == "switch":
@@ -81303,7 +81421,9 @@ class HoopsView(QWidget):
         p.setOpacity(0.16)
         for i in sorted(range(len(players)), key=lambda i: -players[i][1]):
             pl = g.players[i]
-            hoops_draw_player(p, cam, players[i], pl.team, pl.num, self.skins[i], self.T, None, 1.0, mirror=True)
+            if pl.hidden:
+                continue
+            hoops_draw_player(p, cam, players[i], pl.team, pl.num, self.skins[i % len(self.skins)], self.T, None, 1.0, mirror=True)
         p.restore()
         # far to near: the hoops (back parts at their depth), players, ball, hoop fronts
         items = []
@@ -81311,7 +81431,8 @@ class HoopsView(QWidget):
             items.append((HOOP_Z + 0.01, "hoop_back", sgn))
             items.append((HOOP_Z - 0.3, "hoop_front", sgn))
         for i, d in enumerate(players):
-            items.append((d[1], "player", i))
+            if not g.players[i].hidden:
+                items.append((d[1], "player", i))
         items.append((ball[1] - 0.02, "ball", 0))
         if g.phase in ("intro", "toss") and self.replay is None:
             items.append((-0.9, "ref", 0))
@@ -81326,7 +81447,7 @@ class HoopsView(QWidget):
                 d = players[k]
                 pl = g.players[k]
                 holds = ball[4] == k
-                hoops_draw_player(p, cam, d, pl.team, pl.num, self.skins[k], self.T,
+                hoops_draw_player(p, cam, d, pl.team, pl.num, self.skins[k % len(self.skins)], self.T,
                                   (ball[0], ball[1], ball[2]) if holds else None)
             elif kind == "ball":
                 if ball[5] != "dead" or g.phase in ("intro", "toss", "dead", "over", "count", "score"):
@@ -81689,7 +81810,9 @@ class HoopsView(QWidget):
         g = self.g
         # shadows
         p.setPen(Qt.PenStyle.NoPen)
-        for d in players:
+        for i_, d in enumerate(players):
+            if g.players[i_].hidden:
+                continue
             k = clamp(1 - d[2] / 1.5, 0.35, 1.0)
             p.setBrush(QColor(0, 0, 0, int(95 * k)))
             self._ellipse(p, d[0], d[1], 0.42 * (0.7 + 0.3 * k))
@@ -81746,6 +81869,8 @@ class HoopsView(QWidget):
         me_i = g.ctrl.get(0, 0)
         for i, d in enumerate(players):
             pl = g.players[i]
+            if pl.hidden or pl.off:                            # 10.0.3: freeplay's bench and empty side
+                continue
             top = cam.pt(d[0], d[1], d[2] + 2.25)
             s = cam.scale(d[1])
             if i == me_i:
@@ -82124,6 +82249,8 @@ class HoopsView(QWidget):
             p.setFont(font(10, QFont.Weight.Black, 1.5))
             p.setPen(QColor(255, 255, 255, 200))
             nm = (tr("BLUE") + "  ·  " + tr("YOU")) if team == 0 else (tr("RED") + "  ·  " + hoops_lv(self.level).upper())
+            if team == 1 and self.practice:
+                nm = tr("RED") + "  ·  " + tr("NOBODY")
             if team == 1 and self.mode == "vs" and self.names:       # 9.6: online, the other player's name
                 nm = tr("RED") + "  ·  " + str(next(iter(self.names.values()))).upper()
             p.drawText(QRectF(side.left() + S(14), side.top() + S(8), side.width() - S(28), S(14)),
@@ -82140,7 +82267,9 @@ class HoopsView(QWidget):
                 p.setBrush(QColor("#E8721C"))
                 p.drawEllipse(QPointF(bx, side.top() + S(40)), S(5), S(5))
         # the clock
-        if g.overtime:
+        if self.practice:
+            ct, cc = tr("FREEPLAY"), QColor("#8CB8FF")
+        elif g.overtime:
             ct, cc = tr("OT"), QColor("#F5C04A")
         else:
             secs = math.ceil(g.clock * 10) / 10 if g.clock < 10 else math.ceil(g.clock)
@@ -82155,7 +82284,14 @@ class HoopsView(QWidget):
             p.drawText(QRectF(r.center().x() - S(60), r.top() + S(36), S(120), S(16)), int(Qt.AlignmentFlag.AlignCenter),
                        tr("NEXT BASKET WINS"))
         # 10.0.3: the shot clock, in a small box under the scoreboard (red for the last 5 seconds)
-        if g.phase in ("play", "count", "dead") and g.poss in (0, 1):
+        if self.practice:
+            p.setFont(font(9, QFont.Weight.Black, 1))
+            p.setPen(QColor(255, 255, 255, 170))
+            mate = next((q for q in g.team(0) if q.i != g.ctrl.get(0, 0)), None)
+            on = mate is not None and not mate.off and not mate.leaving
+            p.drawText(QRectF(r.center().x() - S(90), r.top() + S(36), S(180), S(16)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("Tab: send your team-mate off") if on else tr("Tab: call a team-mate on"))
+        elif g.phase in ("play", "count", "dead") and g.poss in (0, 1):
             sc = max(0.0, g.shot_clock)
             low = sc < 5.0
             txt = f"{sc:.1f}" if low else str(int(math.ceil(sc)))
@@ -82184,6 +82320,8 @@ class HoopsView(QWidget):
                 else:
                     tips = [(tr("Space") + " + " + mv, tr("dribble")), (tr("Left"), tr("shoot")), (tr("Right"), tr("pass")),
                             ("F", tr("fake"))]
+                    if g.mate(me) is None:                 # 10.0.3: nobody to pass to (1 v 1, freeplay alone)
+                        tips = [t_ for t_ in tips if t_[1] != tr("pass")]
                     if me.act in ("hold", "dribble") and g.can_dunk(me):
                         tips.insert(0, ("E", tr("DUNK")))
             elif g.poss == 0:
@@ -82758,6 +82896,20 @@ class HoopsResults(QWidget):
             if self.paid.get("capped"):
                 txt += "   ·   " + tr("daily limit reached")
         p.drawText(QRectF(0, y, w, S(26)), int(Qt.AlignmentFlag.AlignVCenter), txt)
+        rk = self.paid.get("ranked") if isinstance(self.paid, dict) else None
+        if isinstance(rk, dict) and rk.get("d") is not None:     # 10.0.3: ranked: the MMR change and the rank
+            d = int(rk.get("d") or 0)
+            p.setFont(font(14, QFont.Weight.Black))
+            p.setPen(QColor("#3BE38A") if d >= 0 else QColor("#FF6B78"))
+            mtxt = ("+" if d >= 0 else "") + str(d) + " MMR"
+            p.drawText(QRectF(0, y, w, S(26)), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), mtxt)
+            rx = w - QFontMetrics(p.font()).horizontalAdvance(mtxt) - S(16)
+            p.setFont(font(12, QFont.Weight.Bold))
+            p.setPen(QColor(hoops_rank_col(rk.get("rank"))))
+            now_ = hoops_rank_name(rk.get("rank")) + "  ·  " + str(int(rk.get("mmr") or 0))
+            if rk.get("rank_before") and rk.get("rank_before") != rk.get("rank"):
+                now_ = hoops_rank_name(rk.get("rank_before")) + "  →  " + now_
+            p.drawText(QRectF(0, y, rx, S(26)), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), now_)
         # 9.5: the MVP: the most match points (the feed's points, plus the quiet ones)
         pl = r.get("players") or []
         if pl:
@@ -82845,23 +82997,138 @@ class HoopsOverlay(KartOverlay):
         lay.addStretch(1)
 
 
+class HoopsWheel(QWidget):
+    """10.0.3: ranked: the wheel that picks the court (the server has already picked it: the wheel spins while the
+    server answers, then slows down onto that court), with what's at stake under it. Then the match starts."""
+    done = pyqtSignal()
+    quit_req = pyqtSignal()
+    COLS = ["#C8873F", "#2D6A5C", "#3A2466"]
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ang = 0.0                       # degrees, clockwise
+        self.speed = 420.0
+        self.plan = None                     # (from, to, duration, t)
+        self.court = None
+        self.lines = [tr("Finding your opponents…")]
+        self.landed = 0.0
+        self.fired = False
+        self._t = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start(16)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def keyPressEvent(self, e) -> None:
+        if e.key() == Qt.Key.Key_Escape:
+            self.quit_req.emit()
+
+    def land(self, court: int, lines: list) -> None:
+        self.court = int(court) % 3
+        self.lines = lines
+        want = (-(self.court * 120 + 60)) % 360
+        final = self.ang - (self.ang % 360) + want
+        while final < self.ang + 720:
+            final += 360
+        dur = clamp(3 * (final - self.ang) / max(1.0, self.speed), 2.0, 3.6)
+        self.plan = (self.ang, final, dur, 0.0)
+        sfx.play("pick")
+
+    def _tick(self) -> None:
+        now = time.monotonic()
+        dt = min(0.05, now - self._t)
+        self._t = now
+        if self.plan is None:
+            self.ang += self.speed * dt
+        else:
+            a0, a1, dur, t = self.plan
+            t = min(dur, t + dt)
+            u = t / dur
+            self.ang = a0 + (a1 - a0) * (1 - (1 - u) ** 3)
+            self.plan = (a0, a1, dur, t)
+            if t >= dur:
+                self.landed += dt
+                if self.landed > 1.3 and not self.fired:
+                    self.fired = True
+                    self.done.emit()
+        try:
+            self.update()
+        except RuntimeError:
+            self.timer.stop()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        p.fillRect(self.rect(), QColor("#070A12"))
+        R_ = min(w, h) * 0.30
+        c = QPointF(w / 2, h * 0.44)
+        box = QRectF(c.x() - R_, c.y() - R_, 2 * R_, 2 * R_)
+        for i, cs in enumerate(HOOPS_COURTS[:3]):
+            a0 = i * 120 + self.ang
+            col = QColor(self.COLS[i])
+            if self.court is not None and self.plan is not None and self.plan[3] >= self.plan[2] and i != self.court:
+                col = col.darker(220)
+            p.setPen(QPen(QColor("#0B0F18"), S(3)))
+            p.setBrush(col)
+            p.drawPie(box, int((90 - (a0 + 120)) * 16), int(120 * 16))
+            mid = math.radians(a0 + 60)
+            tp = QPointF(c.x() + math.sin(mid) * R_ * 0.6, c.y() - math.cos(mid) * R_ * 0.6)
+            p.setFont(font(12, QFont.Weight.Black))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(tp.x() - S(80), tp.y() - S(14), S(160), S(28)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr(cs["name"]))
+        p.setPen(QPen(QColor("#F5C04A"), S(3)))
+        p.setBrush(QColor("#0B0F18"))
+        p.drawEllipse(c, R_ * 0.16, R_ * 0.16)
+        p.setFont(font(11, QFont.Weight.Black))
+        p.setPen(QColor("#F5C04A"))
+        p.drawText(QRectF(c.x() - R_ * 0.16, c.y() - R_ * 0.16, R_ * 0.32, R_ * 0.32), int(Qt.AlignmentFlag.AlignCenter), "R")
+        # the pointer at the top
+        tip = QPointF(c.x(), c.y() - R_ + S(6))
+        path = QPainterPath()
+        path.moveTo(tip)
+        path.lineTo(tip.x() - S(14), tip.y() - S(30))
+        path.lineTo(tip.x() + S(14), tip.y() - S(30))
+        path.closeSubpath()
+        p.setPen(QPen(QColor("#0B0F18"), S(2)))
+        p.setBrush(QColor("#F5C04A"))
+        p.drawPath(path)
+        y = c.y() + R_ + S(24)
+        if self.court is not None and self.plan is not None and self.plan[3] >= self.plan[2]:
+            p.setFont(font(22, QFont.Weight.Black))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(0, y, w, S(34)), int(Qt.AlignmentFlag.AlignCenter), tr(HOOPS_COURTS[self.court]["name"]))
+            y += S(40)
+        for i, t in enumerate(self.lines):
+            p.setFont(font(13 if i == 0 else 11, QFont.Weight.Bold))
+            p.setPen(QColor(TEXT if i == 0 else TEXT_DIM))
+            p.drawText(QRectF(0, y, w, S(24)), int(Qt.AlignmentFlag.AlignCenter), t)
+            y += S(26)
+
+
 class HoopsLink(QObject):
     """9.3: one match: asks the server for a match id (for the prize), opens the window, sends the result."""
     _cur = None
 
     @classmethod
-    def start(cls, ctx, level: str, mins: int, replays: int = 1) -> None:
+    def start(cls, ctx, level: str, mins: int, replays: int = 1, court: int = 0, kind: str = "unranked") -> None:
+        """kind: unranked (any level, any length), ranked (the server picks the bots and the court, 4 min) or free
+        (freeplay: you alone with the ball, Tab for a team-mate, no clock and no prize)."""
         if cls._cur is not None and cls._cur.win is not None:
             try:
                 cls._cur.win.focus()
                 return
             except RuntimeError:
                 cls._cur = None
-        cls._cur = HoopsLink(ctx, level, mins, replays)
+        cls._cur = HoopsLink(ctx, level, mins, replays, court, kind)
 
-    def __init__(self, ctx, level: str, mins: int, replays: int = 1) -> None:
+    def __init__(self, ctx, level: str, mins: int, replays: int = 1, court: int = 0, kind: str = "unranked") -> None:
         super().__init__()
         self.ctx, self.level, self.mins, self.replays = ctx, level, mins, replays
+        self.court, self.kind = int(court or 0), kind
+        self.ranked = None                   # 10.0.3: ranked: what the server picked (level, court, MMR at stake)
         self.gid = None
         self.win = None
         self.view = None
@@ -82873,11 +83140,55 @@ class HoopsLink(QObject):
     def _open(self) -> None:
         self.gid = None
         self.done = False
-        self.ctx.econ.call("rb_hoops_start", {"level": self.level, "mins": self.mins}, self._started)
+        self.results = None
         if self.win is None:
             self.win = HoopsStage(self)
             self.win.open()
-        view = HoopsView(self.level, float(self.mins), 0, "", self.replays)
+        if self.kind == "ranked":                 # 10.0.3: ask first, spin the wheel, then the match
+            self.ranked = None
+            wheel = HoopsWheel()
+            self.win.set_view(wheel)
+            self.win.title.set_text(tr("Hoops") + "  ·  " + tr("Ranked"))
+            self.view = None
+            wheel.done.connect(self._ranked_go)
+            wheel.quit_req.connect(self.win.ask_leave)
+            self._wheel = wheel
+            self.ctx.econ.call("rb_hoops_ranked_start", {}, self._ranked_got)
+            return
+        if self.kind != "free":
+            self.ctx.econ.call("rb_hoops_start", {"level": self.level, "mins": self.mins}, self._started)
+        self._make_view()
+
+    def _ranked_got(self, ok: bool, d) -> None:
+        w = getattr(self, "_wheel", None)
+        if not ok or not isinstance(d, dict):
+            try:
+                self.ctx.toast(tr(str(d)) if not ok else tr("Ranked could not start"), "warn")
+            except RuntimeError:
+                pass
+            return self.close()
+        self.ranked = d
+        self.gid = d.get("id")
+        self.level, self.mins, self.court = d.get("level", "National"), int(d.get("mins") or 4), int(d.get("court") or 0)
+        lines = [tr("Ranked  ·  4 min  ·  vs {lv}", lv=hoops_lv(self.level)),
+                 tr("{r}  ·  {m} MMR  ·  a win {w}, a loss {l}", r=hoops_rank_name(d.get("rank", "")), m=int(d.get("mmr") or 0),
+                    w=f"+{int(d.get('win') or 0)}", l=str(int(d.get("loss") or 0)))]
+        try:
+            if w is not None:
+                w.land(self.court, lines)
+        except RuntimeError:
+            self._ranked_go()
+
+    def _ranked_go(self) -> None:
+        if self.win is None or self.ranked is None:
+            return
+        self._wheel = None
+        self._make_view()
+
+    def _make_view(self) -> None:
+        ranked = self.kind == "ranked"
+        view = HoopsView(self.level, float(self.mins), 0, "", self.replays, court=self.court,
+                         mate_level=self.level if ranked else None, practice=self.kind == "free")
         view.finished.connect(self._finished)
         view.quit_req.connect(self.win.ask_leave)
         if self.win.view is not None:
@@ -82889,7 +83200,11 @@ class HoopsLink(QObject):
             self.win.over = None
         self.win.set_view(view)
         self.view = view
-        self.win.title.set_text(tr("Hoops") + "  ·  " + hoops_lv(self.level) + "  ·  " + tr("{n} min", n=self.mins))
+        if self.kind == "free":
+            self.win.title.set_text(tr("Hoops") + "  ·  " + tr("Freeplay") + "  ·  " + tr(HOOPS_COURTS[self.court]["name"]))
+        else:
+            self.win.title.set_text(tr("Hoops") + "  ·  " + (tr("Ranked") + "  ·  " if ranked else "")
+                                    + hoops_lv(self.level) + "  ·  " + tr("{n} min", n=self.mins))
 
     def _started(self, ok: bool, d) -> None:
         if ok and isinstance(d, dict):
@@ -82924,9 +83239,16 @@ class HoopsLink(QObject):
 
     # what the window and the overlay ask
     def racing(self) -> bool:
+        if self.kind == "free":
+            return False                                  # freeplay: leave whenever
+        if self.kind == "ranked" and self.view is None and getattr(self, "_wheel", None) is not None:
+            return True                                   # the wheel: the match is already on the server
         return self.view is not None and not self.done and self.view.g.phase != "over"
 
     def leave(self) -> None:
+        if self.kind == "ranked" and self.gid and not self.done:      # 10.0.3: a ranked match left is a loss now
+            self.ctx.econ.call("rb_hoops_forfeit", {"gid": self.gid}, lambda _o, _d: None)
+            self.ctx.hoops_lobby = None
         self.close()
 
     def again(self) -> None:
