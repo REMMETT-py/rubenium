@@ -1,13 +1,11 @@
-Rubenium 11.6
+Rubenium 11.7
 
-- Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready
-- 4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)
-- Animations are longer and more detailed, and they also play when you press the online ON/OFF button
-- Karting: pick each bot's level with ‹ ›, see its skill on a small bar with its Elo, and every level has its own car colour
-- Karting: press the eye next to YOU to spectate and watch up to 3 bots race without playing
-- Karting: the World Champion is faster and cleaner, and the Karting tile says Up to 4 karts
-- Ranked: all rank icons are remastered (more detail at tier 2 and 3, and a blazing Rubenite), Rank and Elo shown on Play, a shorter search at low ranks, and the Top players list no longer overlaps the ranks
-- Fewer mini freezes while opening cases and in Wave Rush, and the shop re-reads its prices so animations can be bought
-- Rewards page title is now Casino Level
+- Ranked: searching for a Hoops game works again (it could stay on Searching forever)
+- Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)
+- Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)
+- Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands
+- Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations
+- Karting: the Boost option is gone (boost is always on)
+- Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.

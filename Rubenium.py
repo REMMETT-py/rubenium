@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.6"   # the version people see
-BUILD = "2026.11.29.8"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.7"   # the version people see
+BUILD = "2026.11.29.9"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12969,6 +12969,15 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.7', [
+        'Ranked: searching for a Hoops game works again (it could stay on Searching forever)',
+        'Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)',
+        'Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)',
+        'Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands',
+        'Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations',
+        'Karting: the Boost option is gone (boost is always on)',
+        'Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode',
+    ]),
     ('11.6', [
         'Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready',
         '4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)',
@@ -18886,7 +18895,7 @@ ANIM_TITAN = ("blackhole", "warp", "shatter", "eclipse")     # 11.3: these four 
 ANIM_RARITY = {"blackhole": "epic", "warp": "epic", "shatter": "epic", "eclipse": "epic",
                "glitch": "epic", "origami": "epic", "phoenix": "epic", "rift": "epic",
                "nova": "special", "pixel": "special", "ripple": "special",
-               "galaxy": "epic", "storm": "epic", "hologram": "epic", "sakura": "special"}
+               "galaxy": "epic", "storm": "special", "hologram": "special", "sakura": "special"}
 ANIM_IDS = tuple(a[0] for a in ANIMS)
 ANIM_FINS = (("", "Original"), ("titanium", "Titanium"), ("gold", "Gold"), ("prismatic", "Prismatic"))   # 9.1
 
@@ -19306,7 +19315,7 @@ def _clip_poly(p: QPainter, poly) -> None:
     p.setClipPath(path, Qt.ClipOperation.IntersectClip)
 
 
-def _shard_polys95(m: QRectF, n: int = 34):
+def _shard_polys95(m: QRectF, n: int = 26):
     """Glass pieces that suit the window's shape: about n triangles, never long slivers."""
     ratio = m.width() / max(1.0, m.height())
     cols = max(3, int(round(math.sqrt(n / 2 * ratio))))
@@ -20090,6 +20099,53 @@ def anim_ms(anim, drop: bool = False) -> int:
     return int(ms * (0.85 if drop else 1.0))
 
 
+def _a_extras(p, design: str, fin: str, k: float, now: float, m: QRectF, hole: QPointF, d: float) -> None:
+    """11.7: what every animation gets on top of its own: a light that sweeps the banner as it charges, thin energy lines
+    that run into the ball, a shock ring and a ring of sparks when it lands. About 40 cheap shapes, so no lag."""
+    a, b, core = anim_cols(design, fin, now)
+    p.setPen(Qt.PenStyle.NoPen)
+    if k < 0.34:                                                # 1. a band of light crosses the banner
+        u = k / 0.34
+        x = m.left() - m.width() * 0.2 + m.width() * 1.4 * _e3(u)
+        p.save()
+        p.setClipRect(m)
+        g = QLinearGradient(QPointF(x - S(46), 0), QPointF(x + S(46), 0))
+        g.setColorAt(0, alpha(core, 0.0))
+        g.setColorAt(0.5, alpha(core, 0.28 * math.sin(u * math.pi)))
+        g.setColorAt(1, alpha(core, 0.0))
+        p.setBrush(g)
+        p.drawRect(QRectF(x - S(46), m.top(), S(92), m.height()))
+        p.restore()
+    if 0.22 < k < 0.78:                                         # 2. streaks of energy run into the ball
+        u = (k - 0.22) / 0.56
+        rnd = random.Random(21)
+        for i in range(14):
+            sx = m.left() + rnd.random() * m.width()
+            sy = m.top() + rnd.random() * m.height()
+            t0 = rnd.random() * 0.4
+            f = max(0.0, min(1.0, (u - t0) / 0.6))
+            if f <= 0 or f >= 1:
+                continue
+            e = f * f
+            x1, y1 = sx + (hole.x() - sx) * e, sy + (hole.y() - sy) * e
+            e0 = max(0.0, e - 0.16)
+            x0, y0 = sx + (hole.x() - sx) * e0, sy + (hole.y() - sy) * e0
+            p.setPen(QPen(alpha(b if i % 2 else core, 0.8 * math.sin(f * math.pi)), S(1.3), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(QPointF(x0, y0), QPointF(x1, y1))
+        p.setPen(Qt.PenStyle.NoPen)
+    if k > 0.66:                                                # 3. it lands: a shock ring and a ring of sparks
+        u = (k - 0.66) / 0.34
+        for j in range(2):
+            q = u * 1.25 - j * 0.2
+            if 0 < q < 1:
+                _a_ring(p, hole, d * (0.7 + 2.6 * _e3(q)), b if j else core, 0.75 * (1 - q), S(2.4 - 0.8 * j))
+        for i in range(18):
+            ang = i * math.tau / 18 + 0.3 * math.sin(i * 2.3)
+            r0 = d * (0.6 + 2.1 * _e3(u)) * (0.75 + 0.25 * ((i * 7) % 5) / 4)
+            _a_dot(p, QPointF(hole.x() + math.cos(ang) * r0, hole.y() + math.sin(ang) * r0 * 0.85), S(1.1 + (i % 3) * 0.5),
+                   core if i % 3 == 0 else b, b, fin, 0.9 * (1 - u), i % 6 == 0)
+
+
 def paint_anim(p: QPainter, design: str, fin: str, k: float, now: float, m: QRectF, hole: QPointF, d: float, banner, ball) -> None:
     """k 0 = the banner is showing, 1 = only the ball is. banner(box, opacity, light) and ball(centre, size, opacity)
     draw the two pictures."""
@@ -20097,7 +20153,11 @@ def paint_anim(p: QPainter, design: str, fin: str, k: float, now: float, m: QRec
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
     try:
-        _ANIM_PAINT[design](p, max(0.0, min(1.0, k)), now, m, hole, d, fin, banner, ball)
+        kk = max(0.0, min(1.0, k))
+        _ANIM_PAINT[design](p, kk, now, m, hole, d, fin, banner, ball)
+        if 0.0 < kk < 1.0:
+            p.setPen(Qt.PenStyle.NoPen)
+            _a_extras(p, design, fin, kk, now, m, hole, d)
     finally:
         p.restore()
 
@@ -25219,6 +25279,11 @@ class StylePart:
             t.toggled_by_user.connect(on)
             lay.addWidget(row(label, t))
             return t
+        lay.addWidget(heading(tr("App size")))                 # 11.7: first in Style
+        size = SliderRow(tr("Size"), 70, 150, cfg["scale"], 10, 100, lambda v: f"{int(v)}%",
+                         marks=list(range(70, 151, 10)))
+        size.released.connect(lambda v: ctx.set_scale(int(v)))        # applied when you let go
+        lay.addWidget(size)
         lay.addWidget(heading(tr("Ball")))
         self.preview = BallPreview(ctx)
         lay.addWidget(self.preview)
@@ -25383,6 +25448,11 @@ class SettingsPage(StylePart, Page):
             note(en("Stops every online part for players at once (open games, trades and coinflips are given back). "
                     "Players cannot press ONLINE while it is on. You keep everything."))
         if sec == 0:                                    # ---------------------------------------------- General
+            lay.addWidget(heading(tr("Language")))             # 11.7: first
+            seg = Segmented(["English", "Français"], 1 if lang() == "fr" else 0)
+            seg.setFixedWidth(S(170))
+            seg.changed.connect(lambda i: ctx.set_language("fr" if i else "en"))
+            lay.addWidget(row(tr("Language"), seg))
             lay.addWidget(heading(tr("Opening")))           # 4.7: hold to open and the keys live in the game mode window
             gm_btn = Button(tr("Open"), "ghost", 30, icon="pad")
             pass
@@ -25401,22 +25471,15 @@ class SettingsPage(StylePart, Page):
                     home[1].set_compact(ctx.window.chrome.level)
             toggle(tr("Compact Music Mode"), "compact_music", after=compact_set)
             toggle(tr("Keep Online open when I click outside it"), "online_stay_open")      # 6.0: off by default
-            lay.addWidget(heading(tr("Games")))               # 4.6: game mode moved to the controller button
+            if ctx.online.logged_in():
+                lay.addWidget(heading(tr("Games")))               # 4.6: game mode moved to the controller button
             speeds = ["slow", "normal", "fast", "instant"]       # 4.0: how fast cases open (5.0: Instant)
             sp = Segmented([tr("Slow"), tr("Normal"), tr("Fast"), tr("Instant")],
                            speeds.index(cfg["chest_speed"]) if cfg["chest_speed"] in speeds else 1)
             sp.changed.connect(lambda i: cfg.__setitem__("chest_speed", speeds[i]))
-            lay.addWidget(Label(tr("Case opening speed"), 12))
-            lay.addWidget(sp)
-            lay.addWidget(heading(tr("Language and size")))
-            seg = Segmented(["English", "Français"], 1 if lang() == "fr" else 0)
-            seg.setFixedWidth(S(170))
-            seg.changed.connect(lambda i: ctx.set_language("fr" if i else "en"))
-            lay.addWidget(row(tr("Language"), seg))
-            size = SliderRow(tr("Size"), 70, 150, cfg["scale"], 10, 100, lambda v: f"{int(v)}%",
-                             marks=list(range(70, 151, 10)))
-            size.released.connect(lambda v: ctx.set_scale(int(v)))        # applied when you let go
-            lay.addWidget(size)
+            if ctx.online.logged_in():                          # 11.7: cases only exist in online mode
+                lay.addWidget(Label(tr("Case opening speed"), 12))
+                lay.addWidget(sp)
             lay.addWidget(heading(tr("Tabs in the menu bar")))           # 4.2: moved here from Look
             pass
             for key, _icon, label in TABS:             # Home, Lyrics and Settings always stay
@@ -40373,8 +40436,7 @@ class GamesPage(Page):
         if getattr(self.ctx, "casino_door_auto", False):       # 9.5: from the Casino tile on Home: the doors open
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
-        lay.addWidget(RankedBanner(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games")))   # 11.0
-        lay.addWidget(KartRankedBanner())                                                                 # 11.4: locked
+        lay.addWidget(RankedHub(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games")))     # 11.7
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
@@ -45819,6 +45881,18 @@ class AdminPage(Page):
         setr.clicked.connect(lambda: self.do("rb_admin_dev", {"what": "mmr", "val": int(RANK_FLOORS[pick])},
                                              f"Hoops rank: {names[pick]}", after=lambda: load_ranked(self.ctx)))
         lay.addWidget(setr)
+        for what, label in (("wins", "Ranked wins"), ("losses", "Ranked losses")):         # 11.7
+            wb = Button(f"Set {label.lower()}", "ghost", 34)
+
+            def wsave(v, dlg, what=what) -> None:
+                try:
+                    n = int(str(v["n"]).replace(" ", ""))
+                except ValueError:
+                    return dlg.say("Whole numbers")
+                dlg.close()
+                self.do("rb_admin_dev", {"what": what, "val": max(0, n)}, f"{what}: {max(0, n)}", after=lambda: load_ranked(self.ctx))
+            wb.clicked.connect(lambda _=False, label=label, wsave=wsave: FormDialog(self.ctx, label, [("n", "0 or more", "")], "Set", wsave))
+            lay.addWidget(wb)
         # 11.4: Wave Rush cheats, one at a time (only for admins; never shown to anyone else)
         lay.addWidget(heading("Wave Rush cheats"))
         cur_c = wave_cheat(self.ctx)
@@ -63542,17 +63616,45 @@ def _make_class():
             d = float(BD())
             dpr = self.devicePixelRatioF()
 
+            # 11.7: the banner is drawn ONCE into a picture (with its glow) and blitted from then on: the animations
+            # call banner() many times a frame (strips, shards) and painting the glowing shape each time was the lag
+            mg = S(26)
+            key = (round(m.width()), round(m.height()), id(self._pm), round(dpr * 100))
+            if getattr(self, "_bn_key", None) != key and self._pm is not None:
+                bw, bh = int(m.width() + 2 * mg), int(m.height() + 2 * mg)
+                pmx = QPixmap(int(bw * dpr), int(bh * dpr))
+                pmx.setDevicePixelRatio(dpr)
+                pmx.fill(Qt.GlobalColor.transparent)
+                q = QPainter(pmx)
+                q.setRenderHint(QPainter.RenderHint.Antialiasing)
+                q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                self._banner(q, QRectF(mg, mg, m.width(), m.height()), 1.0)
+                q.end()
+                self._bn_pm, self._bn_key = pmx, key
+
             def banner(box: QRectF, op: float, light: bool = False) -> None:
                 if self._pm is None:
                     return
                 op = max(0.0, min(1.0, op))
                 if light:
+                    cb = p.clipBoundingRect().intersected(box)           # only the part that can show
+                    if cb.isEmpty():
+                        return
+                    sx, sy_ = self._pm.width() / max(1.0, box.width()), self._pm.height() / max(1.0, box.height())
+                    src = QRectF((cb.left() - box.left()) * sx, (cb.top() - box.top()) * sy_, cb.width() * sx, cb.height() * sy_)
                     p.setOpacity(op)
-                    p.fillRect(box, QColor(12, 14, 18))
-                    p.drawPixmap(box, self._pm, QRectF(self._pm.rect()))
+                    p.fillRect(cb, QColor(12, 14, 18))
+                    p.drawPixmap(cb, self._pm, src)
                     p.setOpacity(1.0)
                 else:
-                    self._banner(p, box, op)
+                    bp = getattr(self, "_bn_pm", None)
+                    if bp is None:
+                        return self._banner(p, box, op)
+                    fx, fy = box.width() / max(1.0, m.width()), box.height() / max(1.0, m.height())
+                    tgt = QRectF(box.left() - mg * fx, box.top() - mg * fy, (m.width() + 2 * mg) * fx, (m.height() + 2 * mg) * fy)
+                    p.setOpacity(op)
+                    p.drawPixmap(tgt, bp, QRectF(bp.rect()))
+                    p.setOpacity(1.0)
 
             def ball(pos: QPointF, size: float, op: float) -> None:
                 size = max(2.0, size)
@@ -63786,10 +63888,19 @@ class PawnShop(QWidget):
         self.ctx, self.win = ctx, win
         self.ids, self.item, self.what = list(ids), item, what
         # 9.5: several different items: one shows on the pad at a time, arrows by the pad go through them
-        by_id = {i["id"]: i["item"] for i in ctx.econ.items}
-        self.shown_items = list(dict.fromkeys(by_id[x] for x in self.ids if x in by_id)) or ([item] if item else [])
-        self.shown_n = {k: sum(1 for x in self.ids if by_id.get(x) == k) for k in self.shown_items}
+        # 11.7: with several items you choose: ALL TOGETHER (one bundle, one price, no arrows) or ONE AT A TIME (arrows,
+        # each item has its own price and its own deal). The choice is remembered for next time.
+        self.kind_of = {i["id"]: i["item"] for i in ctx.econ.items}
+        self.all_ids = [x for x in self.ids if x in self.kind_of] or list(self.ids)
+        self.what_all = what
+        self.multi = len(self.all_ids) > 1
+        self.mode = "single" if (self.multi and getattr(ctx, "pawn_mode", "bundle") == "single") else "bundle"
+        self.paid_total = 0
+        self._kinds()
         self.view_i = 0
+        if self.mode == "single":                   # remembered: start one at a time
+            self.ids, self.item = self._active_ids(), self.kinds[0] if self.kinds else item
+            self.what = item_name(self.item)
         self._arrows = (QRectF(), QRectF())
         self.base, self.anger, self.ban_left, self.max_ratio = 0, 0.0, 0, 1.5
         self.shown_anger = 0.0                      # the bar moves to the new level smoothly
@@ -63821,6 +63932,84 @@ class PawnShop(QWidget):
         self._timer.start()
         ctx.econ.call("rb_pawn_enter", {"ids": self.ids}, self._entered)
 
+    # -- 11.7: all together or one at a time
+    def _kinds(self) -> None:
+        self.shown_items = list(dict.fromkeys(self.kind_of[x] for x in self.all_ids if x in self.kind_of)) or ([self.item] if self.item else [])
+        self.kinds = self.shown_items
+        self.shown_n = {k: sum(1 for x in self.all_ids if self.kind_of.get(x) == k) for k in self.shown_items}
+
+    def _active_ids(self) -> list:
+        """What is on the counter right now: the whole bundle, or one copy of the item being looked at."""
+        if self.mode == "bundle" or not self.kinds:
+            return list(self.all_ids)
+        kind = self.kinds[self.view_i % len(self.kinds)]
+        for x in self.all_ids:
+            if self.kind_of.get(x) == kind:
+                return [x]
+        return list(self.all_ids[:1])
+
+    def _swap_vis(self) -> None:
+        info = self.ctx.econ.info(self.item) if len(self.ids) == 1 else None
+        self.swap_btn.setVisible(len(self.ids) == 1 and bool(info and info.get("tradeable"))
+                                 and self.ctx.econ.worth(self.item) >= 300)
+
+    def _requote(self, line: str = "") -> None:
+        """Another bundle or another item on the counter: nothing agreed before counts, he quotes it fresh."""
+        self.ids = self._active_ids()
+        self.item = (self.kinds[self.view_i % len(self.kinds)] if self.mode == "single" and self.kinds
+                     else (self.kinds[0] if self.kinds else self.item))
+        self.what = (item_name(self.item) if self.mode == "single" or len(self.all_ids) == 1
+                     else tr("{n} items", n=len(self.all_ids)))
+        self.ask_mode, self.deal, self.trade, self.trade_confirm = False, 0, None, False
+        self.busy = True
+        self._refresh_texts()
+        ids = list(self.ids)
+
+        def got(ok: bool, data) -> None:
+            self.busy = False
+            try:
+                if ids != self.ids:
+                    return
+                if not ok or not isinstance(data, dict):
+                    self.ctx.toast(tr(str(data)), "warn")
+                    return self._refresh_texts()
+                self.base = int(data.get("base") or 0)
+                self.anger = float(data.get("anger") or self.anger)
+                self.max_ratio = float(data.get("max_ratio") or 1.5)
+                self._props(data)
+                if int(data.get("n") or 0) == 0 or self.base <= 0:        # this one cannot be sold: it leaves the counter
+                    self.ctx.toast(tr("This cannot be sold"), "warn")
+                    self.all_ids = [x for x in self.all_ids if x not in ids]
+                    self.multi = len(self.all_ids) > 1
+                    if not self.all_ids:
+                        return self._go("leave_close")
+                    self._kinds()
+                    return self._requote()
+                self.line = line or tr("I'll give you {n} coins for {what}.", n=coins_text(self.base), what=self.what)
+                self.line_at = time.monotonic()
+                self._swap_vis()
+                self._refresh_texts()
+                self.update()
+            except RuntimeError:
+                pass
+        self.ctx.econ.call("rb_pawn_enter", {"ids": ids}, got)
+
+    def _set_mode(self, mode: str) -> None:
+        if self.busy or self.phase != "shop" or mode == self.mode or not self.multi:
+            return
+        sfx.play("pick")
+        self.mode = mode
+        self.ctx.pawn_mode = mode
+        self.view_i = 0
+        self._requote()
+
+    def _step(self, step: int) -> None:
+        if self.busy or self.phase != "shop" or self.mode != "single" or len(self.kinds) < 2 or self.sold_at:
+            return
+        sfx.play("pick")
+        self.view_i = (self.view_i + step) % len(self.kinds)
+        self._requote()
+
     # -- geometry
     def _place(self) -> None:
         try:
@@ -63844,6 +64033,18 @@ class PawnShop(QWidget):
     def _build_controls(self) -> None:
         self.box = QWidget(self)
         lay = vbox(self.box, 8)
+        self.row_mode = QWidget()                   # 11.7: only with several items
+        rm = hbox(self.row_mode, 8)
+        self.mode_all = Button(tr("All together"), "primary", 34)
+        self.mode_all.setToolTip(tr("One bundle, one price for everything you picked"))
+        self.mode_all.clicked.connect(lambda: self._set_mode("bundle"))
+        self.mode_one = Button(tr("One at a time"), "ghost", 34)
+        self.mode_one.setToolTip(tr("Look at each item with the arrows: each has its own price"))
+        self.mode_one.clicked.connect(lambda: self._set_mode("single"))
+        rm.addWidget(self.mode_all, 1)
+        rm.addWidget(self.mode_one, 1)
+        lay.addWidget(self.row_mode)
+        self.row_mode.setVisible(self.multi)
         self.row_offer = QWidget()
         r1 = hbox(self.row_offer, 8)
         self.take = Button("", "primary", 40, icon="check")
@@ -63855,10 +64056,8 @@ class PawnShop(QWidget):
         self.swap_btn = Button(tr("Propose exchange"), "ghost", 40)     # 5.12: he offers one of his items for yours
         self.swap_btn.clicked.connect(lambda: self._trade("offer"))
         # 6.0: only for one tradeable item he can swap (worth 300 at least): no button that answers with an error
-        info = self.ctx.econ.info(self.item) if len(self.ids) == 1 else None
-        self.swap_btn.setVisible(len(self.ids) == 1 and bool(info and info.get("tradeable"))
-                                 and self.ctx.econ.worth(self.item) >= 300)
         r1.addWidget(self.swap_btn, 2)
+        self._swap_vis()
         lay.addWidget(self.row_offer)
         self.trade = None
         self.trade_confirm = False
@@ -63910,6 +64109,9 @@ class PawnShop(QWidget):
         pn = self._panel()
         top = self._counter_y() + S(150)
         h = S(40) + S(8) + S(26) + S(8) + S(40)
+        if self.multi:
+            h += S(34) + S(8)
+            top -= S(34) + S(8)
         self.box.setGeometry(int(pn.left()), int(top), int(pn.width()), int(h))
         self.leave_btn.adjustSize()
         self.leave_btn.setFixedWidth(max(S(150), self.leave_btn.sizeHint().width() + S(20)))
@@ -63922,6 +64124,11 @@ class PawnShop(QWidget):
             self._refresh_texts()
 
     def _refresh_texts(self) -> None:
+        self.row_mode.setVisible(self.multi and self.trade is None)
+        self.mode_all.set_kind("primary" if self.mode == "bundle" else "ghost")
+        self.mode_one.set_kind("primary" if self.mode == "single" else "ghost")
+        for b in (self.mode_all, self.mode_one):
+            b.setEnabled(not self.busy and not self.deal)
         self.take.set_text(tr("Sell for {n}", n=coins_text(self.base)))
         trading = self.trade is not None
         self.row_trade.setVisible(trading)
@@ -63956,6 +64163,9 @@ class PawnShop(QWidget):
         self.offer.set_text(tr("Sell for {n}", n=coins_text(self.ask)) if at_his else tr("Ask {n}", n=coins_text(self.ask)))
         for b in (self.take, self.more, self.offer, self.back, self.leave_btn, self.sell_deal, self.no_deal):
             b.setEnabled(not self.busy)
+        for b in (self.take, self.more, self.offer, self.sell_deal):          # nothing to sell at 0: no button
+            if self.base <= 0:
+                b.setEnabled(False)
 
     def _drop_deal(self) -> None:
         if self.busy:
@@ -64047,14 +64257,25 @@ class PawnShop(QWidget):
                 self.anger = float(data.get("anger") or 0)
                 if res == "yes":
                     sfx.play("on")
-                    self.line, self.line_at = tr("Deal. Pleasure doing business."), time.monotonic()
-                    self.sold_at = time.monotonic()
-                    self.paid = int(data.get("paid") or 0)
+                    paid_now = int(data.get("paid") or 0)
+                    self.paid_total += paid_now
                     ec = self.ctx.econ
                     gone = set(self.ids)
                     ec.items = [i for i in ec.items if i["id"] not in gone]
                     ec._index()
                     ec.refresh()
+                    self.all_ids = [x for x in self.all_ids if x not in gone]
+                    if self.mode == "single" and self.all_ids:           # 11.7: on to the next item, still in the shop
+                        self.multi = len(self.all_ids) > 1
+                        self._kinds()
+                        self.view_i %= max(1, len(self.kinds))
+                        self.ctx.toast(tr("Sold for {n} coins", n=coins_text(paid_now)))
+                        self._requote(tr("Deal. What else have you got?"))
+                        self.update()
+                        return
+                    self.line, self.line_at = tr("Deal. Pleasure doing business."), time.monotonic()
+                    self.sold_at = time.monotonic()
+                    self.paid = self.paid_total
                     self.after = lambda: (self.ctx.toast(tr("Sold for {n} coins", n=coins_text(self.paid))),
                                           setattr(self.ctx, "inv_pick", ""), self.ctx.reload_page())
                     self._controls(False)
@@ -64231,12 +64452,10 @@ class PawnShop(QWidget):
 
     def mousePressEvent(self, e) -> None:
         e.accept()                                     # nothing under the shop can be clicked
-        if len(self.shown_items) > 1 and not self.sold_at:          # 9.5: the arrows by the pad
+        if self.mode == "single" and len(self.shown_items) > 1 and not self.sold_at:     # 9.5: the arrows by the pad
             for step, r in zip((-1, 1), self._arrows):
                 if r.contains(e.position()):
-                    self.view_i = (self.view_i + step) % len(self.shown_items)
-                    sfx.play("pick")
-                    self.update()
+                    self._step(step)
 
     def _crack(self) -> None:
         """The bar cracks, then the whole shop breaks into pieces that fall away."""
@@ -64553,7 +64772,8 @@ class PawnShop(QWidget):
         p.drawRoundedRect(pad, S(8), S(8))
         if self.item:
             pass
-            many = len(self.shown_items) > 1 and self.trade is None
+            bundle = self.multi and self.mode == "bundle" and self.trade is None
+            many = len(self.shown_items) > 1 and self.trade is None and self.mode == "single"
             on_pad = self.shown_items[self.view_i % len(self.shown_items)] if many else self.item
             k = pawn_ease_in((now - self.sold_at) / 0.8) if self.sold_at else 0.0
             box = QRectF(pad.center().x() - S(36), pad.top() - S(62), S(72), S(72))
@@ -64563,7 +64783,10 @@ class PawnShop(QWidget):
             glow.setColorAt(0, alpha(PAWN_GOLD, 0.25))
             glow.setColorAt(1, alpha(PAWN_GOLD, 0.0))
             p.fillRect(box.adjusted(-S(30), -S(30), S(30), S(30)), glow)
-            show_item(p, on_pad, box, now)
+            if bundle:                                # 11.7: everything you picked, in one crate
+                self._paint_crate(p, box, now)
+            else:
+                show_item(p, on_pad, box, now)
             if many and k < 0.01:                     # 9.5: ‹ 2/5 › to look through everything on the counter
                 left = QRectF(pad.left() - S(30), box.center().y() - S(13), S(26), S(26))
                 right = QRectF(pad.right() + S(4), box.center().y() - S(13), S(26), S(26))
@@ -64608,11 +64831,40 @@ class PawnShop(QWidget):
                 p.setPen(QColor(TEXT_DIM))
                 p.drawText(QRectF(pad.left() - S(40), pad.bottom() + S(2), pad.width() + S(80), S(16)),
                            int(Qt.AlignmentFlag.AlignCenter), tr("Yours · worth {n}", n=coins_text(int(self.trade.get("mine_worth") or 0))))
-            if len(self.ids) > 1:
+            if len(self.ids) > 1 and not bundle:
                 p.setPen(QColor(TEXT))
                 p.setFont(font(12, QFont.Weight.Black))
                 p.drawText(QRectF(box.right() - S(6), box.bottom() - S(20), S(50), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
                            f"×{len(self.ids)}")
+
+    def _paint_crate(self, p, box: QRectF, now: float) -> None:
+        """11.7: the bundle: a wooden crate with the first items peeking out of it and how many there are."""
+        c = QRectF(box.left() - S(10), box.top() + S(22), box.width() + S(20), box.height() - S(20))
+        kinds = list(self.kinds[:3])
+        for n, kd in enumerate(kinds):                 # items sticking out of the top
+            sz = S(34)
+            x = c.center().x() + (n - (len(kinds) - 1) / 2) * S(24) - sz / 2
+            show_item(p, kd, QRectF(x, c.top() - sz * 0.62 + (n % 2) * S(5), sz, sz), now)
+        g = QLinearGradient(c.topLeft(), c.bottomLeft())
+        g.setColorAt(0, QColor("#B07A44"))
+        g.setColorAt(1, QColor("#74491F"))
+        p.setPen(QPen(QColor("#3E2716"), S(1.4)))
+        p.setBrush(g)
+        p.drawRoundedRect(c, S(5), S(5))
+        p.setPen(QPen(alpha("#2A1809", 0.55), S(1.2)))
+        for j in (1, 2):                                # planks
+            y = c.top() + c.height() * j / 3
+            p.drawLine(QPointF(c.left() + S(3), y), QPointF(c.right() - S(3), y))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(PAWN_GOLD))                   # a strap
+        p.drawRect(QRectF(c.center().x() - S(5), c.top(), S(10), c.height()))
+        tag = QRectF(c.center().x() - S(24), c.center().y() - S(10), S(48), S(20))
+        p.setBrush(QColor("#F2E6C8"))
+        p.setPen(QPen(QColor("#3E2716"), S(1)))
+        p.drawRoundedRect(tag, S(4), S(4))
+        p.setPen(QColor("#3E2716"))
+        p.setFont(font(11, QFont.Weight.Black))
+        p.drawText(tag, int(Qt.AlignmentFlag.AlignCenter), f"×{len(self.all_ids)}")
 
     def _bar_rect(self) -> QRectF:
         pn = self._panel()
@@ -75353,7 +75605,7 @@ def kart_opts(ctx) -> dict:
         raw_slots = d.get("slots")
         d = {"slots": raw_slots, "track": int(d.get("track", 0)), "laps": 3, "elo": KART_ELOS[EloSlider._near(int(d.get("elo", 1000)))],
              "size": int(d.get("size", 1)), "bot": bool(d.get("bot", True)), "collide": bool(d.get("collide", True)),
-             "boost": bool(d.get("boost", True)), "damage": bool(d.get("damage", True)),
+             "boost": True, "damage": bool(d.get("damage", True)),
              "races": int(d.get("races", 0))}                  # 9.3.2: races finished on this PC (the first-timer hint)
         d["slots"] = kart_slots(d, raw_slots)
         ctx.kart_opts = d
@@ -75572,7 +75824,7 @@ def build_kart(page, lay) -> None:
         hl.addWidget(elo)
     # the rules, one line
     orow = hbox(spacing=10)
-    for key, text in (("collide", "Bumping"), ("boost", "Boost"), ("damage", "Damage")):
+    for key, text in (("collide", "Bumping"), ("damage", "Damage")):      # 11.7: boost is always on
         orow.addWidget(Label(tr(text), 11, TEXT_DIM).fit())
         tg = Toggle(bool(o[key]))
         tg.toggled_by_user.connect(lambda v, key=key: (o.__setitem__(key, bool(v)), kart_save_opts(ctx)))
@@ -82928,82 +83180,65 @@ class RankedBanner(QWidget):
 
 
 class KartRankedBanner(QWidget):
-    """11.4: Karting ranked is not out yet: the same kind of banner, a racing scene, locked. Hovering says COMING SOON
-    and nothing can be clicked."""
+    """11.7: Karting ranked is not out yet: a plain black banner with a ? badge where the rank badge will go. Not clickable."""
 
     def __init__(self) -> None:
         super().__init__()
         self.setFixedHeight(S(92))
         self.setCursor(Qt.CursorShape.ForbiddenCursor)
-        self._hover = 0.0
-        self._want = 0.0
-        self._anim = QTimer(self)
-        self._anim.setInterval(40)
-        self._anim.timeout.connect(self._step)
-
-    def showEvent(self, _e) -> None:
-        self._anim.start()
-
-    def hideEvent(self, _e) -> None:
-        self._anim.stop()
-
-    def enterEvent(self, _e) -> None:
-        self._want = 1.0
-
-    def leaveEvent(self, _e) -> None:
-        self._want = 0.0
-
-    def _step(self) -> None:
-        self._hover += (self._want - self._hover) * 0.25
-        self.update()
 
     def mousePressEvent(self, e) -> None:
-        e.accept()                                              # locked: a click does nothing
+        e.accept()
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        clip = QPainterPath()
-        clip.addRoundedRect(r, S(16), S(16))
-        p.save()
-        p.setClipPath(clip)
-        paint_kart_scene(p, r, time.monotonic())
-        fade = QLinearGradient(r.topLeft(), r.topRight())
-        fade.setColorAt(0, QColor(10, 12, 18, 235))
-        fade.setColorAt(0.55, QColor(10, 12, 18, 170))
-        fade.setColorAt(1, QColor(10, 12, 18, 20))
-        p.fillRect(r, fade)
-        h = self._hover
-        if h > 0.01:                                            # hovering: greyed out, a lock and COMING SOON
-            p.fillRect(r, QColor(20, 22, 28, int(215 * h)))
-        p.restore()
-        p.setPen(QPen(QColor(255, 255, 255, 60), S(1.5)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(6, 6, 8))
+        p.drawRoundedRect(r, S(16), S(16))
+        p.setPen(QPen(QColor(255, 255, 255, 40), S(1.5)))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, S(16), S(16))
+        c = QPointF(r.left() + S(45), r.center().y())                     # the ? badge, where the rank badge goes
+        p.setPen(QPen(QColor(120, 120, 130), S(2.5)))
+        p.setBrush(QColor(22, 22, 28))
+        p.drawEllipse(c, S(31), S(31))
+        p.setPen(QPen(QColor(60, 60, 68), S(1.5)))
+        p.drawEllipse(c, S(25), S(25))
+        p.setFont(font(28, QFont.Weight.Black))
+        p.setPen(QColor(150, 150, 160))
+        p.drawText(QRectF(c.x() - S(30), c.y() - S(30), S(60), S(60)), int(Qt.AlignmentFlag.AlignCenter), "?")
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
-        p.setPen(QColor(255, 200, 120, int(255 * (1 - h))))
-        p.drawText(QRectF(r.left() + S(16), r.top() + S(12), r.width() - S(32), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+        p.setPen(QColor(150, 150, 160))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
                    tr("RANKED  ·  KARTING"))
         p.setFont(font(17, QFont.Weight.Black))
-        p.setPen(QColor(255, 255, 255, int(255 * (1 - h))))
-        p.drawText(QRectF(r.left() + S(16), r.top() + S(30), r.width() - S(32), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Race for a rank"))
+        p.setPen(QColor(235, 235, 240))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Rank ?  ·  Elo ?"))
         p.setFont(font(10.5, QFont.Weight.DemiBold))
-        p.setPen(QColor(235, 235, 240, int(220 * (1 - h))))
-        p.drawText(QRectF(r.left() + S(16), r.top() + S(60), r.width() - S(32), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Climb the ladder against rival drivers"))
-        if h > 0.02:
-            p.save()
-            p.setOpacity(h)
-            p.translate(r.center().x(), r.center().y() - S(14))
-            p.scale(S(26) / 20, S(26) / 20)
-            draw_icon(p, "lock", QColor("#FFC98A"))
-            p.restore()
-            p.setFont(font(14, QFont.Weight.Black, 2.0))
-            p.setPen(QColor(255, 220, 170, int(255 * h)))
-            p.drawText(QRectF(r.left(), r.center().y() + S(2), r.width(), S(22)), int(Qt.AlignmentFlag.AlignCenter),
-                       tr("COMING SOON"))
+        p.setPen(QColor(150, 150, 160))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("COMING SOON"))
+
+
+class RankedHub(QWidget):
+    """11.7: one Ranked card on Play with every ranked game inside it (Hoops now, Karting soon, room for more)."""
+
+    def __init__(self, ctx, on_hoops) -> None:
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(S(10), S(10), S(10), S(12))
+        lay.setSpacing(S(8))
+        lay.addWidget(Label(tr("RANKED"), 11, GOLD_TEXT, bold=True))
+        lay.addWidget(RankedBanner(ctx, on_hoops))
+        lay.addWidget(KartRankedBanner())
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint_surface(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), S(20), 0.05, 0.0, edge=QColor(255, 255, 255, 40))
 
 
 class RankLadder(QWidget):
@@ -83109,19 +83344,19 @@ def build_ranked(page, lay) -> None:
             left = ban_left()
             if state["busy"]:
                 el = time.monotonic() - state["t0"]
-                status.setText(tr("Searching for a game…  {t}", t=f"0:{int(el):02d}"))
+                status.set_text(tr("Searching for a game…  {t}", t=f"0:{int(el):02d}"))
                 if el >= state["wait"] and not state["asked"]:
                     state["asked"] = True
                     cancel.hide()
                     start()
             elif left > 0:
-                status.setText(tr("Rank ban for leaving a game: {t}", t=f"{left // 60}:{left % 60:02d}"))
+                status.set_text(tr("Rank ban for leaving a game: {t}", t=f"{left // 60}:{left % 60:02d}"))
                 play.setEnabled(False)
             else:
                 if not play.isEnabled():
                     play.setEnabled(True)
                 if status.text().startswith(tr("Rank ban")[:8]):
-                    status.setText("")
+                    status.set_text("")
         except RuntimeError:
             qt.stop()
     qt = QTimer(page)
@@ -83134,12 +83369,12 @@ def build_ranked(page, lay) -> None:
             try:
                 if not ok or not isinstance(d, dict) or not d.get("id"):
                     reset_ui()
-                    status.setText("")
+                    status.set_text("")
                     ctx.toast(tr("You left a game: wait for your rank ban to end") if (not ok and "rb_ranked_ban" in str(d))
                               else (tr(str(d)) if not ok else tr("The server did not start the match")), "warn")
                     return
                 reset_ui()
-                status.setText(tr("Match found"))
+                status.set_text(tr("Match found"))
                 HoopsRankedLink.start(ctx, d)
             except RuntimeError:
                 pass
@@ -83159,7 +83394,7 @@ def build_ranked(page, lay) -> None:
 
     def abort() -> None:
         reset_ui()
-        status.setText("")
+        status.set_text("")
     play.clicked.connect(go)
     cancel.clicked.connect(abort)
     lay.addWidget(heading(tr("Ranks")))
@@ -83988,9 +84223,6 @@ def main() -> int:
         return 1
     return qapp.exec()
 
-
-if __name__ == "__main__":
-    sys.exit(main())
 FR.update({'The free spin wheel lands on every prize again (it was stuck on 100 coins)': 'La roue gratuite peut de nouveau tomber sur tous les lots (elle restait bloquée sur 100 pièces)', 'The scratch card always shows your prize (it could stay blank after scratching)': 'La carte à gratter affiche toujours ton lot (elle pouvait rester vide après avoir gratté)', 'Rocket and roulette results are random again (the rocket crashed at once and the roulette always landed on gold)': 'Les résultats de la fusée et de la roulette sont de nouveau aléatoires (la fusée explosait tout de suite et la roulette tombait toujours sur l’or)'})
 FR.update({'Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Three keys then show (E, R, C or X), each with a ring closing on it: press each key as its ring closes. All three: a monster dunk that even goes in over a defender. Two: a dunk. Fewer: you blow it off the rim. A defender in the air at the rim blocks anything but a monster dunk.': 'Smasher : près du panier avec le ballon, un E s’affiche au-dessus de ta tête : appuie sur E pour décoller. Trois touches s’affichent ensuite (E, R, C ou X), chacune avec un cercle qui se referme : appuie sur chaque touche quand son cercle se referme. Les trois : un monster dunk qui rentre même par-dessus un défenseur. Deux : un dunk. Moins : tu le rates sur le cercle. Un défenseur en l’air au cercle contre tout sauf un monster dunk.', 'Dunk': 'Dunk', 'Near the hoop press E, then each key as its ring closes.': 'Près du panier appuie sur E, puis sur chaque touche quand son cercle se referme.', 'Dunk (near the hoop)': 'Dunk (près du panier)', 'DUNK': 'DUNK', 'Press each key as its ring closes': 'Appuie sur chaque touche quand son cercle se referme', 'POSTERIZED!': 'POSTERISÉ !', 'Blown dunk!': 'Dunk raté !', 'REJECTED!': 'CONTRÉ !', 'MONSTER DUNK!': 'MONSTER DUNK !', 'SLAM DUNK!': 'SLAM DUNK !', 'MONSTER DUNK': 'MONSTER DUNK', 'REJECTED': 'CONTRÉ', 'POSTERIZED': 'POSTERISÉ'})
 FR.update({'shoot': 'tirer', 'Let go of right': 'Lâche le clic droit', 'Let go of left': 'Lâche le clic gauche', 'in the green': 'dans le vert', 'each key as its ring closes': 'chaque touche quand son cercle se referme'})
@@ -84004,3 +84236,7 @@ FR.update({'Rank':'Rang','Elo':'Elo','Climb the ladder against rival drivers':'G
 FR.update({'SPECTATE':'SPECTATEUR','Play again as a driver':'Reprendre le volant','Spectate: sit this race out and watch the bots':'Spectateur : passe cette course et regarde les bots','Watch the race':'Regarder la course','Spectating':'Spectateur'})
 FR.update({'Galaxy Swirl':'Spirale galactique','Thunder Strike':'Coup de foudre','Hologram':'Hologramme','Blossom':'Floraison','Gold Galaxy Swirl':'Spirale galactique Or','The shop list was out of date: it is refreshing, try again in a moment':'La liste de la boutique était périmée : elle se met à jour, réessaie dans un instant','Rubenium {v} is ready: it installs as soon as your game or round ends':'Rubenium {v} est prêt : il s’installe dès que ta partie ou ta manche se termine'})
 FR.update({'Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready': 'Mises à jour : Rubenium télécharge tout seul une nouvelle version en arrière-plan et l’installe quand rien n’est en cours (jamais pendant une partie, une manche ou un match). Ouvre Rubenium et elle est prête', '4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)': '4 nouvelles animations : Spirale galactique, Coup de foudre, Hologramme et Floraison, chacune en Original, Or et Prismatique (demande la mise à jour du serveur)', 'Animations are longer and more detailed, and they also play when you press the online ON/OFF button': 'Les animations sont plus longues et plus détaillées, et elles se jouent aussi quand tu appuies sur le bouton ACTIVÉ/DÉSACTIVÉ du mode en ligne', "Karting: pick each bot's level with ‹ ›, see its skill on a small bar with its Elo, and every level has its own car colour": 'Karting : choisis le niveau de chaque bot avec ‹ ›, vois son niveau sur une petite barre avec son Elo, et chaque niveau a sa propre couleur de voiture', 'Karting: press the eye next to YOU to spectate and watch up to 3 bots race without playing': 'Karting : appuie sur l’œil à côté de TOI pour regarder jusqu’à 3 bots courir sans jouer', 'Karting: the World Champion is faster and cleaner, and the Karting tile says Up to 4 karts': 'Karting : le Champion du monde est plus rapide et plus propre, et la tuile Karting indique Jusqu’à 4 karts', 'Ranked: all rank icons are remastered (more detail at tier 2 and 3, and a blazing Rubenite), Rank and Elo shown on Play, a shorter search at low ranks, and the Top players list no longer overlaps the ranks': 'Classé : toutes les icônes de rang sont refaites (plus de détails aux paliers 2 et 3, et un Rubenite flamboyant), Rang et Elo affichés dans Jouer, une recherche plus courte aux petits rangs, et la liste des meilleurs joueurs ne chevauche plus les rangs', 'Fewer mini freezes while opening cases and in Wave Rush, and the shop re-reads its prices so animations can be bought': 'Moins de micro-saccades à l’ouverture des caisses et dans Wave Rush, et la boutique relit ses prix pour pouvoir acheter les animations', 'Rewards page title is now Casino Level': 'Le titre de la page Récompenses est maintenant Niveau Casino'})   # 11.6 news
+FR.update({'Ranked: searching for a Hoops game works again (it could stay on Searching forever)': 'Classé : la recherche d’une partie de Hoops refonctionne (elle pouvait rester sur Recherche pour toujours)', 'Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)': 'Jouer : une seule carte Classé contient tous les jeux classés : Hoops, et Karting (un ? noir pour l’instant)', 'Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)': 'Prêteur sur gages : choisis Tout ensemble (une caisse, un prix) ou Un par un (flèches, chaque objet a son prix)', 'Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands': 'Les animations sont plus fluides (fini les saccades) et chacune en fait plus : un balayage de lumière, des lignes d’énergie et une explosion quand la balle arrive', 'Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations': 'Coup de foudre et Hologramme sont maintenant Épiques, à 25 000 pièces comme les autres animations Épiques', 'Karting: the Boost option is gone (boost is always on)': 'Karting : l’option Boost a disparu (le boost est toujours actif)', 'Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode': 'Réglages : la Langue est en premier dans Général, la Taille de l’app en premier dans Style, et la Vitesse d’ouverture des caisses n’apparaît qu’en mode en ligne', 'All together': 'Tout ensemble', 'One at a time': 'Un par un', 'One bundle, one price for everything you picked': 'Un seul lot, un seul prix pour tout ce que tu as choisi', 'Look at each item with the arrows: each has its own price': 'Regarde chaque objet avec les flèches : chacun a son prix', 'Deal. What else have you got?': 'Marché conclu. Tu as autre chose ?', 'RANKED': 'CLASSÉ', 'Rank ?  ·  Elo ?': 'Rang ?  ·  Elo ?', 'App size': 'Taille de l’app', 'Language': 'Langue', 'Ranked wins': 'Victoires classées', 'Ranked losses': 'Défaites classées'})   # 11.7
+
+if __name__ == "__main__":
+    sys.exit(main())
