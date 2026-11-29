@@ -1732,10 +1732,33 @@ def cta_colors() -> tuple:
     return mix(a, QColor("#FFFFFF"), 0.10), mix(a, QColor("#000000"), 0.18)
 
 
+def _rel_lum(c: QColor) -> float:
+    def f(v: float) -> float:
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(c.redF()) + 0.7152 * f(c.greenF()) + 0.0722 * f(c.blueF())
+
+
+def ink_on(bg: QColor, dark: str = "#0B0D12", light: str = "#FFFFFF") -> QColor:
+    """11.0: whichever of dark / white text reads better on this colour (real contrast, not just 'is it light'), so a
+    bright album colour never leaves white text hard to read and a dark one never leaves black text lost."""
+    l = _rel_lum(bg)
+    return QColor(dark) if (l + 0.05) / 0.0125 >= 1.05 / (l + 0.05) else QColor(light)
+
+
+def legible_on_dark(c: QColor, floor: float = 0.22) -> QColor:
+    """11.0: an accent used as text on the dark menu: lifted before it gets too dark to read."""
+    c = QColor(c)
+    k = 0
+    while _rel_lum(c) < floor and k < 12:
+        c = mix(c, QColor("#FFFFFF"), 0.12)
+        k += 1
+    return c
+
+
 def cta_fg() -> QColor:
     """Text and icons on the main buttons: dark on a light colour, white on a dark one."""
     c1, c2 = cta_colors()
-    return QColor("#0B0D12") if mix(c1, c2, 0.5).lightnessF() > 0.62 else QColor("#FFFFFF")
+    return ink_on(mix(c1, c2, 0.5))
 
 
 def paint_surface(p: QPainter, r: QRectF, radius: float, base: float = 0.05, hover: float = 0.0,
@@ -7985,7 +8008,7 @@ class Button(QAbstractButton):
             p.setBrush(sheen)
             p.drawRoundedRect(r, rad, rad)
             base = mix(c1, c2, 0.5)
-            fg = QColor("#0B0D12") if base.lightnessF() > 0.62 else QColor("#FFFFFF")
+            fg = ink_on(base)
         elif self._kind == "danger":
             p.setPen(QPen(alpha(DANGER, 0.45 + 0.25 * h), 1))
             p.setBrush(alpha(DANGER, 0.10 + 0.08 * h))
@@ -8679,6 +8702,8 @@ class Label(QWidget):
         self._align = align
         self._wrap_w = wrap_w
         self._text = ""
+        self._two = 0.0                              # 11.0: >0 = show on two lines at this size (long song titles)
+        self.on_resize = None
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         if wrap_w:
             self.setFixedWidth(wrap_w)
@@ -8700,6 +8725,23 @@ class Label(QWidget):
 
     def set_color(self, color) -> None:
         self._color = QColor(color)
+        self.update()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        if self.on_resize is not None and e.oldSize().width() != e.size().width():
+            self.on_resize()
+
+    def fits_one_line(self, px: float) -> bool:
+        from PyQt6.QtGui import QFontMetrics
+        return QFontMetrics(font(px, self._weight)).horizontalAdvance(self._text) <= self.width() - 2
+
+    def set_two(self, px: float) -> None:
+        """11.0: 0 = one line again; else two lines at this size, with the box tall enough for both."""
+        if px == self._two:
+            return
+        self._two = px
+        self.setFixedHeight(S((px * 2 * 1.3 + 2) if px else self._px * 1.5))
         self.update()
 
     def set_size(self, px: float) -> None:
@@ -8731,7 +8773,18 @@ class Label(QWidget):
         p = QPainter(self)
         p.setFont(self._font)
         p.setPen(self._color)
-        if self._wrap_w:
+        if self._two and not self._wrap_w:
+            p.setFont(font(self._two, self._weight))
+            fm, text = p.fontMetrics(), self._text
+            box = QRectF(self.rect())
+            flags = int(self._align | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap)
+            if fm.boundingRect(self.rect(), flags, text).height() > box.height() + 1:     # still too long: cut the end
+                words = text.split(" ")
+                while len(words) > 1 and fm.boundingRect(self.rect(), flags, " ".join(words) + "…").height() > box.height() + 1:
+                    words.pop()
+                text = " ".join(words) + "…"
+            p.drawText(self.rect(), flags, text)
+        elif self._wrap_w:
             p.drawText(self.rect(), int(self._align | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap), self._text)
         else:
             if self._shrink and p.fontMetrics().horizontalAdvance(self._text) > self.width():
@@ -12829,6 +12882,8 @@ NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritt
         'Social: View as others shows your profile the way friends see it, with 12 stat tiles. Play history no longer overlaps',
         'Sandbox and League are gone',
         'Cleaner menus for Hoops',
+        'Notifications always appear at the top middle of the screen, so they never overlap the app',
+        'Music tab: full song titles, text that stays readable on bright or dark album colours, and the diamond is now just an on / off switch for your badges. The small player has no diamond or controller',
     ]),
     ('10.0', [
         'Hoops online! Play a friend or anyone else, 1 v 1 with a bot on each team, or team up and take on two bots together',
@@ -22883,17 +22938,19 @@ class Flair(QWidget):
         """The badges on show (server items, e.g. "badge:star:gold")."""
         return self.ctx.econ.badges_worn()[:3]
 
+    compact = False
+
     def _unit(self) -> float:
-        return S(16) * max(50, min(200, int(self.ctx.cfg["badge_size"]))) / 100
+        """11.0: automatic: a lone badge is a little bigger, three are a little smaller, folded is smaller still."""
+        n = len(self._parts())
+        k = {1: 1.15, 2: 1.0}.get(n, 0.9)
+        return S(16) * k * (0.85 if self.compact else 1.0)
 
     def _gap(self) -> float:
-        return S((1.5, 3, 7)[max(0, min(2, int(self.ctx.cfg["badge_gap"] or 0)))])
+        return S(2.5 if self.compact else 4)
 
     def layout_kind(self) -> str:
-        """9.1: the layout picked, if it fits the number of badges (else a plain row)."""
-        n, kind = len(self._parts()), str(self.ctx.cfg["badge_layout"] or "row")
-        ok = {1: ("row",), 2: ("row", "stack", "apart"), 3: ("row", "stack", "apart", "pyramid")}.get(n, ("row",))
-        return kind if kind in ok else "row"
+        return "row"
 
     def _spots(self) -> list:
         """Where each badge goes, from the top left of the widget."""
@@ -23147,17 +23204,24 @@ class HomePage(Page):
         self.chip.setToolTip(tr("Click to choose the music app"))
         self.art.setToolTip(tr("Open the music app"))
         self.art.clicked.connect(ctx.open_player)
-        top.addWidget(self.title, 1)
-        top.addWidget(self.chip)
-        self.b_look = IconButton("gem", 22, tip=tr("Badge size and place"))       # 4.6: up here, away from the volume
-        self.b_look.clicked.connect(lambda: badge_menu(ctx, self._look_changed))
-        top.addWidget(self.b_look)
+        top.addWidget(self.title, 1)                 # 11.0: the title has the whole line to itself
+        meta = hbox(spacing=6)                       # badges on the left; music app, badge switch, game mode on the right
+        self.meta = QWidget()
+        self.meta.setLayout(meta)
+        self.meta.setFixedHeight(S(24))
+        meta.addStretch(1)
+        meta.addWidget(self.chip)
+        self.b_look = IconButton("gem", 22, tip=tr("Show or hide your badges"))   # 11.0: a plain on / off switch
+        self.b_look.clicked.connect(self._badges_toggle)
+        self.b_look.set_active(ctx.cfg["badge_pos"] != "hidden")
+        meta.addWidget(self.b_look)
         self.b_pad = IconButton("pad", 22, tip=tr("Game mode"))                     # 4.6: the controller
         pass
         self.b_pad.clicked.connect(lambda: open_game_mode(ctx))
-        top.addWidget(self.b_pad)
-        self.artist = Label("", 12, TEXT_DIM)
+        meta.addWidget(self.b_pad)
+        self.artist = Label("", 12, TEXT_DIM, shrink=9.5)
         self.artist.setFixedHeight(S(18))
+        self.title.on_resize = self._fit_title
         controls = hbox(spacing=4)
         self.b_shuffle = IconButton("shuffle", 28, tip=tr("Shuffle"))
         self.b_prev = IconButton("prev", 30, tip=tr("Previous"))
@@ -23178,7 +23242,8 @@ class HomePage(Page):
         self.vol.hide()
         self.flair = Flair(ctx, None)
         self.info = info
-        info.addWidget(self.flair)
+        meta.insertWidget(0, self.flair)
+        info.addWidget(self.meta)
         info.addLayout(top)
         info.addWidget(self.artist)
         info.addStretch(1)
@@ -23285,6 +23350,10 @@ class HomePage(Page):
         """4.1: the card folds smoothly, the way the menu bar does: the button row closes up, the cover gets a little
         smaller, the title and artist grow, and the whole menu gets shorter with it (no gap is left)."""
         on = getattr(self, "_compact", False)
+        self.b_look.setVisible(not on)              # 11.0: the small player has no diamond and no controller
+        self.b_pad.setVisible(not on)
+        self._place_flair()
+        QTimer.singleShot(0, self._fit_title)
         if not on:                                  # 4.3: unfolding: the buttons are back at once and fade in
             st = self.ctx.state
             for b in (self.b_prev, self.b_play, self.b_next):
@@ -23308,6 +23377,7 @@ class HomePage(Page):
         self.title.set_size(round((15 + 4 * k) * 2) / 2)
         self.title.setFixedHeight(S(22 + 6 * k))
         self.artist.set_size(12 + (1 if k > 0.5 else 0))
+        self._fit_title()
         self._refit()
 
     def _ctrl_fade(self, o: float) -> None:
@@ -23337,18 +23407,46 @@ class HomePage(Page):
             win._layout_body()
             win.update()
 
+    def _fit_title(self) -> None:
+        """11.0: the whole song title always shows: smaller first, then on two lines (never "…" for a normal title)."""
+        t = self.title
+        if t.width() <= S(60) or not t.text():
+            return
+        k = max(0.0, min(1.0, self.squash.level))
+        if t.fits_one_line(t._shrink or 10.5):
+            if t._two:
+                t.set_two(0.0)
+                t.setFixedHeight(S(22 + 6 * k))
+                self._refit()
+            return
+        px = 12.5 if k > 0.5 else 11.5
+        t._two = 0.0
+        t.set_two(px)                                 # (also re-sets the height the fold had just changed)
+        self._refit()
+
+    def _badges_toggle(self) -> None:
+        cfg = self.ctx.cfg
+        cfg["badge_pos"] = "above" if cfg["badge_pos"] == "hidden" else "hidden"
+        self.b_look.set_active(cfg["badge_pos"] != "hidden")
+        self._look_changed()
+
     def _place_flair(self) -> None:
         """The badges sit on their own line above the song title (or under the artist): they never cover it."""
-        want = 2 if self.ctx.cfg["badge_pos"] == "below" else 0
-        if self.info.indexOf(self.flair) != want:
-            self.info.removeWidget(self.flair)
-            self.info.insertWidget(want, self.flair)
-        align = {"center": Qt.AlignmentFlag.AlignHCenter, "right": Qt.AlignmentFlag.AlignRight}.get(
-            str(self.ctx.cfg["badge_align"] or "left"), Qt.AlignmentFlag.AlignLeft)       # 9.1
-        self.info.setAlignment(self.flair, Qt.AlignmentFlag(0) if self.flair.layout_kind() == "apart" else align)
+        # 11.0: the badges' size, gap and place are worked out here (how many there are, folded or not): they always
+        # sit on their own line above the title, to the left
+        self.flair.compact = bool(getattr(self, "_compact", False))
         self.flair.fade = 1.0
         self.flair.fit()
         self.flair.update()
+        self._sync_meta()
+
+    def _sync_meta(self) -> None:
+        """11.0: the line above the title: badges (left) and the small buttons (right). It folds away in the small
+        player when there is nothing to show on it."""
+        compact = bool(getattr(self, "_compact", False))
+        badges = bool(self.ctx.econ.badges_worn()) and self.ctx.cfg["badge_pos"] != "hidden"
+        self.meta.setVisible(badges or not compact)
+        self.meta.setFixedHeight(max(S(24), self.flair.height() + S(2)) if badges else S(24))
 
     def _look_changed(self) -> None:
         self.ctx.cfg.save()
@@ -23424,7 +23522,7 @@ class HomePage(Page):
 
         pinned = bool(self.ctx.cfg["source"])
         chip = st.source or (tr("Auto") if not pinned else "")
-        self.chip.setVisible(bool(st.sources) or pinned)
+        self.chip.setVisible((bool(st.sources) or pinned) and not getattr(self, "_compact", False))
         text = ("● " if pinned else "") + (chip or tr("Auto"))
         self.chip.set_text(text)
         self.chip.setFixedWidth(QFontMetrics(font(12, QFont.Weight.DemiBold)).horizontalAdvance(text) + S(16))
@@ -23445,6 +23543,7 @@ class HomePage(Page):
         self.progress.seekable = st.can_seek
         self.t_dur.set_text(clock(st.duration_ms) if st.has_track else "0:00")
         self._tick()
+        QTimer.singleShot(0, self._fit_title)
 
 
 # --------------------------------------------------------------------------- #
@@ -28796,7 +28895,7 @@ class ItemGrid(QWidget):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(ui.accent)
                 p.drawRoundedRect(chip, S(7.5), S(7.5))
-                p.setPen(QColor("#0B0E10") if ui.accent.lightnessF() > 0.55 else QColor("#FFFFFF"))
+                p.setPen(ink_on(ui.accent, "#0B0E10"))
                 p.setFont(f)
                 p.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), tag)
             elif en.get("tag"):
@@ -31139,7 +31238,7 @@ class InvSwitch(QWidget):
         f = font(10.5, QFont.Weight.ExtraBold)
         p.setFont(f)
         fm = QFontMetrics(f)
-        on_text = QColor("#0B0E10") if ui.accent.lightnessF() > 0.55 else QColor("#FFFFFF")
+        on_text = ink_on(ui.accent, "#0B0E10")
         for i, text in enumerate(self.labels):
             cell = QRectF(r.left() + i * half + S(6), r.top(), half - S(12), r.height())
             near = max(0.0, 1.0 - abs(self._pos.level - i))         # 1 = this side is lit
@@ -40562,7 +40661,7 @@ class NavTiles(QWidget):
                 p.setPen(QPen(alpha(gc, 0.9 * pulse), S(1.4)))
                 p.setBrush(alpha(gc, 0.16))
                 p.drawRoundedRect(r, rad, rad)
-            fg_on = QColor("#0B0D12") if on and mix(c1, c2, 0.5).lightnessF() > 0.62 else QColor(TEXT)
+            fg_on = ink_on(mix(c1, c2, 0.5)) if on else QColor(TEXT)
             fg = fg_on if on else (QColor(TEXT) if hov or i in self.glow else QColor(TEXT_DIM))
             f = font(11, QFont.Weight.Bold if on else QFont.Weight.DemiBold)
             fm = QFontMetrics(f)
@@ -40769,7 +40868,7 @@ class Bubbles(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(alpha(ui.accent, 0.85) if mine else QColor("#232A33"))
             p.drawRoundedRect(r, S(10), S(10))
-            p.setPen(QColor("#0B0E10") if mine and ui.accent.lightnessF() > 0.6 else QColor(TEXT))
+            p.setPen(ink_on(ui.accent, "#0B0E10") if mine else QColor(TEXT))
             for k, ln in enumerate(lines):
                 p.drawText(QRectF(r.left() + S(11), r.top() + S(7) + k * lh, r.width() - S(22), lh),
                            int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), ln)
@@ -47002,46 +47101,20 @@ class Notifier(QObject):
             beep(int(self.ctx.cfg["notify_volume"]))
 
     def _place(self, w: QWidget, n: int):
-        """Open menu: next to it, never under it (beside the online banner, above or below the small menu).
-        Ball only: out of its side."""
+        """11.0: always the top middle of the screen Rubenium is on, stacked downward, so a notification never lands on
+        the app, the ball or the online banner."""
         win_ = self.ctx.window
         gap = S(6)
-        if win_.expanded:
-            card = win_.frameGeometry() if getattr(self.ctx, "online_mode", False) else win_.card_global()
-            screen = QGuiApplication.screenAt(card.center()) or QGuiApplication.primaryScreen()
-            area = screen.availableGeometry()
-            step = w.height() + gap
-            off = sum(o.height() + gap for o in self.shown[:n])   # 5.3: popups can be taller now
-            if getattr(self.ctx, "online_mode", False):
-                y = card.top() + S(80) + off
-                if area.right() - card.right() > w.width() + gap * 2:          # right of the banner
-                    x = card.right() + gap
-                    return QPoint(x + S(24), y), QPoint(x, y)
-                if card.left() - area.left() > w.width() + gap * 2:             # left of it
-                    x = card.left() - gap - w.width()
-                    return QPoint(x - S(24), y), QPoint(x, y)
-                x = card.right() - w.width() - S(24)                             # over its top right corner, raised
-                return QPoint(x, y - S(16)), QPoint(x, y)
-            x = card.center().x() - w.width() // 2
-            if card.top() - area.top() > step * 3:           # room above the menu
-                y = card.top() - (off + step)
-                return QPoint(x, y + S(16)), QPoint(x, y)
-            if area.bottom() - card.bottom() > step * 3:     # room below
-                y = card.bottom() + gap + off
-                return QPoint(x, y - S(16)), QPoint(x, y)
-            x = card.right() + gap if area.right() - card.right() > w.width() + gap else card.left() - gap - w.width()
-            y = card.top() + S(40) + off
-            return QPoint(x, y - S(16)), QPoint(x, y)
-        ball = win_.ball.frameGeometry()
-        screen = QGuiApplication.screenAt(ball.center()) or QGuiApplication.primaryScreen()
+        try:
+            ref = win_.frameGeometry() if win_.expanded else win_.ball.frameGeometry()
+        except Exception:  # noqa: BLE001
+            ref = None
+        screen = (QGuiApplication.screenAt(ref.center()) if ref is not None else None) or QGuiApplication.primaryScreen()
         area = screen.availableGeometry()
-        right = ball.center().x() < area.center().x()
-        y = min(area.bottom() - w.height(), max(area.top(), ball.center().y() - w.height() // 2 + (w.height() + gap) * n))
-        if right:
-            x = ball.right() + gap
-            return QPoint(x - S(24), y), QPoint(x, y)
-        x = ball.left() - gap - w.width()
-        return QPoint(x + S(24), y), QPoint(x, y)
+        off = sum(o.height() + gap for o in self.shown[:n])
+        x = area.center().x() - w.width() // 2
+        y = area.top() + S(14) + off
+        return QPoint(x, y - S(16)), QPoint(x, y)
 
     # -- what the server says
     def on_live(self) -> None:
@@ -52146,7 +52219,7 @@ class SwapTile(QAbstractButton):
         p.setBrush(alpha(ui.accent, on))
         p.drawEllipse(QPointF(cx, cy), cr, cr)
         if on > 0.05:
-            pen = QPen(alpha("#06110A" if ui.accent.lightnessF() > 0.6 else "#FFFFFF", on), 1.6)
+            pen = QPen(alpha(ink_on(ui.accent, "#06110A"), on), 1.6)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
             path = QPainterPath(QPointF(cx - 3.2, cy + 0.2))
@@ -61433,7 +61506,7 @@ class MusicAppTile(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(col)
         p.drawEllipse(QRectF(c - S(12), r.center().y() - S(12), S(24), S(24)))
-        p.setPen(QColor("#0B0E10") if col.lightnessF() > 0.6 else QColor("#FFFFFF"))
+        p.setPen(ink_on(col, "#0B0E10"))
         p.setFont(font(12, QFont.Weight.Black))
         p.drawText(QRectF(c - S(12), r.center().y() - S(12), S(24), S(24)), int(Qt.AlignmentFlag.AlignCenter), self.app[1][0])
         p.setPen(QColor(TEXT))
@@ -61940,7 +62013,7 @@ class NavRail(QWidget):
             hov = k == self.hover and not on
             if hov:
                 paint_surface(p, r, S(14), 0.03, 1.0)
-            fg = (QColor("#0B0D12") if mix(c1, c2, 0.5).lightnessF() > 0.62 else QColor("#FFFFFF")) if on else \
+            fg = ink_on(mix(c1, c2, 0.5)) if on else \
                 (QColor(TEXT) if hov else QColor(TEXT_DIM))
             if k == "admin" and not on:
                 fg = QColor("#FF9A8F")
@@ -69121,7 +69194,7 @@ class MainWindow(QWidget):
         self.accent_t.jump(1.0)
 
     def _on_accent(self) -> None:
-        ui.accent = mix(self._accent_from, self._accent_to, self.accent_t.level)
+        ui.accent = legible_on_dark(mix(self._accent_from, self._accent_to, self.accent_t.level))
         self.update()
         self.ball.update()
         if self.body.isVisible():

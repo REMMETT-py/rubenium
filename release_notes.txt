@@ -7,5 +7,7 @@ Rubenium 11.0
 - Social: View as others shows your profile the way friends see it, with 12 stat tiles. Play history no longer overlaps
 - Sandbox and League are gone
 - Cleaner menus for Hoops
+- Notifications always appear at the top middle of the screen, so they never overlap the app
+- Music tab: full song titles, text that stays readable on bright or dark album colours, and the diamond is now just an on / off switch for your badges. The small player has no diamond or controller
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
