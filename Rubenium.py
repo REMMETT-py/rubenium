@@ -79488,21 +79488,19 @@ class HoopsView(QWidget):
 
     # -- 9.6: online duels
     def set_online(self, role: str, mode: str, other: str) -> None:
-        """role: host or guest. mode: vs (each with a bot team-mate, against each other) or coop (together against
-        two bots). Everyone sees themselves as blue, playing left to right."""
+        """role: host or guest. mode: vs (1 v 1, no bots) or coop (together against two bots). Everyone sees themselves as blue, playing left to right."""
         self.role, self.mode = role, mode
-        humans = (0, 2) if mode == "vs" else (0, 1)
-        self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=humans,
-                           mate_level=self.level if mode == "vs" else None)
-        if mode == "vs":
-            self.g.ctrl[1] = 2
-        else:
+        if mode == "vs":                                  # 11.0: 1 v 1, you and the other player, no bots at all
+            self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1), team_size=1)
+            self.g.ctrl[1] = 1
+        else:                                             # 2 v 2 together: you and the other player against two bots
+            self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1))
             self.g.locked = {1: "g"}
         self.g.online = True
         if role == "guest":
-            self.perm = [2, 3, 0, 1] if mode == "vs" else [1, 0, 2, 3]
+            self.perm = [1, 0] if mode == "vs" else [1, 0, 2, 3]
             self.mirror = mode == "vs"
-        self.names = {2 if mode == "vs" else 1: other}
+        self.names = {1: other}
         self.g.events.clear()
         if role == "host":
             self.g.ev("flip", team=self.g.flip_team)
@@ -81486,18 +81484,19 @@ class HoopsLevelCard(QWidget):
 
 
 def build_hoops_online(page, hl, o) -> None:
-    """9.6: online duels. Make a room (the level and length picked above) or join one. 1 v 1: you and a bot against
-    another player and a bot. 2 v 2 together: you and another player against two bots. The list keeps itself up to
+    """9.6: online duels. Make a room (the level and length picked above) or join one. 11.0: 1 v 1 is you against
+    another player, no bots. 2 v 2 together: you and another player against two bots. The list keeps itself up to
     date (filled in place, never by laying out the page again)."""
     ctx = page.ctx
     hl.addWidget(heading(tr("Online duels")))
-    modes = [("vs", tr("1 v 1: each with a bot")), ("coop", tr("2 v 2 together: against 2 bots"))]
+    modes = [("vs", tr("1 v 1: no bots")), ("coop", tr("2 v 2 together: against 2 bots"))]
     cur = getattr(ctx, "hoops_duel_mode", "vs")
     seg = Segmented([n for _k, n in modes], [k for k, _n in modes].index(cur) if cur in ("vs", "coop") else 0)
     seg.changed.connect(lambda i: setattr(ctx, "hoops_duel_mode", modes[i][0]))
     hl.addWidget(seg)
-    hl.addWidget(Label(tr("Your room uses the bots' level and the match length picked above. Each player wins the usual "
-                          "Hoops prize for that level."), 10, TEXT_FAINT, wrap_w=page.W))
+    hl.addWidget(Label(tr("1 v 1 is a friendly match between two players: a small prize. 2 v 2 together uses the bots' "
+                          "level and the match length picked above, and pays the usual Hoops prize for that level."),
+                       10, TEXT_FAINT, wrap_w=page.W))
     box = QWidget()
     bl = vbox(box, 6)
     hl.addWidget(box)
@@ -81523,7 +81522,8 @@ def build_hoops_online(page, hl, o) -> None:
 
     def create() -> None:
         sfx.play("pick")
-        ask("rb_hoops_room_create", {"mode": getattr(ctx, "hoops_duel_mode", "vs"), "level": o["level"],
+        mode = getattr(ctx, "hoops_duel_mode", "vs")
+        ask("rb_hoops_room_create", {"mode": mode, "level": "Street" if mode == "vs" else o["level"],
                                      "mins": int(o["mins"])})
 
     def join(rid) -> None:
@@ -81557,8 +81557,9 @@ def build_hoops_online(page, hl, o) -> None:
             HoopsDuelLink.start_room(ctx, mine)
         if isinstance(mine, dict) and mine.get("state") == "open":
             row = hbox(spacing=8)
-            row.addWidget(Label(tr("Your room ({mode}, {level}, {n} min): waiting for a player…", mode=mode_name(mine.get("mode")),
-                                   level=hoops_lv(mine.get("level", "")), n=mine.get("mins")), 10.5, TEXT, wrap_w=page.W - S(130)), 1)
+            lvl = "" if mine.get("mode") == "vs" else hoops_lv(mine.get("level", "")) + ", "
+            row.addWidget(Label(tr("Your room ({mode}, {level}{n} min): waiting for a player…", mode=mode_name(mine.get("mode")),
+                                   level=lvl, n=mine.get("mins")), 10.5, TEXT, wrap_w=page.W - S(130)), 1)
             cancel = Button(tr("Cancel"), "ghost", 34)
             cancel.clicked.connect(lambda: ask("rb_hoops_room_leave", {"rid": mine["id"]}))
             row.addWidget(cancel)
@@ -81573,7 +81574,8 @@ def build_hoops_online(page, hl, o) -> None:
         for r in rooms[:8]:
             row = hbox(spacing=8)
             who = str(r.get("host") or "?") + ("  ★" if r.get("friend") else "")
-            row.addWidget(Label(who + "  ·  " + mode_name(r.get("mode")) + "  ·  " + hoops_lv(r.get("level", ""))
+            row.addWidget(Label(who + "  ·  " + mode_name(r.get("mode")) + (
+                                "" if r.get("mode") == "vs" else "  ·  " + hoops_lv(r.get("level", "")))
                                 + "  ·  " + tr("{n} min", n=r.get("mins")), 10.5, TEXT, wrap_w=page.W - S(110)), 1)
             jb = Button(tr("Join"), "primary", 32)
             jb.clicked.connect(lambda _=False, rid=r.get("id"): join(rid))
@@ -82390,8 +82392,8 @@ class HoopsDuelLink(HoopsLink):
         self.win.set_view(view)
         self.view = view
         how = tr("1 v 1") if self.mode == "vs" else tr("2 v 2 together")
-        self.win.title.set_text(tr("Hoops online") + "  ·  " + how + "  ·  " + str(self.other) + "  ·  "
-                                + hoops_lv(self.level))
+        self.win.title.set_text(tr("Hoops online") + "  ·  " + how + "  ·  " + str(self.other)
+                                + ("" if self.mode == "vs" else "  ·  " + hoops_lv(self.level)))
         self.ping.start()
 
     def _ping(self) -> None:
@@ -82509,6 +82511,9 @@ FR.update({
     'Professional or NBA (25% NBA)': 'Professionnel ou NBA (25 % NBA)', 'Professional or NBA (50% NBA)': 'Professionnel ou NBA (50 % NBA)',
     'Professional or NBA (75% NBA)': 'Professionnel ou NBA (75 % NBA)', 'NBA, always': 'NBA, toujours',
     'Rubenium Arena': 'Rubenium Arena', 'Neon Night': 'Nuit Néon', 'Ruby Palace': 'Palais Rubis'})   # 11.0
+FR.update({'1 v 1: no bots': '1 contre 1 : sans bots', 'Your room ({mode}, {level}{n} min): waiting for a player…': 'Ta salle ({mode}, {level}{n} min) : en attente d’un joueur…',
+           '1 v 1 is a friendly match between two players: a small prize. 2 v 2 together uses the bots\' level and the match length picked above, and pays the usual Hoops prize for that level.':
+           '1 contre 1 est un match amical entre deux joueurs : un petit gain. 2 contre 2 ensemble utilise le niveau des bots et la durée choisis plus haut, et paie le gain habituel de Hoops pour ce niveau.'})   # 11.0
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
            'World Champion': 'Champion du monde'})   # 11.0
