@@ -33841,7 +33841,6 @@ def party_tee(h: dict, seat: int):
 
 _BOT_SHOTS: dict = {}
 _HOLE_FIELDS: dict = {}
-GOLF_BOT_LEVELS = ("Easy", "Medium", "Hard", "Professional")    # 9.2: the room's bot level (rb_golf_parties.bot_level)
 GOLF_ACES: dict = {            # 9.2: hole -> the Professional's hole-in-one (aim, power) from each tee, or None (bots.py)
     1: [(-0.680678, 0.889334), (-0.715585, 0.920439), (0.715585, 0.920439), (0.698132, 0.889334)],
     2: [(0.057282, 0.889334), (0.031602, 0.889334), (-0.034102, 0.920439), (-0.047282, 0.798533)],
@@ -34493,8 +34492,6 @@ class PartyWaiting(QWidget):
         left = max(0, int(float(g.get("starts_in") or 0) - (time.monotonic() - self.got_at)))
         bet = int(g.get("bet") or 0)
         info = tr("{h} holes", h=len(g.get("holes") or [])) + ("  ·  " + tr("Bet {n}", n=coins_text(bet)) if bet else "")
-        if g.get("bot_level") is not None:                  # 9.2
-            info += "  ·  " + tr("Bots: {lvl}", lvl=tr(GOLF_BOT_LEVELS[max(0, min(3, int(g.get("bot_level") or 0)))]))
         p.setPen(QColor(TEXT_DIM))
         p.setFont(font(10.5, QFont.Weight.Bold))
         p.drawText(QRectF(S(16), S(36), card.width() - S(32), S(20)), int(Qt.AlignmentFlag.AlignVCenter), info)
@@ -34518,7 +34515,7 @@ class PartyWaiting(QWidget):
         p.setPen(QColor("#FFC94D"))
         p.setFont(font(10.5, QFont.Weight.Bold))
         p.drawText(QRectF(S(16), card.bottom() - S(28), card.width() - S(32), S(22)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Starts in {s} s: bots take the free seats", s=left))
+                   tr("Starts in {s} s with the players who are here", s=left))
 
     def _go(self) -> None:
         self.ctx.online.ask("rb_party_go", {"pid": self.pid},
@@ -34584,10 +34581,6 @@ def build_golf_home(page, lay) -> None:
     size = Segmented([tr("2 players"), tr("3 players"), tr("4 players")], max(0, min(2, int(getattr(ctx, "party_size", 2)) - 2)))
     size.changed.connect(lambda i: setattr(ctx, "party_size", 2 + i))
     lay.addWidget(size)
-    lay.addWidget(Label(tr("Bots in the free seats"), 10.5, TEXT_DIM))          # 9.2: the room's bot level
-    bots = Segmented([tr(n) for n in GOLF_BOT_LEVELS], max(0, min(3, int(getattr(ctx, "party_bots", 1)))))
-    bots.changed.connect(lambda i: setattr(ctx, "party_bots", i))
-    lay.addWidget(bots)
     cap = max(0, int(ctx.econ.coins * 0.8) // 10 * 10)
     bet_box = None
     if cap >= 10:
@@ -34612,15 +34605,11 @@ def build_golf_home(page, lay) -> None:
             ctx.reload_page("games")
         args = {"size": int(getattr(ctx, "party_size", 2)), "bet": bet, "holes": golf_count(ctx)}
 
-        def first(ok: bool, d) -> None:
-            if not ok and ("bot_level" in str(d) or "function" in str(d).lower()):   # a server without 9.2's golf bots
-                return ctx.econ.call("rb_party_create", args, done)
-            done(ok, d)
-        ctx.econ.call("rb_party_create", dict(args, bot_level=int(getattr(ctx, "party_bots", 1))), first)
+        ctx.econ.call("rb_party_create", dict(args, bot_level=0), done)
     make.clicked.connect(create)
     lay.addWidget(make)
-    lay.addWidget(Label(tr("Players take turns, 25 seconds a shot. Bots fill free seats after 90 seconds (or when you "
-                           "start). Bets are between players only: the best player takes them (5% fee)."), 10, TEXT_DIM,
+    lay.addWidget(Label(tr("Up to 4 friends take turns, 25 seconds a shot. The match starts with whoever is in the room (at "
+                           "least 2). Bets are between players only: the best player takes them (5% fee)."), 10, TEXT_DIM,
                         wrap_w=page.W))
     data = getattr(ctx, "party_lobby", None)
 
@@ -34646,14 +34635,12 @@ def build_golf_home(page, lay) -> None:
     if data is None:
         return lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
     if not rows:
-        lay.addWidget(notice("flag", tr("No match open right now"), tr("Create one above: bots fill free seats after 90 seconds."), page.W))
+        lay.addWidget(notice("flag", tr("No match open right now"), tr("Create one above and ask your friends to join."), page.W))
     for r in rows[:10]:
         line = hbox(spacing=8)
         text = tr("{host} · {p}/{s} players · {h} holes", host=r.get("host"), p=r.get("players"), s=r.get("size"), h=r.get("holes"))
         if int(r.get("bet") or 0):
             text += "  ·  " + tr("Bet {n}", n=coins_text(int(r["bet"])))
-        if r.get("bot_level") is not None:
-            text += "  ·  " + tr("Bots: {lvl}", lvl=tr(GOLF_BOT_LEVELS[max(0, min(3, int(r.get("bot_level") or 0)))]))
         line.addWidget(Label(text, 11, TEXT, wrap_w=int(page.W * 0.68)), 1)
         j = Button(tr("Join"), "primary", 30)
 
@@ -82096,6 +82083,10 @@ class HoopsDuelLink(HoopsLink):
 FR.update({'Hold right': 'Maintiens droit', 'Hold right click to charge, let go to pass.': 'Maintiens le clic droit pour charger, lâche pour passer.', 'Hold left click, let go in the green. Past half-way only.': 'Maintiens le clic gauche, lâche dans le vert. Seulement après la ligne médiane.', 'No ball: left click steals, Shift guards, Space blocks.': 'Sans ballon : clic gauche pour intercepter, Maj pour défendre, Espace pour contrer.', 'F: fake a shot, then drive past. Back + Space: spin move.': 'F : feinte de tir, puis passe ton défenseur. Arrière + Espace : spin move.', 'Shoot (no ball: steal)': 'Tirer (sans ballon : intercepter)', 'Pass (no ball: switch player)': 'Passer (sans ballon : changer de joueur)', 'Fake a shot': 'Feinte de tir', 'Dribble (no ball: jump)': 'Dribbler (sans ballon : sauter)', 'Guard (no ball)': 'Défendre (sans ballon)', 'One button, one job. WITH THE BALL: left click shoots, right click passes, F fakes, Space dribbles.': 'Un bouton, une action. AVEC LE BALLON : clic gauche pour tirer, clic droit pour passer, F pour feinter, Espace pour dribbler.', 'Shooting: hold left click to rise and let go when the marker is in the green: green goes in almost every time, yellow sometimes, red rarely. The green gets smaller with distance and with a defender in your face. You can only shoot once you are past the half-way line.': 'Tirer : maintiens le clic gauche pour t’élever et lâche quand le repère est dans le vert : le vert rentre presque à chaque fois, le jaune parfois, le rouge rarement. Le vert rétrécit avec la distance et avec un défenseur sur toi. Tu ne peux tirer qu’après la ligne médiane.', "Passing: hold right click to charge a pass to your team-mate (the badge over their head) and let go. While charging, up throws a lob, down a bounce pass, left or right curves it. The line is white when it's safe, orange when risky, red when a defender will cut it off.": 'Passer : maintiens le clic droit pour charger une passe vers ton coéquipier (le badge au-dessus de sa tête) et lâche. Pendant la charge, haut fait un lob, bas une passe à terre, gauche ou droite la brosse. La ligne est blanche quand c’est sûr, orange quand c’est risqué, rouge quand un défenseur va la couper.', 'Faking: press F. You pretend to shoot, the defender jumps, and you drive past while they are in the air.': 'Feinter : appuie sur F. Tu fais semblant de tirer, le défenseur saute, et tu le passes pendant qu’il est en l’air.', 'WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other player, Space jumps to block, Shift slides in a defensive stance.': 'SANS LE BALLON : clic gauche pour intercepter (ça marche sur un dribble bas de ton côté), clic droit pour changer de joueur, Espace pour sauter et contrer, Maj pour glisser en position défensive.'})
 FR.update({'Hoops controls: one button, one job. With the ball left click shoots, right click passes, F fakes; without it left click steals and right click switches player': 'Contrôles de Hoops : un bouton, une action. Avec le ballon, clic gauche pour tirer, clic droit pour passer, F pour feinter ; sans le ballon, clic gauche pour intercepter et clic droit pour changer de joueur', 'Hoops: shots only once you are past the half-way line, a replay of every basket, and no more players or the ball jumping across the court': 'Hoops : on ne tire qu’après la ligne médiane, un ralenti de chaque panier, et plus de joueurs ni de ballon qui sautent d’un coup sur le terrain', 'Beating bots pays much more: Hoops up to 2 500 a win on Professional, Karting up to 1 500 for beating the Professional bot': 'Battre les bots paie bien plus : jusqu’à 2 500 par victoire en Hoops contre Professionnel, jusqu’à 1 500 en Karting en battant le bot Professionnel', 'Karting and Hoops stats, records and time boards start again from zero': 'Les stats, records et meilleurs temps du Karting et de Hoops repartent de zéro', 'The Casino tile on Home opens the casino doors again, and the case drop list no longer lags': 'La tuile Casino de l’Accueil ouvre à nouveau les portes du casino, et la liste des objets des caisses ne rame plus'})
 FR.update({'Cross the half-way line to shoot': 'Passe la ligne médiane pour tirer'})
+FR.update({'Starts in {s} s with the players who are here': 'Début dans {s} s avec les joueurs présents',
+           'Up to 4 friends take turns, 25 seconds a shot. The match starts with whoever is in the room (at least 2). Bets are between players only: the best player takes them (5% fee).':
+           'Jusqu’à 4 amis jouent chacun leur tour, 25 secondes par coup. La partie commence avec ceux qui sont dans le salon (au moins 2). Les mises sont entre joueurs : le meilleur les prend (5 % de frais).',
+           'Create one above and ask your friends to join.': 'Crées-en une plus haut et invite tes amis.'})   # 11.0
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
            'World Champion': 'Champion du monde'})   # 11.0
