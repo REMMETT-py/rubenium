@@ -1,7 +1,7 @@
 -- Undo 102_v11_hoops_ranked.sql: back to the four teams, no ranked. Games and rooms that used Street or NBA are removed
 -- first (the old constraint could not hold them). The rating table is dropped.
 begin;
-drop function if exists public.rb_hoops_ranked_start(), public.rb_hoops_ranked_info(), public.rb_hoops_ranked_top();
+drop function if exists public.rb_hoops_ranked_leave(uuid), public.rb_hoops_ranked_start(), public.rb_hoops_ranked_info(), public.rb_hoops_ranked_top();
 delete from public.rb_hoops_games where level in ('Street', 'NBA');
 delete from public.rb_hoops_rooms where level in ('Street', 'NBA');
 

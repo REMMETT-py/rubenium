@@ -117,6 +117,20 @@ begin
                               'rank', public.rb_hoops_rank_index(m));
 end $$;
 
+-- leaving a ranked match (Esc > Leave): a loss, at once
+create or replace function public.rb_hoops_ranked_leave(gid uuid) returns jsonb
+language plpgsql security definer set search_path to '' as $$
+declare me uuid := auth.uid(); g public.rb_hoops_games%rowtype; d integer; m integer;
+begin
+    if me is null then raise exception 'rb_not_logged_in'; end if;
+    select * into g from public.rb_hoops_games where id = gid and owner = me and state = 'open' and ranked for update;
+    if not found then return jsonb_build_object('ok', false); end if;
+    d := public.rb_hoops_rank_apply(me, false);
+    update public.rb_hoops_games set state = 'left', done_at = now(), won = false, mmr_delta = d where id = gid;
+    select mmr into m from public.rb_hoops_rank where player = me;
+    return jsonb_build_object('ok', true, 'delta', d, 'mmr', m, 'rank', public.rb_hoops_rank_index(m));
+end $$;
+
 create or replace function public.rb_hoops_ranked_info() returns jsonb
 language plpgsql security definer set search_path to '' as $$
 declare me uuid := auth.uid(); r public.rb_hoops_rank%rowtype;
@@ -216,8 +230,10 @@ end $$;
 
 revoke all on function public.rb_hoops_rank_index(integer), public.rb_hoops_rank_opponent(integer),
     public.rb_hoops_rank_apply(uuid, boolean), public.rb_hoops_forfeit(uuid) from public, anon, authenticated;
-revoke all on function public.rb_hoops_ranked_start(), public.rb_hoops_ranked_info(), public.rb_hoops_ranked_top() from public, anon;
-grant execute on function public.rb_hoops_ranked_start(), public.rb_hoops_ranked_info(), public.rb_hoops_ranked_top() to authenticated;
+revoke all on function public.rb_hoops_ranked_start(), public.rb_hoops_ranked_info(), public.rb_hoops_ranked_top(),
+    public.rb_hoops_ranked_leave(uuid) from public, anon;
+grant execute on function public.rb_hoops_ranked_start(), public.rb_hoops_ranked_info(), public.rb_hoops_ranked_top(),
+    public.rb_hoops_ranked_leave(uuid) to authenticated;
 revoke all on function public.rb_hoops_start(text, integer), public.rb_hoops_finish(uuid, integer, integer, boolean, jsonb),
     public.rb_hoops_room_create(text, text, integer) from public, anon;
 grant execute on function public.rb_hoops_start(text, integer), public.rb_hoops_finish(uuid, integer, integer, boolean, jsonb),
