@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.0"   # the version people see
-BUILD = "2026.11.29.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.1"   # the version people see
+BUILD = "2026.11.29.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12874,6 +12874,12 @@ FR.update({'Unlocked: {what}': 'Débloqué : {what}', 'Professional moves first 
 # --------------------------------------------------------------------------- #
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.1', [
+        'Casino levels start again and follow the coins in your wallet only (items no longer count). They are much harder to reach, a little more boosted, and you must hold the coins for a while first (2 hours, then 6, 12 and 24) with a countdown on your level card. A level you earn stays yours',
+        'Leaderboards: new Hoops and Hoops ranked boards, Karting board and fastest times, and Hours now shows hours and minutes',
+        'Easy and Medium bots pay less when you farm them again and again',
+        'Help for Hoops and Karting brought up to date',
+    ]),
     ('11.0', [
         'Hoops ranked: team up with a bot and play two bots to climb Rookie, Challenger, Master and Rubenite, with a rank card and a court wheel',
         'Hoops free play: practise with no pressure, switch team-mate with Tab, and pick your court',
@@ -41135,7 +41141,7 @@ BOARDS = [("coins", "Richest"), ("worth", "Worth"), ("level", "Level"), ("badges
           ("horses", "Horse Racing"), ("ships", "Battleships"), ("arena", "All duels"),
           ("a:c4", "Connect 4 duels"), ("a:ships", "Battleships duels"),           # 9.2: no Reversi
           ("maze", "Mazelock"), ("a:maze", "Mazelock duels"), ("tri", "Trifade"), ("a:tri", "Trifade duels"),
-          ("kart", "Karting")]
+          ("kart", "Karting"), ("hoops", "Hoops"), ("hoops_rank", "Hoops ranked")]
 # 5.13: the boards in three sections (no more one long row of buttons)
 # 9.1: four sections, the same as the Play screen: the casino, the mini games, the duels
 BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", "hours", "streak"]),
@@ -41143,7 +41149,7 @@ BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", 
                               "g:tower", "g:dice", "horses", "flips"]),
                   ("Mini games", ["c4", "ships", "maze", "tri", "cups", "g:timing", "g:colour", "g:sfx", "tap", "park",
                                   "memory", "blocks", "sweeper"]),
-                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart"])]
+                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart", "hoops", "hoops_rank"])]
 BOARD_NOTES = {"coins": "Most coins right now", "worth": "What their items are worth", "badges": "Different badges owned",
                "hours": "Hours with Rubenium", "streak": "Days in a row of daily rewards", "tap": "Best Beat Tap score (%)",
                "park": "Parking puzzles solved", "memory": "Memory games finished", "level": "Highest level (by XP)",
@@ -41160,7 +41166,8 @@ BOARD_NOTES.update({"g:timing": "Best pay in one round", "g:colour": "Best pay i
                     "maze": "Mazelock wins against the bots (Easy 1, Medium 2, Hard 4, Professional 10 points)",
                     "tri": "Trifade wins against the bots (Easy 1, Medium 2, Hard 4, Professional 10 points)",
                     "a:maze": "Mazelock duels won", "a:tri": "Trifade duels won",
-                    "kart": "Best Karting score (%) on any circuit"})
+                    "kart": "Best Karting score (%) on any circuit",
+                    "hoops": "Hoops points earned against the bots", "hoops_rank": "The Hoops ranked ladder (rating)"})
 
 
 def leader_value(kind: str, row: dict) -> tuple:
@@ -41171,6 +41178,8 @@ def leader_value(kind: str, row: dict) -> tuple:
         return tr("Lv {n}", n=int(row.get("level") or 0) or level_of_xp(v)), TEXT
     if kind == "kart":
         return f"{v / 10:.1f}%", TEXT
+    if kind == "hoops_rank":
+        return f"{v}  {rank_info(v)['label']}", TEXT
     if kind == "sweeper":
         secs = row.get("secs")
         return (f"{float(secs):.1f} s" if secs is not None else "-"), TEXT
@@ -41183,7 +41192,8 @@ def leader_value(kind: str, row: dict) -> tuple:
     if kind == "streak":
         return tr("{n} days", n=v), TEXT
     if kind == "hours":
-        return f"{v} h", TEXT
+        mins = int(row.get("mins") if row.get("mins") is not None else v * 60)      # 11.1: 0 h showed for the first hour
+        return (f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} min"), TEXT
     return str(v), TEXT
 
 
@@ -41374,6 +41384,14 @@ def build_leaders(page, lay) -> None:
                     ctx.reload_page("leaders")
     if kind in ("blocks", "sweeper"):
         ctx.online.ask("rb_mg_board", {"game": kind, "mode": mode, "friends": friends}, got)
+    elif kind == "hoops_rank":                              # 11.1: the ranked ladder
+        def got_rank(ok: bool, rows) -> None:
+            if ok and isinstance(rows, list):
+                mine = (ctx.online.username() or "").lower()
+                top_ = [{"rank": k + 1, "name": r_.get("name"), "value": int(r_.get("mmr") or 0),
+                         "me": str(r_.get("name") or "").lower() == mine} for k, r_ in enumerate(rows)]
+                got(True, {"top": top_, "me": next((r_ for r_ in top_ if r_["me"]), None)})
+        ctx.online.ask("rb_hoops_ranked_top", {}, got_rank)
     else:
         ctx.online.ask("rb_leaders", {"kind": kind, "friends": friends}, got)
     if not data or data[0] != key:
@@ -42986,7 +43004,8 @@ def paint_name_tags(p: QPainter, x: float, cy: float, ctx, name: str, admin: boo
 
 TITLE_NAMES = {"coins": "RICH", "worth": "VALUE", "level": "LEVEL", "hours": "HOURS", "badges": "BADGES",
                "streak": "STREAK", "blocks": "BLOCKBLAST", "wave": "WAVE", "tap": "BEAT TAP", "park": "PARKING",
-               "memory": "MEMORY", "flip": "COINFLIP", "golf": "GOLF"}      # 5.5: coinflip and golf wins
+               "memory": "MEMORY", "flip": "COINFLIP", "golf": "GOLF", "kart": "KARTING", "hoops": "HOOPS",
+               "hoops_rank": "HOOPS RANK"}      # 5.5: coinflip and golf wins
 RANK_COLOURS = {1: ("#FFE9A8", "#E8B13A", "#B87A16"), 2: ("#FFFFFF", "#C9D2DC", "#8E9AA8"),
                 3: ("#FFD2A8", "#C8783A", "#8A4A1E")}
 
@@ -52633,8 +52652,8 @@ def tier_info(ctx) -> dict:
     return {"tier": i, "name": tiers[i][0], "mult": tiers[i][2], "wealth": bal, "next": nxt}
 
 
-WEALTH_TIERS = [("Poor", 0, 1.0, "#9AA5B1"), ("Average", 50000, 1.3, "#5FD3A0"), ("Investor", 250000, 1.8, "#4FC3FF"),
-                ("Businessman", 1000000, 2.6, "#F5C04A"), ("Casino Legend", 5000000, 4.0, "#FF5CA8")]     # 9.4
+WEALTH_TIERS = [("Poor", 0, 1.0, "#9AA5B1"), ("Average", 200000, 1.4, "#5FD3A0"), ("Investor", 1500000, 2.0, "#4FC3FF"),
+                ("Businessman", 10000000, 3.0, "#F5C04A"), ("Casino Legend", 60000000, 4.5, "#FF5CA8")]     # 11.1
 TIER_ICONS = ("coin", "chart", "gem", "briefcase", "crown")
 
 
@@ -52768,9 +52787,10 @@ class TierBanner(QWidget):
         self.setFixedHeight(S(92))
         lay = hbox(self, 6, (S(14), S(8), S(10), 0))
         lay.addStretch(1)
-        lay.addWidget(HelpDot(tr("Your wealth = your coins + the shop value of your items. Average at 50 000, Investor at "
-                                 "250 000, Businessman at 1 000 000, Casino Legend at 5 000 000. You go up one tier a day at "
-                                 "most. Free rewards are multiplied by your tier, and a tier you reach is yours for good."),
+        lay.addWidget(HelpDot(tr("Your level follows the coins in your wallet (items do not count). Average at 200 000, Investor at "
+                                 "1 500 000, Businessman at 10 000 000, Casino Legend at 60 000 000. Keep those coins for a while "
+                                 "(2 hours, then 6, 12 and 24) and the level is yours for good. Free rewards are multiplied by "
+                                 "your level."),
                               tr("Wealth tier")), 0, Qt.AlignmentFlag.AlignTop)
         self._fill = Tween(self, 0.0, self.update, QEasingCurve.Type.OutCubic)
         self._want = None
@@ -52799,8 +52819,7 @@ class TierBanner(QWidget):
         t = tier_info(self.ctx)
         f = self._frac(t)
         if t.get("coins") is not None:                     # 9.1.1: what the wealth is made of
-            tip = tr("Wealth {w} = {c} coins + {i} in items", w=coins_text(int(t.get("wealth") or 0)),
-                     c=coins_text(int(t.get("coins") or 0)), i=coins_text(int(t.get("items") or 0)))
+            tip = tr("Your level follows the coins in your wallet ({c}). Items do not count", c=coins_text(int(t.get("coins") or 0)))
             if self.toolTip() != tip:
                 self.setToolTip(tip)
         if self._want is None or abs(f - self._want) > 1e-4:
@@ -52848,8 +52867,18 @@ class TierBanner(QWidget):
         p.setFont(font(10, QFont.Weight.DemiBold))
         label = tr("Top tier") if not nxt else tr("Wealth {w} / {n} for {name}", w=coins_text(int(t.get("wealth") or 0)),
                                                   name=tr(WEALTH_TIERS[i + 1][0]), n=coins_text(int(nxt)))
-        if nxt and t.get("wait"):                                   # 9.4: one tier a day
-            label = tr("{name} tomorrow", name=tr(WEALTH_TIERS[i + 1][0]))
+        if nxt and t.get("hold_left") is not None:                  # 11.1: the coins are in the wallet: hold them
+            ec = self.ctx.econ
+            left = float(t.get("hold_left") or 0) - (time.monotonic() - float(getattr(ec, "forge_read_at", 0.0) or 0.0))
+            if left <= 0:
+                if now - getattr(self, "_hold_ask", 0.0) > 15:       # time is up: ask the server to give the level
+                    self._hold_ask = now
+                    ec.fetch_tier(force=True)
+                label = tr("{name} any moment now", name=tr(WEALTH_TIERS[i + 1][0]))
+            else:
+                s_ = int(left)
+                clock_ = f"{s_ // 3600}:{s_ % 3600 // 60:02d}:{s_ % 60:02d}"
+                label = tr("Hold your coins: {name} in {t}", name=tr(WEALTH_TIERS[i + 1][0]), t=clock_)
         p.drawText(QRectF(r.left() + S(60), r.top() + S(12), r.width() - S(60) - S(44), S(22)),
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), label)
         # the track: five stops; the part to the next stop charges up
@@ -56741,8 +56770,10 @@ HELP = {
         "Online: the best player takes all the players' bets, minus a {golf}% fee. Everyone also earns coins by strokes.",
         "Running out of time counts as a stroke. 6 strokes at most a hole."]),
     "hoops": ("Hoops", [
-        "Two teams of two on a full court, 2 to 5 minutes. You are blue, with a bot team-mate; red is two bots at the "
-        "level you pick. Move with W A S D (Z Q S D in French) or the arrows.",
+        "Two teams of two on a full court, 2 to 5 minutes. Against the bots you are blue with a bot team-mate and red is "
+        "two bots at the level you pick (Street, Club, Regional, National, Professional or NBA). Free play has no "
+        "pressure: Tab changes team-mate. Online 1 v 1 is player against player, with no bots. Move with W A S D "
+        "(Z Q S D in French) or the arrows.",
         "With the ball: the circle on the floor (only you see it) is how far you can walk without dribbling. Hold Space "
         "with a direction to dribble: the circle follows the ball. Space + back spins you round fast, and a spin can't "
         "be stolen.",
@@ -56790,7 +56821,9 @@ HELP = {
         "Ranked matches pay coins like a normal Hoops match against the same team, with the usual daily limit.",
         "The ladder shows the best ten players by rating."]),
     "kart": ("Karting", [
-        "Race 1 to 3 players and always one bot over 2 to 5 laps. Up, left, down, right: W A S D (Z Q S D in French) or the arrows.",
+        "Race 1 to 3 players and always one bot over 3 laps. The bots go from Rookie up to the World Champion. There is no "
+        "ranked mode: the leaderboards and the fastest times of each circuit are the competition. Up, left, down, right: "
+        "W A S D (Z Q S D in French) or the arrows.",
         "Shift boosts while the bar lasts. It refills slowly once you have not boosted for 2 seconds, so save it for the long straights.",
         "Space is the handbrake: tap it while turning to start a drift, keep steering through the corner, straighten up for a mini "
         "turbo (blue after a short drift, orange after a long one). Holding it turns very sharply but brakes hard.",
@@ -74885,36 +74918,6 @@ def _kart_times_panel(page, hl, o) -> None:
     if not top:
         hl.addWidget(Label(tr("No player times yet. Finish a 3 lap race to be the first."), 11, TEXT_FAINT, wrap_w=page.W))
 
-    def race(gid: str, btn) -> None:
-        btn.setEnabled(False)
-
-        def got(ok: bool, g) -> None:
-            if not ok or not isinstance(g, dict):
-                btn.setEnabled(True)
-                return ctx.toast(tr(str(g)), "warn")
-            try:
-                import base64
-                import zlib
-                frames = json.loads(zlib.decompress(base64.b64decode(str(g.get("data") or ""))).decode())
-            except Exception:  # noqa: BLE001
-                btn.setEnabled(True)
-                return ctx.toast(tr("This run could not be loaded."), "warn")
-            ctx.kart_ghost_next = {"name": g.get("name") or "?", "ms": int(g.get("ms") or 0),
-                                   "track": int(g.get("track") or 0), "frames": frames}
-
-            def made(ok2: bool, r) -> None:
-                if not ok2:
-                    ctx.kart_ghost_next = None
-                    btn.setEnabled(True)
-                    return ctx.toast(tr(str(r)), "warn")
-                sfx.play("on")
-                KartLink.open(ctx, r)
-                ctx.reload_page("games")
-            ctx.econ.call("rb_kart_create", {"size": 1, "track": int(g.get("track") or 0), "laps": 3,
-                                             "bot_elo": o["elo"], "bot": False, "collide": o["collide"],
-                                             "boost": o["boost"], "damage": o["damage"]}, made)
-        ctx.online.ask("rb_kart_ghost", {"gid": gid}, got)
-
     def race_bot(elo: int, btn) -> None:
         btn.setEnabled(False)
 
@@ -82746,6 +82749,7 @@ FR.update({'Play a match': 'Jouer un match', 'For fun and coins, any team, any l
            'FREE PLAY': 'JEU LIBRE', 'NOBODY': 'PERSONNE', 'Team-mate off the court. Tab brings him back': 'Coéquipier hors du terrain. Tab le fait revenir',
            'Team-mate is back': 'Le coéquipier est de retour', 'Pass him the ball first, or take it back': 'Passe-lui d’abord le ballon, ou reprends-le',
            'team-mate off / on': 'coéquipier parti / de retour', 'each time a ring closes': 'à chaque cercle qui se referme'})   # 11.0
+FR.update({'Your level follows the coins in your wallet (items do not count). Average at 200 000, Investor at 1 500 000, Businessman at 10 000 000, Casino Legend at 60 000 000. Keep those coins for a while (2 hours, then 6, 12 and 24) and the level is yours for good. Free rewards are multiplied by your level.': 'Ton niveau suit les pièces de ton portefeuille (les objets ne comptent pas). Moyen à 200 000, Investisseur à 1 500 000, Businessman à 10 000 000, Légende du casino à 60 000 000. Garde ces pièces un moment (2 heures, puis 6, 12 et 24) et le niveau est à toi pour de bon. Les récompenses gratuites sont multipliées par ton niveau.', '{name} any moment now': '{name} dans un instant', 'Hold your coins: {name} in {t}': 'Garde tes pièces : {name} dans {t}', 'Your level follows the coins in your wallet ({c}). Items do not count': 'Ton niveau suit les pièces de ton portefeuille ({c}). Les objets ne comptent pas'})
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
            'World Champion': 'Champion du monde'})   # 11.0

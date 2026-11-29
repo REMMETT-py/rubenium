@@ -1,13 +1,8 @@
-Rubenium 11.0
+Rubenium 11.1
 
-- Hoops ranked: team up with a bot and play two bots to climb Rookie, Challenger, Master and Rubenite, with a rank card and a court wheel
-- Hoops free play: practise with no pressure, switch team-mate with Tab, and pick your court
-- Hoops online 1 v 1 is now player against player, with no bots
-- Minigolf is solo or up to 4 friends, with no bots
-- Social: View as others shows your profile the way friends see it, with 12 stat tiles. Play history no longer overlaps
-- Sandbox and League are gone
-- Cleaner menus for Hoops
-- Notifications always appear at the top middle of the screen, so they never overlap the app
-- Music tab: full song titles, text that stays readable on bright or dark album colours, and the diamond is now just an on / off switch for your badges. The small player has no diamond or controller
+- Casino levels start again and follow the coins in your wallet only (items no longer count). They are much harder to reach, a little more boosted, and you must hold the coins for a while first (2 hours, then 6, 12 and 24) with a countdown on your level card. A level you earn stays yours
+- Leaderboards: new Hoops and Hoops ranked boards, Karting board and fastest times, and Hours now shows hours and minutes
+- Easy and Medium bots pay less when you farm them again and again
+- Help for Hoops and Karting brought up to date
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
