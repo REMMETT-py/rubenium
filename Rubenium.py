@@ -245,6 +245,38 @@ def take_focus(hwnd: int, on: bool) -> None:
         pass
 
 
+def force_front(hwnd: int) -> bool:
+    """11.0: Karting and Hoops: put Rubenium in front with the keyboard, even when the match started by itself (a
+    friend's room going live) while another app had the keyboard. Windows refuses SetForegroundWindow to an app that
+    didn't get the last key press; a tap of Alt (which does nothing on its own) and joining the input of the app in
+    front lift that, the usual way. Returns True when Rubenium is in front afterwards."""
+    if not IS_WIN or not hwnd:
+        return True
+    try:
+        h = HWND(hwnd)
+        ex = user32.GetWindowLongPtrW(h, -20)
+        if ex & 0x08000000:                                # WS_EX_NOACTIVATE off while the match is on
+            user32.SetWindowLongPtrW(h, -20, ex & ~0x08000000)
+        if int(user32.GetForegroundWindow() or 0) == int(hwnd):
+            return True
+        fg = user32.GetForegroundWindow()
+        me = kernel32.GetCurrentThreadId()
+        other = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+        joined = bool(other and other != me and user32.AttachThreadInput(other, me, True))
+        try:
+            user32.keybd_event(0x12, 0, 0, 0)               # Alt down / up
+            user32.keybd_event(0x12, 0, 2, 0)
+            user32.BringWindowToTop(h)
+            user32.SetForegroundWindow(h)
+            user32.SetFocus(h)
+        finally:
+            if joined:
+                user32.AttachThreadInput(other, me, False)
+        return int(user32.GetForegroundWindow() or 0) == int(hwnd)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def no_throttle(on: bool) -> None:
     """9.4: Windows 11 slows the timers of apps it thinks are in the background (EcoQoS): Wave Rush stutters. While a
     run is on, this process opts out (execution speed and timer resolution); off gives the choice back to Windows."""
@@ -8193,12 +8225,18 @@ class GamePerf:
         watchdog undoes everything."""
         cls.beat = time.monotonic()
 
+    long = False
+    _thr = None
+
     @classmethod
-    def enter(cls, ctx) -> None:
+    def enter(cls, ctx, long: bool = False) -> None:
+        """long (11.0, Karting and Hoops matches, minutes long): the collector is not switched off but made rare
+        (it still runs now and then, so a long match never grows memory), the rest is the same."""
         cls.beat = time.monotonic()
         if cls.on:
             return
         cls.on = True
+        cls.long = long
         ctx.wave_running = True
         if cls._dog is None:
             cls._dog = QTimer()
@@ -8209,7 +8247,11 @@ class GamePerf:
         try:
             gc.collect()
             gc.freeze()                       # what exists now is never scanned again: later collections are tiny
-            gc.disable()
+            if long:
+                cls._thr = gc.get_threshold()
+                gc.set_threshold(60000, 50, 1000)
+            else:
+                gc.disable()
         except Exception:  # noqa: BLE001
             pass
         if win.IS_WIN:
@@ -8233,6 +8275,9 @@ class GamePerf:
         import gc
         try:
             gc.unfreeze()                      # back to normal: nothing is kept forever
+            if cls._thr:
+                gc.set_threshold(*cls._thr)
+                cls._thr = None
             gc.enable()
         except Exception:  # noqa: BLE001
             pass
@@ -73623,17 +73668,17 @@ class KartRace:
                     else:
                         bump_one(ka, kb, self.t, dm)
 
-    def apply_remote(self, seat, snap, age):
+    def apply_remote(self, seat, snap, age, exact=False):
         """Another PC's kart: put it where its last message says, moved on by its speed for the time since (at most
-        0.25 s), and blended so it never jumps."""
+        0.25 s), and blended so it never jumps. 11.0: exact puts it right there (the view already smoothed it)."""
         k = self.karts.get(seat)
         if k is None or not snap:
             return
         x, y, h, vx, vy, w, hp, fl, lap, prog, boost, tl, steer, dt_ = (list(snap) + [0] * 14)[:14]
-        age = clamp(age, 0.0, 0.25)
+        age = clamp(age, 0.0, 0.3 if exact else 0.25)
         px, py, ph = x + vx * age, y + vy * age, wrap_pi(h + w * age)
         jump = math.hypot(px - k.x, py - k.y)
-        if jump > 160 or (fl & 16) or k.dead > 0:
+        if exact or jump > 160 or (fl & 16) or k.dead > 0:
             k.x, k.y, k.h = px, py, ph
         else:
             k.x += (px - k.x) * 0.35
@@ -74306,6 +74351,8 @@ class KartView(QWidget):
         self.last_count = 99
         self.sent_at = 0.0
         self.remote_seen: dict = {}    # seat -> (snapshot, their race time, my race time when it came)
+        self.rbuf: dict = {}           # 11.0: seat -> [(their race time, snapshot)], oldest first
+        self.net_gap, self.net_jit, self.net_delay = 0.09, 0.02, 0.14
         self.result_sent = False
         self.spectate = me
         self.skid_last: dict = {}
@@ -74388,11 +74435,63 @@ class KartView(QWidget):
 
     # -- the network
     def feed(self, seat: int, snap: list, their_t: float) -> None:
-        """Another PC's kart (or the bot it drives), with the race time it was sent at."""
-        if seat not in self.race.remote:
+        """Another PC's kart (or the bot it drives), with the race time it was sent at. 11.0: kept in a short buffer
+        and drawn a little in the past, between two real positions (smooth whatever the network does), instead of
+        guessed ahead from the last one and pulled back when the next came (the old jerky, choppy karts)."""
+        if seat not in self.race.remote or not snap:
             return
-        self.remote_seen[seat] = (snap, float(their_t))
-        self.race.apply_remote(seat, snap, max(0.0, self.race.t - float(their_t)))
+        t = float(their_t)
+        buf = self.rbuf.setdefault(seat, [])
+        if buf and t <= buf[-1][0] + 1e-4:
+            if any(abs(t - b[0]) < 1e-4 for b in buf):
+                return                                   # already have it (two answers can carry the same message)
+            buf.append((t, list(snap)))
+            buf.sort(key=lambda b: b[0])                 # an older message that came late
+        else:
+            if buf:                                      # how far apart the messages are: the delay follows it
+                gap = t - buf[-1][0]
+                self.net_gap = clamp(self.net_gap * 0.85 + gap * 0.15, 0.04, 0.5)
+                self.net_jit = clamp(self.net_jit * 0.85 + abs(gap - self.net_gap) * 0.15, 0.0, 0.3)
+            buf.append((t, list(snap)))
+        if len(buf) > 24:
+            del buf[:-24]
+        self.remote_seen[seat] = (snap, t)
+
+    def _remote_move(self) -> None:
+        """11.0: every remote kart, where it was `delay` seconds ago (between the two messages around that time,
+        following both their speeds), or a short way past the newest one if the next is late."""
+        delay = clamp(self.net_gap * 1.25 + self.net_jit * 2.0 + 0.02, 0.07, 0.38)
+        self.net_delay += (delay - self.net_delay) * 0.05                # changes slowly: no visible jumps
+        rt = self.race.t - self.net_delay
+        for seat, buf in self.rbuf.items():
+            if seat not in self.race.remote or not buf:
+                continue
+            k = self.race.karts.get(seat)
+            if k is None:
+                continue
+            i = len(buf) - 1
+            while i > 0 and buf[i][0] > rt:
+                i -= 1
+            ta, a = buf[i]
+            if i + 1 < len(buf) and ta <= rt:
+                tb, b = buf[i + 1]
+                span = max(1e-3, tb - ta)
+                u = clamp((rt - ta) / span, 0.0, 1.0)
+                snap = list(b) if u >= 0.5 else list(a)          # flags, lap and the rest from the nearer one
+                fa, fb = int((list(a) + [0] * 14)[7]), int((list(b) + [0] * 14)[7])
+                if (fa | fb) & 16 or math.hypot(b[0] - a[0], b[1] - a[1]) > 260:   # a respawn: no sliding across
+                    snap = list(b) if u >= 0.5 else list(a)
+                else:
+                    u2, u3 = u * u, u * u * u
+                    h00, h10, h01, h11 = 2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2
+                    snap[0] = h00 * a[0] + h10 * span * a[3] + h01 * b[0] + h11 * span * b[3]
+                    snap[1] = h00 * a[1] + h10 * span * a[4] + h01 * b[1] + h11 * span * b[4]
+                    snap[2] = a[2] + wrap_pi(b[2] - a[2]) * u
+                    snap[3] = a[3] + (b[3] - a[3]) * u
+                    snap[4] = a[4] + (b[4] - a[4]) * u
+                self.race.apply_remote(seat, snap, 0.0, exact=True)
+            else:                                                # nothing newer yet: carry on a little
+                self.race.apply_remote(seat, a, clamp(rt - ta, 0.0, 0.3), exact=True)
 
     def snapshot(self) -> list:
         out = [[self.me, round(self.race.t, 3)] + self.kart.snapshot()]
@@ -74479,10 +74578,9 @@ class KartView(QWidget):
             self._frame = now
             self._fps = self._fps * 0.95 + (1 / max(1e-3, frame_dt)) * 0.05
             target = now - self.go_at
-            for seat, (snap, their_t) in list(self.remote_seen.items()):     # the others, moved on every frame
-                if seat in self.race.remote:
-                    self.race.apply_remote(seat, snap, self.race.t - their_t)
-            inp = self._inp() if self.isActiveWindow() or self.hasFocus() else KartInput()
+            GamePerf.alive()
+            self._remote_move()                              # 11.0: the others, smooth, on every frame
+            inp = self._inp() if self._has_keys() else KartInput()
             steps = 0
             while self.race.t + KART_DT <= target and steps < 24:
                 self.race.step({self.me: inp})
@@ -74542,8 +74640,42 @@ class KartView(QWidget):
                 "boost": k.boost_used, "line": k.on_line / max(1, k.line_n) * 120,
                 "score": kart_score(self.tr.key, k.laps, tot, self.race.laps)}
 
+    def _has_keys(self) -> bool:
+        """11.0: the keyboard comes to this race (Rubenium in front, the race focused)."""
+        try:
+            return (self.isActiveWindow() or self.hasFocus()) and win.is_foreground(int(self.window().winId()))
+        except RuntimeError:
+            return False
+
+    def _paint_focus_hint(self, p: QPainter, w: int, h: int) -> None:
+        """11.0: Rubenium is not in front (another app has the keyboard): say so, big, until a click brings it back."""
+        if self.over or self.kart.done or self.dq or self._has_keys():
+            return
+        r = QRectF(w / 2 - S(230), h * 0.62, S(460), S(58))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(8, 10, 14, 220))
+        p.drawRoundedRect(r, S(16), S(16))
+        p.setPen(QColor("#F5C04A"))
+        p.setFont(font(15, QFont.Weight.Black))
+        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), tr("Click here to drive"))
+
+    def mousePressEvent(self, _e) -> None:
+        self.setFocus()
+        st = self.parent()
+        while st is not None and not hasattr(st, "focus"):
+            st = st.parent()
+        if st is not None:
+            try:
+                st.focus()
+            except RuntimeError:
+                pass
+
     def _countdown(self) -> None:
         t = self.race.t
+        if -3.2 < t < -3.0 and not getattr(self, "_front_asked", False):    # 11.0: in front for the start
+            self._front_asked = True
+            if not self._has_keys():
+                self.mousePressEvent(None)
         if t < 0:
             c = int(math.ceil(-t))
             if c != self.last_count and c <= KART_COUNT:
@@ -74737,6 +74869,7 @@ class KartView(QWidget):
         self.fx.paint(p, view)
         p.restore()
         self._hud(p, w, h)
+        self._paint_focus_hint(p, w, h)
 
     def _paint_line(self, p: QPainter, view: QRectF) -> None:
         """Solo practice: the ideal line for the chosen level, coloured by what to do: green full throttle, yellow
@@ -76624,6 +76757,8 @@ class KartStage(QWidget):
         self.leave = Button(tr("Leave"), "ghost", 30)
         self.leave.clicked.connect(self.ask_leave)
         bl.addWidget(self.leave)
+        for w in self.bar.findChildren(QWidget):              # 11.0: the keys always go to the match, never a slider
+            w.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.lay.addWidget(self.bar)
         self.body = QWidget()
         self.body_lay = vbox(self.body, 0)
@@ -76651,6 +76786,7 @@ class KartStage(QWidget):
         except (RuntimeError, AttributeError):
             pass
         self.place()
+        GamePerf.enter(ctx, long=True)                      # 11.0: no background slow-down, no collector pauses
         QTimer.singleShot(int(560 * max(0.2, ui.motion)), self._fade_in)
 
     def _fade_in(self) -> None:
@@ -76667,6 +76803,7 @@ class KartStage(QWidget):
         try:
             self.host.raise_()
             self.host.activateWindow()
+            win.force_front(int(self.host.winId()))     # 11.0: even when the match started by itself
         except RuntimeError:
             pass
         if self.view is not None:
@@ -76707,6 +76844,7 @@ class KartStage(QWidget):
             return
         ctx, h = self.link.ctx, self.host
         ctx.kart_wide = False
+        GamePerf.leave(ctx)
         try:
             h.allow_keys(False)
             if hasattr(h, "_wide_watch"):
@@ -76760,7 +76898,7 @@ class KartStage(QWidget):
         def go() -> None:
             self.link.leave()
         try:
-            self.host.confirm(tr("Leave the race? You will be out of it."), go, yes=tr("Leave"))
+            self.host.confirm(tr("Leave the race? You will be out of it."), go, yes=tr("Leave"), on_no=self.focus)
             self.host.confirm_w.raise_()
         except Exception:  # noqa: BLE001
             go()
@@ -76847,7 +76985,7 @@ class KartLink(QObject):
         self.my_result = None
         self.sent_finish = False
         self.sent_bot = False
-        self.in_flight = False
+        self.in_flight = 0
         self.last_state = 0.0
         self.closed = False
         self.rtt = 0.12
@@ -76955,18 +77093,20 @@ class KartLink(QObject):
             return
         now = time.monotonic()
         state = (self.st or {}).get("state")
-        if self.in_flight:
+        # 11.0: two messages can be on their way at once (one answer no longer holds the next send back): each
+        # PC hears the others about twice as often, and a slow answer never freezes the karts
+        if self.in_flight >= 2:
             return
         if state == "live" and self.view is not None:
-            if now - getattr(self, "_sent", 0.0) < 0.08:             # ~12 a second
+            if now - getattr(self, "_sent", 0.0) < 0.066:            # ~15 a second
                 return
             self._sent = now
-            self.in_flight = True
+            self.in_flight += 1
             t0 = now
             snaps = self.view.snapshot()
 
             def got(ok: bool, d) -> None:
-                self.in_flight = False
+                self.in_flight = max(0, self.in_flight - 1)
                 if not ok or not isinstance(d, dict) or self.view is None:
                     return
                 self.rtt = self.rtt * 0.8 + (time.monotonic() - t0) * 0.2
@@ -77264,11 +77404,11 @@ COUNT_START, COUNT_AFTER = 5.0, 2.0
 # ring closing on it: press each key as its ring closes. 3 of 3: a monster dunk (it even goes in over a defender),
 # 2 of 3: a dunk, fewer: blown off the rim. A defender in the air at the rim blocks anything but a monster dunk.
 DUNK_R = 2.6                           # the furthest from the hoop's centre you can take off
-DUNK_KEYS = "ERCX"                     # next to the movement keys, the same on QWERTY and AZERTY
+DUNK_KEYS = "E"                        # 11.0: always E, E, E (was a random mix of E, R, C and X)
 DUNK_LOAD = 0.35                       # two steps on the floor, then off
-DUNK_BEATS = (0.40, 0.70, 1.00)        # when each key's ring closes (seconds after E)
-DUNK_WIN = 0.12                        # how far off a press can be and still count
-DUNK_SLAM = 1.15
+DUNK_BEATS = (0.48, 0.86, 1.24)        # when each ring closes on its E (seconds after the take-off E). 11.0: more time
+DUNK_WIN = 0.15                        # how far off a press can be and still count (11.0: a little kinder)
+DUNK_SLAM = 1.38
 DUNK_PEAK = 1.05                       # metres off the floor at the slam (hands above the rim)
 DUNK_G = 2 * DUNK_PEAK / (DUNK_SLAM - DUNK_LOAD) ** 2        # floatier than a jump: the hang time
 DUNK_V = DUNK_G * (DUNK_SLAM - DUNK_LOAD)
@@ -77406,6 +77546,7 @@ class HoopsPlayer:
         self.spin_cd = 0.0
         self.jump_cd = 0.0
         self.stun = 0.0
+        self.nopick = 0.0         # 11.0: just lost the ball: can't pick it straight back up
         self.shot_m = 0.0         # the shot meter
         self.shot_lay = False
         self.pass_c = 0.0         # pass charge
@@ -77671,6 +77812,13 @@ class HoopsGame:
             p.prev = ins[p.i]
         self._collide(dt)
         self._ball_step(dt)
+        # 11.0: the shot clock is enforced (it only counted down before, so a team could keep the ball for ever)
+        if self.phase == "play" and self.shot_clock <= 0 and self.ball.mode in ("held", "pass", "loose") \
+                and not (self.ball.mode == "loose" and self.ball.from_shot) and (self.clock > 0 or self.overtime):
+            c3 = self.carrier()
+            if not (c3 is not None and c3.act == "dunk"):
+                self.violation("shot_clock", team=self.poss)
+                return
         # the clocks
         if self.clock <= 0 and not self.overtime and self.phase == "play":
             b = self.ball
@@ -77925,6 +78073,7 @@ class HoopsGame:
         p.spin_cd = max(0.0, p.spin_cd - dt)
         p.jump_cd = max(0.0, p.jump_cd - dt)
         p.stun = max(0.0, p.stun - dt)
+        p.nopick = max(0.0, getattr(p, "nopick", 0.0) - dt)
         p.catch_t = max(0.0, p.catch_t - dt)
         p.celebrate = max(0.0, p.celebrate - dt)
         pv = p.prev
@@ -77991,12 +78140,15 @@ class HoopsGame:
         nx, nz = p.x + p.vx * dt, p.z + p.vz * dt
         # the zone: holding the ball, you can't leave it
         if has and p.act in ("hold", "passwind", "gather", "fake") or (has and p.act == "shoot" and p.h <= 0):
-            if hyp(p.x - p.zx, p.z - p.zz) > ZONE_R:     # 9.5: a stale zone (left from the dribble): start it here
+            # 11.0: only a zone clearly left behind (a landing, a restart) starts again where you are. It used to
+            # start again whenever you were the tiniest bit past its edge, which walking into the edge always is
+            # (rounding): you could walk the ball anywhere without dribbling.
+            if hyp(p.x - p.zx, p.z - p.zz) > ZONE_R + 0.6:
                 p.zx, p.zz = p.x, p.z
             dx, dz = nx - p.zx, nz - p.zz
             d = hyp(dx, dz)
             if d > ZONE_R:
-                nx, nz = p.zx + dx / d * ZONE_R, p.zz + dz / d * ZONE_R
+                nx, nz = p.zx + dx / d * (ZONE_R - 1e-6), p.zz + dz / d * (ZONE_R - 1e-6)
                 # slide along the edge
                 rx, rz = dx / d, dz / d
                 vn = p.vx * rx + p.vz * rz
@@ -78006,6 +78158,12 @@ class HoopsGame:
         p.x = clamp(nx, -HALF_L - 1.2, HALF_L + 1.2)
         p.z = clamp(nz, -1.2, COURT_W + 1.2)
         self._air(p, dt)
+        # 11.0: stepping out of bounds with the ball (past a sideline or behind a hoop) is a turnover, as in real
+        # basketball: no more walking round behind the hoops with it
+        if has and b.owner == p.i and p.h <= 0 and self.phase == "play" and p.act != "dunk" \
+                and (abs(p.x) > HALF_L + 0.05 or p.z < -0.05 or p.z > COURT_W + 0.05):
+            self.violation("out", (p.x, p.z), team=p.team)
+            return
         sp = p.speed()
         p.run_ph += sp * dt * 1.25
         # facing: the carrier faces where they go (or the hoop when aiming); others face the ball, turning their body
@@ -78061,8 +78219,9 @@ class HoopsGame:
             return RUN * 0.5
         if a == "passwind":
             p.pass_c = min(1.0, p.act_t / PASS_WIND)
-            # the keys shape the pass while you charge it: up = lob, down = bounce, left / right = curve
-            p.pass_kind = pass_shape(p, mx, mz, self)
+            # the keys shape a bot's pass. 11.0: a player's pass is never shaped by the movement keys (moving while
+            # charging bent passes off the court); it goes straight, as a lob over a defender in the lane
+            p.pass_kind = pass_shape(p, mx, mz, self) if not p.ctrl else self._human_pass_kind(p, p.pass_c, inp.aim)
             if rmb_down:                                  # a pass fake
                 p.act, p.act_t = "fake", 0.0
                 self.ev("pass_fake", p=p.i)
@@ -78155,11 +78314,7 @@ class HoopsGame:
         ux, uz = norm(p.x - hx, p.z - HOOP_Z)
         if not (ux or uz):
             ux, uz = (-1.0 if hx > 0 else 1.0), 0.0
-        seq, last = "", ""
-        for _ in DUNK_BEATS:
-            k = self.rng.choice([c for c in DUNK_KEYS if c != last])
-            seq += k
-            last = k
+        seq = DUNK_KEYS[0] * len(DUNK_BEATS)          # 11.0: E E E, every time
         p.dk = {"seq": seq, "hits": [None] * len(DUNK_BEATS), "x0": p.x, "z0": p.z,
                 "sx": hx + ux * 0.55, "sz": HOOP_Z + uz * 0.55, "ux": ux, "uz": uz}
         p.act, p.act_t = "dunk", 0.0
@@ -78365,6 +78520,7 @@ class HoopsGame:
         b = self.ball
         c.act, c.act_t = "free", 0.0
         c.stun = 0.3
+        c.nopick = 0.85                               # 11.0: the ball you just lost can't jump back into your hands
         b.owner, b.mode, b.f = -1, "loose", None
         dx, dz = norm(b.x - c.x, b.z - c.z)
         ex, ez = norm(p.fx, p.fz)
@@ -78486,7 +78642,17 @@ class HoopsGame:
                     worst = max(worst, clamp(0.5 - margin * 0.45, 0.0, 0.5))
         return worst, f
 
+    def _human_pass_kind(self, p, charge, aim):
+        """11.0: a chest pass, or a lob when a defender sits in the chest pass's lane and the lob is clearly safer."""
+        r_chest, _f = self.pass_risk(p, "chest", max(0.3, charge), aim)
+        if r_chest < 0.5:
+            return "chest"
+        r_lob, _f = self.pass_risk(p, "lob", max(0.3, charge), aim)
+        return "lob" if r_lob < r_chest - 0.15 else "chest"
+
     def _pass(self, p, kind, charge, aim):
+        if p.ctrl and kind not in ("chest", "lob"):
+            kind = "chest"
         risk, f = self.pass_risk(p, kind, charge, aim)
         if f is None:
             p.act = "hold"
@@ -78673,6 +78839,8 @@ class HoopsGame:
             b.mode = "loose"
             b.f = None
             b.from_shot = False
+            b.vx *= 0.3                                # 11.0: it drops near the spot, it doesn't fly off the court
+            b.vz *= 0.3
             self.ev("loose")
 
     def _deflect(self, q):
@@ -78776,7 +78944,7 @@ class HoopsGame:
         # someone picks it up: the nearest player whose hands reach it
         best, bd = None, 9.0
         for q in self.players:
-            if q.stun > 0.2:
+            if q.stun > 0.2 or getattr(q, "nopick", 0.0) > 0:
                 continue
             d = hyp(b.x - q.x, b.z - q.z)
             reach = q.h + (HAND_UP + 0.2 if q.h > 0 else HAND_H)
@@ -78800,6 +78968,11 @@ class HoopsGame:
                     a.z -= nz * push
                     c.x += nx * push
                     c.z += nz * push
+                    # 11.0: a carrier pushed by a body keeps their zone with them (no snapping back, no free walk)
+                    for q, sg in ((a, -1.0), (c, 1.0)):
+                        if self.ball.owner == q.i and q.act in ("hold", "passwind", "gather", "fake", "shoot"):
+                            q.zx += sg * nx * push
+                            q.zz += sg * nz * push
                     rv = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz
                     if rv < 0:
                         a.vx += nx * rv * 0.5
@@ -79593,19 +79766,40 @@ class HoopsCam:
         return x, z
 
 
+# 11.0: three courts. Same lines, same size, same game: only the look changes (the floor's wood, the apron, the
+# arena behind, the lights and the name on the sideline).
+HOOPS_COURTS = [
+    {"name": "Rubenium Arena", "hue": 0.085, "sat": 0.48, "val": 0.80, "apron": ("#202838", "#141923"),
+     "sky": ("#05070D", "#0D1220", "#0A0D16"), "lamp": (255, 244, 220), "pool": (70, 55, 35), "crowd": 0, "text": "RUBENIUM ARENA"},
+    {"name": "Neon Night", "hue": 0.62, "sat": 0.30, "val": 0.42, "apron": ("#2A1840", "#140B22"),
+     "sky": ("#07030F", "#1A0B2E", "#0B0618"), "lamp": (220, 120, 255), "pool": (60, 25, 80), "crowd": 1, "text": "NEON NIGHT"},
+    {"name": "Ruby Palace", "hue": 0.105, "sat": 0.34, "val": 0.90, "apron": ("#4A1020", "#2A0812"),
+     "sky": ("#0E0306", "#24070F", "#120408"), "lamp": (255, 210, 140), "pool": (90, 50, 20), "crowd": 2, "text": "RUBY PALACE"},
+]
+
+
+def hoops_court(i) -> dict:
+    try:
+        return HOOPS_COURTS[int(i) % len(HOOPS_COURTS)]
+    except (TypeError, ValueError):
+        return HOOPS_COURTS[0]
+
+
 class HoopsArt:
     """The things painted once: the floor (top-down), the crowd strip."""
-    _floor = None
+    _floors: dict = {}
     _crowd = None
 
     @classmethod
-    def floor(cls) -> QImage:
-        if cls._floor is None:
-            cls._floor = cls._paint_floor()
-        return cls._floor
+    def floor(cls, court: int = 0) -> QImage:
+        court = int(court or 0) % len(HOOPS_COURTS)
+        if court not in cls._floors:
+            cls._floors[court] = cls._paint_floor(court)
+        return cls._floors[court]
 
     @classmethod
-    def _paint_floor(cls) -> QImage:
+    def _paint_floor(cls, court: int = 0) -> QImage:
+        th = hoops_court(court)
         k = HOOPS_PPM
         W = int((COURT_L + 2 * HOOPS_APRON) * k)
         H = int((COURT_W + 2 * HOOPS_APRON) * k)
@@ -79623,8 +79817,8 @@ class HoopsArt:
         rng = random.Random(5)
         # the apron: dark with a sheen
         g = QLinearGradient(0, 0, 0, H)
-        g.setColorAt(0, QColor("#202838"))
-        g.setColorAt(1, QColor("#141923"))
+        g.setColorAt(0, QColor(th["apron"][0]))
+        g.setColorAt(1, QColor(th["apron"][1]))
         p.fillRect(QRectF(0, 0, W, H), QBrush(g))
         # maple planks along the court
         court = QRectF(X(-HALF_L), Z(COURT_W), COURT_L * k, COURT_W * k)
@@ -79638,7 +79832,7 @@ class HoopsArt:
             while x < court.right():
                 L = rng.uniform(1.6, 3.4) * k
                 tone = rng.uniform(-1, 1)
-                base = QColor.fromHsvF(0.085 + tone * 0.008, 0.48 + tone * 0.05, 0.80 + tone * 0.05)
+                base = QColor.fromHsvF(th["hue"] + tone * 0.008, th["sat"] + tone * 0.05, th["val"] + tone * 0.05)
                 p.fillRect(QRectF(x, y, L, pw), base)
                 p.fillRect(QRectF(x, y, L, pw * 0.18), QColor(255, 255, 255, 14))
                 p.fillRect(QRectF(x + L - 1, y, 1.2, pw), QColor(60, 30, 10, 60))
@@ -79723,7 +79917,7 @@ class HoopsArt:
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.35 * k)
         p.setFont(f)
         p.setPen(QColor(255, 255, 255, 70))
-        p.drawText(QRectF(X(-6), Z(0) + 0.25 * k, 12 * k, 1.1 * k), int(Qt.AlignmentFlag.AlignCenter), "RUBENIUM ARENA")
+        p.drawText(QRectF(X(-6), Z(0) + 0.25 * k, 12 * k, 1.1 * k), int(Qt.AlignmentFlag.AlignCenter), th["text"])
         p.end()
         return img
 
@@ -80347,6 +80541,7 @@ class HoopsView(QWidget):
         self._frame = time.monotonic()
         self._acc = 0.0
         self.T = 0.0                         # the view's own clock (for animations)
+        self.court_i = 0                     # 11.0: which court (the look only)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(8)
@@ -80372,6 +80567,11 @@ class HoopsView(QWidget):
         self.remote_inp = HoopsInput()
         self.remote_gone = False
         self._st_l = self._st_r = False
+        self.nbuf: list = []                 # 11.0: the guest's buffer of the host's states [t, state, events, snap]
+        self.net_off = None                  # host match time minus this PC's clock
+        self.net_jit = 0.02
+        self.net_delay = 0.12
+        self.net_shown = None
 
     # -- 9.6: online duels
     def set_online(self, role: str, mode: str, other: str) -> None:
@@ -80412,20 +80612,46 @@ class HoopsView(QWidget):
     def net_in(self, d: dict) -> None:
         if self.role == "host":
             v = d.get("i")
+            q = d.get("q")
+            if isinstance(q, int):                           # 11.0: an older message that came late is ignored
+                if q <= getattr(self, "_in_q", -1):
+                    return
+                self._in_q = q
             if isinstance(v, list) and len(v) >= 10:
                 aim = (float(v[6]), float(v[7])) if v[6] is not None and v[7] is not None else None
                 self.remote_inp = HoopsInput(float(v[0]), float(v[1]), bool(v[2]), bool(v[3]), bool(v[4]), bool(v[5]),
                                              aim, str(v[8] or ""), int(v[9] or 0))
             return
         st = d.get("s")
-        if isinstance(st, dict) and st.get("t") != (self.net_state or {}).get("t"):
-            now = time.monotonic()
-            if self.net_at:
-                self.net_iv = clamp(self.net_iv * 0.8 + (now - self.net_at) * 0.2, 0.03, 0.3)
-            self.net_state = st
-            self.net_events = d.get("e") or []
-            self.net_new = True
-            self.net_at = now
+        if not isinstance(st, dict) or not isinstance(st.get("t"), (int, float)):
+            return
+        # 11.0: every state from the host goes in a short buffer and the match is drawn a little in the past,
+        # between two real states (smooth whatever the network does). Two answers can arrive in either order.
+        t = float(st["t"])
+        now = time.monotonic()
+        buf = self.nbuf
+        for e in buf:
+            if abs(t - e[0]) < 1e-4:                        # the same moment (the host's replay): keep its newer events
+                if d.get("e"):
+                    e[2] = d.get("e")
+                return
+        if buf and t < buf[0][0] - 2.0:
+            buf.clear()                                     # the host's clock went back: start again
+            self.net_shown = None
+        sample = t - now
+        if self.net_off is None or sample > self.net_off or sample < self.net_off - 0.6:
+            self.net_off = sample                           # the earliest arrival is the truest
+        if buf and t > buf[-1][0]:
+            gap = t - buf[-1][0]
+            if gap < 1.0:
+                self.net_iv = clamp(self.net_iv * 0.85 + gap * 0.15, 0.03, 0.35)
+                self.net_jit = clamp(self.net_jit * 0.85 + abs(gap - self.net_iv) * 0.15, 0.0, 0.3)
+        buf.append([t, st, d.get("e") or [], None])
+        buf.sort(key=lambda e: e[0])
+        if len(buf) > 40:
+            del buf[:-40]
+        self.net_state = st
+        self.net_at = now
 
     def drop_remote(self, name: str) -> None:
         """9.6: the other player left: a bot plays for them (host), or the match stops (guest)."""
@@ -80442,30 +80668,60 @@ class HoopsView(QWidget):
         else:
             self._msg(tr("The host left the match"), "#FF5A5A", 60, True)
 
-    def _guest_step(self) -> None:
-        """9.6: the guest's PC: show the host's latest state (drawn between the last two, like the steps)."""
+    def _guest_apply(self, e) -> None:
+        """11.0: put one of the host's states into this PC's match (and play its new events once)."""
         g = self.g
-        if self.net_new and self.net_state is not None:
-            self.net_new = False
-            self._prev = g.snap() if g.phase != "intro" else None
-            g.apply_net(self.net_state, self.mirror, self.perm, me=0)
-            n = len(g.players)
-            for e in self.net_events:
-                try:
-                    seq, kind, data = int(e[0]), e[1], e[2]
-                except (TypeError, ValueError, IndexError):
-                    continue
-                if seq > self.ev_seen:
-                    self.ev_seen = seq
-                    g.events.append(HoopsGame.net_event(kind, data or {}, self.perm or list(range(n)), self.mirror))
-            if self.replay is None:
-                self.rec.append((g.t, g.snap(), g.phase))
+        g.apply_net(e[1], self.mirror, self.perm, me=0)
+        n = len(g.players)
+        for ev in e[2]:
+            try:
+                seq, kind, data = int(ev[0]), ev[1], ev[2]
+            except (TypeError, ValueError, IndexError):
+                continue
+            if seq > self.ev_seen:
+                self.ev_seen = seq
+                g.events.append(HoopsGame.net_event(kind, data or {}, self.perm or list(range(n)), self.mirror))
+        e[3] = g.snap()
+        if self.replay is None:
+            if not self.rec or g.t > self.rec[-1][0]:
+                self.rec.append((g.t, e[3], g.phase))
                 if len(self.rec) > 60 * 10:
                     del self.rec[:60]
-                self._events()
-            else:
-                g.events.clear()
-        self._acc = clamp((time.monotonic() - self.net_at) / max(0.03, self.net_iv), 0.0, 1.0) * HOOPS_DT
+            self._events()
+        else:
+            g.events.clear()
+
+    def _guest_step(self) -> None:
+        """9.6: the guest's PC shows the host's match. 11.0: drawn `delay` behind the host's newest state, between
+        the two states around that moment (the old way showed each state as it came, so every late answer was a
+        stop and every bunched pair a jump: the choppy, laggy match)."""
+        buf = self.nbuf
+        if not buf or self.net_off is None:
+            return
+        delay = clamp(self.net_iv * 1.3 + self.net_jit * 2.0 + 0.025, 0.06, 0.4)
+        self.net_delay += (delay - self.net_delay) * 0.05
+        rt = time.monotonic() + self.net_off - self.net_delay
+        i = len(buf) - 1
+        while i > 0 and buf[i][0] > rt:
+            i -= 1
+        if i + 1 < len(buf) and buf[i][0] <= rt:
+            a, b = buf[i], buf[i + 1]
+            if self.net_shown is not b:
+                if a[3] is None:
+                    self._guest_apply(a)
+                self._guest_apply(b)
+                self.net_shown = b
+            self._prev = a[3] if self.g.phase != "intro" else None
+            self._acc = clamp((rt - a[0]) / max(1e-3, b[0] - a[0]), 0.0, 1.0) * HOOPS_DT
+        else:
+            b = buf[i]
+            if self.net_shown is not b:
+                self._guest_apply(b)
+                self.net_shown = b
+            self._prev = None
+            self._acc = HOOPS_DT
+        if i > 2:                                          # the past we will never draw again
+            del buf[:i - 2]
 
     # -- input
     def _inp(self, consume: bool = True) -> "HoopsInput":
@@ -80500,6 +80756,13 @@ class HoopsView(QWidget):
                 shift, lmb, rmb = False, False, False
         return HoopsInput(right - left, up - down, Qt.Key.Key_Space in k, shift, lmb, rmb, aim,
                           getattr(self, "_dk_key", ""), getattr(self, "_dk_n", 0))
+
+    def _has_keys(self) -> bool:
+        """11.0: the keyboard and mouse come to this match (Rubenium in front, the court focused)."""
+        try:
+            return (self.isActiveWindow() or self.hasFocus()) and win.is_foreground(int(self.window().winId()))
+        except RuntimeError:
+            return False
 
     def keyPressEvent(self, e) -> None:
         if e.isAutoRepeat():
@@ -80538,6 +80801,14 @@ class HoopsView(QWidget):
 
     def mousePressEvent(self, e) -> None:
         self.setFocus()
+        st = self.parent()                          # 11.0: Rubenium in front with the keyboard
+        while st is not None and not hasattr(st, "focus"):
+            st = st.parent()
+        if st is not None and not self._has_keys():
+            try:
+                st.focus()
+            except RuntimeError:
+                pass
         self.last_input = self.T
         if self.paused:
             return self._pause_click(e.position())
@@ -80566,7 +80837,9 @@ class HoopsView(QWidget):
     def focusOutEvent(self, _e) -> None:
         self.keys.clear()
         self.lmb = self.rmb = False
-        if self.g.phase in ("play", "count") and self.replay is None:
+        # 11.0: online the match never pauses (it froze the whole match for both players, and with Esc's "leave?"
+        # question taking the focus, it stayed frozen: there is no pause menu online to resume it)
+        if self.g.phase in ("play", "count") and self.replay is None and not self.role:
             self.paused = True
 
     def focusNextPrevChild(self, _n) -> bool:
@@ -80607,6 +80880,9 @@ class HoopsView(QWidget):
             dt = min(0.05, now - self._frame)
             self._frame = now
             self.T += dt
+            GamePerf.alive()
+            if self.role and self.paused:                 # 11.0: online there is no pause
+                self.paused = False
             g = self.g
             if not self.paused:
                 if self.role == "guest":                # 9.6: the host runs the match; this PC shows it
@@ -80619,7 +80895,7 @@ class HoopsView(QWidget):
                     self._replay_step(dt)
                 elif self.wipe_then is None or self.wipe < 0.5:
                     self._acc += dt
-                    inp = {-1: self._inp()} if (self.isActiveWindow() or self.hasFocus()) else {-1: HoopsInput()}
+                    inp = {-1: self._inp()} if self._has_keys() else {-1: HoopsInput()}
                     if self.role == "host" and not self.remote_gone:
                         inp["g" if self.mode == "coop" else -2] = self.remote_inp
                     n = 0
@@ -80726,16 +81002,26 @@ class HoopsView(QWidget):
         self.fx.clear()
 
     def _replay_step(self, dt) -> None:
+        """11.0: the replay runs on the match's own clock (frame times), not one frame per tick: online the guest
+        has far fewer frames than the host, and its replay used to race through them, then sit frozen."""
         r = self.replay
         fr = r["frames"]
-        i = int(r["pos"])
-        if i >= len(fr) - 1:
-            return self._end_replay()
-        t = fr[i][0]
+        if "rt" not in r:
+            r["rt"], r["i"] = fr[0][0], 0
+        t = r["rt"]
         # slow motion for the last second before the ball drops through
         slow = r["t_score"] - 0.8 <= t <= r["t_score"] + 0.15
         r["slow"] = slow
-        r["pos"] += dt * 60 * (0.33 if slow else 1.0)
+        r["rt"] += dt * (0.33 if slow else 1.0)
+        i = r["i"]
+        while i + 1 < len(fr) and fr[i + 1][0] <= r["rt"]:
+            i += 1
+        r["i"] = i
+        if i >= len(fr) - 1:
+            r["pos"] = float(len(fr) - 1)
+            return self._end_replay()
+        span = fr[i + 1][0] - fr[i][0]
+        r["pos"] = i + (clamp((r["rt"] - fr[i][0]) / span, 0.0, 1.0) if span > 1e-6 else 0.0)
         if t >= r["t_score"] - 0.02 and not r["net_done"]:
             r["net_done"] = True
             team = r["info"]["team"]
@@ -81055,7 +81341,18 @@ class HoopsView(QWidget):
                 "players": [{"i": q.i, "team": q.team, "num": q.num, "human": q.human, "st": dict(q.st)} for q in g.players]}
 
     # ---------------------------------------------------------------------------------------------- drawing
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
+        t0 = time.perf_counter()
+        self._paint(e)
+        # 11.0: on a slow PC the extras (the players' reflections in the floor) go, so the match stays smooth
+        ms = (time.perf_counter() - t0) * 1000.0
+        self._paint_ms = getattr(self, "_paint_ms", 6.0) * 0.95 + ms * 0.05
+        if self._paint_ms > 9.0:
+            self.lowfx = True
+        elif self._paint_ms < 5.0:
+            self.lowfx = False
+
+    def _paint(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -81079,12 +81376,13 @@ class HoopsView(QWidget):
         # floor marks under everyone: the zone, the shadows, my ring
         self._under(p, players, ball)
         # reflections (faint, flipped under the floor)
-        p.save()
-        p.setOpacity(0.16)
-        for i in sorted(range(len(players)), key=lambda i: -players[i][1]):
-            pl = g.players[i]
-            hoops_draw_player(p, cam, players[i], pl.team, pl.num, self.skins[i], self.T, None, 1.0, mirror=True)
-        p.restore()
+        if not getattr(self, "lowfx", False):
+            p.save()
+            p.setOpacity(0.16)
+            for i in sorted(range(len(players)), key=lambda i: -players[i][1]):
+                pl = g.players[i]
+                hoops_draw_player(p, cam, players[i], pl.team, pl.num, self.skins[i], self.T, None, 1.0, mirror=True)
+            p.restore()
         # far to near: the hoops (back parts at their depth), players, ball, hoop fronts
         items = []
         for sgn in (-1, 1):
@@ -81144,6 +81442,14 @@ class HoopsView(QWidget):
             self._board(p)
         if self.paused:
             self._pause(p)
+        elif g.phase in ("play", "count", "toss") and not self.dq and not self._has_keys():
+            r = QRectF(self.width() / 2 - S(230), self.height() * 0.62, S(460), S(58))     # 11.0
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(8, 10, 14, 220))
+            p.drawRoundedRect(r, S(16), S(16))
+            p.setPen(QColor("#F5C04A"))
+            p.setFont(font(15, QFont.Weight.Black))
+            p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), tr("Click here to play"))
 
     # -- 9.5: pressure, the points feed, the AFK warning, the Tab scoreboard
     def _pressure(self, p: QPainter) -> None:
@@ -81277,11 +81583,18 @@ class HoopsView(QWidget):
     def _arena(self, p: QPainter) -> None:
         w, h = self.width(), self.height()
         cam = self.cam
-        g = QLinearGradient(0, 0, 0, h)
-        g.setColorAt(0, QColor("#05070D"))
-        g.setColorAt(0.5, QColor("#0D1220"))
-        g.setColorAt(1, QColor("#0A0D16"))
-        p.fillRect(self.rect(), QBrush(g))
+        th = hoops_court(getattr(self, "court_i", 0))
+        if getattr(self, "_sky_key", None) != (w, h, id(th)):           # 11.0: painted once per size
+            pm = QPixmap(max(1, w), max(1, h))
+            q = QPainter(pm)
+            g = QLinearGradient(0, 0, 0, h)
+            g.setColorAt(0, QColor(th["sky"][0]))
+            g.setColorAt(0.5, QColor(th["sky"][1]))
+            g.setColorAt(1, QColor(th["sky"][2]))
+            q.fillRect(QRectF(0, 0, w, h), QBrush(g))
+            q.end()
+            self._sky, self._sky_key = pm, (w, h, id(th))
+        p.drawPixmap(0, 0, self._sky)
         # the stands: the crowd strip behind the far sideline, moving with the camera at that depth
         img = HoopsArt.crowd()
         far = cam.pt(cam.cx, COURT_W + 3.0, 0.0)
@@ -81325,9 +81638,10 @@ class HoopsView(QWidget):
         # light rigs high up: a row of lamps
         for i in range(-3, 4):
             q = cam.pt(cam.cx * 0.3 + i * 7.5, COURT_W + 6, 13.5)
+            lc = th["lamp"]
             rg = QRadialGradient(q, S(60))
-            rg.setColorAt(0, QColor(255, 244, 220, 120))
-            rg.setColorAt(1, QColor(255, 244, 220, 0))
+            rg.setColorAt(0, QColor(lc[0], lc[1], lc[2], 120))
+            rg.setColorAt(1, QColor(lc[0], lc[1], lc[2], 0))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(rg))
             p.drawEllipse(q, S(60), S(60))
@@ -81335,8 +81649,64 @@ class HoopsView(QWidget):
             p.drawEllipse(q, S(5), S(3))
 
     def _floor(self, p: QPainter) -> None:
+        """11.0: the floor and its pools of light are warped into perspective once per window size and kept: with
+        the camera only sliding along the court, every other frame is that picture sheared row by row (a cheap
+        flat transform), instead of warping the whole floor image in perspective 120 times a second."""
         cam = self.cam
-        img = HoopsArt.floor()
+        key = (int(cam.W), int(cam.H), round(cam.zoom, 3), round(cam.lift, 2), getattr(self, "court_i", 0))
+        steady = abs(cam.zoom - round(cam.zoom, 2)) < 0.004 or abs(cam.zoom - 1.0) < 0.004
+        if getattr(self, "_floor_key", None) != key and steady:
+            try:
+                self._floor_pm = self._bake_floor()
+                self._floor_key = key
+            except Exception:  # noqa: BLE001
+                self._floor_pm = None
+                self._floor_key = None
+        pm = getattr(self, "_floor_pm", None)
+        if pm is not None and getattr(self, "_floor_key", None) == key:
+            pmap, bx0, by0 = pm
+            c = cam.cx
+            tf = QTransform(1.0, 0.0, -c / cam.CH, 1.0, bx0 - c * (by0 - cam.Y0) / cam.CH + cam.shx, by0 + cam.shy)
+            p.save()
+            p.setTransform(tf, True)
+            p.drawPixmap(0, 0, pmap)
+            p.restore()
+        else:                                             # the zoom is moving (the replay): the slow way, briefly
+            self._floor_direct(p)
+            self._light_pools(p)
+        x0, x1 = -HALF_L - HOOPS_APRON, HALF_L + HOOPS_APRON
+        z0 = -HOOPS_APRON
+        near_l, near_r = cam.pt(x0, z0), cam.pt(x1, z0)
+        p.fillRect(QRectF(0, max(near_l.y(), near_r.y()), self.width(), self.height()), QColor("#0B0E16"))
+
+    def _bake_floor(self):
+        cam = self.cam
+        cx, shx, shy = cam.cx, cam.shx, cam.shy
+        cam.cx = cam.shx = cam.shy = 0.0
+        try:
+            x0, x1 = -HALF_L - HOOPS_APRON, HALF_L + HOOPS_APRON
+            z0, z1 = -HOOPS_APRON, COURT_W + HOOPS_APRON
+            pts = [cam.pt(x0, z1), cam.pt(x1, z1), cam.pt(x1, z0), cam.pt(x0, z0)]
+            bx0 = math.floor(min(q.x() for q in pts)) - 2
+            by0 = math.floor(min(q.y() for q in pts)) - 2
+            bw = min(16000, math.ceil(max(q.x() for q in pts)) + 2 - bx0)
+            bh = min(8000, math.ceil(max(q.y() for q in pts)) + 2 - by0)
+            pm = QPixmap(int(bw), int(bh))
+            pm.fill(QColor(0, 0, 0, 0))
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            q.translate(-bx0, -by0)
+            self._floor_direct(q)
+            self._light_pools(q)
+            q.end()
+            return pm, float(bx0), float(by0)
+        finally:
+            cam.cx, cam.shx, cam.shy = cx, shx, shy
+
+    def _floor_direct(self, p: QPainter) -> None:
+        cam = self.cam
+        img = HoopsArt.floor(getattr(self, "court_i", 0))
         x0, x1 = -HALF_L - HOOPS_APRON, HALF_L + HOOPS_APRON
         z0, z1 = -HOOPS_APRON, COURT_W + HOOPS_APRON
         src = QPolygonF([QPointF(0, 0), QPointF(img.width(), 0), QPointF(img.width(), img.height()),
@@ -81345,23 +81715,21 @@ class HoopsView(QWidget):
         tf = QTransform()
         if QTransform.quadToQuad(src, dst, tf):
             p.save()
-            p.setTransform(tf)
+            p.setTransform(tf, True)
             p.drawImage(0, 0, img)
             p.restore()
-        # the floor's edge (a dark lip towards the camera)
-        near_l, near_r = cam.pt(x0, z0), cam.pt(x1, z0)
-        p.fillRect(QRectF(0, max(near_l.y(), near_r.y()), self.width(), self.height()), QColor("#0B0E16"))
 
-    def _lights(self, p: QPainter) -> None:
-        """Pools of light on the floor (warm) and a vignette."""
+    def _light_pools(self, p: QPainter) -> None:
+        """Pools of light on the floor (warm)."""
         cam = self.cam
         p.save()
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         for x in (-HOOP_X + 2.5, 0.0, HOOP_X - 2.5):
             c = cam.pt(x, HOOP_Z, 0)
             s = cam.scale(HOOP_Z)
+            pc = hoops_court(getattr(self, "court_i", 0))["pool"]
             rg = QRadialGradient(c, 7.5 * s)
-            rg.setColorAt(0, QColor(70, 55, 35, 60))
+            rg.setColorAt(0, QColor(pc[0], pc[1], pc[2], 60))
             rg.setColorAt(1, QColor(0, 0, 0, 0))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(rg))
@@ -81371,11 +81739,21 @@ class HoopsView(QWidget):
             p.drawEllipse(QPointF(0, 0), 7.5 * s, 7.5 * s)
             p.restore()
         p.restore()
+
+    def _lights(self, p: QPainter) -> None:
+        """The vignette (11.0: painted once per window size; the pools of light are baked into the floor)."""
         w, h = self.width(), self.height()
-        vg = QRadialGradient(QPointF(w / 2, h * 0.55), max(w, h) * 0.75)
-        vg.setColorAt(0.55, QColor(0, 0, 0, 0))
-        vg.setColorAt(1, QColor(0, 0, 0, 150))
-        p.fillRect(self.rect(), QBrush(vg))
+        if getattr(self, "_vig_key", None) != (w, h):
+            pm = QPixmap(max(1, w), max(1, h))
+            pm.fill(QColor(0, 0, 0, 0))
+            q = QPainter(pm)
+            vg = QRadialGradient(QPointF(w / 2, h * 0.55), max(w, h) * 0.75)
+            vg.setColorAt(0.55, QColor(0, 0, 0, 0))
+            vg.setColorAt(1, QColor(0, 0, 0, 150))
+            q.fillRect(QRectF(0, 0, w, h), QBrush(vg))
+            q.end()
+            self._vig, self._vig_key = pm, (w, h)
+        p.drawPixmap(0, 0, self._vig)
 
     def _ellipse(self, p: QPainter, x, z, r, h=0.0) -> None:
         """A circle on the floor (or at height h), in perspective."""
@@ -81669,7 +82047,7 @@ class HoopsView(QWidget):
         p.setFont(font(10, QFont.Weight.Black))
         p.setPen(QColor("#F5C04A"))
         p.drawText(QRectF(top.x() - S(120), y + size / 2 + S(4), S(240), S(16)), int(Qt.AlignmentFlag.AlignCenter),
-                   tr("Press each key as its ring closes"))
+                   tr("Press E as each ring closes"))
 
     def _meter(self, p: QPainter, me, released: bool = False) -> None:
         """The shot meter beside my player: red, a yellow band, the green window; the marker rises."""
@@ -82477,7 +82855,8 @@ class HoopsStage(KartStage):
         if not self.link.racing():
             return self.link.close()
         try:
-            self.host.confirm(tr("Leave the match? It counts as a loss and pays nothing."), self.link.leave, yes=tr("Leave"))
+            self.host.confirm(tr("Leave the match? It counts as a loss and pays nothing."), self.link.leave, yes=tr("Leave"),
+                              on_no=self.focus)
             self.host.confirm_w.raise_()
         except Exception:  # noqa: BLE001
             self.link.leave()
@@ -82624,7 +83003,7 @@ class HoopsLink(QObject):
 class HoopsDuelLink(HoopsLink):
     """9.6: an online duel. The host's PC runs the match and sends it ~15 times a second; the guest's PC sends its
     controls and shows the host's match. Each player's prize is the usual Hoops prize for the bots' level."""
-    PING = 66                                   # ms between two sends
+    PING = 50                                   # ms between two sends (11.0: 20 a second, two at once)
     GONE = 8.0                                  # seconds without news: the other player has left
 
     @classmethod
@@ -82646,7 +83025,8 @@ class HoopsDuelLink(HoopsLink):
         self.role = "host" if room.get("me_host") else "guest"
         self.mode = room.get("mode") or "vs"
         self.other = (room.get("guest") if self.role == "host" else room.get("host")) or tr("Player")
-        self.in_flight = False
+        self.in_flight = 0
+        self.seq = 0
         self.flight_at = 0.0
         self.opened_at = time.monotonic()
         self.heard_at = 0.0
@@ -82692,16 +83072,19 @@ class HoopsDuelLink(HoopsLink):
         v = self.view
         if v is None:
             return
-        if self.in_flight and now - self.flight_at < 3.0:
+        # 11.0: two sends can be on their way at once, so one slow answer never holds the match back
+        if self.in_flight >= 2 and now - self.flight_at < 3.0:
             return
         try:
             data = v.net_payload()
         except RuntimeError:
             return
-        self.in_flight, self.flight_at = True, now
+        self.seq += 1
+        data["q"] = self.seq
+        self.in_flight, self.flight_at = (0 if now - self.flight_at >= 3.0 else self.in_flight) + 1, now
 
         def got(ok: bool, d) -> None:
-            self.in_flight = False
+            self.in_flight = max(0, self.in_flight - 1)
             if self.view is None:
                 return
             if not ok:
@@ -82769,6 +83152,8 @@ class HoopsDuelLink(HoopsLink):
 FR.update({'Hold right': 'Maintiens droit', 'Hold right click to charge, let go to pass.': 'Maintiens le clic droit pour charger, lâche pour passer.', 'Hold left click, let go in the green. Past half-way only.': 'Maintiens le clic gauche, lâche dans le vert. Seulement après la ligne médiane.', 'No ball: left click steals, Shift guards, Space blocks.': 'Sans ballon : clic gauche pour intercepter, Maj pour défendre, Espace pour contrer.', 'F: fake a shot, then drive past. Back + Space: spin move.': 'F : feinte de tir, puis passe ton défenseur. Arrière + Espace : spin move.', 'Shoot (no ball: steal)': 'Tirer (sans ballon : intercepter)', 'Pass (no ball: switch player)': 'Passer (sans ballon : changer de joueur)', 'Fake a shot': 'Feinte de tir', 'Dribble (no ball: jump)': 'Dribbler (sans ballon : sauter)', 'Guard (no ball)': 'Défendre (sans ballon)', 'One button, one job. WITH THE BALL: left click shoots, right click passes, F fakes, Space dribbles.': 'Un bouton, une action. AVEC LE BALLON : clic gauche pour tirer, clic droit pour passer, F pour feinter, Espace pour dribbler.', 'Shooting: hold left click to rise and let go when the marker is in the green: green goes in almost every time, yellow sometimes, red rarely. The green gets smaller with distance and with a defender in your face. You can only shoot once you are past the half-way line.': 'Tirer : maintiens le clic gauche pour t’élever et lâche quand le repère est dans le vert : le vert rentre presque à chaque fois, le jaune parfois, le rouge rarement. Le vert rétrécit avec la distance et avec un défenseur sur toi. Tu ne peux tirer qu’après la ligne médiane.', "Passing: hold right click to charge a pass to your team-mate (the badge over their head) and let go. While charging, up throws a lob, down a bounce pass, left or right curves it. The line is white when it's safe, orange when risky, red when a defender will cut it off.": 'Passer : maintiens le clic droit pour charger une passe vers ton coéquipier (le badge au-dessus de sa tête) et lâche. Pendant la charge, haut fait un lob, bas une passe à terre, gauche ou droite la brosse. La ligne est blanche quand c’est sûr, orange quand c’est risqué, rouge quand un défenseur va la couper.', 'Faking: press F. You pretend to shoot, the defender jumps, and you drive past while they are in the air.': 'Feinter : appuie sur F. Tu fais semblant de tirer, le défenseur saute, et tu le passes pendant qu’il est en l’air.', 'WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other player, Space jumps to block, Shift slides in a defensive stance.': 'SANS LE BALLON : clic gauche pour intercepter (ça marche sur un dribble bas de ton côté), clic droit pour changer de joueur, Espace pour sauter et contrer, Maj pour glisser en position défensive.'})
 FR.update({'Hoops controls: one button, one job. With the ball left click shoots, right click passes, F fakes; without it left click steals and right click switches player': 'Contrôles de Hoops : un bouton, une action. Avec le ballon, clic gauche pour tirer, clic droit pour passer, F pour feinter ; sans le ballon, clic gauche pour intercepter et clic droit pour changer de joueur', 'Hoops: shots only once you are past the half-way line, a replay of every basket, and no more players or the ball jumping across the court': 'Hoops : on ne tire qu’après la ligne médiane, un ralenti de chaque panier, et plus de joueurs ni de ballon qui sautent d’un coup sur le terrain', 'Beating bots pays much more: Hoops up to 2 500 a win on Professional, Karting up to 1 500 for beating the Professional bot': 'Battre les bots paie bien plus : jusqu’à 2 500 par victoire en Hoops contre Professionnel, jusqu’à 1 500 en Karting en battant le bot Professionnel', 'Karting and Hoops stats, records and time boards start again from zero': 'Les stats, records et meilleurs temps du Karting et de Hoops repartent de zéro', 'The Casino tile on Home opens the casino doors again, and the case drop list no longer lags': 'La tuile Casino de l’Accueil ouvre à nouveau les portes du casino, et la liste des objets des caisses ne rame plus'})
 FR.update({'Cross the half-way line to shoot': 'Passe la ligne médiane pour tirer'})
+FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
+           'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme'})   # 11.0
 # SECTION: aerial (sim)
 # Rubenium League: 1 v 1 car soccer on a flat pitch seen from above. No jumps, no air: every touch, dribble, flick,
 # pinch, fake and save happens on the ground. This block has no Qt: the rules, the physics and the match, at a fixed
