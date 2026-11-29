@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.7"   # the version people see
-BUILD = "2026.11.29.9"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.8"   # the version people see
+BUILD = "2026.11.29.10"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12969,6 +12969,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.8', [
+        'Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone',
+        'Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost',
+    ]),
     ('11.7', [
         'Ranked: searching for a Hoops game works again (it could stay on Searching forever)',
         'Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)',
@@ -82945,8 +82949,15 @@ def load_ranked(ctx, then=None) -> None:
             ctx.hoops_top = d
             if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked":
                 ctx.reload_page("games")
+    def got_hist(ok: bool, d) -> None:
+        if ok and isinstance(d, list):
+            old = getattr(ctx, "hoops_hist", None)
+            ctx.hoops_hist = d
+            if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked":
+                ctx.reload_page("games")
     ctx.online.ask("rb_hoops_ranked_info", {}, got_info)
     ctx.online.ask("rb_hoops_ranked_top", {}, got_top)
+    ctx.online.ask("rb_hoops_ranked_history", {}, got_hist)
 
 
 class RankCard(QWidget):
@@ -83241,6 +83252,135 @@ class RankedHub(QWidget):
         paint_surface(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), S(20), 0.05, 0.0, edge=QColor(255, 255, 255, 40))
 
 
+class RankGraph(QWidget):
+    """11.8: your rating after each ranked game (one point per game, not per day), the days marked underneath. The line takes
+    the colour of the rank you were in, the rank starts are drawn faintly, and hovering a game shows who you played,
+    the score, your rank and what you gained or lost."""
+    H = 176
+
+    def __init__(self, games: list, width: int) -> None:
+        super().__init__()
+        self.games = [g for g in games if isinstance(g, dict)][-60:]
+        self.setFixedSize(width, S(self.H))
+        self.setMouseTracking(True)
+        self._hover = -1
+
+    def _geom(self):
+        pts = [(float(g.get("before") or 0) + float(g.get("delta") or 0)) for g in self.games]
+        lo = min(pts + [float(g.get("before") or 0) for g in self.games[:1]])
+        hi = max(pts + [float(g.get("before") or 0) for g in self.games[:1]])
+        pad = max(40.0, (hi - lo) * 0.18)
+        lo, hi = max(0.0, lo - pad), hi + pad
+        plot = QRectF(S(72), S(10), self.width() - S(86), S(self.H) - S(40))
+        n = len(self.games)
+        xs = [plot.left() + (plot.width() * (i + 0.5) / n) for i in range(n)]
+        ys = [plot.bottom() - plot.height() * (v - lo) / (hi - lo) for v in pts]
+        return plot, lo, hi, pts, xs, ys
+
+    def mouseMoveEvent(self, e) -> None:
+        if not self.games:
+            return
+        _plot, _lo, _hi, _pts, xs, _ys = self._geom()
+        x = e.position().x()
+        i = min(range(len(xs)), key=lambda k: abs(xs[k] - x))
+        if i != self._hover:
+            self._hover = i
+            self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = -1
+        self.update()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint_surface(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), S(14), 0.04, 0.0)
+        if not self.games:
+            p.setFont(font(10.5, QFont.Weight.DemiBold))
+            p.setPen(QColor(TEXT_FAINT))
+            p.drawText(QRectF(self.rect()), int(Qt.AlignmentFlag.AlignCenter), tr("Play ranked games to see your rating here."))
+            return
+        plot, lo, hi, pts, xs, ys = self._geom()
+        n = len(self.games)
+        # the start of each rank in range, in its own colour
+        p.setFont(font(8.5, QFont.Weight.Bold))
+        last_y = 1e9
+        for i, floor in enumerate(RANK_FLOORS):
+            if not lo <= floor <= hi:
+                continue
+            y = plot.bottom() - plot.height() * (floor - lo) / (hi - lo)
+            col = QColor(rank_info(floor)["colour"])
+            p.setPen(QPen(alpha(col, 0.28), 1, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            if abs(y - last_y) > S(12):
+                p.setPen(alpha(col, 0.95))
+                p.drawText(QRectF(S(4), y - S(8), S(64), S(16)), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), tr(rank_name(i)))
+                last_y = y
+        # the days: a faint divider where a new day starts and its name underneath
+        import datetime as _dt
+        days = [(_dt.datetime.fromtimestamp(int(g.get("t") or 0))).date() for g in self.games]
+        start = 0
+        p.setFont(font(8.5, QFont.Weight.DemiBold))
+        for i in range(1, n + 1):
+            if i == n or days[i] != days[start]:
+                x0 = xs[start] - plot.width() / n / 2
+                x1 = xs[i - 1] + plot.width() / n / 2
+                if start > 0:
+                    p.setPen(QPen(alpha("#FFFFFF", 0.14), 1, Qt.PenStyle.DotLine))
+                    p.drawLine(QPointF(x0, plot.top()), QPointF(x0, plot.bottom() + S(4)))
+                if x1 - x0 >= S(34):
+                    p.setPen(QColor(TEXT_DIM))
+                    p.drawText(QRectF(x0, plot.bottom() + S(5), x1 - x0, S(14)), int(Qt.AlignmentFlag.AlignCenter),
+                               days[start].strftime("%a %d"))
+                start = i
+        # the line, coloured by the rank you were in after each game
+        prev = QPointF(plot.left(), ys[0] if n == 1 else ys[0])
+        before0 = float(self.games[0].get("before") or 0)
+        prev_y = plot.bottom() - plot.height() * (before0 - lo) / (hi - lo)
+        prev = QPointF(xs[0] - plot.width() / n / 2 if n > 1 else xs[0] - S(14), prev_y)
+        for i in range(n):
+            col = QColor(rank_info(pts[i])["colour"])
+            p.setPen(QPen(col, S(2.4), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(prev, QPointF(xs[i], ys[i]))
+            prev = QPointF(xs[i], ys[i])
+        for i in range(n):
+            g = self.games[i]
+            col = QColor(rank_info(pts[i])["colour"])
+            win = bool(g.get("won"))
+            r = S(4.4 if i == self._hover else 3.2)
+            p.setPen(QPen(QColor("#3DDC84") if win else QColor("#FF6B78"), S(1.6)))
+            p.setBrush(col)
+            p.drawEllipse(QPointF(xs[i], ys[i]), r, r)
+        # hovering one game
+        i = self._hover
+        if 0 <= i < n:
+            g = self.games[i]
+            rk = rank_info(pts[i])
+            d = int(g.get("delta") or 0)
+            left = g.get("state") == "left"
+            lines = [(tr("vs {lv}", lv=hoops_lv(str(g.get("level") or "Club"))), TEXT_DIM),
+                     ((tr("Left the game") if left else f"{int(g.get('me') or 0)} - {int(g.get('opp') or 0)}"
+                       + ("  ·  " + tr("in overtime") if g.get("ot") else "")), TEXT),
+                     (tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + str(rk["mmr"]), rk["colour"]),
+                     ((f"+{d}" if d >= 0 else f"{d}") + "  " + tr("Elo"), "#3DDC84" if d >= 0 else "#FF6B78")]
+            p.setFont(font(10, QFont.Weight.Bold))
+            fm = QFontMetrics(p.font())
+            w = max(fm.horizontalAdvance(t) for t, _c in lines) + S(20)
+            h = S(14) + S(17) * len(lines)
+            bx = xs[i] + S(12)
+            if bx + w > self.width() - S(4):
+                bx = xs[i] - S(12) - w
+            by = max(S(4), min(ys[i] - h / 2, self.height() - h - S(4)))
+            box = QRectF(bx, by, w, h)
+            p.setPen(QPen(alpha("#FFFFFF", 0.25), 1))
+            p.setBrush(QColor(14, 16, 22, 240))
+            p.drawRoundedRect(box, S(8), S(8))
+            for k, (t, c) in enumerate(lines):
+                p.setPen(QColor(c))
+                p.drawText(QRectF(box.left() + S(10), box.top() + S(7) + k * S(17), w - S(14), S(17)),
+                           int(Qt.AlignmentFlag.AlignVCenter), t)
+
+
 class RankLadder(QWidget):
     """11.4: every rank on one scale, the lowest at the top and the hardest at the bottom, with the rating each starts at,
     the teams you face there, and where you are right now."""
@@ -83397,6 +83537,8 @@ def build_ranked(page, lay) -> None:
         status.set_text("")
     play.clicked.connect(go)
     cancel.clicked.connect(abort)
+    lay.addWidget(heading(tr("Your rating")))                        # 11.8: every game, then the days
+    lay.addWidget(RankGraph(getattr(ctx, "hoops_hist", None) or [], page.W))
     lay.addWidget(heading(tr("Ranks")))
     lay.addWidget(Label(tr("From the lowest at the top to the hardest at the bottom. A win is always +25. A loss takes "
                            "13 to 30, depending on how far behind you finished. Leaving a game takes 30."),
@@ -83418,7 +83560,7 @@ def build_ranked(page, lay) -> None:
             line.addWidget(Label(coins_text(int(row.get("mmr") or 0)), 10.5, TEXT_DIM))
             lay.addLayout(line)
     lay.addWidget(_Poll(8000, lambda: load_ranked(ctx)))
-    lay.addWidget(Label(tr("Leaving a ranked match counts as a loss and a 5 minute ban."), 10, TEXT_FAINT, wrap_w=page.W))
+    lay.addWidget(Label(tr("Leaving a ranked match counts as a loss."), 10, TEXT_FAINT, wrap_w=page.W))
 
 
 class HoopsResults(QWidget):
@@ -83818,7 +83960,7 @@ class HoopsRankedLink(HoopsLink):
     def _leave_call(self) -> None:
         if self.gid and not self.left:
             self.left = True
-            self.ctx.econ.call("rb_hoops_ranked_leave", {"gid": self.gid}, lambda _ok, _d: None, once=True)
+            self.ctx.econ.call("rb_hoops_ranked_leave", {"gid": self.gid}, lambda _ok, _d: None)         # 11.8: no request id
 
     def leave(self) -> None:
         self._leave_call()
@@ -84237,6 +84379,7 @@ FR.update({'SPECTATE':'SPECTATEUR','Play again as a driver':'Reprendre le volant
 FR.update({'Galaxy Swirl':'Spirale galactique','Thunder Strike':'Coup de foudre','Hologram':'Hologramme','Blossom':'Floraison','Gold Galaxy Swirl':'Spirale galactique Or','The shop list was out of date: it is refreshing, try again in a moment':'La liste de la boutique était périmée : elle se met à jour, réessaie dans un instant','Rubenium {v} is ready: it installs as soon as your game or round ends':'Rubenium {v} est prêt : il s’installe dès que ta partie ou ta manche se termine'})
 FR.update({'Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready': 'Mises à jour : Rubenium télécharge tout seul une nouvelle version en arrière-plan et l’installe quand rien n’est en cours (jamais pendant une partie, une manche ou un match). Ouvre Rubenium et elle est prête', '4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)': '4 nouvelles animations : Spirale galactique, Coup de foudre, Hologramme et Floraison, chacune en Original, Or et Prismatique (demande la mise à jour du serveur)', 'Animations are longer and more detailed, and they also play when you press the online ON/OFF button': 'Les animations sont plus longues et plus détaillées, et elles se jouent aussi quand tu appuies sur le bouton ACTIVÉ/DÉSACTIVÉ du mode en ligne', "Karting: pick each bot's level with ‹ ›, see its skill on a small bar with its Elo, and every level has its own car colour": 'Karting : choisis le niveau de chaque bot avec ‹ ›, vois son niveau sur une petite barre avec son Elo, et chaque niveau a sa propre couleur de voiture', 'Karting: press the eye next to YOU to spectate and watch up to 3 bots race without playing': 'Karting : appuie sur l’œil à côté de TOI pour regarder jusqu’à 3 bots courir sans jouer', 'Karting: the World Champion is faster and cleaner, and the Karting tile says Up to 4 karts': 'Karting : le Champion du monde est plus rapide et plus propre, et la tuile Karting indique Jusqu’à 4 karts', 'Ranked: all rank icons are remastered (more detail at tier 2 and 3, and a blazing Rubenite), Rank and Elo shown on Play, a shorter search at low ranks, and the Top players list no longer overlaps the ranks': 'Classé : toutes les icônes de rang sont refaites (plus de détails aux paliers 2 et 3, et un Rubenite flamboyant), Rang et Elo affichés dans Jouer, une recherche plus courte aux petits rangs, et la liste des meilleurs joueurs ne chevauche plus les rangs', 'Fewer mini freezes while opening cases and in Wave Rush, and the shop re-reads its prices so animations can be bought': 'Moins de micro-saccades à l’ouverture des caisses et dans Wave Rush, et la boutique relit ses prix pour pouvoir acheter les animations', 'Rewards page title is now Casino Level': 'Le titre de la page Récompenses est maintenant Niveau Casino'})   # 11.6 news
 FR.update({'Ranked: searching for a Hoops game works again (it could stay on Searching forever)': 'Classé : la recherche d’une partie de Hoops refonctionne (elle pouvait rester sur Recherche pour toujours)', 'Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)': 'Jouer : une seule carte Classé contient tous les jeux classés : Hoops, et Karting (un ? noir pour l’instant)', 'Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)': 'Prêteur sur gages : choisis Tout ensemble (une caisse, un prix) ou Un par un (flèches, chaque objet a son prix)', 'Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands': 'Les animations sont plus fluides (fini les saccades) et chacune en fait plus : un balayage de lumière, des lignes d’énergie et une explosion quand la balle arrive', 'Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations': 'Coup de foudre et Hologramme sont maintenant Épiques, à 25 000 pièces comme les autres animations Épiques', 'Karting: the Boost option is gone (boost is always on)': 'Karting : l’option Boost a disparu (le boost est toujours actif)', 'Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode': 'Réglages : la Langue est en premier dans Général, la Taille de l’app en premier dans Style, et la Vitesse d’ouverture des caisses n’apparaît qu’en mode en ligne', 'All together': 'Tout ensemble', 'One at a time': 'Un par un', 'One bundle, one price for everything you picked': 'Un seul lot, un seul prix pour tout ce que tu as choisi', 'Look at each item with the arrows: each has its own price': 'Regarde chaque objet avec les flèches : chacun a son prix', 'Deal. What else have you got?': 'Marché conclu. Tu as autre chose ?', 'RANKED': 'CLASSÉ', 'Rank ?  ·  Elo ?': 'Rang ?  ·  Elo ?', 'App size': 'Taille de l’app', 'Language': 'Langue', 'Ranked wins': 'Victoires classées', 'Ranked losses': 'Défaites classées'})   # 11.7
+FR.update({'Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone': 'Classé : quitter une partie de Hoops coûte de nouveau du classement (le départ n’arrivait jamais au serveur), et le bannissement de 5 minutes a disparu', 'Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost': 'Classé : un nouveau graphique Ton classement sous les rangs montre ton classement après chaque partie, avec les jours en dessous ; survole une partie pour voir l’équipe, le score, le rang et ce que tu as gagné ou perdu', 'Your rating': 'Ton classement', 'Play ranked games to see your rating here.': 'Joue des parties classées pour voir ton classement ici.', 'Left the game': 'Partie quittée', 'Leaving a ranked match counts as a loss.': 'Quitter un match classé compte comme une défaite.'})   # 11.8
 
 if __name__ == "__main__":
     sys.exit(main())

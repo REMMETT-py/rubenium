@@ -1,4 +1,8 @@
 {
+ "2026.11.29.10": {
+  "name": "2026.11.29.10 - Rubenium 11.8",
+  "body": "Rubenium 11.8\n\n- Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone\n- Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost\n\nAlready have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below."
+ },
  "2026.11.29.9": {
   "name": "2026.11.29.9 - Rubenium 11.7",
   "body": "Rubenium 11.7\n\n- Ranked: searching for a Hoops game works again (it could stay on Searching forever)\n- Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)\n- Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)\n- Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands\n- Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations\n- Karting: the Boost option is gone (boost is always on)\n- Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode\n\nAlready have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below."
