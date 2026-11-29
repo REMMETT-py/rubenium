@@ -1,0 +1,1 @@
+-- placements: drop column public.rb_hoops_rank.placements and re-apply 112 (rank_apply for leaving) and 107 finish

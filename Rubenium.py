@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.8"   # the version people see
-BUILD = "2026.11.29.10"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.9"   # the version people see
+BUILD = "2026.11.29.11"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12969,6 +12969,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.9', [
+        'Ranked Hoops: new players start UNRANKED with a grey ? badge and play 3 placement games. In those games your rating moves a lot, by how you actually play: points, shots and misses, assists, steals, blocks, rebounds, turnovers and the score',
+        'Hoops: your bot team-mate now plays one level above the team you face',
+    ]),
     ('11.8', [
         'Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone',
         'Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost',
@@ -45885,8 +45889,8 @@ class AdminPage(Page):
         setr.clicked.connect(lambda: self.do("rb_admin_dev", {"what": "mmr", "val": int(RANK_FLOORS[pick])},
                                              f"Hoops rank: {names[pick]}", after=lambda: load_ranked(self.ctx)))
         lay.addWidget(setr)
-        for what, label in (("wins", "Ranked wins"), ("losses", "Ranked losses")):         # 11.7
-            wb = Button(f"Set {label.lower()}", "ghost", 34)
+        for what, label in (("placements", "Placement games done (0-3)"), ("wins", "Ranked wins"), ("losses", "Ranked losses")):   # 11.7
+            wb = Button(f"Set {label}" if what == "placements" else f"Set {label.lower()}", "ghost", 34)
 
             def wsave(v, dlg, what=what) -> None:
                 try:
@@ -45894,7 +45898,7 @@ class AdminPage(Page):
                 except ValueError:
                     return dlg.say("Whole numbers")
                 dlg.close()
-                self.do("rb_admin_dev", {"what": what, "val": max(0, n)}, f"{what}: {max(0, n)}", after=lambda: load_ranked(self.ctx))
+                self.do("rb_admin_dev", {"what": what, "val": max(0, min(n, 3) if what == "placements" else n)}, f"{what}: {n}", after=lambda: load_ranked(self.ctx))
             wb.clicked.connect(lambda _=False, label=label, wsave=wsave: FormDialog(self.ctx, label, [("n", "0 or more", "")], "Set", wsave))
             lay.addWidget(wb)
         # 11.4: Wave Rush cheats, one at a time (only for admins; never shown to anyone else)
@@ -77644,8 +77648,8 @@ def green_open(d):
 
 
 def hoops_mate_level(level):
-    """9.5: the human's bot team-mate: the opponents' level, but never below HOOPS_MATE_MIN."""
-    return HOOPS_LEVELS[max(HOOPS_LEVELS.index(level), HOOPS_LEVELS.index(HOOPS_MATE_MIN))]
+    """11.9: the human's bot team-mate plays one level above the opponents (NBA stays NBA). Not written anywhere in the game."""
+    return HOOPS_LEVELS[min(len(HOOPS_LEVELS) - 1, HOOPS_LEVELS.index(level) + 1)] if level in HOOPS_LEVELS else level
 
 
 class HoopsInput:
@@ -82926,6 +82930,64 @@ HOOPS_RANK_TEAMS = ["Street", "Street or Club", "Club", "Regional", "Regional or
                     "NBA, always"]                      # the opponents at each rank (the server picks, see migration 102)
 
 
+PLACEMENT_GAMES = 3
+
+
+def placing(info) -> bool:
+    """11.9: a player who has not finished their 3 placement games is UNRANKED (an older server sends nothing: placed)."""
+    try:
+        return int((info or {}).get("placements", PLACEMENT_GAMES)) < PLACEMENT_GAMES
+    except (TypeError, ValueError):
+        return False
+
+
+def rank_draw_unranked(p: QPainter, r: QRectF, t: float, done: int = 0) -> None:
+    """11.9: the UNRANKED badge: a cool grey plate with a ?, a slow sheen across it and one pip per placement game."""
+    p.save()
+    c = r.center()
+    s_ = min(r.width(), r.height()) / 80.0
+    p.translate(c)
+    p.scale(s_, s_)
+    plate = QPainterPath()
+    pts = [(0, -34), (30, -17), (30, 17), (0, 34), (-30, 17), (-30, -17)]
+    plate.moveTo(*pts[0])
+    for x, y in pts[1:]:
+        plate.lineTo(x, y)
+    plate.closeSubpath()
+    g = QLinearGradient(QPointF(-30, -34), QPointF(30, 34))
+    g.setColorAt(0, QColor("#4A505E"))
+    g.setColorAt(0.5, QColor("#2B303B"))
+    g.setColorAt(1, QColor("#1B1E26"))
+    p.setPen(QPen(QColor("#8C93A3"), 2.4))
+    p.setBrush(g)
+    p.drawPath(plate)
+    p.setPen(QPen(QColor(255, 255, 255, 40), 1.2))                     # an inner rim
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.save()
+    p.scale(0.82, 0.82)
+    p.drawPath(plate)
+    p.restore()
+    p.save()                                                           # a sheen that slides across, slowly
+    p.setClipPath(plate)
+    x = -60 + ((t * 0.35) % 1.0) * 120
+    sg = QLinearGradient(QPointF(x - 14, -30), QPointF(x + 14, 30))
+    sg.setColorAt(0, QColor(255, 255, 255, 0))
+    sg.setColorAt(0.5, QColor(255, 255, 255, 46))
+    sg.setColorAt(1, QColor(255, 255, 255, 0))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(sg)
+    p.drawRect(QRectF(x - 14, -40, 28, 80))
+    p.restore()
+    p.setFont(font(34, QFont.Weight.Black))
+    p.setPen(QColor("#C3C9D6"))
+    p.drawText(QRectF(-30, -30, 60, 54), int(Qt.AlignmentFlag.AlignCenter), "?")
+    for i in range(PLACEMENT_GAMES):                                   # 3 pips: the placement games played
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#E8C26A") if i < done else QColor(255, 255, 255, 50))
+        p.drawEllipse(QPointF((i - 1) * 9, 25), 2.6, 2.6)
+    p.restore()
+
+
 def ranked_cached(ctx) -> dict:
     d = getattr(ctx, "hoops_rank", None)
     return d if isinstance(d, dict) else {}
@@ -82967,9 +83029,10 @@ class RankCard(QWidget):
         super().__init__()
         self.info = info or {}
         self.rk = rank_info(int(self.info.get("mmr") or 0))
+        self.unr = placing(self.info)
         self.setFixedSize(width, S(158))
         self._t = None
-        if self.rk["rank"] == 3:                             # Rubenite shines
+        if self.rk["rank"] == 3 or self.unr:                 # Rubenite shines, the UNRANKED sheen moves
             self._t = QTimer(self)
             self._t.setInterval(50)
             self._t.timeout.connect(self.update)
@@ -82987,12 +83050,35 @@ class RankCard(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         rk = self.rk
-        col = QColor(rk["colour"])
+        col = QColor("#8C93A3") if self.unr else QColor(rk["colour"])
         paint_surface(p, r, S(16), 0.07, 0.0, edge=alpha(col, 0.55))
-        rank_draw_emblem(p, QRectF(r.left() + S(14), r.top() + S(14), S(112), S(112)), rk["rank"], rk["tier"], 0,
-                         time.monotonic())
         x = r.left() + S(140)
         w = r.width() - S(154)
+        if self.unr:                                          # 11.9: placements: no rank yet
+            done = int(self.info.get("placements") or 0)
+            rank_draw_unranked(p, QRectF(r.left() + S(14), r.top() + S(14), S(112), S(112)), time.monotonic(), done)
+            p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+            p.setPen(QColor(TEXT_FAINT))
+            p.drawText(QRectF(x, r.top() + S(14), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR RANK"))
+            p.setFont(font(28, QFont.Weight.Black))
+            p.setPen(QColor("#C3C9D6"))
+            p.drawText(QRectF(x, r.top() + S(34), w, S(40)), int(Qt.AlignmentFlag.AlignVCenter), tr("UNRANKED"))
+            p.setFont(font(11, QFont.Weight.Bold))
+            p.setPen(QColor(TEXT))
+            p.drawText(QRectF(x, r.top() + S(80), w, S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("Placement games {n}/3", n=done))
+            for i in range(PLACEMENT_GAMES):                  # three bars, filled as you play
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#E8C26A") if i < done else alpha("#FFFFFF", 0.12))
+                seg = (w - S(12)) / 3
+                p.drawRoundedRect(QRectF(x + i * (seg + S(6)), r.top() + S(106), seg, S(8)), S(4), S(4))
+            p.setFont(font(9.5, QFont.Weight.DemiBold))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(x, r.top() + S(120), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("How you play moves your rating a lot: points, shots, passes, defence."))
+            return
+        rank_draw_emblem(p, QRectF(r.left() + S(14), r.top() + S(14), S(112), S(112)), rk["rank"], rk["tier"], 0,
+                         time.monotonic())
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
         p.setPen(QColor(TEXT_FAINT))
         p.drawText(QRectF(x, r.top() + S(10), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR RANK"))
@@ -83157,8 +83243,10 @@ class RankedBanner(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        rk = rank_info(int(ranked_cached(self.ctx).get("mmr") or 0))
-        col = QColor(rk["colour"])
+        info_ = ranked_cached(self.ctx)
+        unr = placing(info_)
+        rk = rank_info(int(info_.get("mmr") or 0))
+        col = QColor("#8C93A3") if unr else QColor(rk["colour"])
         clip = QPainterPath()
         clip.addRoundedRect(r, S(16), S(16))
         p.save()
@@ -83175,7 +83263,11 @@ class RankedBanner(QWidget):
         p.setPen(QPen(alpha(col, 0.8 if self._hover else 0.5), S(1.5)))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, S(16), S(16))
-        rank_draw_emblem(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), rk["rank"], rk["tier"], 0, 0.0, glow=False)
+        if unr:
+            rank_draw_unranked(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), time.monotonic(),
+                               int(info_.get("placements") or 0))
+        else:
+            rank_draw_emblem(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), rk["rank"], rk["tier"], 0, 0.0, glow=False)
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
         p.setPen(QColor("#FFD9A8"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
@@ -83183,11 +83275,11 @@ class RankedBanner(QWidget):
         p.setFont(font(17, QFont.Weight.Black))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + str(int(rk["mmr"])))
+                   tr("UNRANKED") if unr else tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + str(int(rk["mmr"])))
         p.setFont(font(10.5, QFont.Weight.DemiBold))
         p.setPen(QColor(235, 235, 240, 220))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Climb the ladder against bot teams"))
+                   tr("Placement games {n}/3", n=int(info_.get("placements") or 0)) if unr else tr("Climb the ladder against bot teams"))
 
 
 class KartRankedBanner(QWidget):
@@ -83386,15 +83478,18 @@ class RankLadder(QWidget):
     the teams you face there, and where you are right now."""
     ROW = 46
 
-    def __init__(self, mmr: int, width: int) -> None:
+    def __init__(self, mmr: int, width: int, unranked: bool = False) -> None:
         super().__init__()
         self.mmr = max(0, int(mmr))
+        self.unr = unranked
         self.setFixedSize(width, S(self.ROW) * len(RANK_LIST) + S(8))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         rk = rank_info(self.mmr)
+        if self.unr:                                              # 11.9: no place on the ladder until you are placed
+            rk = dict(rk, index=-1, frac=0.0)
         row_h = S(self.ROW)
         bar_x = S(28)
         n = len(RANK_LIST)
@@ -83432,6 +83527,8 @@ class RankLadder(QWidget):
                            int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
                            tr("YOU  ·  {n}", n=coins_text(self.mmr)))
         # your marker on the bar
+        if self.unr:
+            return
         i = rk["index"]
         frac = max(0.0, min(1.0, rk["frac"]))
         y = S(4) + i * row_h + S(2) + (row_h - S(4)) * frac
@@ -83459,7 +83556,8 @@ def build_ranked(page, lay) -> None:
                         10.5, TEXT_DIM, wrap_w=page.W))
     lay.addWidget(RankCard(info, page.W))
     rk = rank_info(int(info.get("mmr") or 0))
-    lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
+    if not placing(info):
+        lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
     lay.addWidget(play)
     status = Label("", 10.5, TEXT_DIM, align=Qt.AlignmentFlag.AlignCenter, wrap_w=page.W)
@@ -83543,7 +83641,7 @@ def build_ranked(page, lay) -> None:
     lay.addWidget(Label(tr("From the lowest at the top to the hardest at the bottom. A win is always +25. A loss takes "
                            "13 to 30, depending on how far behind you finished. Leaving a game takes 30."),
                         10, TEXT_FAINT, wrap_w=page.W))
-    lay.addWidget(RankLadder(int(info.get("mmr") or 0), page.W))
+    lay.addWidget(RankLadder(int(info.get("mmr") or 0), page.W, placing(info)))
     lay.addSpacing(S(16))
     lay.addWidget(heading(tr("Top players")))
     rows = getattr(ctx, "hoops_top", None)
@@ -83656,9 +83754,15 @@ class HoopsResults(QWidget):
             rk = rank_info(int(self.paid.get("mmr") or 0))
             p.setFont(font(13, QFont.Weight.Black))
             p.setPen(QColor("#3BE38A") if d >= 0 else QColor("#FF6B78"))
-            p.drawText(QRectF(0, y + S(26), w, S(24)), int(Qt.AlignmentFlag.AlignVCenter),
-                       tr("Rating {d}", d=("+" if d >= 0 else "−") + str(abs(d))) + "   ·   " + tr(rk["label"])
-                       + "  (" + coins_text(rk["mmr"]) + ")")
+            if self.paid.get("placement"):                               # 11.9: a placement game
+                n_ = int(self.paid.get("placements") or 0)
+                tail = (tr("Placed: {r}", r=tr(rk["label"])) if n_ >= PLACEMENT_GAMES
+                        else tr("Placement games {n}/3", n=n_))
+                line_ = tr("Rating {d}", d=("+" if d >= 0 else "−") + str(abs(d))) + "   ·   " + tail
+            else:
+                line_ = (tr("Rating {d}", d=("+" if d >= 0 else "−") + str(abs(d))) + "   ·   " + tr(rk["label"])
+                         + "  (" + coins_text(rk["mmr"]) + ")")
+            p.drawText(QRectF(0, y + S(26), w, S(24)), int(Qt.AlignmentFlag.AlignVCenter), line_)
             y += S(26)
         # 9.5: the MVP: the most match points (the feed's points, plus the quiet ones)
         pl = r.get("players") or []
@@ -83814,7 +83918,11 @@ class HoopsLink(QObject):
             self.results.set_paid(tr("No prize: the server didn't start this match."))
             return
         me = res["me"]
-        stats = {k: int(me.get(k) or 0) for k in ("pts", "fg", "fga", "three", "threea", "ast", "reb", "stl", "blk", "to", "perfect")}
+        keys_ = ("pts", "fg", "fga", "three", "threea", "ast", "reb", "stl", "blk", "to", "perfect")
+        stats = {k: int(me.get(k) or 0) for k in keys_}
+        mine_ = next((q for q in (res.get("players") or []) if q.get("human") and q.get("team") == 0), None)
+        if mine_:                                           # 11.9: your own numbers (placements are judged on these)
+            stats["mine"] = {k: int((mine_.get("st") or {}).get(k) or 0) for k in keys_}
 
         def paid(ok: bool, d) -> None:
             if self.results is None:
@@ -84380,6 +84488,7 @@ FR.update({'Galaxy Swirl':'Spirale galactique','Thunder Strike':'Coup de foudre'
 FR.update({'Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready': 'Mises à jour : Rubenium télécharge tout seul une nouvelle version en arrière-plan et l’installe quand rien n’est en cours (jamais pendant une partie, une manche ou un match). Ouvre Rubenium et elle est prête', '4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)': '4 nouvelles animations : Spirale galactique, Coup de foudre, Hologramme et Floraison, chacune en Original, Or et Prismatique (demande la mise à jour du serveur)', 'Animations are longer and more detailed, and they also play when you press the online ON/OFF button': 'Les animations sont plus longues et plus détaillées, et elles se jouent aussi quand tu appuies sur le bouton ACTIVÉ/DÉSACTIVÉ du mode en ligne', "Karting: pick each bot's level with ‹ ›, see its skill on a small bar with its Elo, and every level has its own car colour": 'Karting : choisis le niveau de chaque bot avec ‹ ›, vois son niveau sur une petite barre avec son Elo, et chaque niveau a sa propre couleur de voiture', 'Karting: press the eye next to YOU to spectate and watch up to 3 bots race without playing': 'Karting : appuie sur l’œil à côté de TOI pour regarder jusqu’à 3 bots courir sans jouer', 'Karting: the World Champion is faster and cleaner, and the Karting tile says Up to 4 karts': 'Karting : le Champion du monde est plus rapide et plus propre, et la tuile Karting indique Jusqu’à 4 karts', 'Ranked: all rank icons are remastered (more detail at tier 2 and 3, and a blazing Rubenite), Rank and Elo shown on Play, a shorter search at low ranks, and the Top players list no longer overlaps the ranks': 'Classé : toutes les icônes de rang sont refaites (plus de détails aux paliers 2 et 3, et un Rubenite flamboyant), Rang et Elo affichés dans Jouer, une recherche plus courte aux petits rangs, et la liste des meilleurs joueurs ne chevauche plus les rangs', 'Fewer mini freezes while opening cases and in Wave Rush, and the shop re-reads its prices so animations can be bought': 'Moins de micro-saccades à l’ouverture des caisses et dans Wave Rush, et la boutique relit ses prix pour pouvoir acheter les animations', 'Rewards page title is now Casino Level': 'Le titre de la page Récompenses est maintenant Niveau Casino'})   # 11.6 news
 FR.update({'Ranked: searching for a Hoops game works again (it could stay on Searching forever)': 'Classé : la recherche d’une partie de Hoops refonctionne (elle pouvait rester sur Recherche pour toujours)', 'Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)': 'Jouer : une seule carte Classé contient tous les jeux classés : Hoops, et Karting (un ? noir pour l’instant)', 'Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)': 'Prêteur sur gages : choisis Tout ensemble (une caisse, un prix) ou Un par un (flèches, chaque objet a son prix)', 'Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands': 'Les animations sont plus fluides (fini les saccades) et chacune en fait plus : un balayage de lumière, des lignes d’énergie et une explosion quand la balle arrive', 'Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations': 'Coup de foudre et Hologramme sont maintenant Épiques, à 25 000 pièces comme les autres animations Épiques', 'Karting: the Boost option is gone (boost is always on)': 'Karting : l’option Boost a disparu (le boost est toujours actif)', 'Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode': 'Réglages : la Langue est en premier dans Général, la Taille de l’app en premier dans Style, et la Vitesse d’ouverture des caisses n’apparaît qu’en mode en ligne', 'All together': 'Tout ensemble', 'One at a time': 'Un par un', 'One bundle, one price for everything you picked': 'Un seul lot, un seul prix pour tout ce que tu as choisi', 'Look at each item with the arrows: each has its own price': 'Regarde chaque objet avec les flèches : chacun a son prix', 'Deal. What else have you got?': 'Marché conclu. Tu as autre chose ?', 'RANKED': 'CLASSÉ', 'Rank ?  ·  Elo ?': 'Rang ?  ·  Elo ?', 'App size': 'Taille de l’app', 'Language': 'Langue', 'Ranked wins': 'Victoires classées', 'Ranked losses': 'Défaites classées'})   # 11.7
 FR.update({'Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone': 'Classé : quitter une partie de Hoops coûte de nouveau du classement (le départ n’arrivait jamais au serveur), et le bannissement de 5 minutes a disparu', 'Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost': 'Classé : un nouveau graphique Ton classement sous les rangs montre ton classement après chaque partie, avec les jours en dessous ; survole une partie pour voir l’équipe, le score, le rang et ce que tu as gagné ou perdu', 'Your rating': 'Ton classement', 'Play ranked games to see your rating here.': 'Joue des parties classées pour voir ton classement ici.', 'Left the game': 'Partie quittée', 'Leaving a ranked match counts as a loss.': 'Quitter un match classé compte comme une défaite.'})   # 11.8
+FR.update({'Ranked Hoops: new players start UNRANKED with a grey ? badge and play 3 placement games. In those games your rating moves a lot, by how you actually play: points, shots and misses, assists, steals, blocks, rebounds, turnovers and the score': 'Hoops classé : les nouveaux joueurs commencent NON CLASSÉS avec un badge gris ? et jouent 3 parties de placement. Dans ces parties ton classement bouge beaucoup, selon ta façon de jouer : points, tirs et ratés, passes décisives, interceptions, contres, rebonds, pertes de balle et le score', 'Hoops: your bot team-mate now plays one level above the team you face': 'Hoops : ton coéquipier bot joue maintenant un niveau au-dessus de l’équipe en face', 'UNRANKED': 'NON CLASSÉ', 'Placement games {n}/3': 'Parties de placement {n}/3', 'Placed: {r}': 'Placé : {r}', 'How you play moves your rating a lot: points, shots, passes, defence.': 'Ta façon de jouer fait beaucoup bouger ton classement : points, tirs, passes, défense.', 'Placement games done (0-3)': 'Parties de placement faites (0-3)'})   # 11.9
 
 if __name__ == "__main__":
     sys.exit(main())

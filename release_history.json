@@ -1,4 +1,8 @@
 {
+ "2026.11.29.11": {
+  "name": "2026.11.29.11 - Rubenium 11.9",
+  "body": "Rubenium 11.9\n\n- Ranked Hoops: new players start UNRANKED with a grey ? badge and play 3 placement games. In those games your rating moves a lot, by how you actually play: points, shots and misses, assists, steals, blocks, rebounds, turnovers and the score\n- Hoops: your bot team-mate now plays one level above the team you face\n\nAlready have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below."
+ },
  "2026.11.29.10": {
   "name": "2026.11.29.10 - Rubenium 11.8",
   "body": "Rubenium 11.8\n\n- Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone\n- Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost\n\nAlready have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below."
