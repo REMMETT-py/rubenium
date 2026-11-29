@@ -1,0 +1,1 @@
+-- Undo 109: restore the functions from 086, 093 and 101 (rooms keep their extra columns).

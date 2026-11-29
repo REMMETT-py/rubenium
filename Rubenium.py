@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.4"   # the version people see
-BUILD = "2026.11.29.6"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.5"   # the version people see
+BUILD = "2026.11.29.7"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12910,6 +12910,15 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.5', [
+        'Karting: lobbies of up to 4 karts. Press + to add bots or players: 2 players with 2 bots, 3 bots against you, 3 players and a bot... (more than one bot needs the server update)',
+        'Karting: a cleaner menu, with one place for your lobby, the rules on one line and one big Start button',
+        'Karting: the eye on the Fastest times list lets you watch a bot drive a circuit and learn how it races (you are not in the race)',
+        'Karting: a new snowy circuit, Frostbite Pass, with falling snow, pines, snowmen and ice (same line, so every bot time still holds)',
+        'Karting Ranked button with its own look, locked for now: COMING SOON',
+        'Hoops ranked slide has a real basketball scene (court, hoop, players, ball)',
+        'Ranked tab: your MMR is big, wins and losses are tiny at the bottom',
+    ]),
     ('11.4', [
         'Hoops: every ranked rank has its own rating (Rookie 1 up to Rubenite), a win is always +25 and a loss takes 13 to 30 by how close it was, all ranked ratings start again',
         'Hoops ranked: 2 min 30, a random court straight away (no wheel), a rank ladder from the lowest at the top to the hardest at the bottom, and no more text over the search',
@@ -14518,7 +14527,7 @@ FR.update({  # 9.2
     'Karting': 'Karting',
     'Sunset Bay': 'Sunset Bay',
     'Pine Ridge': 'Pine Ridge',
-    'Neon Docks': 'Neon Docks',
+    'Frostbite Pass': 'Col du Givre',
     'Rookie': 'Débutant',
     'Amateur': 'Amateur',
     'Racer': 'Pilote',
@@ -39983,6 +39992,7 @@ class GamesPage(Page):
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
         lay.addWidget(RankedBanner(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games")))   # 11.0
+        lay.addWidget(KartRankedBanner())                                                                 # 11.4: locked
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
@@ -71719,7 +71729,7 @@ KART_TRACKS = [
              (3000, 2850), (2600, 2600), (2200, 2650), (1900, 2950), (1450, 3000), (1100, 2750), (1200, 2400),
              (1500, 2150), (1450, 1800), (1100, 1650), (700, 1800), (350, 2050), (0, 1950), (-150, 1600),
              (100, 1250), (150, 900), (-150, 650), (-350, 350), (-250, 80)]},
-    {"key": "docks", "name": "Neon Docks", "theme": "docks", "hw": 112,
+    {"key": "snow", "name": "Frostbite Pass", "theme": "snow", "hw": 112,       # 11.4: the snowy circuit (the old Neon Docks, same line)
      "pts": [(0, 0), (1000, 0), (2000, 0), (3000, 0), (3450, 60), (3600, 350), (3450, 650), (3050, 720),
              (2500, 720), (2150, 850), (2150, 1150), (2450, 1300), (3200, 1300), (3900, 1300), (4250, 1450),
              (4350, 1850), (4150, 2200), (3700, 2300), (3300, 2500), (3350, 2850), (3700, 3050), (3800, 3400),
@@ -72827,7 +72837,7 @@ def launch(k, inp, t):
 KART_CAL = {      # 9.3.2: recalibrated for the tighter karts and faster bots
     "bay": [(31.591, 100.0), (32.072, 99.6), (36.232, 80.0), (38.896, 65.0), (42.075, 55.0), (45.964, 42.5), (51.351, 28.0)],
     "pine": [(32.674, 100.0), (33.172, 99.6), (38.556, 80.0), (42.113, 65.0), (45.524, 55.0), (51.603, 42.5), (58.654, 28.0)],
-    "docks": [(38.01, 100.0), (38.589, 99.6), (42.576, 80.0), (45.703, 65.0), (48.528, 55.0), (53.263, 42.5), (59.46, 28.0)],
+    "snow": [(38.01, 100.0), (38.589, 99.6), (42.576, 80.0), (45.703, 65.0), (48.528, 55.0), (53.263, 42.5), (59.46, 28.0)],
 }
 KART_START_COST = 1.0
 
@@ -72851,7 +72861,8 @@ def kart_score(track_key, laps_times, total, laps):
 # 9.2: the circuits are painted once into tiles (ground, run-off, barriers, tarmac, kerbs, the grid, scenery), skid
 # marks are painted into those tiles as they happen, and each frame draws the tiles in view, the karts, the particles
 # and the HUD on top.
-KART_COLS = ["#FF3D6E", "#3DA5FF", "#35E0A1", "#F5C04A"]          # seat colours (the bot is always gold)
+KART_COLS = ["#FF3D6E", "#3DA5FF", "#35E0A1", "#B07CFF"]          # seat colours of the players (4 karts at most)
+KART_BOT_COLS = ["#F5C04A", "#FF9A3C", "#C9E24A"]                 # 11.5: bot 1, 2 and 3
 KART_TS = 0.8                    # tile pixels per world unit
 KART_TW = 640                    # world units per tile
 KART_THEMES = {
@@ -72860,13 +72871,13 @@ KART_THEMES = {
             "line": "#F7F7F2", "deco": "palm", "sky": "#1B1410"},
     "pine": {"ground": "#3F7A3A", "ground2": "#356B31", "run": "#7C6A4C", "tar": "#34373D", "tar2": "#3D4047",
              "wall": "#8A5A32", "wall2": "#F0E6D2", "line": "#F2F2EE", "deco": "pine", "sky": "#0E1A10"},
-    "docks": {"ground": "#1C2030", "ground2": "#232839", "run": "#2B3042", "tar": "#202229", "tar2": "#272A33",
-              "wall": "#2BE3FF", "wall2": "#FF3DD8", "line": "#9AF7FF", "deco": "crate", "sky": "#07080D"},
+    "snow": {"ground": "#E9F1F8", "ground2": "#CFDFEE", "run": "#F4F8FC", "tar": "#3B424E", "tar2": "#454D5A",
+             "wall": "#DCE8F4", "wall2": "#4C8FD6", "line": "#FFFFFF", "deco": "snowpine", "sky": "#CFE0EE"},
 }
 
 
 def kart_col(seat: int, bot: bool = False) -> QColor:
-    return QColor("#F5C04A" if bot else KART_COLS[seat % 3])
+    return QColor(KART_BOT_COLS[max(0, seat - 3) % 3] if bot else KART_COLS[seat % 4])
 
 
 class KartTiles:
@@ -72942,6 +72953,8 @@ class KartTiles:
             if d > tr.hw + 900 and rng.random() < 0.6:
                 continue
             kind = self.th["deco"]
+            if kind == "snowpine" and rng.random() < 0.06:
+                kind = "snowman"
             if rng.random() < 0.08 and d < tr.hw + KART_RUN + 200:
                 kind = "stand"
             out.append((kind, x, y, rng.uniform(0.7, 1.4), rng.uniform(0, 6.28), rng.random()))
@@ -72994,11 +73007,27 @@ class KartTiles:
                     p.setBrush(g)
                     p.drawEllipse(QPointF(x, y), r, r)
         rng = random.Random(ix * 7919 + iy * 104729 + tr.index)
-        if tr.theme == "docks":                                   # painted concrete slabs
-            p.setPen(QPen(QColor(255, 255, 255, 14), 2))
-            for k in range(0, KART_TW + 1, 80):
-                p.drawLine(QPointF(ix * KART_TW + k, iy * KART_TW), QPointF(ix * KART_TW + k, iy * KART_TW + KART_TW))
-                p.drawLine(QPointF(ix * KART_TW, iy * KART_TW + k), QPointF(ix * KART_TW + KART_TW, iy * KART_TW + k))
+        if tr.theme == "snow":                                    # 11.4: wind-blown drifts, ice patches and sparkles
+            for _ in range(26):
+                x, y = ix * KART_TW + rng.uniform(0, KART_TW), iy * KART_TW + rng.uniform(0, KART_TW)
+                r = rng.uniform(40, 120)
+                g = QRadialGradient(QPointF(x, y), r)
+                g.setColorAt(0, QColor(255, 255, 255, 150))
+                g.setColorAt(1, QColor(255, 255, 255, 0))
+                p.setBrush(g)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawEllipse(QPointF(x, y), r, r * rng.uniform(0.4, 0.8))
+            for _ in range(18):
+                x, y = ix * KART_TW + rng.uniform(0, KART_TW), iy * KART_TW + rng.uniform(0, KART_TW)
+                g = QRadialGradient(QPointF(x, y), 70)
+                g.setColorAt(0, QColor(150, 195, 235, 70))
+                g.setColorAt(1, QColor(150, 195, 235, 0))
+                p.setBrush(g)
+                p.drawEllipse(QPointF(x, y), 70, 40)
+            p.setPen(QPen(QColor(255, 255, 255, 200), 2.2))
+            for _ in range(70):
+                x, y = ix * KART_TW + rng.uniform(0, KART_TW), iy * KART_TW + rng.uniform(0, KART_TW)
+                p.drawPoint(QPointF(x, y))
         if not self._near(rect):
             self._scenery_paint(p, rect)
             p.end()
@@ -73015,12 +73044,7 @@ class KartTiles:
         band(2 * W + 24, QColor(th["wall"]))
         # barrier stripes (tyre stacks, fence posts or neon segments)
         dash = QPen(QColor(th["wall2"]), 12, Qt.PenStyle.CustomDashLine, Qt.PenCapStyle.FlatCap)
-        dash.setDashPattern([2.2, 2.2] if tr.theme != "docks" else [6, 1.5])
-        if tr.theme == "docks":
-            for w_, a_ in ((26, 0.10), (16, 0.22)):
-                p.setPen(QPen(alpha(th["wall"], a_), w_))
-                for wl in self.walls:
-                    p.drawPath(wl)
+        dash.setDashPattern([2.2, 2.2] if tr.theme != "snow" else [3.2, 1.6])
         p.setPen(dash)
         for wl in self.walls:
             p.drawPath(wl)
@@ -73041,6 +73065,11 @@ class KartTiles:
             x, y = ix * KART_TW + rng.uniform(0, KART_TW), iy * KART_TW + rng.uniform(0, KART_TW)
             p.setBrush(QColor(255, 255, 255, rng.randint(4, 12)) if rng.random() < 0.5 else QColor(0, 0, 0, rng.randint(8, 20)))
             p.drawEllipse(QPointF(x, y), rng.uniform(1, 3), rng.uniform(1, 3))
+        if tr.theme == "snow":                                   # a thin dusting of snow along both tarmac edges
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(255, 255, 255, 110), 9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            for e in self.edges:
+                p.drawPath(e)
         # edge lines and kerbs
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(alpha(th["line"], 0.85), 3.5))
@@ -73049,7 +73078,7 @@ class KartTiles:
         for kb in self.kerbs:
             p.setPen(QPen(QColor("#F4F4F4"), 15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.RoundJoin))
             p.drawPath(kb)
-            kp = QPen(QColor("#E0302E" if tr.theme != "docks" else "#FF3DD8"), 15, Qt.PenStyle.CustomDashLine,
+            kp = QPen(QColor("#E0302E"), 15, Qt.PenStyle.CustomDashLine,
                       Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.RoundJoin)
             kp.setDashPattern([1.4, 1.4])
             p.setPen(kp)
@@ -73124,15 +73153,28 @@ class KartTiles:
                     p.restore()
                 p.setBrush(QColor("#7A5530"))
                 p.drawEllipse(QPointF(0, 0), 6, 6)
-            elif kind == "crate":
-                cols = ["#E2453C", "#2F7DD1", "#F0A030", "#2FBF8F", "#8D5BE0"]
-                p.setBrush(QColor(0, 0, 0, 90))
-                p.drawRect(QRectF(-36, -14, 84, 36))
-                p.setBrush(QColor(cols[int(v * 5) % 5]))
-                p.drawRect(QRectF(-42, -18, 84, 36))
-                p.setPen(QPen(QColor(0, 0, 0, 60), 2))
-                for k in range(-34, 42, 9):
-                    p.drawLine(QPointF(k, -18), QPointF(k, 18))
+            elif kind == "snowpine":                                # 11.4: a snowy fir seen from above
+                p.setBrush(QColor(40, 70, 110, 50))
+                p.drawEllipse(QPointF(10, 12), 34, 34)
+                for r, c in ((34, "#244B3A"), (25, "#2F6048"), (15, "#3C7556")):
+                    star = QPolygonF([QPointF(math.cos(a * math.pi / 5) * (r if a % 2 == 0 else r * 0.62),
+                                              math.sin(a * math.pi / 5) * (r if a % 2 == 0 else r * 0.62)) for a in range(10)])
+                    p.setBrush(QColor(c))
+                    p.drawPolygon(star)
+                for r, a_ in ((28, 200), (18, 230), (8, 255)):       # snow on the branches
+                    p.setBrush(QColor(255, 255, 255, a_))
+                    p.drawEllipse(QPointF(-3, -2), r * 0.6, r * 0.5)
+            elif kind == "snowman":
+                p.setBrush(QColor(40, 70, 110, 50))
+                p.drawEllipse(QPointF(8, 10), 22, 18)
+                p.setBrush(QColor("#F6FAFF"))
+                p.drawEllipse(QPointF(0, 0), 20, 20)
+                p.setBrush(QColor("#FFFFFF"))
+                p.drawEllipse(QPointF(0, 0), 12, 12)
+                p.setBrush(QColor("#E2453C"))
+                p.drawEllipse(QPointF(0, 0), 6, 6)
+                p.setBrush(QColor("#F08A30"))
+                p.drawEllipse(QPointF(11, 0), 3, 3)
             else:                                                  # a grandstand with a crowd
                 p.setBrush(QColor(0, 0, 0, 70))
                 p.drawRect(QRectF(-56, -18, 120, 44))
@@ -73404,7 +73446,8 @@ class KartView(QWidget):
     send = pyqtSignal(list)              # my kart (and the bot if this PC drives it), ~12 times a second
 
     def __init__(self, track_i: int, laps: int, seats: list, me: int, bot_seat: int = -1, bot_elo: int = 2500,
-                 bot_here: bool = True, opts: dict = None, line_elo: int = 0, go_at: float = 0.0) -> None:
+                 bot_here: bool = True, opts: dict = None, line_elo: int = 0, go_at: float = 0.0,
+                 bot_elos: dict = None) -> None:
         super().__init__()
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -73415,11 +73458,13 @@ class KartView(QWidget):
         self.tiles = KartTiles(self.tr)
         self.fx = KartFx()
         self.me, self.bot_seat, self.bot_elo = me, bot_seat, int(bot_elo)
+        self.bot_map = {int(k): int(v) for k, v in (bot_elos or {}).items()} or ({bot_seat: int(bot_elo)} if bot_seat >= 0 else {})
+        self.watch_only = False
         self.seats = {int(s["seat"]): s for s in seats}           # seat -> {"seat", "slot", "name", "bot"}
         for s in seats:
             seat, slot = int(s["seat"]), int(s["slot"])
             if s.get("bot"):
-                self.race.add_bot(seat, slot, bot_elo, seed=int(s.get("seed", 1)))
+                self.race.add_bot(seat, slot, self.bot_map.get(seat, bot_elo), seed=int(s.get("seed", 1)))
                 if not bot_here:
                     self.race.remote.add(seat)
             else:
@@ -73586,16 +73631,20 @@ class KartView(QWidget):
 
     def snapshot(self) -> list:
         out = [[self.me, round(self.race.t, 3)] + self.kart.snapshot()]
-        if self.bot_seat >= 0 and self.bot_seat not in self.race.remote:
-            out.append([self.bot_seat, round(self.race.t, 3)] + self.race.karts[self.bot_seat].snapshot())
+        for bs in self.bot_map:
+            if bs not in self.race.remote and bs in self.race.karts:
+                out.append([bs, round(self.race.t, 3)] + self.race.karts[bs].snapshot())
         return out
+
+    def elo_of(self, seat: int) -> int:
+        return int(self.bot_map.get(int(seat), self.bot_elo))
 
     def take_bot(self, last_snap: list = None) -> None:
         """The PC that drove the bot left: this one drives it from where it was."""
-        if self.bot_seat in self.race.remote:
-            self.race.remote.discard(self.bot_seat)
-            k = self.race.karts[self.bot_seat]
-            k.ev.clear()
+        for bs in self.bot_map:
+            if bs in self.race.remote:
+                self.race.remote.discard(bs)
+                self.race.karts[bs].ev.clear()
 
     def drop_seat(self, seat: int) -> None:
         """A player left the race: their kart goes away."""
@@ -73954,10 +74003,10 @@ class KartView(QWidget):
                 continue
             info = self.seats.get(k.seat, {})
             bot = bool(info.get("bot"))
-            label = "" if k.seat == self.me else (tr("BOT") + " · " + tr(bot_level_name(self.bot_elo)) if bot else str(info.get("name", "?")))
+            label = "" if k.seat == self.me else (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(k.seat))) if bot else str(info.get("name", "?")))
             p.setOpacity(max(0.0, min(1.0, fade)))
             col = kart_col(k.seat, bot)
-            if bot and self.bot_elo >= 5000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
+            if bot and self.elo_of(k.seat) >= 5000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
                 hue = (self.T_paint * 0.35) % 1.0
                 col = QColor.fromHsvF(hue, 0.55, 1.0)
                 rg = QRadialGradient(QPointF(k.x, k.y), KART_LEN * 1.25)
@@ -73972,8 +74021,27 @@ class KartView(QWidget):
             p.setOpacity(1.0)
         self.fx.paint(p, view)
         p.restore()
+        if th.get("deco") == "snowpine":
+            self._paint_snow(p, w, h)
         self._hud(p, w, h)
         self._paint_focus_hint(p, w, h)
+
+    def _paint_snow(self, p: QPainter, w: int, h: int) -> None:
+        """11.4: snow falling over the circuit: three layers that drift past at different speeds (it follows the camera)."""
+        flakes = getattr(self, "_flakes", None)
+        if flakes is None:
+            rr = random.Random(7)
+            flakes = self._flakes = [(rr.random(), rr.random(), rr.choice((0, 1, 2)), rr.random() * 6.28) for _ in range(150)]
+        t = self.T_paint
+        cx, cy = self.cam
+        p.setPen(Qt.PenStyle.NoPen)
+        for fx, fy, layer, ph in flakes:
+            sp = (0.35, 0.6, 1.0)[layer]
+            x = (fx * w + math.sin(t * 0.8 + ph) * 18 * sp - cx * 0.05 * (layer + 1) * self.zoom) % w
+            y = (fy * h + t * 45 * sp - cy * 0.05 * (layer + 1) * self.zoom) % h
+            r = (1.1, 1.8, 2.6)[layer]
+            p.setBrush(QColor(255, 255, 255, (110, 160, 215)[layer]))
+            p.drawEllipse(QPointF(x, y), r, r)
 
     def _paint_line(self, p: QPainter, view: QRectF) -> None:
         """Solo practice: the ideal line for the chosen level, coloured by what to do: green full throttle, yellow
@@ -74022,9 +74090,9 @@ class KartView(QWidget):
         p.setBrush(QColor(8, 10, 14, 175))
         p.drawRoundedRect(box, S(14), S(14))
         p.setFont(font(40, QFont.Weight.Black))
-        p.setPen(QColor("#FF4D4D") if self.dq else QColor("#FFFFFF"))
+        p.setPen(QColor("#FF4D4D") if (self.dq and not self.watch_only) else QColor("#FFFFFF"))
         p.drawText(QRectF(box.left() + S(14), box.top() + S(4), S(120), S(54)), int(Qt.AlignmentFlag.AlignVCenter),
-                   "DQ" if self.dq else kart_place(place))
+                   ("-" if self.watch_only else "DQ") if self.dq else kart_place(place))
         p.setFont(font(15, QFont.Weight.Bold))
         p.setPen(QColor(TEXT_DIM))
         p.drawText(QRectF(box.left() + S(100), box.top() + S(10), S(140), S(24)), int(Qt.AlignmentFlag.AlignRight),
@@ -74060,7 +74128,7 @@ class KartView(QWidget):
             p.drawRoundedRect(QRectF(r.left(), r.top(), S(5), r.height()), S(2), S(2))
             p.setFont(font(11.5, QFont.Weight.Bold))
             p.setPen(QColor("#FFFFFF"))
-            name = (tr("BOT") + " " + tr(bot_level_name(self.bot_elo))) if bot else str(info.get("name", "?"))
+            name = (tr("BOT") + " " + tr(bot_level_name(self.elo_of(kk.seat)))) if bot else str(info.get("name", "?"))
             if kk.seat == self.me:
                 name += "  (" + tr("you") + ")"
             p.drawText(r.adjusted(S(14), 0, -S(8), 0), int(Qt.AlignmentFlag.AlignVCenter),
@@ -74115,9 +74183,9 @@ class KartView(QWidget):
             yy += S(54 if big else 36)
         if (self.kart.done or self.dq) and self.spectate != self.me and self.watchable():
             info = self.seats.get(self.spectate, {})
-            who = (tr("BOT") + " · " + tr(bot_level_name(self.bot_elo))) if info.get("bot") else str(info.get("name", "?"))
+            who = (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(self.spectate)))) if info.get("bot") else str(info.get("name", "?"))
             self._banner(p, w, h - S(80), tr("Watching {name}  ·  ← →: next kart", name=who), "#B8BCC8", 13)
-        if self.dq:
+        if self.dq and not self.watch_only:
             self._banner(p, w, h - S(124), tr("DISQUALIFIED  ·  spectating"), "#FF4D4D", 16)
         # 9.5: the live split against my best lap, the points feed, the AFK warning, the Tab standings
         if self.split_best and t > 0 and not mine.done and not self.dq:
@@ -74203,7 +74271,7 @@ class KartView(QWidget):
             info = self.seats.get(kk.seat, {})
             bot = bool(info.get("bot"))
             me = kk.seat == self.me
-            name = (tr("BOT") + " · " + tr(bot_level_name(self.bot_elo)) + f" ({self.bot_elo})") if bot else str(info.get("name", "?"))
+            name = (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(kk.seat))) + f" ({self.elo_of(kk.seat)})") if bot else str(info.get("name", "?"))
             if me:
                 name += "  (" + tr("you") + ")"
             pos = tr("DQ") if (me and self.dq) else str(self.place(kk.seat))
@@ -74777,8 +74845,12 @@ class CircuitCard(QWidget):
         th = KART_THEMES[tr_.theme]
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         g = QLinearGradient(r.topLeft(), r.bottomRight())
-        g.setColorAt(0, mix(QColor(th["ground"]), QColor("#000000"), 0.35))
-        g.setColorAt(1, mix(QColor(th["ground2"]), QColor("#000000"), 0.6))
+        if th.get("deco") == "snowpine":                       # 11.5: an icy blue card (a white one would glare)
+            g.setColorAt(0, QColor("#6C93BD"))
+            g.setColorAt(1, QColor("#35557F"))
+        else:
+            g.setColorAt(0, mix(QColor(th["ground"]), QColor("#000000"), 0.35))
+            g.setColorAt(1, mix(QColor(th["ground2"]), QColor("#000000"), 0.6))
         p.setPen(QPen(QColor("#FFFFFF") if self.on else QColor(255, 255, 255, 30), S(2) if self.on else 1))
         p.setBrush(g)
         p.drawRoundedRect(r, S(14), S(14))
@@ -74822,12 +74894,37 @@ def kart_opts(ctx) -> dict:
             d = dict(cfg["kart"] or {})
         except Exception:  # noqa: BLE001
             d = {}
-        d = {"track": int(d.get("track", 0)), "laps": 3, "elo": KART_ELOS[EloSlider._near(int(d.get("elo", 1000)))],
+        raw_slots = d.get("slots")
+        d = {"slots": raw_slots, "track": int(d.get("track", 0)), "laps": 3, "elo": KART_ELOS[EloSlider._near(int(d.get("elo", 1000)))],
              "size": int(d.get("size", 1)), "bot": bool(d.get("bot", True)), "collide": bool(d.get("collide", True)),
              "boost": bool(d.get("boost", True)), "damage": bool(d.get("damage", True)),
              "races": int(d.get("races", 0))}                  # 9.3.2: races finished on this PC (the first-timer hint)
+        d["slots"] = kart_slots(d, raw_slots)
         ctx.kart_opts = d
     return d
+
+
+def kart_slots(o: dict, raw=None) -> list:
+    """11.5: the three other places of a lobby: None (empty), "p" (a seat for another player) or a bot's level. Made from
+    the old settings the first time (one bot, a 2 or 3 player room)."""
+    if isinstance(raw, list) and len(raw) == 3:
+        out = []
+        for v in raw:
+            if v == "p":
+                out.append("p")
+            elif isinstance(v, (int, float)) and not isinstance(v, bool) and int(v) in KART_ELOS:
+                out.append(int(v))
+            else:
+                out.append(None)
+        return out
+    out = [None, None, None]
+    n = max(0, min(3, int(o.get("size", 1)) - 1))
+    for i in range(n):
+        out[i] = "p"
+    if o.get("bot", True) or n:
+        k = n if n < 3 else 2
+        out[k if n else 0] = int(o["elo"])
+    return out
 
 
 def kart_save_opts(ctx) -> None:
@@ -74835,6 +74932,20 @@ def kart_save_opts(ctx) -> None:
         ctx.cfg["kart"] = dict(kart_opts(ctx))
     except Exception:  # noqa: BLE001
         pass
+
+
+def _kart_slot_bg(w: QWidget, v, i: int) -> None:
+    p = QPainter(w)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    r = QRectF(w.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+    on = i < 0 or bool(v)
+    col = KART_COLS[0] if i < 0 else (QColor("#9AA0AE") if v == "p" else QColor("#F5C04A")) if on else None
+    paint_surface(p, r, S(10), 0.07 if on else 0.02, 0.0, edge=alpha(col, 0.45) if on else QColor(255, 255, 255, 22))
+    if on:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(col))
+        p.drawRoundedRect(QRectF(r.left(), r.top() + S(6), S(4), r.height() - S(12)), S(2), S(2))
+    p.end()
 
 
 def build_kart(page, lay) -> None:
@@ -74886,8 +74997,8 @@ def build_kart(page, lay) -> None:
     data = data or {}
     o = kart_opts(ctx)
     best = data.get("best") or {}
-    hl.addWidget(Label(tr("Race on 3 circuits, alone or with up to 3 players, and always one bot at the level you pick. "
-                          "After the race everyone gets a score out of 100%."), 10.5, TEXT_DIM, wrap_w=page.W))
+    hl.addWidget(Label(tr("3 circuits, 3 laps, up to 4 karts: you, other players and bots. After the race everyone gets a score out of 100%."),
+                       10.5, TEXT_DIM, wrap_w=page.W))
     # the circuit
     hl.addWidget(heading(tr("Circuit")))
     row = hbox(spacing=8)
@@ -74897,57 +75008,121 @@ def build_kart(page, lay) -> None:
         card.clicked.connect(lambda i=i: (o.__setitem__("track", i), kart_save_opts(ctx), ctx.reload_page("games")))
         row.addWidget(card)
     hl.addLayout(row)
-    # players and laps
-    hl.addWidget(heading(tr("Race")))
-    size = Segmented([tr("Solo"), tr("2 players"), tr("3 players")], max(0, min(2, o["size"] - 1)))
-    size.changed.connect(lambda i: (o.__setitem__("size", i + 1), kart_save_opts(ctx), ctx.reload_page("games")))
-    hl.addWidget(size)
     o["laps"] = 3                                  # 11.0: every race is 3 laps (so every time compares)
-    if o["size"] == 1:
-        mode = Segmented([tr("Race the bot"), tr("No bot: show the ideal line")], 0 if o["bot"] else 1)
-        mode.changed.connect(lambda i: (o.__setitem__("bot", i == 0), kart_save_opts(ctx)))
-        hl.addWidget(mode)
-    # the bot's level
-    hl.addWidget(heading(tr("Bot level")))
-    elo = EloSlider(o["elo"], page.W)
-    elo.changed.connect(lambda v: (o.__setitem__("elo", int(v)), kart_save_opts(ctx)))
-    hl.addWidget(elo)
-    # switches
-    for key, text in (("collide", "Karts can bump into each other"), ("boost", "Boost"),
-                      ("damage", "Damage: big hits can wreck a kart")):
-        r2 = hbox(spacing=8)
-        r2.addWidget(Label(tr(text), 11.5, TEXT), 1)
+    # the lobby: four places
+    slots = o["slots"]
+    hl.addWidget(heading(tr("Your race") + f"  ·  {1 + sum(1 for v in slots if v)}/4"))
+
+    def set_slot(i: int, v) -> None:
+        slots[i] = v
+        kart_save_opts(ctx)
+        ctx.reload_page("games")
+
+    def slot_row(i: int, v) -> QWidget:
+        w = QWidget()
+        w.setFixedHeight(S(44))
+        rl = hbox(w, 8, (S(12), 0, S(8), 0))
+        col = KART_COLS[0] if i < 0 else None
+        if i < 0:
+            rl.addWidget(Label("●", 16, KART_COLS[0]).fit())
+            rl.addWidget(Label(tr("You"), 12.5, TEXT, bold=True), 1)
+        elif v == "p":
+            rl.addWidget(Label("●", 16, TEXT_FAINT).fit())
+            rl.addWidget(Label(tr("Another player (waits in a room)"), 12, TEXT, bold=True), 1)
+        elif isinstance(v, int):
+            nb = sum(1 for x in slots[:i] if isinstance(x, int))
+            rl.addWidget(Label("●", 16, KART_BOT_COLS[nb % 3]).fit())
+            rl.addWidget(Label(tr("BOT") + " · " + tr(bot_level_name(v)), 12, TEXT, bold=True), 1)
+            k = KART_ELOS.index(v)
+            for d_, txt in ((-1, "‹"), (1, "›")):
+                b = Button(txt, "ghost", 28)
+                b.setFixedWidth(S(34))
+                b.setEnabled(0 <= k + d_ < len(KART_ELOS))
+                b.clicked.connect(lambda _c=False, d_=d_, k=k: set_slot(i, KART_ELOS[k + d_]))
+                rl.addWidget(b)
+        else:
+            rl.addWidget(Label("○", 16, TEXT_FAINT).fit())
+            rl.addWidget(Label(tr("Empty"), 12, TEXT_FAINT), 1)
+            ab = Button("+ " + tr("Bot"), "ghost", 28)
+            ab.clicked.connect(lambda _c=False: set_slot(i, int(o["elo"])))
+            rl.addWidget(ab)
+            ap = Button("+ " + tr("Player"), "ghost", 28)
+            ap.clicked.connect(lambda _c=False: set_slot(i, "p"))
+            rl.addWidget(ap)
+        if i >= 0 and v:
+            x = Button("✕", "ghost", 28)
+            x.setFixedWidth(S(34))
+            x.setToolTip(tr("Remove"))
+            x.clicked.connect(lambda _c=False: set_slot(i, None))
+            rl.addWidget(x)
+        w.paintEvent = lambda e, w=w, v=v, i=i: _kart_slot_bg(w, v, i)
+        return w
+
+    hl.addWidget(slot_row(-1, "me"))
+    for i, v in enumerate(slots):
+        hl.addWidget(slot_row(i, v))
+    n_bots = sum(1 for v in slots if isinstance(v, int))
+    n_pl = sum(1 for v in slots if v == "p")
+    if n_pl:
+        hl.addWidget(Label(tr("The race starts when every seat is taken, or when you start it. Players find your room in Open rooms."),
+                           10.5, TEXT_DIM, wrap_w=page.W))
+    elif n_bots:
+        hl.addWidget(Label(tr("You against {n} bot(s). Use ‹ › to change a bot's level.", n=n_bots), 10.5, TEXT_DIM, wrap_w=page.W))
+    else:
+        hl.addWidget(Label(tr("Alone on the track: a coloured racing line shows the way. Add a bot or a player above."),
+                           10.5, TEXT_DIM, wrap_w=page.W))
+        hl.addWidget(Label(tr("Racing line level"), 11, TEXT_DIM, bold=True))
+        elo = EloSlider(o["elo"], page.W)
+        elo.changed.connect(lambda v: (o.__setitem__("elo", int(v)), kart_save_opts(ctx)))
+        hl.addWidget(elo)
+    # the rules, one line
+    orow = hbox(spacing=10)
+    for key, text in (("collide", "Bumping"), ("boost", "Boost"), ("damage", "Damage")):
+        orow.addWidget(Label(tr(text), 11, TEXT_DIM).fit())
         tg = Toggle(bool(o[key]))
         tg.toggled_by_user.connect(lambda v, key=key: (o.__setitem__(key, bool(v)), kart_save_opts(ctx)))
-        r2.addWidget(tg)
-        hl.addLayout(r2)
-    go = Button(tr("Start the race") if o["size"] == 1 else tr("Open a room"), "primary", 44, icon="play")
+        orow.addWidget(tg)
+        orow.addSpacing(S(10))
+    orow.addStretch(1)
+    hl.addLayout(orow)
+    go = Button(tr("Open the room") if n_pl else tr("Start the race"), "primary", 46, icon="play")
 
     def create() -> None:
         go.setEnabled(False)
+        bots = [v for v in slots if isinstance(v, int)]
+        size = 1 + n_pl
+        args = {"size": size, "track": o["track"], "laps": o["laps"], "bot_elo": bots[0] if bots else o["elo"],
+                "bot": bool(bots) or size > 1, "collide": o["collide"], "boost": o["boost"], "damage": o["damage"]}
 
         def done(ok: bool, d) -> None:
+            if not ok:
+                if "bot_elos" in str(d) or "schema cache" in str(d).lower() or "rb_kart_create" in str(d):
+                    if len(bots) <= 1 and size <= 3:                        # a server from before 11.5: one bot at most
+                        return ctx.econ.call("rb_kart_create", args, done2)
+                    go.setEnabled(True)
+                    return ctx.toast(tr("More than one bot needs the latest server update"), "warn")
+                go.setEnabled(True)
+                return ctx.toast(tr(str(d)), "warn")
+            sfx.play("on")
+            KartLink.open(ctx, d)
+            ctx.reload_page("games")
+
+        def done2(ok: bool, d) -> None:
             if not ok:
                 go.setEnabled(True)
                 return ctx.toast(tr(str(d)), "warn")
             sfx.play("on")
             KartLink.open(ctx, d)
             ctx.reload_page("games")
-        ctx.econ.call("rb_kart_create", {"size": o["size"], "track": o["track"], "laps": o["laps"], "bot_elo": o["elo"],
-                                         "bot": o["bot"] or o["size"] > 1, "collide": o["collide"], "boost": o["boost"],
-                                         "damage": o["damage"]}, done)
+        ctx.econ.call("rb_kart_create", dict(args, bot_elos=bots), done)
     go.clicked.connect(create)
-    how = Button(tr("How to play"), "ghost", 44)            # 9.5: the animated guide (shown by itself the first time)
+    how = Button(tr("How to play"), "ghost", 46)            # 9.5: the animated guide (shown by itself the first time)
     how.clicked.connect(lambda: open_guide(ctx, "kart", force=True))
     prow = hbox(spacing=8)
     prow.addWidget(how)
     prow.addWidget(go, 1)
     hl.addLayout(prow)
     QTimer.singleShot(450, lambda: open_guide(ctx, "kart"))
-    keys = kart_keys()
-    hl.addWidget(ControlsBar([([keys["up"], keys["left"], keys["down"], keys["right"]], tr("Drive")),
-                              (["Shift"], tr("Boost")), (["Space"], tr("Handbrake, drift")), (["R"], tr("Hold: respawn"))],
-                             page.W))
     if data.get("nocap"):                                    # 9.2.1: Casino Legend
         hl.addWidget(Label(tr("Prizes today: {a} (no daily limit)", a=coins_text(int(data.get("today") or 0))),
                            10.5, TEXT_DIM))
@@ -74962,8 +75137,9 @@ def build_kart(page, lay) -> None:
     for rm in rooms[:10]:
         r3 = hbox(spacing=8)
         r3.addWidget(Label(("★ " if rm.get("friend") else "") + str(rm.get("host", "?")), 12, TEXT, bold=True), 1)
+        nb_ = len(rm.get("bot_elos") or []) or (1 if rm.get("bot") else 0)
         r3.addWidget(Label(tr(kart_track(int(rm.get("track") or 0)).name) + "  ·  " +
-                           tr("{n} laps", n=int(rm.get("laps") or 3)) + "  ·  " + tr("Bot {n}", n=int(rm.get("bot_elo") or 0)),
+                           tr("{n} laps", n=int(rm.get("laps") or 3)) + "  ·  " + tr("{n} bot(s)", n=nb_),
                            10.5, TEXT_DIM).fit())
         r3.addWidget(Label(tr("{a}/{b} players", a=int(rm.get("seated") or 0), b=int(rm.get("size") or 2)), 11, TEXT_DIM).fit())
         join = Button(tr("Join"), "primary", 30)
@@ -75026,18 +75202,10 @@ def _kart_times_panel(page, hl, o) -> None:
     if not top:
         hl.addWidget(Label(tr("No player times yet. Finish a 3 lap race to be the first."), 11, TEXT_FAINT, wrap_w=page.W))
 
-    def race_bot(elo: int, btn) -> None:
-        btn.setEnabled(False)
-
-        def made(ok: bool, r) -> None:
-            if not ok:
-                btn.setEnabled(True)
-                return ctx.toast(tr(str(r)), "warn")
-            sfx.play("on")
-            KartLink.open(ctx, r)
-            ctx.reload_page("games")
-        ctx.econ.call("rb_kart_create", {"size": 1, "track": tab, "laps": 3, "bot_elo": elo, "bot": True,
-                                         "collide": o["collide"], "boost": o["boost"], "damage": o["damage"]}, made)
+    def watch_bot(elo: int) -> None:
+        sfx.play("on")
+        kart_watch(ctx, tab, elo)
+        ctx.reload_page("games")
 
     # the players' top 10 with the bots slotted in by time (a bot takes no place in the ranking)
     rows = [(int(t.get("ms") or 0) / 1000, 0, t) for t in top[:10]]
@@ -75053,10 +75221,10 @@ def _kart_times_panel(page, hl, o) -> None:
             r.addWidget(Label(f"{t} Elo", 10, TEXT_FAINT).fit())
             r.addSpacing(S(10))
             r.addWidget(Label(kart_time(sec), 12, TEXT_DIM, bold=True).fit())
-            btn = Button(tr("Race"), "ghost", 30, icon="play")
+            btn = Button("", "ghost", 30, icon="eye")
             btn.setFixedWidth(S(86))
-            btn.setToolTip(tr("Race this bot on this circuit"))
-            btn.clicked.connect(lambda _c=False, e=t, b=btn: race_bot(e, b))
+            btn.setToolTip(tr("Watch this bot drive this circuit (you are not in the race)"))
+            btn.clicked.connect(lambda _c=False, e=t: watch_bot(e))
             r.addWidget(btn)
             hl.addLayout(r)
             continue
@@ -75066,7 +75234,7 @@ def _kart_times_panel(page, hl, o) -> None:
         r.addWidget(num)
         r.addWidget(Label(str(t.get("name") or "?"), 12, TEXT, bold=bool(t.get("me"))), 1)
         r.addWidget(Label(kart_time(sec), 12, GOLD_TEXT, bold=True).fit())
-        r.addSpacing(S(94))                          # 11.0: no ghost replays any more (lines up with the bots' Race)
+        r.addSpacing(S(94))                          # 11.0: no ghost replays any more (lines up with the bots' eye)
         hl.addLayout(r)
     mine = d.get("mine")
     if isinstance(mine, dict) and not any(t.get("me") for t in top[:10]):
@@ -75079,9 +75247,9 @@ def _kart_room_panel(page, lay, link) -> None:
     st = link.st or {}
     state = st.get("state")
     tr_ = kart_track(int(st.get("track") or 0))
+    belos = [int(e) for e in (st.get("bot_elos") or [])] or ([int(st.get("bot_elo") or 0)] if st.get("bot") else [])
     lay.addWidget(Label(tr(tr_.name) + "  ·  " + tr("{n} laps", n=int(st.get("laps") or 3)) + "  ·  " +
-                        (tr("Bot {n} ({l})", n=int(st.get("bot_elo") or 0), l=tr(bot_level_name(int(st.get("bot_elo") or 0))))
-                         if st.get("bot") else tr("No bot: the ideal line")), 12, TEXT, bold=True))
+                        (tr("{n} bot(s)", n=len(belos)) if belos else tr("No bot: the ideal line")), 12, TEXT, bold=True))
     flags = [tr("Bumping on") if st.get("collide") else tr("No bumping"), tr("Boost on") if st.get("boost") else tr("No boost"),
              tr("Damage on") if st.get("damage") else tr("No damage")]
     lay.addWidget(Label("  ·  ".join(flags), 10.5, TEXT_DIM))
@@ -75095,10 +75263,11 @@ def _kart_room_panel(page, lay, link) -> None:
             r.addWidget(dot)
             r.addWidget(Label(str(pl.get("name")) if pl else tr("Empty seat"), 12, TEXT if pl else TEXT_FAINT, bold=bool(pl)), 1)
             lay.addLayout(r)
-        r = hbox(spacing=8)
-        r.addWidget(Label("●", 14, "#F5C04A").fit())
-        r.addWidget(Label(tr("BOT") + " · " + tr(bot_level_name(int(st.get("bot_elo") or 0))), 12, TEXT, bold=True), 1)
-        lay.addLayout(r)
+        for bi, e in enumerate(belos[:3]):
+            r = hbox(spacing=8)
+            r.addWidget(Label("●", 14, KART_BOT_COLS[bi]).fit())
+            r.addWidget(Label(tr("BOT") + " · " + tr(bot_level_name(e)), 12, TEXT, bold=True), 1)
+            lay.addLayout(r)
         row = hbox(spacing=8)
         leave = Button(tr("Close room") if st.get("mine") else tr("Leave room"), "ghost", 38)
         leave.clicked.connect(link.leave)
@@ -75141,10 +75310,15 @@ class KartResults(QWidget):
                          "score": pl.get("score"), "place": pl.get("place"), "paid": pl.get("paid") or 0,
                          "me": pl.get("me"), "gone": pl.get("gone")})
         if st.get("bot"):
-            laps = st.get("bot_laps") or []
-            rows.append({"name": tr("BOT") + " · " + tr(bot_level_name(int(st.get("bot_elo") or 0))), "seat": 3, "bot": True,
-                         "ms": st.get("bot_ms"), "best": min(laps) if laps else None, "blowups": None,
-                         "score": st.get("bot_score"), "place": st.get("bot_place"), "paid": 0, "me": False, "gone": False})
+            elos = [int(e) for e in (st.get("bot_elos") or [])] or [int(st.get("bot_elo") or 0)]
+            xb = list(st.get("extra_bots") or [])
+            for i, e in enumerate(elos[:3]):
+                src = st if i == 0 else (xb[i - 1] if i - 1 < len(xb) else {})
+                laps = (st.get("bot_laps") if i == 0 else src.get("laps")) or []
+                rows.append({"name": tr("BOT") + " · " + tr(bot_level_name(e)), "seat": 3 + i, "bot": True,
+                             "ms": st.get("bot_ms") if i == 0 else src.get("ms"), "best": min(laps) if laps else None, "blowups": None,
+                             "score": st.get("bot_score") if i == 0 else src.get("score"),
+                             "place": st.get("bot_place") if i == 0 else src.get("place"), "paid": 0, "me": False, "gone": False})
         rows.sort(key=lambda r: int(r.get("place") or 99))
         self.rows = rows
         self.rh = S(44 if big else 38)
@@ -76118,14 +76292,20 @@ class KartLink(QObject):
             seats.append({"seat": int(pl["seat"]), "slot": int(pl.get("slot") or 0), "name": pl.get("name")})
             if pl.get("me"):
                 me = int(pl["seat"])
+        bmap = {}
         if st.get("bot"):
-            seats.append({"seat": 3, "slot": int(st.get("bot_slot") or 0), "bot": True, "seed": int(st.get("seed") or 1) % 1000})
+            elos = [int(e) for e in (st.get("bot_elos") or [])] or [int(st.get("bot_elo") or 1000)]
+            xtra = list(st.get("extra_bots") or [])
+            for i, e in enumerate(elos[:3]):
+                slot = int(st.get("bot_slot") or 0) if i == 0 else int((xtra[i - 1] if i - 1 < len(xtra) else {}).get("slot") or 0)
+                seats.append({"seat": 3 + i, "slot": slot, "bot": True, "seed": (int(st.get("seed") or 1) + 7 * i) % 1000})
+                bmap[3 + i] = e
         go_in = float(st.get("go_in") or 7.0)
         go_at = time.monotonic() + go_in - self.rtt / 2
         try:
             view = KartView(int(st.get("track") or 0), int(st.get("laps") or 3), seats, me,
                             bot_seat=3 if st.get("bot") else -1, bot_elo=int(st.get("bot_elo") or 1000),
-                            bot_here=bool(st.get("bot_here")),
+                            bot_here=bool(st.get("bot_here")), bot_elos=bmap,
                             opts={"collide": st.get("collide", True), "boost": st.get("boost", True), "damage": st.get("damage", True)},
                             line_elo=0 if st.get("bot") else int(st.get("bot_elo") or 1000), go_at=go_at)
         except Exception:  # noqa: BLE001
@@ -76145,7 +76325,8 @@ class KartLink(QObject):
         self.win.set_view(view)
         self.win.title.set_text(tr("Karting") + "  ·  " + tr(view.tr.name) + "  ·  " +
                                 tr("{n} laps", n=int(st.get("laps") or 3)) +
-                                (("  ·  " + tr("Bot {n} ({l})", n=int(st.get("bot_elo") or 0), l=tr(bot_level_name(int(st.get("bot_elo") or 0)))))
+                                (("  ·  " + "  ·  ".join(tr("Bot {n} ({l})", n=e, l=tr(bot_level_name(e))) for e in
+                                                        (view.bot_map[b] for b in sorted(view.bot_map))))
                                  if st.get("bot") else
                                  ("  ·  " + tr("Ghost: {name}", name=str(self.ghost.get("name") or "?"))) if self.ghost else
                                  "  ·  " + tr("Ideal line: {l}", l=tr(bot_level_name(int(st.get("bot_elo") or 0))))))
@@ -76210,7 +76391,7 @@ class KartLink(QObject):
                         v.net_feed(int(snap[0]), snap[2:], float(snap[1]))
                     except (TypeError, ValueError, IndexError):
                         pass
-                if d.get("bot_here") and v.bot_seat in v.race.remote:
+                if d.get("bot_here") and any(b in v.race.remote for b in v.bot_map):
                     v.take_bot()
                 for seat in d.get("gone") or []:
                     v.drop_seat(int(seat))
@@ -76241,23 +76422,37 @@ class KartLink(QObject):
 
     def _bot_done(self) -> None:
         v = self.view
-        if v is None or self.sent_bot or v.bot_seat < 0 or v.bot_seat in v.race.remote:
+        if v is None or not v.bot_map:
             return
-        k = v.race.karts[v.bot_seat]
-        if not k.done:
-            return
-        self.sent_bot = True
-        laps = kart_ms_laps(k.laps, k.finish_t)
+        sent = self.__dict__.setdefault("bots_sent", set())
+        for bs in sorted(v.bot_map):
+            if bs in sent or bs in v.race.remote:
+                continue
+            k = v.race.karts[bs]
+            if not k.done:
+                continue
+            sent.add(bs)
+            laps = kart_ms_laps(k.laps, k.finish_t)
 
-        def got(ok: bool, d) -> None:
-            if ok:
-                self.got_state(d)
-            if getattr(self, "dq_wait", False):        # 9.5: you were disqualified: now the bot has its time, you go out
-                self.dq_wait = False
-                self._send_dq()
-        self.ctx.online.ask("rb_kart_finish", {"rid": self.rid, "ms": int(round(k.finish_t * 1000)), "laps": laps,
-                                               "best": min(laps), "blowups": k.blowups, "hits": k.hits,
-                                               "turbos": k.drift_turbos, "prog": k.prog, "is_bot": True}, got)
+            def got(ok: bool, d) -> None:
+                if ok:
+                    self.got_state(d)
+                if getattr(self, "dq_wait", False) and not self._bots_pending():   # 9.5: you were disqualified: every bot has its time, you go out
+                    self.dq_wait = False
+                    self._send_dq()
+            args = {"rid": self.rid, "ms": int(round(k.finish_t * 1000)), "laps": laps, "best": min(laps), "blowups": k.blowups,
+                    "hits": k.hits, "turbos": k.drift_turbos, "prog": k.prog, "is_bot": True}
+            if bs > 3:
+                args["bot_idx"] = bs - 3
+            self.ctx.online.ask("rb_kart_finish", args, got)
+        self.sent_bot = not self._bots_pending()
+
+    def _bots_pending(self) -> bool:
+        v = self.view
+        if v is None:
+            return False
+        sent = self.__dict__.get("bots_sent", set())
+        return any(bs not in v.race.remote and bs not in sent for bs in v.bot_map)
 
     def _finished(self, res: dict) -> None:
         self.my_result = res
@@ -76289,7 +76484,7 @@ class KartLink(QObject):
         self.sent_finish = True
         v = self.view
         # the bot this PC drives is still racing: it finishes first (or the room would end with it on no time)
-        if v.bot_seat >= 0 and v.bot_seat not in v.race.remote and not v.race.karts[v.bot_seat].done and not self.sent_bot:
+        if self._bots_pending():
             self.dq_wait = True
             return
         self._send_dq()
@@ -76341,9 +76536,12 @@ class KartLink(QObject):
         self.close()
         if solo:
             o = kart_opts(self.ctx)
-            self.ctx.econ.call("rb_kart_create", {"size": 1, "track": int(st.get("track") or 0), "laps": 3,
-                                                  "bot_elo": int(st.get("bot_elo") or 1000), "bot": bool(st.get("bot")),
-                                                  "collide": o["collide"], "boost": o["boost"], "damage": o["damage"]},
+            args = {"size": 1, "track": int(st.get("track") or 0), "laps": 3,
+                    "bot_elo": int(st.get("bot_elo") or 1000), "bot": bool(st.get("bot")),
+                    "collide": o["collide"], "boost": o["boost"], "damage": o["damage"]}
+            if len(st.get("bot_elos") or []) > 1:
+                args["bot_elos"] = [int(e) for e in st["bot_elos"]]
+            self.ctx.econ.call("rb_kart_create", args,
                                lambda ok, d: (KartLink.open(self.ctx, d), self.ctx.reload_page("games")) if ok
                                else self.ctx.toast(tr(str(d)), "warn"))
 
@@ -76364,6 +76562,77 @@ class KartLink(QObject):
     def stop(self) -> None:
         self.closed = True
         self.timer.stop()
+
+
+class KartWatch(KartLink):
+    """11.5: the eye. A race on this PC only (nothing is sent, nothing is paid): a bot drives the circuit alone and the
+    camera follows it, so you can learn its lines, its braking and where it drifts. You are not in it."""
+
+    def __init__(self, ctx, track: int, elo: int) -> None:
+        QObject.__init__(self)
+        self.ctx = ctx
+        self.rid = "watch"
+        self.st = {"state": "live", "size": 1, "track": track, "laps": 3, "bot": True, "bot_elo": elo}
+        self.win = None
+        self.view = None
+        self.my_result = None
+        self.sent_finish = self.sent_bot = False
+        self.closed = False
+        self.rtt = 0.0
+        self.over_at = 0.0
+        self.timer = QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start()
+        seats = [{"seat": 3, "slot": 0, "bot": True, "seed": random.randint(1, 999)}, {"seat": 0, "slot": 1, "name": "-"}]
+        view = KartView(track, 3, seats, 0, bot_seat=3, bot_elo=elo, bot_here=True, bot_elos={3: elo},
+                        opts={"collide": False, "boost": True, "damage": False}, go_at=time.monotonic() + KART_COUNT + 0.5)
+        view.watch_only = True
+        view.dq = True                                        # your kart is not there: the camera follows the bot
+        view.kart.hp, view.kart.dead = 0, 1e9
+        view.spectate = 3
+        self.view = view
+        self.show_window()
+        self.win.set_view(view)
+        self.win.title.set_text(tr("Watching a bot") + "  ·  " + tr(view.tr.name) + "  ·  " + tr(bot_level_name(elo)) + f" ({elo})")
+        QTimer.singleShot(0, self._prepare)
+
+    def racing(self) -> bool:
+        return self.view is not None and not self.view.race.karts[3].done
+
+    def got_state(self, st) -> None:
+        pass
+
+    def _tick(self) -> None:
+        v = self.view
+        if self.closed or v is None:
+            return
+        if v.race.karts[3].done:
+            self.over_at = self.over_at or time.monotonic()
+            if time.monotonic() - self.over_at > 7.0:
+                self.close()
+
+    def leave(self) -> None:
+        self.close()
+
+    def window_closed(self, w) -> None:
+        if self.win is w:
+            self.win = None
+            self.close()
+
+    def again(self) -> None:
+        self.close()
+
+
+def kart_watch(ctx, track: int, elo: int) -> None:
+    """Open the eye on a bot of this level on this circuit."""
+    old = getattr(ctx, "kart_link", None)
+    if old is not None and old.alive() and not isinstance(old, KartWatch):
+        return ctx.toast(tr("Finish or leave your room first"), "warn")
+    if old is not None:
+        old.stop()
+    link = KartWatch(ctx, int(track), int(elo))
+    ctx.kart_link = link
 
 
 def kart_ms_laps(laps: list, total: float) -> list:
@@ -81931,7 +82200,7 @@ class RankCard(QWidget):
         super().__init__()
         self.info = info or {}
         self.rk = rank_info(int(self.info.get("mmr") or 0))
-        self.setFixedSize(width, S(150))
+        self.setFixedSize(width, S(158))
         self._t = None
         if self.rk["rank"] == 3:                             # Rubenite shines
             self._t = QTimer(self)
@@ -81959,16 +82228,19 @@ class RankCard(QWidget):
         w = r.width() - S(154)
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
         p.setPen(QColor(TEXT_FAINT))
-        p.drawText(QRectF(x, r.top() + S(12), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR RANK"))
-        p.setFont(font(24, QFont.Weight.Black))
+        p.drawText(QRectF(x, r.top() + S(10), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR RANK"))
+        p.setFont(font(18, QFont.Weight.Black))
         p.setPen(col)
-        p.drawText(QRectF(x, r.top() + S(28), w, S(36)), int(Qt.AlignmentFlag.AlignVCenter), tr(rk["label"]))
-        p.setFont(font(12, QFont.Weight.Bold))
+        p.drawText(QRectF(x, r.top() + S(26), w, S(28)), int(Qt.AlignmentFlag.AlignVCenter), tr(rk["label"]))
+        # 11.4: the rating is the big number
+        p.setFont(font(40, QFont.Weight.Black))
         p.setPen(QColor(TEXT))
-        p.drawText(QRectF(x, r.top() + S(64), w, S(20)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Rating {n}", n=coins_text(int(rk["mmr"]))))
-        # the way to the next rank
-        bar = QRectF(x, r.top() + S(92), w, S(8))
+        p.drawText(QRectF(x, r.top() + S(50), w, S(54)), int(Qt.AlignmentFlag.AlignVCenter), coins_text(int(rk["mmr"])))
+        num_w = p.fontMetrics().horizontalAdvance(coins_text(int(rk["mmr"])))
+        p.setFont(font(11, QFont.Weight.Black, 1.6))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(x + num_w + S(8), r.top() + S(70), w - num_w - S(8), S(20)), int(Qt.AlignmentFlag.AlignVCenter), tr("MMR"))
+        bar = QRectF(x, r.top() + S(110), w, S(8))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(alpha("#FFFFFF", 0.10))
         p.drawRoundedRect(bar, S(4), S(4))
@@ -81979,12 +82251,107 @@ class RankCard(QWidget):
         i = rk["index"]
         nxt = tr("Next rank: {r}, at rating {n}", r=tr(rank_name(i + 1)), n=coins_text(RANK_FLOORS[i + 1])) if i + 1 < len(RANK_LIST) \
             else tr("The top rank. Your rating keeps going.")
-        p.drawText(QRectF(x, r.top() + S(102), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), nxt)
+        p.drawText(QRectF(x, r.top() + S(120), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), nxt)
+        # wins and losses: small, at the very bottom
         wins, losses, st = int(self.info.get("wins") or 0), int(self.info.get("losses") or 0), int(self.info.get("streak") or 0)
         line = tr("{w} wins · {l} losses", w=wins, l=losses)
         if abs(st) >= 2:
             line += "  ·  " + (tr("{n} wins in a row", n=st) if st > 0 else tr("{n} losses in a row", n=-st))
-        p.drawText(QRectF(x, r.top() + S(120), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), line)
+        p.setFont(font(8.5, QFont.Weight.Normal))
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(r.left() + S(14), r.bottom() - S(18), r.width() - S(28), S(14)),
+                   int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), line)
+
+
+def paint_hoops_scene(p: QPainter, r: QRectF, t: float) -> None:
+    """11.4: a basketball court from above for the Ranked banner: wooden floor, lines, the hoop, a ball and four players."""
+    p.save()
+    p.setClipRect(r)
+    g = QLinearGradient(r.topLeft(), r.bottomRight())
+    g.setColorAt(0, QColor("#C98A4B"))
+    g.setColorAt(1, QColor("#8E5A2C"))
+    p.fillRect(r, g)
+    p.setPen(QPen(QColor(0, 0, 0, 28), 1))
+    y = r.top()
+    while y < r.bottom():                                        # floor boards
+        p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+        y += S(9)
+    line = QPen(QColor(255, 255, 255, 215), S(2))
+    p.setPen(line)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    cx = r.right() - S(8)
+    cy = r.center().y()
+    key = QRectF(cx - S(86), cy - S(30), S(86), S(60))           # the key and its circle
+    p.setBrush(QColor(200, 40, 60, 70))
+    p.drawRect(key)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(key.left() - S(28), cy - S(28), S(56), S(56)), -90 * 16, 180 * 16)
+    p.drawArc(QRectF(cx - S(150), cy - S(70), S(140), S(140)), 90 * 16, 180 * 16)   # three-point line
+    p.drawLine(QPointF(cx - S(80), r.top()), QPointF(cx - S(80), r.top() + S(4)))
+    p.drawEllipse(QPointF(r.left() + S(2), cy), S(34), S(34))     # the centre circle
+    p.setPen(QPen(QColor("#FF6B3D"), S(3)))                      # the hoop
+    p.drawLine(QPointF(cx + S(2), cy - S(12)), QPointF(cx + S(2), cy + S(12)))
+    p.setBrush(QColor("#FF6B3D"))
+    p.drawEllipse(QPointF(cx - S(6), cy), S(6), S(6))
+    # players: a blue pair and a red pair, from above
+    for (px, py, c) in ((0.40, 0.30, "#3DA5FF"), (0.52, 0.72, "#3DA5FF"), (0.62, 0.38, "#FF3D6E"), (0.70, 0.66, "#FF3D6E")):
+        x = r.left() + r.width() * px + math.sin(t * 1.3 + px * 9) * S(3)
+        y_ = r.top() + r.height() * py + math.cos(t * 1.1 + py * 7) * S(3)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 70))
+        p.drawEllipse(QPointF(x + S(2), y_ + S(3)), S(9), S(7))
+        p.setBrush(QColor(c))
+        p.drawEllipse(QPointF(x, y_), S(8), S(8))
+        p.setBrush(QColor("#F2C9A0"))
+        p.drawEllipse(QPointF(x + S(1), y_ - S(1)), S(4), S(4))
+    bx = r.left() + r.width() * 0.56
+    by = r.top() + r.height() * 0.5 + math.sin(t * 3) * S(5)
+    p.setBrush(QColor("#E8742A"))
+    p.setPen(QPen(QColor("#4A2008"), S(1.2)))
+    p.drawEllipse(QPointF(bx, by), S(7), S(7))
+    p.drawLine(QPointF(bx - S(7), by), QPointF(bx + S(7), by))
+    p.drawLine(QPointF(bx, by - S(7)), QPointF(bx, by + S(7)))
+    p.restore()
+
+
+def paint_kart_scene(p: QPainter, r: QRectF, t: float) -> None:
+    """11.4: a racing scene for the Karting ranked banner: tarmac, kerbs, a chequered start and two karts."""
+    p.save()
+    p.setClipRect(r)
+    p.fillRect(r, QColor("#2D3138"))
+    p.setPen(Qt.PenStyle.NoPen)
+    for k in range(0, int(r.width()) + S(40), S(28)):             # red and white kerbs along both edges
+        c = QColor("#E0302E") if (k // S(28)) % 2 == 0 else QColor("#F4F4F4")
+        p.setBrush(c)
+        p.drawRect(QRectF(r.left() + k - (t * 30) % S(56), r.top(), S(28), S(7)))
+        p.drawRect(QRectF(r.left() + k - (t * 30) % S(56), r.bottom() - S(7), S(28), S(7)))
+    p.setPen(QPen(QColor(255, 255, 255, 120), S(2), Qt.PenStyle.CustomDashLine))
+    pen = p.pen()
+    pen.setDashPattern([6, 6])
+    p.setPen(pen)
+    p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
+    p.setPen(Qt.PenStyle.NoPen)
+    sq = S(9)
+    x0 = r.right() - S(70)
+    for i in range(2):                                           # the chequered line
+        for j in range(int(r.height() // sq) + 1):
+            p.setBrush(QColor("#FFFFFF") if (i + j) % 2 == 0 else QColor("#111111"))
+            p.drawRect(QRectF(x0 + i * sq, r.top() + j * sq, sq, sq))
+    for (px, py, c) in ((0.45, 0.32, "#FF3D6E"), (0.34, 0.68, "#3DA5FF")):
+        x = r.left() + r.width() * px + math.sin(t * 1.5 + px * 9) * S(6)
+        y_ = r.top() + r.height() * py
+        p.setBrush(QColor(0, 0, 0, 80))
+        p.drawRoundedRect(QRectF(x - S(14) + S(2), y_ - S(7) + S(3), S(30), S(15)), S(5), S(5))
+        p.setBrush(QColor(c))
+        p.drawRoundedRect(QRectF(x - S(14), y_ - S(7), S(30), S(15)), S(5), S(5))
+        p.setBrush(QColor("#1A1A1A"))
+        p.drawRect(QRectF(x - S(11), y_ - S(9), S(6), S(4)))
+        p.drawRect(QRectF(x - S(11), y_ + S(6), S(6), S(4)))
+        p.drawRect(QRectF(x + S(6), y_ - S(9), S(6), S(4)))
+        p.drawRect(QRectF(x + S(6), y_ + S(6), S(6), S(4)))
+        p.setBrush(QColor("#F2C9A0"))
+        p.drawEllipse(QPointF(x + S(2), y_), S(4), S(4))
+    p.restore()
 
 
 class RankedBanner(QWidget):
@@ -81996,6 +82363,9 @@ class RankedBanner(QWidget):
         self.setFixedHeight(S(92))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._hover = False
+        self._anim = QTimer(self)
+        self._anim.setInterval(60)
+        self._anim.timeout.connect(self.update)
 
     def enterEvent(self, _e) -> None:
         self._hover = True
@@ -82010,26 +82380,126 @@ class RankedBanner(QWidget):
             sfx.play("pick")
             self.on_click()
 
+    def showEvent(self, _e) -> None:
+        self._anim.start()
+
+    def hideEvent(self, _e) -> None:
+        self._anim.stop()
+
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         rk = rank_info(int(ranked_cached(self.ctx).get("mmr") or 0))
         col = QColor(rk["colour"])
-        paint_surface(p, r, S(16), 0.08, 0.05 if self._hover else 0.0, edge=alpha(col, 0.6 if self._hover else 0.35))
+        clip = QPainterPath()
+        clip.addRoundedRect(r, S(16), S(16))
+        p.save()
+        p.setClipPath(clip)
+        paint_hoops_scene(p, r, time.monotonic())
+        fade = QLinearGradient(r.topLeft(), r.topRight())           # the text sits on a dark fade over the court
+        fade.setColorAt(0, QColor(10, 12, 18, 235))
+        fade.setColorAt(0.55, QColor(10, 12, 18, 170))
+        fade.setColorAt(1, QColor(10, 12, 18, 20))
+        p.fillRect(r, fade)
+        if self._hover:
+            p.fillRect(r, QColor(255, 255, 255, 18))
+        p.restore()
+        p.setPen(QPen(alpha(col, 0.8 if self._hover else 0.5), S(1.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(16), S(16))
         rank_draw_emblem(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), rk["rank"], rk["tier"], 0, 0.0, glow=False)
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
-        p.setPen(QColor(TEXT_FAINT))
+        p.setPen(QColor("#FFD9A8"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("RANKED"))
+                   tr("RANKED  ·  HOOPS"))
         p.setFont(font(17, QFont.Weight.Black))
-        p.setPen(col)
+        p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Hoops") + "  ·  " + tr(rk["label"]))
+                   tr(rk["label"]) + "  ·  " + coins_text(int(rk["mmr"])))
         p.setFont(font(10.5, QFont.Weight.DemiBold))
-        p.setPen(QColor(TEXT_DIM))
+        p.setPen(QColor(235, 235, 240, 220))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
                    tr("Climb the ladder against bot teams"))
+
+
+class KartRankedBanner(QWidget):
+    """11.4: Karting ranked is not out yet: the same kind of banner, a racing scene, locked. Hovering says COMING SOON
+    and nothing can be clicked."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(S(92))
+        self.setCursor(Qt.CursorShape.ForbiddenCursor)
+        self._hover = 0.0
+        self._want = 0.0
+        self._anim = QTimer(self)
+        self._anim.setInterval(40)
+        self._anim.timeout.connect(self._step)
+
+    def showEvent(self, _e) -> None:
+        self._anim.start()
+
+    def hideEvent(self, _e) -> None:
+        self._anim.stop()
+
+    def enterEvent(self, _e) -> None:
+        self._want = 1.0
+
+    def leaveEvent(self, _e) -> None:
+        self._want = 0.0
+
+    def _step(self) -> None:
+        self._hover += (self._want - self._hover) * 0.25
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()                                              # locked: a click does nothing
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        clip = QPainterPath()
+        clip.addRoundedRect(r, S(16), S(16))
+        p.save()
+        p.setClipPath(clip)
+        paint_kart_scene(p, r, time.monotonic())
+        fade = QLinearGradient(r.topLeft(), r.topRight())
+        fade.setColorAt(0, QColor(10, 12, 18, 235))
+        fade.setColorAt(0.55, QColor(10, 12, 18, 170))
+        fade.setColorAt(1, QColor(10, 12, 18, 20))
+        p.fillRect(r, fade)
+        h = self._hover
+        if h > 0.01:                                            # hovering: greyed out, a lock and COMING SOON
+            p.fillRect(r, QColor(20, 22, 28, int(215 * h)))
+        p.restore()
+        p.setPen(QPen(QColor(255, 255, 255, 60), S(1.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(16), S(16))
+        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+        p.setPen(QColor(255, 200, 120, int(255 * (1 - h))))
+        p.drawText(QRectF(r.left() + S(16), r.top() + S(12), r.width() - S(32), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("RANKED  ·  KARTING"))
+        p.setFont(font(17, QFont.Weight.Black))
+        p.setPen(QColor(255, 255, 255, int(255 * (1 - h))))
+        p.drawText(QRectF(r.left() + S(16), r.top() + S(30), r.width() - S(32), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Race for a rank"))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(235, 235, 240, int(220 * (1 - h))))
+        p.drawText(QRectF(r.left() + S(16), r.top() + S(60), r.width() - S(32), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Ranked races are on their way"))
+        if h > 0.02:
+            p.save()
+            p.setOpacity(h)
+            p.translate(r.center().x(), r.center().y() - S(14))
+            p.scale(S(26) / 20, S(26) / 20)
+            draw_icon(p, "lock", QColor("#FFC98A"))
+            p.restore()
+            p.setFont(font(14, QFont.Weight.Black, 2.0))
+            p.setPen(QColor(255, 220, 170, int(255 * h)))
+            p.drawText(QRectF(r.left(), r.center().y() + S(2), r.width(), S(22)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("COMING SOON"))
 
 
 class RankLadder(QWidget):
@@ -82936,3 +83406,5 @@ FR.update({'{name} left: a bot plays for them': '{name} est parti : un bot joue 
 FR.update({'NEW: Hoops online. Play a friend or anyone online: 1 v 1 with a bot team-mate each, or the two of you together against two bots. Make a room or join one in Hoops': 'NOUVEAU : Hoops en ligne. Joue contre un ami ou n’importe qui en ligne : 1 contre 1 avec chacun un coéquipier bot, ou tous les deux ensemble contre deux bots. Crée un salon ou rejoins-en un dans Hoops', 'Hoops: the DUNK. Near the hoop press E, then E, R, C and X as each ring closes. Three in time is a MONSTER DUNK nobody can block, and bots dunk and block too': 'Hoops : le DUNK. Près du panier appuie sur E, puis E, R, C et X quand chaque anneau se referme. Les trois à temps, c’est un MONSTER DUNK que personne ne peut contrer, et les bots dunkent et contrent aussi', 'Hoops: running into a wall with the ball no longer stops the bots from rushing you': 'Hoops : foncer dans un mur avec la balle n’empêche plus les bots de te presser', 'A fresh start for everyone: coins, items, cases, levels and records start again from zero, with the starter pack': 'Un nouveau départ pour tout le monde : pièces, objets, caisses, niveaux et records repartent de zéro, avec le pack de départ'})   # 10.0 news
 FR.update({'Changed your mind? While shooting, right click calls the shot off. While charging a pass, left click calls it off. A charged pass goes by itself after a moment, and the shot meter never waits for ever.': 'Changé d’avis ? Pendant un tir, clic droit l’annule. Pendant que tu charges une passe, clic gauche l’annule. Une passe chargée part toute seule après un instant, et la jauge de tir n’attend jamais indéfiniment.', 'Keep the ball moving: stand still with it, or charge a pass too long, and a defender can smack it out of your hands. The longer you wait, the more likely.': 'Fais vivre le ballon : reste immobile avec, ou charge une passe trop longtemps, et un défenseur peut te l’arracher des mains. Plus tu attends, plus c’est probable.', "Knocked loose! Don't hold the ball still": 'Ballon arraché ! Ne reste pas immobile avec', 'Shot called off': 'Tir annulé', 'call it off': 'annuler'})   # 10.0.1: cancel a shot or pass, the smack
 FR.update({'Updates arrive again: the app was told it was up to date and never saw 9.5 or 10.0': 'Les mises à jour arrivent à nouveau : l’appli croyait être à jour et n’a jamais vu la 9.5 ni la 10.0', 'Hoops: hold the ball still too long and a defender can knock it out of your hands': 'Hoops : garde le ballon immobile trop longtemps et un défenseur peut te l’arracher des mains', 'Hoops: changed your mind? Right click calls a shot off, left click calls a pass off, and a charged pass goes by itself after a moment': 'Hoops : changé d’avis ? Clic droit annule un tir, clic gauche annule une passe, et une passe chargée part toute seule après un instant', 'Hoops: Professional (NBA) bots make every clean shot: only a block stops them': 'Hoops : les bots Professionnels (NBA) marquent chaque tir propre : seul un contre les arrête', 'Home: a small music player under the live game, with play, skip and volume': 'Accueil : un petit lecteur de musique sous le jeu en direct, avec lecture, morceau suivant et volume', 'Leaving Karting or Hoops brings Rubenium straight back to the front': 'Quitter le Karting ou Hoops ramène Rubenium au premier plan'})   # 10.0.1 news
+FR.update({'RANKED  ·  HOOPS': 'CLASSÉ  ·  HOOPS', 'RANKED  ·  KARTING': 'CLASSÉ  ·  KARTING', 'Race for a rank': 'Course pour un rang', 'Ranked races are on their way': 'Les courses classées arrivent', 'COMING SOON': 'BIENTÔT', 'MMR': 'MMR', '3 circuits, 3 laps, up to 4 karts: you, other players and bots. After the race everyone gets a score out of 100%.': '3 circuits, 3 tours, jusqu’à 4 karts : toi, d’autres joueurs et des bots. Après la course, chacun reçoit un score sur 100 %.', 'Your race': 'Ta course', 'You': 'Toi', 'Another player (waits in a room)': 'Un autre joueur (attend dans un salon)', 'Empty': 'Vide', 'Bot': 'Bot', 'Player': 'Joueur', 'Remove': 'Retirer', "You against {n} bot(s). Use ‹ › to change a bot's level.": 'Toi contre {n} bot(s). Utilise ‹ › pour changer le niveau d’un bot.', 'The race starts when every seat is taken, or when you start it. Players find your room in Open rooms.': 'La course démarre quand toutes les places sont prises, ou quand tu la lances. Les joueurs trouvent ton salon dans Salons ouverts.', 'Alone on the track: a coloured racing line shows the way. Add a bot or a player above.': 'Seul sur la piste : une trajectoire colorée montre le chemin. Ajoute un bot ou un joueur ci-dessus.', 'Racing line level': 'Niveau de la trajectoire', 'Bumping': 'Contacts', 'Boost': 'Boost', 'Damage': 'Dégâts', 'Open the room': 'Ouvrir le salon', 'More than one bot needs the latest server update': 'Plus d’un bot demande la dernière mise à jour du serveur', '{n} bot(s)': '{n} bot(s)', 'Watching a bot': 'Tu regardes un bot', 'Finish or leave your room first': 'Termine ou quitte d’abord ton salon', 'Watch this bot drive this circuit (you are not in the race)': 'Regarde ce bot rouler sur ce circuit (tu n’es pas dans la course)', "The 10 fastest races of each circuit (every race is 3 laps), with the bots' times between them.": 'Les 10 courses les plus rapides de chaque circuit (3 tours), avec les temps des bots entre eux.'})   # 11.5: karting lobbies, the eye, ranked banners
+FR.update({'Karting: lobbies of up to 4 karts. Press + to add bots or players: 2 players with 2 bots, 3 bots against you, 3 players and a bot... (more than one bot needs the server update)': 'Karting : des salons jusqu’à 4 karts. Appuie sur + pour ajouter des bots ou des joueurs : 2 joueurs avec 2 bots, 3 bots contre toi, 3 joueurs et un bot... (plus d’un bot demande la mise à jour du serveur)', 'Karting: a cleaner menu, with one place for your lobby, the rules on one line and one big Start button': 'Karting : un menu plus clair, avec un seul endroit pour ton salon, les règles sur une ligne et un gros bouton Démarrer', 'Karting: the eye on the Fastest times list lets you watch a bot drive a circuit and learn how it races (you are not in the race)': 'Karting : l’œil dans les temps les plus rapides te laisse regarder un bot rouler sur un circuit pour apprendre comment il pilote (tu n’es pas dans la course)', 'Karting: a new snowy circuit, Frostbite Pass, with falling snow, pines, snowmen and ice (same line, so every bot time still holds)': 'Karting : un nouveau circuit enneigé, Col du Givre, avec neige qui tombe, sapins, bonshommes de neige et glace (même tracé, donc tous les temps des bots restent valables)', 'Karting Ranked button with its own look, locked for now: COMING SOON': 'Bouton Karting classé avec son propre décor, verrouillé pour l’instant : BIENTÔT', 'Hoops ranked slide has a real basketball scene (court, hoop, players, ball)': 'La bannière Hoops classé a un vrai décor de basket (terrain, panier, joueurs, ballon)', 'Ranked tab: your MMR is big, wins and losses are tiny at the bottom': 'Onglet Classé : ton MMR est en grand, victoires et défaites sont petites en bas'})   # 11.5 news
