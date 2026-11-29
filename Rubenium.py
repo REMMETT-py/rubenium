@@ -3236,6 +3236,11 @@ ERRORS = {"rb_not_enough": "Not enough coins", "rb_need_base": "Buy the base ani
           "rb_not_your_turn": "Not your turn", "rb_lockdown": "Rubenium is in lockdown for a moment: everything is safe",
           "rb_feature_locked": "This is switched off for a moment", "rb_level_needed": "Unlocks at a higher level",
           "rb_feature_gone": "This is not in Rubenium any more"}
+ERRORS.update({"rb_ranked_open": "Your last ranked race is not over: finish it or leave it first",   # 11.10
+               "rb_ranked_closed": "That ranked race is already over",
+               "rb_bad_time": "That race time was not accepted", "rb_glitch": "That race result was not accepted",
+               "rb_bad_choice": "The server could not pick the race: try again",
+               "rb_unranked": "Play your 3 placement games first"})
 
 
 def server_missing(data) -> bool:
@@ -12969,6 +12974,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.10', [
+        "Ranked karting is open: you race two bots on a random circuit, 3 laps, a slower one and a faster one, and climb the same ranks as Hoops. Your rating shows one decimal.",
+        "Ranked karting: 3 placement games first, checkpoints at Challenger 1 and Master 1 (none between Master and Rubenite, which has no top), and leaving a race is an instant loss",
+        "Karting: the World Champion is at 3000 rating now (it was 5000), with the same skill, and six new bots: Novice, Club Racer, Veteran, Ace, Virtuoso and Grand Prix",
+        "Podiums: after a ranked karting race or a ranked Hoops game, a podium with gold, silver and bronze stalls shows your rating change",
+        "Reward Badges (was Levels): show one badge on your profile: your XP level, your karting rank or your Hoops rank. Karting ranks look different from Hoops ranks",
+        "Admin (Dev tab): karting rating (exact, with decimals), placements, wins and losses",
+    ]),
     ('11.9', [
         'Ranked Hoops: new players start UNRANKED with a grey ? badge and play 3 placement games. In those games your rating moves a lot, by how you actually play: points, shots and misses, assists, steals, blocks, rebounds, turnovers and the score',
         'Hoops: your bot team-mate now plays one level above the team you face',
@@ -30211,7 +30224,7 @@ def build_inventory(page, lay) -> None:
     tab = 8 if raw == "levels" else int(raw or 0)
     ctx.inv_tab = tab
     picker = GamePicker([tr("All"), tr("Badges"), tr("Balls"), tr("Lines"), tr("Fonts"), tr("Themes"), tr("Profile"),
-                         tr("Animations"), tr("Levels")], tab)
+                         tr("Animations"), tr("Reward Badges")], tab)
 
     def switch(i: int) -> None:
         ctx.inv_tab, ctx.inv_pick = i, ""
@@ -40401,6 +40414,9 @@ class GamesPage(Page):
             if sub == "ranked":                                      # 11.0: the Ranked area
                 build_ranked(self, lay)
                 return
+            if sub == "kart_ranked":                                 # 11.10: ranked karting
+                build_kart_ranked(self, lay)
+                return
             if sub == "kart":                                        # 9.2: Karting
                 build_kart(self, lay)
                 return
@@ -40444,7 +40460,8 @@ class GamesPage(Page):
         if getattr(self.ctx, "casino_door_auto", False):       # 9.5: from the Casino tile on Home: the doors open
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
-        lay.addWidget(RankedHub(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games")))     # 11.7
+        lay.addWidget(RankedHub(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games"),       # 11.7
+                                lambda: open_games_part(self.ctx, "kart_ranked", back="games")))           # 11.10
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
@@ -44727,15 +44744,26 @@ class ProfileCard(QWidget):
             pass
             paint_tag(p, nx, top.bottom() - S(17), eq["tag"], now, 9)
         lv = prof.get("level")                              # 4.0: their level badge, on the banner
-        if isinstance(lv, dict):
+        show = prof.get("show") if isinstance(prof.get("show"), dict) else {}     # 11.10: the one badge they show
+        kind = str(show.get("kind") or "xp")
+        if isinstance(lv, dict) or kind != "xp":
             pass
-            n = int(lv.get("level") or 0)
+            n = int((lv or {}).get("level") or 0)
             c = QPointF(top.right() - S(30), top.top() + S(30))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(0, 0, 0, 110))
             p.drawEllipse(c, S(24), S(24))
-            paint_level_badge(p, c, S(38), int(lv.get("badge") or 0), now)
-            text = tr("Level {n}", n=n)
+            if kind == "karting":
+                rk = kart_rank_info(float(show.get("mmr") or 0))
+                kart_rank_draw_emblem(p, QRectF(c.x() - S(22), c.y() - S(22), S(44), S(44)), rk["rank"], rk["tier"], now, glow=False)
+                text = tr(rk["label"])
+            elif kind == "hoops":
+                rk = rank_info(float(show.get("mmr") or 0))
+                rank_draw_emblem(p, QRectF(c.x() - S(22), c.y() - S(22), S(44), S(44)), rk["rank"], rk["tier"], 0, now, glow=False)
+                text = tr(rk["label"])
+            else:
+                paint_level_badge(p, c, S(38), int((lv or {}).get("badge") or 0), now)
+                text = tr("Level {n}", n=n)
             p.setFont(font(9, QFont.Weight.ExtraBold))
             tw = p.fontMetrics().horizontalAdvance(text) + S(12)
             pill = QRectF(c.x() - tw / 2, c.y() + S(20), tw, S(15))
@@ -45901,6 +45929,31 @@ class AdminPage(Page):
                 self.do("rb_admin_dev", {"what": what, "val": max(0, min(n, 3) if what == "placements" else n)}, f"{what}: {n}", after=lambda: load_ranked(self.ctx))
             wb.clicked.connect(lambda _=False, label=label, wsave=wsave: FormDialog(self.ctx, label, [("n", "0 or more", "")], "Set", wsave))
             lay.addWidget(wb)
+        # 11.10: your karting ranked rating, placements, wins and losses (the same kind of rows as Hoops)
+        lay.addWidget(heading("Karting ranked"))
+        for what, label, hint in (("kmmr", "Karting rating (MMR, exact)", "Rating, e.g. 1500.5"),
+                                  ("kplacements", "Karting placement games done (0-3)", "0 to 3"),
+                                  ("kwins", "Karting ranked wins", "0 or more"),
+                                  ("klosses", "Karting ranked losses", "0 or more")):
+            kb = Button(label, "ghost", 34)
+
+            def ksave(v, dlg, what=what, label=label) -> None:
+                txt = str(v["n"]).replace(" ", "").replace(",", ".")
+                try:
+                    n = float(txt) if what == "kmmr" else int(txt)
+                except ValueError:
+                    return dlg.say("A number, e.g. 1500.5" if what == "kmmr" else "Whole numbers")
+                if n != n or n in (float("inf"), float("-inf")):          # not a number
+                    return dlg.say("A number, e.g. 1500.5")
+                dlg.close()
+                if what == "kmmr":                                        # 11.10: the rating is exact to 4 places
+                    n = round(max(0.0, n), 4)
+                    self.do("rb_admin_kart_mmr", {"val": n}, f"{label}: {n:g}", after=lambda: load_kart_ranked(self.ctx))
+                    return
+                n = max(0, min(n, 3)) if what == "kplacements" else max(0, n)
+                self.do("rb_admin_dev", {"what": what, "val": n}, f"{label}: {n}", after=lambda: load_kart_ranked(self.ctx))
+            kb.clicked.connect(lambda _=False, label=label, hint=hint, ksave=ksave: FormDialog(self.ctx, label, [("n", hint, "")], "Set", ksave))
+            lay.addWidget(kb)
         # 11.4: Wave Rush cheats, one at a time (only for admins; never shown to anyone else)
         lay.addWidget(heading("Wave Rush cheats"))
         cur_c = wave_cheat(self.ctx)
@@ -57161,9 +57214,18 @@ HELP = {
         "Leaving a ranked match, or being away from the keyboard, counts as a loss."], [
         "Ranked matches pay coins like a normal Hoops match against the same team, with the usual daily limit.",
         "The ladder shows the best ten players by rating."]),
+    "kart_ranked": ("Ranked karting", [
+        "Each ranked race is you against two bots on a random circuit, 3 laps: one slower than you and one faster. "
+        "The server picks the bots from your rating. Beat both to climb; the closer your time gets to the World Champion's, "
+        "the more rating you win.",
+        "Your rating is shown with one decimal. Ranks go from Rookie to Rubenite, with checkpoints at Challenger 1 and Master 1. "
+        "Once you reach a checkpoint you cannot fall below it. Rubenite has no top."], [
+        "You play 3 placement games first. Your rating moves a lot in them.",
+        "Leaving a race counts as a loss at once, and a race never restarts. A race you never finish counts as a loss."], [
+        "The podium after each race shows your place and your rating change under your stall."]),
     "kart": ("Karting", [
-        "Race 1 to 3 players and always one bot over 3 laps. The bots go from Rookie up to the World Champion. There is no "
-        "ranked mode: the leaderboards and the fastest times of each circuit are the competition. Up, left, down, right: "
+        "Race 1 to 3 players and always one bot over 3 laps. The bots go from Rookie up to the World Champion (3000). Ranked karting is on the Ranked card: "
+        "you race two bots and climb the ranks. The leaderboards and fastest times are the other competition. Up, left, down, right: "
         "W A S D (Z Q S D in French) or the arrows.",
         "Shift boosts while the bar lasts. It refills slowly once you have not boosted for 2 seconds, so save it for the long straights.",
         "Space is the handbrake: tap it while turning to start a drift, keep steering through the corner, straighten up for a mini "
@@ -61217,8 +61279,10 @@ def open_coupon(ctx, instance: str, item: str) -> None:
 
 # ================================================================ Inventory > Levels
 def build_levels(page, lay) -> None:
-    """Your level, how XP comes, every level badge: pick the one your profile shows."""
+    """Your level, how XP comes, every level badge: pick the one your profile shows. 11.10: the tab is Reward Badges,
+    and it starts with the one badge your profile shows (XP level, karting rank or Hoops rank)."""
     ctx = page.ctx
+    build_show_badge(page, lay)
     x = ctx.econ.xp
     lvl = int(x.get("level") or 0)
     lay.addWidget(XPBar(ctx))
@@ -73113,8 +73177,9 @@ def slipstream(k, others, dt):
 WC_CORNER, WC_PW, WC_GP = 1.9, 1.2, 2.12
 WC_GROW, WC_GROW_MAX = 0.0003, 0.03
 WC_LAUNCH, WC_TURBO = 1.2, 1.6
-BOT_LEVELS = [(100, "Rookie"), (500, "Amateur"), (1000, "Racer"), (1500, "Expert"), (2000, "Elite"), (2500, "Professional"),
-              (5000, "World Champion")]                                   # 11.0: World Champion
+BOT_LEVELS = [(100, "Rookie"), (300, "Novice"), (500, "Amateur"), (750, "Club Racer"), (1000, "Racer"), (1250, "Veteran"),
+              (1500, "Expert"), (1750, "Ace"), (2000, "Elite"), (2250, "Virtuoso"), (2500, "Professional"),
+              (2750, "Grand Prix"), (3000, "World Champion")]             # 11.10: World Champion is 3000 (same skill); 6 new levels
 KART_ELOS = [e for e, _n in BOT_LEVELS]                                   # 11.0: the only levels you can pick
 #            elo    pace   wobble react  brake_late mistakes drift  boost  avoid  start  corner look0 lookk  gain  damp  pw    gp
 _BOT_TABLE = [(100, 0.675, 13.0, 0.16, 0.12, 0.014, 0.35, 0.75, 0.55, 0.32, 0.43, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
@@ -73123,7 +73188,7 @@ _BOT_TABLE = [(100, 0.675, 13.0, 0.16, 0.12, 0.014, 0.35, 0.75, 0.55, 0.32, 0.43
               (1500, 1.0, 0.0, 0.0, 0.0, 0.0, 1.00, 1.00, 1.00, 0.0, 1.0, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
               (2000, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.218, 34.8, 0.384, 8.0, 0.288, 1.04, 1.15),
               (2500, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35),
-              (5000, 1.0, 0.0, 0.0, 0.00, 0.0, 1.00, 1.00, 1.00, 0.0, WC_CORNER, 34.8, 0.384, 8.0, 0.288, WC_PW, WC_GP)]
+              (3000, 1.0, 0.0, 0.0, 0.00, 0.0, 1.00, 1.00, 1.00, 0.0, WC_CORNER, 34.8, 0.384, 8.0, 0.288, WC_PW, WC_GP)]
 _BOT_KEYS = ("elo", "pace", "wobble", "react", "late", "mistakes", "drift", "boost", "avoid", "start", "corner",
              "look0", "lookk", "gain", "damp", "pw", "gp")
 
@@ -73138,7 +73203,7 @@ def bot_level_name(elo):
 
 
 def bot_params(elo):
-    elo = clamp(float(elo), 100.0, 5000.0)
+    elo = clamp(float(elo), 100.0, 3000.0)
     rows = _BOT_TABLE
     for a, b in zip(rows, rows[1:]):
         if elo <= b[0]:
@@ -73157,7 +73222,7 @@ class KartBot:
         self.k, self.tr, self.elo = kart, track, int(elo)
         self.p = bot_params(elo)
         kart.pw, kart.gp = self.p["pw"], self.p["gp"]
-        self.wc = int(elo) >= 5000                   # 11.0: the World Champion
+        self.wc = int(elo) >= 3000                   # 11.0: the World Champion (11.10: 3000)
         kart.wc = self.wc
         self.pw0 = kart.pw
         self.rng = random.Random(seed * 7919 + int(elo))
@@ -73582,8 +73647,9 @@ KART_THEMES = {
 }
 
 
-BOT_LEVEL_COLS = {"Rookie": "#7BE0A0", "Amateur": "#5EEAD4", "Racer": "#4FC3FF", "Expert": "#9B7BFF",
-                  "Elite": "#FF6FD8", "Professional": "#F5C04A", "World Champion": "#FFFFFF"}      # 11.6: a car colour for each level
+BOT_LEVEL_COLS = {"Rookie": "#7BE0A0", "Novice": "#A6E88A", "Amateur": "#5EEAD4", "Club Racer": "#56D7C8",
+                  "Racer": "#4FC3FF", "Veteran": "#6AA8FF", "Expert": "#9B7BFF", "Ace": "#B38BFF", "Elite": "#FF6FD8",
+                  "Virtuoso": "#FF8FB0", "Professional": "#F5C04A", "Grand Prix": "#FFB347", "World Champion": "#FFFFFF"}      # 11.6: a car colour for each level
 
 
 def bot_col(elo: int) -> str:
@@ -74722,7 +74788,7 @@ class KartView(QWidget):
             label = "" if k.seat == self.me else (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(k.seat))) if bot else str(info.get("name", "?")))
             p.setOpacity(max(0.0, min(1.0, fade)))
             col = kart_col(k.seat, bot, self.elo_of(k.seat))
-            if bot and self.elo_of(k.seat) >= 5000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
+            if bot and self.elo_of(k.seat) >= 3000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
                 hue = (self.T_paint * 0.35) % 1.0
                 col = QColor.fromHsvF(hue, 0.55, 1.0)
                 rg = QRadialGradient(QPointF(k.x, k.y), KART_LEN * 1.25)
@@ -75421,9 +75487,10 @@ def kart_track(i: int):
     return _KART_TRACKS[i]
 
 
-KART_TICKS = [100, 250, 500, 1000, 1500, 2000, 2500]
-KART_BANDS = {"Rookie": "55-60%", "Amateur": "65-70%", "Racer": "80%", "Expert": "99%", "Elite": "100%+",   # 9.5
-              "Professional": "100%+", "World Champion": "100%+"}
+KART_TICKS = [100, 500, 1000, 1500, 2000, 2500, 3000]
+KART_BANDS = {"Rookie": "55-60%", "Novice": "60%", "Amateur": "65-70%", "Club Racer": "65%", "Racer": "80%",   # 9.5
+              "Veteran": "72%", "Expert": "99%", "Ace": "77%", "Elite": "100%+", "Virtuoso": "85%",
+              "Professional": "100%+", "Grand Prix": "91%", "World Champion": "100%+"}   # 11.10: new levels
 
 
 class EloSlider(QWidget):
@@ -75443,7 +75510,7 @@ class EloSlider(QWidget):
         self._drag = False
         self._t = QTimer(self)                               # the World Champion's colours drift slowly
         self._t.setInterval(80)
-        self._t.timeout.connect(lambda: self.update() if self.v >= 5000 else None)
+        self._t.timeout.connect(lambda: self.update() if self.v >= 3000 else None)
         self._t.start()
 
     @staticmethod
@@ -75496,7 +75563,7 @@ class EloSlider(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         name = bot_level_name(self.v)
-        wc = self.v >= 5000
+        wc = self.v >= 3000
         hue = (time.monotonic() * 0.25) % 1.0
         col = QColor.fromHsvF(hue, 0.55, 1.0) if wc else QColor(self.COLS.get(name, "#FFFFFF"))
         p.setFont(font(13, QFont.Weight.Black))
@@ -75670,7 +75737,7 @@ class LevelBar(QWidget):
             p.setBrush(col if on else QColor(255, 255, 255, 40))
             p.drawRoundedRect(QRectF(j * (seg + S(6)), S(3), seg, S(7)), S(3), S(3))
         p.setFont(font(9.5, QFont.Weight.Bold))
-        p.setPen(col if self.elo < 5000 or True else col)
+        p.setPen(col)
         p.drawText(QRectF(0, S(12), w, S(16)), int(Qt.AlignmentFlag.AlignCenter), f"{self.elo} Elo")
         p.end()
 
@@ -75927,9 +75994,14 @@ def build_kart(page, lay) -> None:
 # 9.5: each bot level's best clean 3 lap race on each circuit (measured with the bot driving alone), shown on the
 # time boards beside the players' times
 # 11.0: measured again (3 laps, alone on the circuit, the race code itself), with the World Champion
-KART_BOT_TIMES = {0: {100: 121.91, 500: 115.37, 1000: 108.23, 1500: 96.25, 2000: 87.74, 2500: 82.84, 5000: 72.5},
-                  1: {100: 136.67, 500: 126.02, 1000: 114.42, 1500: 99.6, 2000: 90.35, 2500: 84.57, 5000: 72.5},
-                  2: {100: 144.94, 500: 135.14, 1000: 126.99, 1500: 115.77, 2000: 106.92, 2500: 100.74, 5000: 89.9}}
+# 11.10: measured again for every level (World Champion 3000, six new levels); the 100 to 2500 rows moved a little
+KART_BOT_TIMES = {
+    0: {100: 125.52, 300: 120.83, 500: 116.22, 750: 111.26, 1000: 109.22, 1250: 101.37, 1500: 96.25, 1750: 93.83,
+        2000: 87.74, 2250: 85.13, 2500: 82.84, 2750: 79.87, 3000: 72.54},
+    1: {100: 136.06, 300: 131.22, 500: 124.44, 750: 120.73, 1000: 116.07, 1250: 104.83, 1500: 99.6, 1750: 97.17,
+        2000: 90.35, 2250: 87.11, 2500: 84.58, 2750: 81.13, 3000: 72.52},
+    2: {100: 145.12, 300: 141.5, 500: 135.78, 750: 131.39, 1000: 128.99, 1250: 119.36, 1500: 115.78, 1750: 112.62,
+        2000: 106.93, 2250: 103.31, 2500: 100.74, 2750: 95.53, 3000: 89.87}}
 
 
 def _kart_times_panel(page, hl, o) -> None:
@@ -83282,61 +83354,17 @@ class RankedBanner(QWidget):
                    tr("Placement games {n}/3", n=int(info_.get("placements") or 0)) if unr else tr("Climb the ladder against bot teams"))
 
 
-class KartRankedBanner(QWidget):
-    """11.7: Karting ranked is not out yet: a plain black banner with a ? badge where the rank badge will go. Not clickable."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setFixedHeight(S(92))
-        self.setCursor(Qt.CursorShape.ForbiddenCursor)
-
-    def mousePressEvent(self, e) -> None:
-        e.accept()
-
-    def paintEvent(self, _e) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(6, 6, 8))
-        p.drawRoundedRect(r, S(16), S(16))
-        p.setPen(QPen(QColor(255, 255, 255, 40), S(1.5)))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(r, S(16), S(16))
-        c = QPointF(r.left() + S(45), r.center().y())                     # the ? badge, where the rank badge goes
-        p.setPen(QPen(QColor(120, 120, 130), S(2.5)))
-        p.setBrush(QColor(22, 22, 28))
-        p.drawEllipse(c, S(31), S(31))
-        p.setPen(QPen(QColor(60, 60, 68), S(1.5)))
-        p.drawEllipse(c, S(25), S(25))
-        p.setFont(font(28, QFont.Weight.Black))
-        p.setPen(QColor(150, 150, 160))
-        p.drawText(QRectF(c.x() - S(30), c.y() - S(30), S(60), S(60)), int(Qt.AlignmentFlag.AlignCenter), "?")
-        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
-        p.setPen(QColor(150, 150, 160))
-        p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("RANKED  ·  KARTING"))
-        p.setFont(font(17, QFont.Weight.Black))
-        p.setPen(QColor(235, 235, 240))
-        p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Rank ?  ·  Elo ?"))
-        p.setFont(font(10.5, QFont.Weight.DemiBold))
-        p.setPen(QColor(150, 150, 160))
-        p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("COMING SOON"))
-
-
 class RankedHub(QWidget):
-    """11.7: one Ranked card on Play with every ranked game inside it (Hoops now, Karting soon, room for more)."""
+    """11.7: one Ranked card on Play with every ranked game inside it (Hoops and, since 11.10, Karting)."""
 
-    def __init__(self, ctx, on_hoops) -> None:
+    def __init__(self, ctx, on_hoops, on_kart=None) -> None:
         super().__init__()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(S(10), S(10), S(10), S(12))
         lay.setSpacing(S(8))
         lay.addWidget(Label(tr("RANKED"), 11, GOLD_TEXT, bold=True))
         lay.addWidget(RankedBanner(ctx, on_hoops))
-        lay.addWidget(KartRankedBanner())
+        lay.addWidget(KartRankedBanner(ctx, on_kart))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
@@ -83356,6 +83384,19 @@ class RankGraph(QWidget):
         self.setFixedSize(width, S(self.H))
         self.setMouseTracking(True)
         self._hover = -1
+
+    def _rank(self, v) -> dict:
+        return rank_info(v)
+
+    def _lines(self, g: dict, rk: dict) -> list:
+        """What hovering one Hoops game shows: the team, the score, your rank and what you gained or lost."""
+        d = int(g.get("delta") or 0)
+        left = g.get("state") == "left"
+        return [(tr("vs {lv}", lv=hoops_lv(str(g.get("level") or "Club"))), TEXT_DIM),
+                ((tr("Left the game") if left else f"{int(g.get('me') or 0)} - {int(g.get('opp') or 0)}"
+                  + ("  ·  " + tr("in overtime") if g.get("ot") else "")), TEXT),
+                (tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + str(rk["mmr"]), rk["colour"]),
+                ((f"+{d}" if d >= 0 else f"{d}") + "  " + tr("Elo"), "#3DDC84" if d >= 0 else "#FF6B78")]
 
     def _geom(self):
         pts = [(float(g.get("before") or 0) + float(g.get("delta") or 0)) for g in self.games]
@@ -83401,7 +83442,7 @@ class RankGraph(QWidget):
             if not lo <= floor <= hi:
                 continue
             y = plot.bottom() - plot.height() * (floor - lo) / (hi - lo)
-            col = QColor(rank_info(floor)["colour"])
+            col = QColor(self._rank(floor)["colour"])
             p.setPen(QPen(alpha(col, 0.28), 1, Qt.PenStyle.DashLine))
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             if abs(y - last_y) > S(12):
@@ -83431,13 +83472,13 @@ class RankGraph(QWidget):
         prev_y = plot.bottom() - plot.height() * (before0 - lo) / (hi - lo)
         prev = QPointF(xs[0] - plot.width() / n / 2 if n > 1 else xs[0] - S(14), prev_y)
         for i in range(n):
-            col = QColor(rank_info(pts[i])["colour"])
+            col = QColor(self._rank(pts[i])["colour"])
             p.setPen(QPen(col, S(2.4), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawLine(prev, QPointF(xs[i], ys[i]))
             prev = QPointF(xs[i], ys[i])
         for i in range(n):
             g = self.games[i]
-            col = QColor(rank_info(pts[i])["colour"])
+            col = QColor(self._rank(pts[i])["colour"])
             win = bool(g.get("won"))
             r = S(4.4 if i == self._hover else 3.2)
             p.setPen(QPen(QColor("#3DDC84") if win else QColor("#FF6B78"), S(1.6)))
@@ -83447,14 +83488,8 @@ class RankGraph(QWidget):
         i = self._hover
         if 0 <= i < n:
             g = self.games[i]
-            rk = rank_info(pts[i])
-            d = int(g.get("delta") or 0)
-            left = g.get("state") == "left"
-            lines = [(tr("vs {lv}", lv=hoops_lv(str(g.get("level") or "Club"))), TEXT_DIM),
-                     ((tr("Left the game") if left else f"{int(g.get('me') or 0)} - {int(g.get('opp') or 0)}"
-                       + ("  ·  " + tr("in overtime") if g.get("ot") else "")), TEXT),
-                     (tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + str(rk["mmr"]), rk["colour"]),
-                     ((f"+{d}" if d >= 0 else f"{d}") + "  " + tr("Elo"), "#3DDC84" if d >= 0 else "#FF6B78")]
+            rk = self._rank(pts[i])
+            lines = self._lines(g, rk)
             p.setFont(font(10, QFont.Weight.Bold))
             fm = QFontMetrics(p.font())
             w = max(fm.horizontalAdvance(t) for t, _c in lines) + S(20)
@@ -83661,6 +83696,1020 @@ def build_ranked(page, lay) -> None:
     lay.addWidget(Label(tr("Leaving a ranked match counts as a loss."), 10, TEXT_FAINT, wrap_w=page.W))
 
 
+# ------------------------------------------------------------------------------------------------ 11.10: ranked karting
+# You against two bots on a random circuit, 3 laps: a slower one and a faster one, picked by the server from your rating.
+# The server works out the places from the times and the rating (docs/ranked_karting_spec.md, SQL files 114 to 118).
+KART_RANK_COLS = ["#FF9A3C", "#B07CFF", "#2EE6C6", "#FF2E63"]       # Rookie, Challenger, Master, Rubenite (not the Hoops colours)
+KART_CHECKPOINTS = (500, 1150)                                        # Challenger 1 and Master 1: you cannot fall below one you reached
+KART_RANK_LEVELS = [100, 300, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 2750, 3000]
+
+
+def kart_rank_colour(fam: int) -> str:
+    return KART_RANK_COLS[max(0, min(len(KART_RANK_COLS) - 1, int(fam)))]
+
+
+def kart_rank_info(mmr) -> dict:
+    """The same ranks and ratings as Hoops, in the karting colours."""
+    rk = dict(rank_info(float(mmr or 0)))
+    rk["colour"] = kart_rank_colour(rk["rank"])
+    return rk
+
+
+def kart_pick_bots(mmr) -> tuple:
+    """The two bots the server picks for this rating (the same rule as rb_kart_pick_bots): slower and faster."""
+    m = float(mmr or 0)
+    if m < 150:
+        return 100, 300
+    slow = max([e for e in KART_RANK_LEVELS[:-1] if e <= min(m - 150, 2750)] or [100])
+    fast = min([e for e in KART_RANK_LEVELS[1:] if e >= m + 150] or [3000])
+    return slow, fast
+
+
+def mmr_text(m) -> str:
+    """A karting rating with one decimal: 1 234.5"""
+    v = round(float(m or 0), 1)
+    whole = int(v)
+    return f"{coins_text(whole)}.{int(round((v - whole) * 10)) % 10}"
+
+
+def kart_placing(info) -> bool:
+    try:
+        return int((info or {}).get("placements") or 0) < PLACEMENT_GAMES
+    except (TypeError, ValueError):
+        return True
+
+
+def _kart_tyre(p: QPainter, t: float, spin: bool) -> None:
+    """The tyre every karting badge sits in (in 100 x 100 units, centred)."""
+    p.setPen(QPen(QColor("#0B0C10"), 1.2))
+    p.setBrush(QColor("#1C1E25"))
+    p.drawEllipse(QPointF(0, 0), 46, 46)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#2E313B"))
+    for k in range(18):
+        p.save()
+        p.rotate(k * 20 + ((t * 40) % 360 if spin else 0))
+        p.drawRoundedRect(QRectF(-3.2, -46, 6.4, 8), 1.5, 1.5)
+        p.restore()
+
+
+def kart_rank_draw_emblem(p: QPainter, r: QRectF, fam: int, tier: int = 1, t: float = 0.0, glow: bool = True) -> None:
+    """11.10: the karting ranks, a different badge from the Hoops plates: a racing tyre holding a disc in the rank colour,
+    a chequered flag across it and one speed chevron per tier. Rubenite has a ruby, a turning tread and a light that runs
+    round the tyre."""
+    col = QColor(kart_rank_colour(fam))
+    ruby = int(fam) >= 3
+    d = max(1, min(3, int(tier or 1)))
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.translate(r.center())
+    sc = min(r.width(), r.height()) / 100.0
+    p.scale(sc, sc)
+    if glow:
+        rg = QRadialGradient(QPointF(0, 0), 52)
+        rg.setColorAt(0.6, alpha(col, 0.34 if ruby else 0.2))
+        rg.setColorAt(1.0, alpha(col, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(rg)
+        p.drawEllipse(QPointF(0, 0), 52, 52)
+    _kart_tyre(p, t, ruby)
+    g = QLinearGradient(QPointF(-34, -34), QPointF(34, 34))
+    g.setColorAt(0, col.lighter(150))
+    g.setColorAt(0.55, col)
+    g.setColorAt(1, col.darker(210))
+    p.setPen(QPen(col.lighter(170), 2.0))
+    p.setBrush(g)
+    p.drawEllipse(QPointF(0, 0), 34, 34)
+    clip = QPainterPath()                                              # the chequered flag across the disc
+    clip.addEllipse(QPointF(0, 0), 30, 30)
+    p.save()
+    p.setClipPath(clip)
+    p.rotate(-16)
+    p.setPen(Qt.PenStyle.NoPen)
+    sq = 7.0
+    for i in range(-5, 5):
+        for j in range(-3, 0):
+            p.setBrush(QColor(255, 255, 255, 220) if (i + j) % 2 == 0 else QColor(12, 12, 16, 210))
+            p.drawRect(QRectF(i * sq, j * sq + 1, sq, sq))
+    p.restore()
+    if ruby:                                                           # Rubenite: a ruby where the chevrons go
+        gem = QPainterPath()
+        gem.moveTo(0, 4)
+        gem.lineTo(11, 12)
+        gem.lineTo(6, 26)
+        gem.lineTo(-6, 26)
+        gem.lineTo(-11, 12)
+        gem.closeSubpath()
+        gg = QLinearGradient(QPointF(-10, 4), QPointF(10, 26))
+        gg.setColorAt(0, QColor("#FF9DB5"))
+        gg.setColorAt(0.5, QColor("#FF2E63"))
+        gg.setColorAt(1, QColor("#7A0024"))
+        p.setPen(QPen(QColor("#FFE1E8"), 1.4))
+        p.setBrush(gg)
+        p.drawPath(gem)
+        p.setPen(QPen(QColor(255, 255, 255, 170), 1.0))
+        p.drawLine(QPointF(-11, 12), QPointF(11, 12))
+        p.setPen(QPen(QColor(255, 255, 255, 190), 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(-43, -43, 86, 86), int(((-t * 220) % 360) * 16), 46 * 16)
+    else:                                                              # one speed chevron per tier
+        p.setPen(QPen(QColor("#FFFFFF"), 3.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for k in range(d):
+            x = (k - (d - 1) / 2.0) * 9.0
+            path = QPainterPath()
+            path.moveTo(x - 3, 8)
+            path.lineTo(x + 3, 15)
+            path.lineTo(x - 3, 22)
+            p.drawPath(path)
+    p.restore()
+
+
+def kart_rank_draw_unranked(p: QPainter, r: QRectF, t: float, done: int = 0) -> None:
+    """11.10: UNRANKED in karting: a grey tyre with a ? and one pip per placement race."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.translate(r.center())
+    sc = min(r.width(), r.height()) / 100.0
+    p.scale(sc, sc)
+    _kart_tyre(p, t, False)
+    g = QLinearGradient(QPointF(-34, -34), QPointF(34, 34))
+    g.setColorAt(0, QColor("#4A505E"))
+    g.setColorAt(1, QColor("#1B1E26"))
+    p.setPen(QPen(QColor("#8C93A3"), 2.0))
+    p.setBrush(g)
+    p.drawEllipse(QPointF(0, 0), 34, 34)
+    p.setPen(QPen(QColor(255, 255, 255, 120), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(-43, -43, 86, 86), int(((-t * 90) % 360) * 16), 30 * 16)
+    p.setFont(font(30, QFont.Weight.Black))
+    p.setPen(QColor("#C3C9D6"))
+    p.drawText(QRectF(-30, -32, 60, 52), int(Qt.AlignmentFlag.AlignCenter), "?")
+    for i in range(PLACEMENT_GAMES):
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#E8C26A") if i < done else QColor(255, 255, 255, 50))
+        p.drawEllipse(QPointF((i - 1) * 9, 22), 2.6, 2.6)
+    p.restore()
+
+
+def kart_ranked_cached(ctx) -> dict:
+    d = getattr(ctx, "kart_rank", None)
+    return d if isinstance(d, dict) else {}
+
+
+def load_kart_ranked(ctx, then=None) -> None:
+    """Your karting rating, the top players and your last races (the pages that show them reload when they change)."""
+    def changed() -> None:
+        try:
+            if ctx.window.showing("games") and getattr(ctx, "games_sub", None) in (None, "kart_ranked"):
+                ctx.reload_page("games")
+        except (RuntimeError, AttributeError):
+            pass
+
+    def got_info(ok: bool, d) -> None:
+        if ok and isinstance(d, dict):
+            ctx.kart_rank_missing = False
+            old = getattr(ctx, "kart_rank", None)
+            ctx.kart_rank = d
+            if old != d:
+                changed()
+            if then:
+                then()
+        elif not ok:
+            ctx.kart_rank_missing = bool(server_missing(d))
+
+    def got_top(ok: bool, d) -> None:
+        if ok and isinstance(d, list):
+            old = getattr(ctx, "kart_top", None)
+            ctx.kart_top = d
+            if old != d and getattr(ctx, "games_sub", None) == "kart_ranked":
+                changed()
+
+    def got_hist(ok: bool, d) -> None:
+        if ok and isinstance(d, list):
+            old = getattr(ctx, "kart_hist", None)
+            ctx.kart_hist = d
+            if old != d and getattr(ctx, "games_sub", None) == "kart_ranked":
+                changed()
+    ctx.online.ask("rb_kart_ranked_info", {}, got_info)
+    ctx.online.ask("rb_kart_ranked_top", {}, got_top)
+    ctx.online.ask("rb_kart_ranked_history", {}, got_hist)
+
+
+class KartRankCard(QWidget):
+    """11.10: your karting rank: the badge, the rank, the rating with one decimal, the way to the next rank, the
+    checkpoint you are safe above, and your record."""
+
+    def __init__(self, info: dict, width: int) -> None:
+        super().__init__()
+        self.info = info or {}
+        self.mmr = float(self.info.get("mmr") or 0)
+        self.rk = kart_rank_info(self.mmr)
+        self.unr = kart_placing(self.info)
+        self.setFixedSize(width, S(170))
+        self._t = QTimer(self)
+        self._t.setInterval(50)
+        self._t.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        rk = self.rk
+        now = time.monotonic()
+        col = QColor("#8C93A3") if self.unr else QColor(rk["colour"])
+        paint_surface(p, r, S(16), 0.07, 0.0, edge=alpha(col, 0.55))
+        x = r.left() + S(140)
+        w = r.width() - S(154)
+        badge = QRectF(r.left() + S(14), r.top() + S(20), S(112), S(112))
+        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(x, r.top() + S(10), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR KARTING RANK"))
+        if self.unr:
+            done = int(self.info.get("placements") or 0)
+            kart_rank_draw_unranked(p, badge, now, done)
+            p.setFont(font(28, QFont.Weight.Black))
+            p.setPen(QColor("#C3C9D6"))
+            p.drawText(QRectF(x, r.top() + S(30), w, S(40)), int(Qt.AlignmentFlag.AlignVCenter), tr("UNRANKED"))
+            p.setFont(font(11, QFont.Weight.Bold))
+            p.setPen(QColor(TEXT))
+            p.drawText(QRectF(x, r.top() + S(76), w, S(20)), int(Qt.AlignmentFlag.AlignVCenter), tr("Placement games {n}/3", n=done))
+            seg = (w - S(12)) / 3
+            for i in range(PLACEMENT_GAMES):
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#E8C26A") if i < done else alpha("#FFFFFF", 0.12))
+                p.drawRoundedRect(QRectF(x + i * (seg + S(6)), r.top() + S(102), seg, S(8)), S(4), S(4))
+            p.setFont(font(9.5, QFont.Weight.DemiBold))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(x, r.top() + S(118), w, S(32)), int(Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap),
+                       tr("Placement races move your rating a lot: your place and how close you get to the World Champion."))
+            return
+        kart_rank_draw_emblem(p, badge, rk["rank"], rk["tier"], now)
+        p.setFont(font(18, QFont.Weight.Black))
+        p.setPen(col)
+        p.drawText(QRectF(x, r.top() + S(26), w, S(28)), int(Qt.AlignmentFlag.AlignVCenter), tr(rk["label"]))
+        p.setFont(font(36, QFont.Weight.Black))
+        p.setPen(QColor(TEXT))
+        txt = mmr_text(self.mmr)
+        p.drawText(QRectF(x, r.top() + S(50), w, S(50)), int(Qt.AlignmentFlag.AlignVCenter), txt)
+        num_w = p.fontMetrics().horizontalAdvance(txt)
+        p.setFont(font(11, QFont.Weight.Black, 1.6))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(x + num_w + S(8), r.top() + S(68), w - num_w - S(8), S(20)), int(Qt.AlignmentFlag.AlignVCenter), tr("MMR"))
+        bar = QRectF(x, r.top() + S(104), w, S(8))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.10))
+        p.drawRoundedRect(bar, S(4), S(4))
+        p.setBrush(col)
+        p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(S(8), bar.width() * max(0.0, min(1.0, rk["frac"]))), bar.height()), S(4), S(4))
+        i = rk["index"]
+        nxt = tr("Next rank: {r}, at rating {n}", r=tr(rank_name(i + 1)), n=coins_text(RANK_FLOORS[i + 1])) if i + 1 < len(RANK_LIST) \
+            else tr("The top rank. Your rating keeps going.")
+        cp = int(self.info.get("checkpoint") or 0)
+        safe = (tr("Safe above {r} ({n})", r=tr("Master 1") if cp >= 1150 else tr("Challenger 1"), n=coins_text(cp)) if cp
+                else tr("First checkpoint: Challenger 1 (500)"))
+        p.setFont(font(9.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(x, r.top() + S(116), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), nxt)
+        p.setPen(QColor("#9FE6C8") if cp else QColor(TEXT_FAINT))
+        p.drawText(QRectF(x, r.top() + S(132), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), safe)
+        wins, losses, st = int(self.info.get("wins") or 0), int(self.info.get("losses") or 0), int(self.info.get("streak") or 0)
+        line = tr("{w} wins · {l} losses", w=wins, l=losses)
+        if abs(st) >= 2:
+            line += "  ·  " + (tr("{n} wins in a row", n=st) if st > 0 else tr("{n} losses in a row", n=-st))
+        p.setFont(font(8.5, QFont.Weight.Normal))
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(r.left() + S(14), r.bottom() - S(18), r.width() - S(28), S(14)),
+                   int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), line)
+
+
+class KartRankGraph(RankGraph):
+    """11.10: the karting rating after each ranked race, in the karting colours."""
+
+    def _rank(self, v) -> dict:
+        return kart_rank_info(v)
+
+    def _lines(self, g: dict, rk: dict) -> list:
+        d = float(g.get("delta") or 0)
+        state = str(g.get("state") or "done")
+        place = int(g.get("place") or 3)
+        head = tr(kart_track(int(g.get("track") or 0)).name)
+        if int(g.get("placement") or 0):
+            head += "  ·  " + tr("Placement {n}/3", n=int(g.get("placement") or 0))
+        if state == "left":
+            what = tr("Left the race")
+        elif state == "expired":
+            what = tr("Race not finished")
+        else:
+            ms = g.get("my_ms")
+            what = kart_place(place) + ("  ·  " + kart_time(float(ms) / 1000.0) if ms else "")
+        return [(head, TEXT_DIM), (what, TEXT),
+                (tr("Rank") + " " + tr(rk["label"]) + "  ·  " + mmr_text(float(g.get("before") or 0) + d), rk["colour"]),
+                ((f"+{d:.1f}" if d >= 0 else f"{d:.1f}") + "  " + tr("MMR"), "#3DDC84" if d >= 0 else "#FF6B78")]
+
+
+class KartRankLadder(QWidget):
+    """11.10: the karting ranks, lowest at the top, each with its rating, the bots you race there and the checkpoints."""
+    ROW = 46
+
+    def __init__(self, mmr: float, width: int, unranked: bool = False) -> None:
+        super().__init__()
+        self.mmr = max(0.0, float(mmr or 0))
+        self.unr = unranked
+        self.setFixedSize(width, S(self.ROW) * len(RANK_LIST) + S(8))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        here_i = -1 if self.unr else kart_rank_info(self.mmr)["index"]
+        row_h = S(self.ROW)
+        for i in range(len(RANK_LIST)):
+            fam, tier = RANK_LIST[i]
+            col = QColor(kart_rank_colour(fam))
+            r = QRectF(S(4), S(4) + i * row_h + S(2), self.width() - S(8), row_h - S(4))
+            here = i == here_i
+            paint_surface(p, r, S(10), 0.09 if here else 0.03, 0.0, edge=alpha(col, 0.95 if here else 0.18))
+            kart_rank_draw_emblem(p, QRectF(r.left() + S(6), r.top() + S(3), r.height() - S(6), r.height() - S(6)), fam, tier, 0.0, glow=False)
+            tx = r.left() + r.height() + S(8)
+            p.setFont(font(12, QFont.Weight.Black))
+            p.setPen(col if here or i < here_i else QColor(TEXT_DIM))
+            p.drawText(QRectF(tx, r.top() + S(3), r.width() * 0.45, S(18)), int(Qt.AlignmentFlag.AlignVCenter), tr(rank_name(i)))
+            slow, fast = kart_pick_bots(RANK_FLOORS[i] + 1)
+            p.setFont(font(9.5, QFont.Weight.DemiBold))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(tx, r.top() + S(21), r.width() - (tx - r.left()) - S(8), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("Bots from {a} to {b}", a=tr(bot_level_name(slow)), b=tr(bot_level_name(fast))))
+            right = tr("from {n}", n=coins_text(RANK_FLOORS[i]))
+            if RANK_FLOORS[i] in KART_CHECKPOINTS:
+                right = "⚑ " + tr("Checkpoint") + "  ·  " + right
+            p.setFont(font(10.5, QFont.Weight.Bold))
+            p.setPen(QColor("#9FE6C8") if RANK_FLOORS[i] in KART_CHECKPOINTS else (QColor(TEXT) if here else QColor(TEXT_FAINT)))
+            p.drawText(QRectF(r.left(), r.top() + S(3), r.width() - S(10), S(18)),
+                       int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), right)
+            if here:
+                p.setFont(font(9.5, QFont.Weight.Black, 0.8))
+                p.setPen(QColor("#3DDC84"))
+                p.drawText(QRectF(r.left(), r.top() + S(21), r.width() - S(10), S(16)),
+                           int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), tr("YOU  ·  {n}", n=mmr_text(self.mmr)))
+
+
+def paint_podium(p: QPainter, r: QRectF, entries: list, t: float = 0.0, footer: str = "", footer_col: str = "") -> None:
+    """11.10: a podium: gold in the middle (the tallest), silver on the left, bronze on the right. Each entry is
+    {"place": 1 to 3, "name": str, "col": colour of the name, "sub": the line under the stall, "sub_col", "me": bool}.
+    `footer` is one more line at the very bottom (for when you are not on the podium)."""
+    metals = {1: ("#F5C04A", "#FFE7A8", "#7A5A12"), 2: ("#C9D1DC", "#F4F7FB", "#5E6673"), 3: ("#D08A4E", "#F2C29A", "#633B1C")}
+    slot = {2: 0, 1: 1, 3: 2}
+    rel = {1: 1.0, 2: 0.74, 3: 0.56}
+    foot_h = S(18) if footer else 0
+    name_h, sub_h = S(22), S(22)
+    base = r.bottom() - sub_h - foot_h
+    top_h = base - (r.top() + name_h + S(4))
+    w = r.width() / 3.0
+    for e in entries:
+        pl = int(e.get("place") or 0)
+        if pl not in slot:
+            continue
+        main, light, dark = metals[pl]
+        x = r.left() + slot[pl] * w
+        h = max(S(24), top_h * rel[pl])
+        box = QRectF(x + S(6), base - h, w - S(12), h)
+        me = bool(e.get("me"))
+        if me:                                                          # a soft light behind your stall
+            glow = QRadialGradient(box.center(), max(box.width(), box.height()) * 0.8)
+            glow.setColorAt(0, alpha("#FFFFFF", 0.16 + 0.06 * math.sin(t * 3.0)))
+            glow.setColorAt(1, alpha("#FFFFFF", 0.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(glow)
+            p.drawEllipse(box.center(), box.width() * 0.8, box.height() * 0.9)
+        g = QLinearGradient(box.topLeft(), box.bottomLeft())
+        g.setColorAt(0, QColor(light))
+        g.setColorAt(0.25, QColor(main))
+        g.setColorAt(1, QColor(dark))
+        p.setPen(QPen(QColor("#FFFFFF") if me else alpha(light, 0.8), S(2.0) if me else S(1.2)))
+        p.setBrush(g)
+        p.drawRoundedRect(box, S(6), S(6))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.28))
+        p.drawRoundedRect(QRectF(box.left() + S(3), box.top() + S(3), box.width() - S(6), S(5)), S(2), S(2))
+        p.setFont(font(26 if pl == 1 else 22, QFont.Weight.Black))
+        p.setPen(alpha("#000000", 0.45))
+        p.drawText(box.translated(S(1), S(2)), int(Qt.AlignmentFlag.AlignCenter), str(pl))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), str(pl))
+        p.setFont(font(11.5 if me else 10.5, QFont.Weight.Black if me else QFont.Weight.Bold))
+        fm = QFontMetrics(p.font())
+        name = fm.elidedText(str(e.get("name") or ""), Qt.TextElideMode.ElideRight, int(w - S(8)))
+        p.setPen(QColor(e.get("col") or TEXT))
+        p.drawText(QRectF(x, box.top() - name_h - S(2), w, name_h), int(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignBottom), name)
+        sub = str(e.get("sub") or "")
+        if sub:
+            p.setFont(font(12 if me else 9.5, QFont.Weight.Black if me else QFont.Weight.DemiBold))
+            p.setPen(QColor(e.get("sub_col") or TEXT_DIM))
+            p.drawText(QRectF(x, base + S(2), w, sub_h), int(Qt.AlignmentFlag.AlignCenter), sub)
+    p.setPen(QPen(alpha("#FFFFFF", 0.18), S(1.5)))
+    p.drawLine(QPointF(r.left() + S(4), base), QPointF(r.right() - S(4), base))
+    if footer:
+        p.setFont(font(10.5, QFont.Weight.Bold))
+        p.setPen(QColor(footer_col or TEXT))
+        p.drawText(QRectF(r.left(), r.bottom() - foot_h, r.width(), foot_h), int(Qt.AlignmentFlag.AlignCenter), footer)
+
+
+def kart_ranked_entries(view, me_place: int, delta=None, slow: int = 0, fast: int = 0, me_name: str = "") -> list:
+    """The podium for a ranked race: you at the place the server gave you, the two bots in the other places by time."""
+    bots = []
+    for seat, elo in ((3, slow), (4, fast)):
+        k = view.race.karts.get(seat) if view is not None else None
+        ft = float(k.finish_t) if (k is not None and k.done) else None
+        bots.append((ft if ft is not None else 1e9, seat, elo, ft))
+    bots.sort()
+    places = [n for n in (1, 2, 3) if n != me_place]
+    out = []
+    if delta is None:
+        sub, sub_col = "", TEXT_DIM
+    else:
+        d = float(delta)
+        sub, sub_col = (f"+{d:.1f} " if d >= 0 else f"{d:.1f} ") + tr("MMR"), ("#3DDC84" if d >= 0 else "#FF6B78")
+    out.append({"place": me_place, "name": me_name or tr("You"), "col": GOLD_TEXT, "sub": sub, "sub_col": sub_col, "me": True})
+    for (_s, _seat, elo, ft), pl in zip(bots, places):
+        out.append({"place": pl, "name": tr(bot_level_name(elo)) + f" ({elo})", "col": bot_col(elo),
+                    "sub": kart_time(ft) if ft is not None else tr("Wrecked"), "sub_col": TEXT_DIM})
+    return out
+
+
+class KartRankedResult(QWidget):
+    """11.10: after a ranked race: your place, the podium (you and the two bots), your rating change under your stall,
+    and one line about your rank and one about your time against the World Champion's."""
+
+    def __init__(self, link, d, width: int) -> None:
+        super().__init__()
+        self.link = link
+        self.d = d if isinstance(d, dict) else None
+        self.err = "" if self.d is not None else str(d or "")
+        self.setFixedSize(min(width, S(640)), S(352))
+        v = link.view
+        place = int((self.d or {}).get("place") or 3)
+        self.place = place
+        self.entries = kart_ranked_entries(v, place, (self.d or {}).get("delta") if self.d else None, link.slow, link.fast)
+        self._t = QTimer(self)
+        self._t.setInterval(50)
+        self._t.timeout.connect(self.update)
+        self._t.start()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w = self.width()
+        d = self.d or {}
+        p.setFont(font(26, QFont.Weight.Black))
+        col = {1: "#F5C04A", 2: "#C9D1DC", 3: "#D08A4E"}.get(self.place, TEXT)
+        p.setPen(QColor(col))
+        p.drawText(QRectF(0, 0, w, S(40)), int(Qt.AlignmentFlag.AlignVCenter), kart_place(self.place))
+        p.setFont(font(11, QFont.Weight.Black, 1.2))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(0, 0, w, S(40)), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                   tr("RANKED  ·  KARTING"))
+        paint_podium(p, QRectF(S(10), S(46), w - S(20), S(206)), self.entries, time.monotonic())
+        y = S(262)
+        if self.err:
+            p.setFont(font(12, QFont.Weight.Bold))
+            p.setPen(QColor("#FF6B78"))
+            p.drawText(QRectF(0, y, w, S(40)), int(Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap), self.err)
+            return
+        if not d:
+            p.setFont(font(12, QFont.Weight.Bold))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(0, y, w, S(26)), int(Qt.AlignmentFlag.AlignVCenter), tr("Checking the result…"))
+            return
+        mm = float(d.get("mmr") or 0)
+        rk = kart_rank_info(mm)
+        n_ = int(d.get("placements") or 0)
+        if int(d.get("placement") or 0):
+            tail = tr("Placed: {r}", r=tr(rk["label"])) if n_ >= PLACEMENT_GAMES else tr("Placement games {n}/3", n=n_)
+        else:
+            tail = tr(rk["label"])
+        p.setFont(font(13, QFont.Weight.Black))
+        p.setPen(QColor(rk["colour"]))
+        p.drawText(QRectF(0, y, w, S(26)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Rating {a} → {b}", a=mmr_text(d.get("mmr_before") or 0), b=mmr_text(mm)) + "   ·   " + tail)
+        my_ms, wc_ms = d.get("my_ms"), int(getattr(self.link, "wc_ms", 0) or 0)
+        if my_ms and wc_ms:
+            off = (float(my_ms) - wc_ms) / wc_ms * 100.0
+            line = tr("Your time {a}  ·  World Champion {b} ({c})", a=kart_time(float(my_ms) / 1000.0),
+                      b=kart_time(wc_ms / 1000.0), c=(f"+{off:.1f} %" if off >= 0 else f"{off:.1f} %"))
+        else:
+            line = tr("No time: the race was not finished")
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(0, y + S(28), w, S(22)), int(Qt.AlignmentFlag.AlignVCenter), line)
+        cp = int(d.get("checkpoint") or 0)
+        if cp and mm <= cp + 0.0001:
+            p.setPen(QColor("#9FE6C8"))
+            p.drawText(QRectF(0, y + S(52), w, S(22)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("The checkpoint held you at {n}", n=coins_text(cp)))
+
+
+class KartRankedLink(KartLink):
+    """11.10: a ranked race. The server picked the circuit and the two bots (a slower and a faster one) from your rating.
+    The race runs on this PC; at the end the times go to the server, which works out the places and the rating.
+    There are no restarts: leaving, or closing the race, is a loss at once."""
+
+    @classmethod
+    def begin(cls, ctx, info: dict) -> "KartRankedLink":
+        old = getattr(ctx, "kart_link", None)
+        if old is not None:
+            old.stop()
+        link = KartRankedLink(ctx, info)
+        ctx.kart_link = link
+        return link
+
+    def __init__(self, ctx, info: dict) -> None:
+        QObject.__init__(self)
+        self.ctx, self.info = ctx, dict(info)
+        self.gid = str(info.get("gid") or "")
+        track = int(info.get("track") or 0)
+        self.slow, self.fast = int(info.get("slow") or 100), int(info.get("fast") or 300)
+        self.wc_ms = int(info.get("wc_ms") or 0)
+        self.rid = "ranked"
+        self.st = {"state": "live", "size": 1, "track": track, "laps": 3, "bot": True, "bot_elo": self.slow,
+                   "bot_elos": [self.slow, self.fast]}
+        self.win = None
+        self.view = None
+        self.my_result = None
+        self.sent_finish = self.sent_bot = False
+        self.closed = False
+        self.rtt = 0.0
+        self.dq = False
+        self.result = None
+        self.me_done_at = 0.0
+        self.bots_done_at = 0.0
+        self.timer = QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start()
+        name = ctx.online.username() or tr("You")
+        seats = [{"seat": 4, "slot": 0, "bot": True, "seed": random.randint(1, 999)},       # the faster bot on pole
+                 {"seat": 0, "slot": 1, "name": name},
+                 {"seat": 3, "slot": 2, "bot": True, "seed": random.randint(1, 999)}]
+        view = KartView(track, 3, seats, 0, bot_seat=3, bot_elo=self.slow, bot_here=True,
+                        bot_elos={3: self.slow, 4: self.fast},
+                        opts={"collide": True, "boost": True, "damage": True}, go_at=time.monotonic() + KART_COUNT + 0.5)
+        self.view = view
+        view.first_timer = False
+        view.finished.connect(self._finished)
+        view.dq_sig.connect(self._disqualified)
+        self.show_window()
+        self.win.set_view(view)
+        place = int(info.get("placement") or 0)
+        self.win.title.set_text(tr("Ranked karting") + "  ·  " + tr(view.tr.name) + "  ·  " +
+                                tr("{a} and {b}", a=tr(bot_level_name(self.slow)), b=tr(bot_level_name(self.fast))) +
+                                ("  ·  " + tr("Placement {n}/3", n=place) if place else ""))
+        QTimer.singleShot(0, self._prepare)
+
+    def racing(self) -> bool:
+        return not self.sent_finish and not self.closed
+
+    def got_state(self, st) -> None:
+        pass
+
+    def _finished(self, res: dict) -> None:
+        self.my_result = res
+        k = self.view.kart if self.view is not None else None
+        if k is not None:
+            k.ghost = 1e9                       # over the line: nobody can hit you any more
+        self.me_done_at = self.me_done_at or time.monotonic()
+
+    def _disqualified(self) -> None:
+        self.dq = True
+        self.me_done_at = self.me_done_at or time.monotonic()
+
+    def _tick(self) -> None:
+        v = self.view
+        if self.closed or v is None or self.sent_finish:
+            return
+        now = time.monotonic()
+        bots = [v.race.karts.get(3), v.race.karts.get(4)]
+        bots_done = all(b is None or b.done for b in bots)
+        if bots_done and not self.bots_done_at:
+            self.bots_done_at = now
+        me_done = bool(v.kart.done or self.dq)
+        # you are over the line: wait for the bots (90 s at most: a wrecked bot counts behind you)
+        if me_done and (bots_done or now - self.me_done_at > 90.0):
+            return self._send()
+        # both bots are home and you are not: you have 60 s to finish (3rd either way), then it counts as not finished
+        if bots_done and not me_done and now - self.bots_done_at > 60.0:
+            self.dq = True
+            return self._send()
+
+    def finish_args(self) -> dict:
+        """What the server needs: your time and laps (none if you did not finish) and the two bots' times (slow, fast)."""
+        v = self.view
+        k = v.kart
+        mine = k.done and not self.dq
+        bms = []
+        for seat in (3, 4):
+            b = v.race.karts.get(seat)
+            bms.append(int(round(b.finish_t * 1000)) if (b is not None and b.done) else None)
+        return {"gid": self.gid,
+                "my_ms": int(round(k.finish_t * 1000)) if mine else None,
+                "my_laps": kart_ms_laps(k.laps, k.finish_t) if mine else None,
+                "bot_ms": bms, "req": f"kr:{self.gid}:fin"}
+
+    def _send(self) -> None:
+        if self.sent_finish:
+            return
+        self.sent_finish = True
+        args = self.finish_args()
+        o = kart_opts(self.ctx)
+        o["races"] = int(o.get("races", 0)) + 1
+        kart_save_opts(self.ctx)
+
+        def done(ok: bool, d) -> None:
+            self.result = d if ok else None
+            if ok and isinstance(d, dict):
+                sfx.play("levelup" if int(d.get("place") or 3) == 1 else "coin")
+            if self.win is not None and not self.closed:
+                try:
+                    self.win.show_results(KartRankedResult(self, d if ok else tr(str(d)), min(S(680), self.win.width() - S(80))))
+                except RuntimeError:
+                    pass
+            load_kart_ranked(self.ctx)
+        self.ctx.econ.call("rb_kart_ranked_finish", args, done)
+
+    def leave(self) -> None:
+        """Leaving a ranked race: an instant loss (the server adds the leave penalty). The race never restarts."""
+        if self.sent_finish:
+            return self.close()
+        self.sent_finish = True
+        ctx = self.ctx
+
+        def done(ok: bool, d) -> None:
+            if ok and isinstance(d, dict):
+                dl = float(d.get("delta") or 0)
+                ctx.toast(tr("You left the ranked race: {d} MMR", d=(f"+{dl:.1f}" if dl >= 0 else f"{dl:.1f}")), "warn")
+            else:
+                ctx.toast(tr(str(d)), "warn")
+            load_kart_ranked(ctx)
+        ctx.econ.call("rb_kart_ranked_leave", {"gid": self.gid, "req": f"kr:{self.gid}:leave"}, done)
+        self.close()
+
+    def window_closed(self, w) -> None:
+        if self.win is w:
+            self.win = None
+            if not self.sent_finish:
+                return self.leave()
+            self.close()
+
+    def again(self) -> None:
+        ctx = self.ctx
+        self.close()
+        QTimer.singleShot(150, lambda: kart_ranked_play(ctx))
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        self.timer.stop()
+        if self.win is not None:
+            w, self.win = self.win, None
+            w.close_stage()
+        KartAudio.get().stop()
+        if getattr(self.ctx, "kart_link", None) is self:
+            self.ctx.kart_link = None
+        open_games_part(self.ctx, "kart_ranked", back="games")
+
+
+def kart_ranked_play(ctx) -> None:
+    """Ask the server for a ranked race and start it."""
+    old = getattr(ctx, "kart_link", None)
+    if old is not None and old.alive():
+        return ctx.toast(tr("Finish or leave your race first"), "warn")
+    if not ctx.online.logged_in():
+        return ctx.toast(tr("Log in to play ranked"), "warn")
+
+    def done(ok: bool, d) -> None:
+        if not ok or not isinstance(d, dict) or not d.get("gid"):
+            ctx.toast(tr(str(d)) if not ok else tr("The server did not start the race"), "warn")
+            load_kart_ranked(ctx)
+            return
+        KartRankedLink.begin(ctx, d)
+    ctx.econ.call("rb_kart_ranked_start", {}, done)
+
+
+def build_kart_ranked(page, lay) -> None:
+    """11.10: the ranked karting page: your rank, Play, your rating after each race, the ranks and the top players."""
+    ctx = page.ctx
+    top = hbox(spacing=8)
+    back = IconButton("back", 32, tip=tr("Back"))
+    back.clicked.connect(lambda: page.open_sub(None))
+    top.addWidget(back)
+    top.addWidget(Label(tr("Ranked karting"), 16, bold=True), 1)
+    top.addWidget(HelpButton(ctx, "kart_ranked"))
+    lay.addLayout(top)
+    info = kart_ranked_cached(ctx)
+    if not info:
+        load_kart_ranked(ctx)
+    if not info and getattr(ctx, "kart_rank_missing", False):
+        lay.addWidget(Label(tr("Ranked karting needs the server update. It is on its way."), 11, TEXT_DIM, wrap_w=page.W))
+        lay.addWidget(_Poll(8000, lambda: load_kart_ranked(ctx)))
+        return
+    lay.addWidget(Label(tr("You against two bots on a random circuit, 3 laps: one slower than you and one faster. "
+                           "Beat both to win. The closer your time gets to the World Champion's, the more you gain."),
+                        10.5, TEXT_DIM, wrap_w=page.W))
+    lay.addWidget(KartRankCard(info, page.W))
+    slow, fast = kart_pick_bots(info.get("mmr") or 0)
+    lay.addWidget(Label(tr("Next race: {a} ({x}) and {b} ({y})", a=tr(bot_level_name(slow)), x=slow,
+                           b=tr(bot_level_name(fast)), y=fast), 10.5, TEXT, wrap_w=page.W))
+    open_g = info.get("open") if isinstance(info.get("open"), dict) else None
+    live = getattr(ctx, "kart_link", None)
+    if open_g and not (isinstance(live, KartRankedLink) and live.alive()):
+        lay.addWidget(Label(tr("A ranked race of yours was never finished. It counts as a loss."), 10.5, "#FF6B78", wrap_w=page.W))
+        endb = Button(tr("End it now (a loss)"), "ghost", 34)
+
+        def end_it() -> None:
+            gid = str(open_g.get("gid") or "")
+            ctx.econ.call("rb_kart_ranked_leave", {"gid": gid, "req": f"kr:{gid}:leave"},
+                          lambda ok, d: load_kart_ranked(ctx) if ok else ctx.toast(tr(str(d)), "warn"))
+        endb.clicked.connect(end_it)
+        lay.addWidget(endb)
+    play = Button(tr("Play ranked"), "primary", 46, icon="play")
+    play.clicked.connect(lambda: kart_ranked_play(ctx))
+    lay.addWidget(play)
+    lay.addWidget(Label(tr("Leaving a ranked race counts as a loss, and a race never restarts."), 10, TEXT_FAINT, wrap_w=page.W))
+    lay.addWidget(heading(tr("Your rating")))
+    lay.addWidget(KartRankGraph(getattr(ctx, "kart_hist", None) or [], page.W))
+    lay.addWidget(heading(tr("Ranks")))
+    lay.addWidget(Label(tr("Checkpoints at Challenger 1 and Master 1: once you reach one, you cannot fall below it. "
+                           "There is none between Master and Rubenite, and Rubenite has no top."), 10, TEXT_FAINT, wrap_w=page.W))
+    lay.addWidget(KartRankLadder(float(info.get("mmr") or 0), page.W, kart_placing(info)))
+    lay.addSpacing(S(16))
+    lay.addWidget(heading(tr("Top players")))
+    rows = getattr(ctx, "kart_top", None)
+    me = (ctx.online.username() or "").lower()
+    if not rows:
+        lay.addWidget(Label(tr("Nobody has played ranked karting yet. Be the first."), 10.5, TEXT_FAINT, wrap_w=page.W))
+    else:
+        for n, row in enumerate(rows[:10], 1):
+            line = hbox(spacing=8)
+            rr = kart_rank_info(float(row.get("mmr") or 0))
+            line.addWidget(Label(f"{n}.  {row.get('name', '?')}", 11, GOLD_TEXT if str(row.get("name", "")).lower() == me else TEXT), 1)
+            line.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]))
+            line.addWidget(Label(mmr_text(row.get("mmr") or 0), 10.5, TEXT_DIM))
+            lay.addLayout(line)
+    lay.addWidget(_Poll(8000, lambda: load_kart_ranked(ctx)))
+
+
+class ShowBadgeTile(QWidget):
+    """11.10: one of the three badges you can show on your profile: your XP level, your karting rank or your Hoops rank."""
+    clicked = pyqtSignal()
+
+    def __init__(self, ctx, kind: str, chosen: bool, width: int) -> None:
+        super().__init__()
+        self.ctx, self.kind, self.chosen = ctx, kind, chosen
+        if kind == "karting":
+            info = kart_ranked_cached(ctx)
+            self.ok = bool(info) and not kart_placing(info)
+        elif kind == "hoops":
+            info = ranked_cached(ctx)
+            self.ok = bool(info) and not placing(info)
+        else:
+            self.ok = True
+        self.setFixedSize(width, S(158))
+        self.setCursor(Qt.CursorShape.PointingHandCursor if self.ok and not chosen else Qt.CursorShape.ArrowCursor)
+        self.setToolTip("" if self.ok else tr("Play your 3 placement games first"))
+        self._t = QTimer(self)
+        self._t.setInterval(60)
+        self._t.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+        if self.ok and not self.chosen:
+            self.clicked.emit()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        now = time.monotonic()
+        paint_surface(p, r, S(14), 0.08 if self.chosen else 0.04, 0.0,
+                      edge=QColor("#F5C04A") if self.chosen else alpha("#FFFFFF", 0.14))
+        box = QRectF(r.center().x() - S(40), r.top() + S(12), S(80), S(80))
+        if not self.ok:
+            p.setOpacity(0.55)
+        if self.kind == "karting":
+            info = kart_ranked_cached(self.ctx)
+            if self.ok:
+                rk = kart_rank_info(float(info.get("mmr") or 0))
+                kart_rank_draw_emblem(p, box, rk["rank"], rk["tier"], now)
+                sub = tr(rk["label"])
+            else:
+                kart_rank_draw_unranked(p, box, now, int(info.get("placements") or 0))
+                sub = tr("Not placed yet")
+            title = tr("Karting rank")
+        elif self.kind == "hoops":
+            info = ranked_cached(self.ctx)
+            if self.ok:
+                rk = rank_info(int(info.get("mmr") or 0))
+                rank_draw_emblem(p, box, rk["rank"], rk["tier"], 0, now)
+                sub = tr(rk["label"])
+            else:
+                rank_draw_unranked(p, box, now, int(info.get("placements") or 0))
+                sub = tr("Not placed yet")
+            title = tr("Hoops rank")
+        else:
+            x = self.ctx.econ.xp
+            lvl = int(x.get("level") or 0)
+            badge = int(x.get("badge") if x.get("badge") is not None else (lvl // 5) * 5)
+            paint_level_badge(p, box.center(), S(70), max(0, badge), now)
+            title, sub = tr("XP level"), tr("Level {n}", n=lvl)
+        p.setOpacity(1.0)
+        p.setFont(font(11.5, QFont.Weight.Black))
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(r.left(), r.top() + S(96), r.width(), S(20)), int(Qt.AlignmentFlag.AlignCenter), title)
+        p.setFont(font(9.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(r.left(), r.top() + S(115), r.width(), S(16)), int(Qt.AlignmentFlag.AlignCenter), sub)
+        if self.chosen:
+            p.setFont(font(8.5, QFont.Weight.Black, 1.2))
+            txt = tr("ON YOUR PROFILE")
+            tw = QFontMetrics(p.font()).horizontalAdvance(txt) + S(14)
+            pill = QRectF(r.center().x() - tw / 2, r.bottom() - S(22), tw, S(16))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#F5C04A"))
+            p.drawRoundedRect(pill, S(8), S(8))
+            p.setPen(QColor("#1A1406"))
+            p.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), txt)
+
+
+def build_show_badge(page, lay) -> None:
+    """11.10: the top of Reward Badges: pick the one badge your profile shows."""
+    ctx = page.ctx
+    lay.addWidget(heading(tr("Your profile badge")))
+    lay.addWidget(Label(tr("Show one badge on your profile: your XP level, your karting rank or your Hoops rank. "
+                           "A rank can be shown once your 3 placement games are done."), 10.5, TEXT_DIM, wrap_w=page.W))
+    if not kart_ranked_cached(ctx):
+        load_kart_ranked(ctx)
+    if not ranked_cached(ctx):
+        load_ranked(ctx)
+    cur = getattr(ctx, "show_badge", None)
+    if not isinstance(cur, dict):
+        def got(ok: bool, d) -> None:
+            if ok and isinstance(d, dict):
+                ctx.show_badge = d
+                try:
+                    if ctx.window.showing("themes"):
+                        ctx.reload_page("themes")
+                except (RuntimeError, AttributeError):
+                    pass
+        ctx.online.ask("rb_show_badge_get", {}, got)
+        cur = {}
+    chosen = str(cur.get("choice") or "xp")
+    row = hbox(spacing=10)
+    tile_w = int((page.W - S(20)) / 3)
+    for kind in ("xp", "karting", "hoops"):
+        tile = ShowBadgeTile(ctx, kind, kind == chosen, tile_w)
+
+        def pick(kind=kind) -> None:
+            def got(ok: bool, d) -> None:
+                if ok:
+                    ctx.show_badge = {"choice": kind}
+                    ctx.toast(tr("Your profile shows this badge now"))
+                    ctx.reload_page()
+                else:
+                    ctx.toast(tr(str(d)), "warn")
+            ctx.econ.call("rb_show_badge_set", {"which": kind}, got)
+        tile.clicked.connect(pick)
+        row.addWidget(tile)
+    lay.addLayout(row)
+    lay.addSpacing(S(8))
+
+
+class KartRankedBanner(QWidget):
+    """11.10: the Karting line in the Ranked card. Ranked karting is open: it shows your karting rank (or UNRANKED with
+    the placement races) over the racing scene, and one click opens its page. Without a click handler it stays the
+    black COMING SOON line."""
+
+    def __init__(self, ctx=None, on_click=None) -> None:
+        super().__init__()
+        self.ctx, self.on_click = ctx, on_click
+        self.setFixedHeight(S(92))
+        self.setCursor(Qt.CursorShape.PointingHandCursor if on_click else Qt.CursorShape.ForbiddenCursor)
+        self._hover = False
+        self._anim = QTimer(self)
+        self._anim.setInterval(60)
+        self._anim.timeout.connect(self.update)
+        if ctx is not None and on_click is not None and not kart_ranked_cached(ctx):
+            load_kart_ranked(ctx)
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def showEvent(self, _e) -> None:
+        if self.on_click is not None:
+            self._anim.start()
+
+    def hideEvent(self, _e) -> None:
+        self._anim.stop()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+
+    def mouseReleaseEvent(self, e) -> None:
+        if self.on_click is not None and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            sfx.play("pick")
+            self.on_click()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if self.on_click is None:
+            return self._paint_soon(p, r)
+        now = time.monotonic()
+        info = kart_ranked_cached(self.ctx) if self.ctx is not None else {}
+        unr = kart_placing(info)
+        rk = kart_rank_info(float(info.get("mmr") or 0))
+        col = QColor("#8C93A3") if unr else QColor(rk["colour"])
+        clip = QPainterPath()
+        clip.addRoundedRect(r, S(16), S(16))
+        p.save()
+        p.setClipPath(clip)
+        paint_kart_scene(p, r, now)
+        fade = QLinearGradient(r.topLeft(), r.topRight())
+        fade.setColorAt(0, QColor(10, 12, 18, 235))
+        fade.setColorAt(0.55, QColor(10, 12, 18, 170))
+        fade.setColorAt(1, QColor(10, 12, 18, 20))
+        p.fillRect(r, fade)
+        if self._hover:
+            p.fillRect(r, QColor(255, 255, 255, 18))
+        p.restore()
+        p.setPen(QPen(alpha(col, 0.8 if self._hover else 0.5), S(1.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(16), S(16))
+        badge = QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70))
+        if unr:
+            kart_rank_draw_unranked(p, badge, now, int(info.get("placements") or 0))
+        else:
+            kart_rank_draw_emblem(p, badge, rk["rank"], rk["tier"], now, glow=False)
+        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+        p.setPen(QColor("#FFD9A8"))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("RANKED  ·  KARTING"))
+        p.setFont(font(17, QFont.Weight.Black))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("UNRANKED") if unr else tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + mmr_text(info.get("mmr") or 0))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(235, 235, 240, 220))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Placement games {n}/3", n=int(info.get("placements") or 0)) if unr
+                   else tr("Beat the two bots, chase the World Champion's time"))
+
+    def _paint_soon(self, p: QPainter, r: QRectF) -> None:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(6, 6, 8))
+        p.drawRoundedRect(r, S(16), S(16))
+        p.setPen(QPen(QColor(255, 255, 255, 40), S(1.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(16), S(16))
+        c = QPointF(r.left() + S(45), r.center().y())
+        p.setPen(QPen(QColor(120, 120, 130), S(2.5)))
+        p.setBrush(QColor(22, 22, 28))
+        p.drawEllipse(c, S(31), S(31))
+        p.setPen(QPen(QColor(60, 60, 68), S(1.5)))
+        p.drawEllipse(c, S(25), S(25))
+        p.setFont(font(28, QFont.Weight.Black))
+        p.setPen(QColor(150, 150, 160))
+        p.drawText(QRectF(c.x() - S(30), c.y() - S(30), S(60), S(60)), int(Qt.AlignmentFlag.AlignCenter), "?")
+        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("RANKED  ·  KARTING"))
+        p.setFont(font(17, QFont.Weight.Black))
+        p.setPen(QColor(235, 235, 240))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Rank ?  ·  Elo ?"))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(150, 150, 160))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("COMING SOON"))
+
+
 class HoopsResults(QWidget):
     """9.3: after the final buzzer: the score, your line, your team-mate's, and the prize."""
 
@@ -83785,11 +84834,44 @@ class HoopsResults(QWidget):
             st = best["st"]
             p.drawText(card.adjusted(S(64), 0, -S(14), 0), int(Qt.AlignmentFlag.AlignVCenter),
                        f"{who}  #{best['num']}   ·   {int(st.get('sc', 0))} " + tr("points") + f"   ·   {st['pts']} PTS  {st['ast']} AST  {st['stl']} STL  {st['blk']} BLK")
+        if isinstance(self.paid, dict) and self.paid.get("ranked"):      # 11.10: the ranked podium under the box score
+            self.ranked_podium(p, S(378))
+
+    def ranked_podium(self, p: QPainter, y: float) -> None:
+        """11.10: a ranked Hoops game's podium: the top 3 players by match points on the bronze, silver and gold stalls.
+        Your rating change is under your stall, or on one line at the bottom if you are not in the top 3."""
+        players = [q for q in (self.res.get("players") or []) if isinstance(q, dict) and isinstance(q.get("st"), dict)]
+        if not players:
+            return
+        d = int(self.paid.get("delta") or 0)
+        dtxt = ("+" if d >= 0 else "−") + str(abs(d)) + " " + tr("MMR")
+        dcol = "#3DDC84" if d >= 0 else "#FF6B78"
+        order = sorted(players, key=lambda q: (-float(q["st"].get("sc", 0)), int(q.get("team", 0)), int(q.get("num", 0))))
+        level = self.res.get("level", "")
+        entries, me_in_top, me = [], False, None
+        for n_, q in enumerate(order[:3], 1):
+            mine = int(q.get("team", 0)) == 0 and bool(q.get("human"))
+            me_in_top = me_in_top or mine
+            if mine:
+                me = q
+                name, col = tr("You"), GOLD_TEXT
+                sub, sub_col = dtxt, dcol
+            else:
+                name = tr("Your team-mate") if int(q.get("team", 0)) == 0 else f"{hoops_lv(level)} #{q.get('num', '')}"
+                col = HOOPS_TEAM[int(q.get("team", 0))]["light"]
+                sub, sub_col = f"{int(q['st'].get('sc', 0))} " + tr("points"), TEXT_DIM
+            entries.append({"place": n_, "name": name, "col": col, "sub": sub, "sub_col": sub_col, "me": mine})
+        footer = ""
+        if not me_in_top:
+            mine_q = next((q for q in order if int(q.get("team", 0)) == 0 and bool(q.get("human"))), None)
+            if mine_q is not None:
+                footer = tr("You: {n} points  ·  {d}", n=int(mine_q["st"].get("sc", 0)), d=dtxt)
+        paint_podium(p, QRectF(S(10), y, self.width() - S(20), S(176)), entries, time.monotonic(), footer, dcol)
 
     def set_paid(self, paid) -> None:
         self.paid = paid
         if isinstance(paid, dict) and paid.get("ranked"):
-            self.setFixedHeight(S(366))                 # room for the rating line
+            self.setFixedHeight(S(560))                 # room for the rating line and the podium
         self.update()
 
 
@@ -84489,6 +85571,70 @@ FR.update({'Updates: Rubenium now downloads a new version by itself in the backg
 FR.update({'Ranked: searching for a Hoops game works again (it could stay on Searching forever)': 'Classé : la recherche d’une partie de Hoops refonctionne (elle pouvait rester sur Recherche pour toujours)', 'Play: one Ranked card holds every ranked game: Hoops, and Karting (a black ? for now)': 'Jouer : une seule carte Classé contient tous les jeux classés : Hoops, et Karting (un ? noir pour l’instant)', 'Pawn shop: choose All together (one crate, one price) or One at a time (arrows, each item its own price)': 'Prêteur sur gages : choisis Tout ensemble (une caisse, un prix) ou Un par un (flèches, chaque objet a son prix)', 'Animations are smoother (no more lag) and every one has more going on: a light sweep, energy lines and a burst when the ball lands': 'Les animations sont plus fluides (fini les saccades) et chacune en fait plus : un balayage de lumière, des lignes d’énergie et une explosion quand la balle arrive', 'Thunder Strike and Hologram are Epic now, at 25 000 coins like the other Epic animations': 'Coup de foudre et Hologramme sont maintenant Épiques, à 25 000 pièces comme les autres animations Épiques', 'Karting: the Boost option is gone (boost is always on)': 'Karting : l’option Boost a disparu (le boost est toujours actif)', 'Settings: Language is first in General, App size is first in Style, and Case opening speed only shows in online mode': 'Réglages : la Langue est en premier dans Général, la Taille de l’app en premier dans Style, et la Vitesse d’ouverture des caisses n’apparaît qu’en mode en ligne', 'All together': 'Tout ensemble', 'One at a time': 'Un par un', 'One bundle, one price for everything you picked': 'Un seul lot, un seul prix pour tout ce que tu as choisi', 'Look at each item with the arrows: each has its own price': 'Regarde chaque objet avec les flèches : chacun a son prix', 'Deal. What else have you got?': 'Marché conclu. Tu as autre chose ?', 'RANKED': 'CLASSÉ', 'Rank ?  ·  Elo ?': 'Rang ?  ·  Elo ?', 'App size': 'Taille de l’app', 'Language': 'Langue', 'Ranked wins': 'Victoires classées', 'Ranked losses': 'Défaites classées'})   # 11.7
 FR.update({'Ranked: leaving a Hoops game now costs rating again (the leave was never reaching the server), and the 5 minute ranked ban is gone': 'Classé : quitter une partie de Hoops coûte de nouveau du classement (le départ n’arrivait jamais au serveur), et le bannissement de 5 minutes a disparu', 'Ranked: a new Your rating graph under the ranks shows your rating after every game, with the days underneath; hover a game to see the team, score, rank and what you gained or lost': 'Classé : un nouveau graphique Ton classement sous les rangs montre ton classement après chaque partie, avec les jours en dessous ; survole une partie pour voir l’équipe, le score, le rang et ce que tu as gagné ou perdu', 'Your rating': 'Ton classement', 'Play ranked games to see your rating here.': 'Joue des parties classées pour voir ton classement ici.', 'Left the game': 'Partie quittée', 'Leaving a ranked match counts as a loss.': 'Quitter un match classé compte comme une défaite.'})   # 11.8
 FR.update({'Ranked Hoops: new players start UNRANKED with a grey ? badge and play 3 placement games. In those games your rating moves a lot, by how you actually play: points, shots and misses, assists, steals, blocks, rebounds, turnovers and the score': 'Hoops classé : les nouveaux joueurs commencent NON CLASSÉS avec un badge gris ? et jouent 3 parties de placement. Dans ces parties ton classement bouge beaucoup, selon ta façon de jouer : points, tirs et ratés, passes décisives, interceptions, contres, rebonds, pertes de balle et le score', 'Hoops: your bot team-mate now plays one level above the team you face': 'Hoops : ton coéquipier bot joue maintenant un niveau au-dessus de l’équipe en face', 'UNRANKED': 'NON CLASSÉ', 'Placement games {n}/3': 'Parties de placement {n}/3', 'Placed: {r}': 'Placé : {r}', 'How you play moves your rating a lot: points, shots, passes, defence.': 'Ta façon de jouer fait beaucoup bouger ton classement : points, tirs, passes, défense.', 'Placement games done (0-3)': 'Parties de placement faites (0-3)'})   # 11.9
+
+FR.update({   # 11.10: ranked karting, podiums, Reward Badges
+    "Reward Badges": "Badges de récompense",
+    "YOUR KARTING RANK": "TON RANG DE KARTING",
+    "Safe above {r} ({n})": "En sécurité au-dessus de {r} ({n})",
+    "First checkpoint: Challenger 1 (500)": "Premier palier : Challenger 1 (500)",
+    "Left the race": "Course quittée",
+    "Your time {a}  ·  World Champion {b} ({c})": "Ton temps {a}  ·  Champion du monde {b} ({c})",
+    "No time: the race was not finished": "Pas de temps : la course n’a pas été terminée",
+    "Finish or leave your race first": "Termine ou quitte ta course d’abord",
+    "Log in to play ranked": "Connecte-toi pour jouer en classé",
+    "Ranked karting": "Karting classé",
+    "You against two bots on a random circuit, 3 laps: one slower than you and one faster. Beat both to win. The closer your time gets to the World Champion's, the more you gain.": "Toi contre deux bots sur un circuit au hasard, 3 tours : un plus lent que toi et un plus rapide. Bats-les deux pour gagner. Plus ton temps se rapproche de celui du Champion du monde, plus tu gagnes.",
+    "Next race: {a} ({x}) and {b} ({y})": "Prochaine course : {a} ({x}) et {b} ({y})",
+    "End it now (a loss)": "Terminer maintenant (défaite)",
+    "Leaving a ranked race counts as a loss, and a race never restarts.": "Quitter une course classée compte comme une défaite, et une course ne recommence jamais.",
+    "Checkpoints at Challenger 1 and Master 1: once you reach one, you cannot fall below it. There is none between Master and Rubenite, and Rubenite has no top.": "Paliers à Challenger 1 et Maître 1 : une fois atteint, tu ne peux plus descendre en dessous. Il n’y en a pas entre Maître et Rubenite, et Rubenite n’a pas de plafond.",
+    "Karting rank": "Rang de karting",
+    "ON YOUR PROFILE": "SUR TON PROFIL",
+    "Your profile badge": "Ton badge de profil",
+    "Show one badge on your profile: your XP level, your karting rank or your Hoops rank. A rank can be shown once your 3 placement games are done.": "Affiche un seul badge sur ton profil : ton niveau d’XP, ton rang de karting ou ton rang de Hoops. Un rang peut être affiché une fois tes 3 parties de placement terminées.",
+    "Placement races move your rating a lot: your place and how close you get to the World Champion.": "Les parties de placement font beaucoup bouger ton classement : ta place et ton écart avec le Champion du monde.",
+    "Placement {n}/3": "Placement {n}/3",
+    "Race not finished": "Course non terminée",
+    "Bots from {a} to {b}": "Bots de {a} à {b}",
+    "The checkpoint held you at {n}": "Le palier t’a retenu à {n}",
+    "Ranked karting needs the server update. It is on its way.": "Le karting classé a besoin de la mise à jour du serveur. Elle arrive.",
+    "A ranked race of yours was never finished. It counts as a loss.": "Une de tes courses classées n’a jamais été terminée. Elle compte comme une défaite.",
+    "Nobody has played ranked karting yet. Be the first.": "Personne n’a encore joué au karting classé. Sois le premier.",
+    "Play your 3 placement games first": "Joue tes 3 parties de placement d’abord",
+    "Not placed yet": "Pas encore placé",
+    "Hoops rank": "Rang de Hoops",
+    "Beat the two bots, chase the World Champion's time": "Bats les deux bots, vise le temps du Champion du monde",
+    "You: {n} points  ·  {d}": "Toi : {n} points  ·  {d}",
+    "Elo": "Elo",
+    "Wrecked": "Accidenté",
+    "Rating {a} → {b}": "Classement {a} → {b}",
+    "{a} and {b}": "{a} et {b}",
+    "You left the ranked race: {d} MMR": "Tu as quitté la course classée : {d} MMR",
+    "The server did not start the race": "Le serveur n’a pas lancé la course",
+    "XP level": "Niveau XP",
+    "Your profile shows this badge now": "Ton profil affiche ce badge maintenant",
+    "Checkpoint": "Palier",
+    "Rank": "Rang",
+    "Karting ranked": "Classé karting",
+    "Karting rating (MMR, exact)": "Classement karting (MMR, exact)",
+    "Karting placement games done (0-3)": "Parties de placement karting faites (0-3)",
+    "Karting ranked wins": "Victoires classées karting",
+    "Karting ranked losses": "Défaites classées karting",
+    "Rating, e.g. 1500.5": "Classement, par ex. 1500.5",
+    "A number, e.g. 1500.5": "Un nombre, par ex. 1500.5",
+    "Each ranked race is you against two bots on a random circuit, 3 laps: one slower than you and one faster. The server picks the bots from your rating. Beat both to climb; the closer your time gets to the World Champion's, the more rating you win.": "Chaque course classée t’oppose à deux bots sur un circuit au hasard, 3 tours : un plus lent que toi et un plus rapide. Le serveur choisit les bots selon ton classement. Bats-les deux pour monter ; plus ton temps se rapproche de celui du Champion du monde, plus tu gagnes de classement.",
+    "Your rating is shown with one decimal. Ranks go from Rookie to Rubenite, with checkpoints at Challenger 1 and Master 1. Once you reach a checkpoint you cannot fall below it. Rubenite has no top.": "Ton classement s’affiche avec une décimale. Les rangs vont de Rookie à Rubenite, avec des paliers à Challenger 1 et Maître 1. Une fois un palier atteint, tu ne peux plus descendre en dessous. Rubenite n’a pas de plafond.",
+    "You play 3 placement games first. Your rating moves a lot in them.": "Tu joues d’abord 3 parties de placement. Ton classement bouge beaucoup pendant elles.",
+    "Leaving a race counts as a loss at once, and a race never restarts. A race you never finish counts as a loss.": "Quitter une course compte comme une défaite tout de suite, et une course ne recommence jamais. Une course que tu ne termines jamais compte comme une défaite.",
+    "The podium after each race shows your place and your rating change under your stall.": "Le podium après chaque course montre ta place et ton changement de classement sous ton plot.",
+    "Race 1 to 3 players and always one bot over 3 laps. The bots go from Rookie up to the World Champion (3000). Ranked karting is on the Ranked card: you race two bots and climb the ranks. The leaderboards and fastest times are the other competition. Up, left, down, right: W A S D (Z Q S D in French) or the arrows.": "Course de 1 à 3 joueurs, toujours un bot, sur 3 tours. Les bots vont de Rookie jusqu’au Champion du monde (3000). Le karting classé est sur la carte Classé : tu cours contre deux bots et tu montes dans les rangs. Les classements et les meilleurs temps sont l’autre compétition. Haut, gauche, bas, droite : W A S D (Z Q S D en français) ou les flèches.",
+    "Ranked karting is open: you race two bots on a random circuit, 3 laps, a slower one and a faster one, and climb the same ranks as Hoops. Your rating shows one decimal.": "Le karting classé est ouvert : tu cours contre deux bots sur un circuit au hasard, 3 tours, un plus lent et un plus rapide, et tu montes dans les mêmes rangs que Hoops. Ton classement s’affiche avec une décimale.",
+    "Ranked karting: 3 placement games first, checkpoints at Challenger 1 and Master 1 (none between Master and Rubenite, which has no top), and leaving a race is an instant loss": "Karting classé : 3 parties de placement d’abord, paliers à Challenger 1 et Maître 1 (aucun entre Maître et Rubenite, qui n’a pas de plafond), et quitter une course est une défaite immédiate",
+    "Karting: the World Champion is at 3000 rating now (it was 5000), with the same skill, and six new bots: Novice, Club Racer, Veteran, Ace, Virtuoso and Grand Prix": "Karting : le Champion du monde est à 3000 de classement maintenant (il était à 5000), avec la même habileté, et six nouveaux bots : Novice, Pilote de club, Vétéran, As, Virtuose et Grand Prix",
+    "Podiums: after a ranked karting race or a ranked Hoops game, a podium with gold, silver and bronze stalls shows your rating change": "Podiums : après une course de karting classé ou une partie de Hoops classée, un podium aux plots or, argent et bronze montre ton changement de classement",
+    "Reward Badges (was Levels): show one badge on your profile: your XP level, your karting rank or your Hoops rank. Karting ranks look different from Hoops ranks": "Badges de récompense (anciennement Niveaux) : affiche un badge sur ton profil : ton niveau d’XP, ton rang de karting ou ton rang de Hoops. Les rangs de karting ont un look différent de ceux de Hoops",
+    "Admin (Dev tab): karting rating (exact, with decimals), placements, wins and losses": "Admin (onglet Dev) : classement karting (exact, avec décimales), placements, victoires et défaites",
+})
 
 if __name__ == "__main__":
     sys.exit(main())
