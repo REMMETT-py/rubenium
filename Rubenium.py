@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.1"   # the version people see
-BUILD = "2026.11.29.2"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.2"   # the version people see
+BUILD = "2026.11.29.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -7540,6 +7540,13 @@ def draw_icon(p: QPainter, kind: str, fg: QColor, hover: float = 0.0) -> None:
     elif kind == "home":
         p.drawPath(_poly((-7.5, -0.5), (0, -7.5), (7.5, -0.5)))
         p.drawPath(_poly((-5.2, -2.5), (-5.2, 7), (5.2, 7), (5.2, -2.5)))
+    elif kind == "eye":                                   # 11.1: View profile
+        eye = QPainterPath()
+        eye.moveTo(-8.5, 0)
+        eye.quadTo(0, -9, 8.5, 0)
+        eye.quadTo(0, 9, -8.5, 0)
+        p.drawPath(eye)
+        p.drawEllipse(QPointF(0, 0), 2.6, 2.6)
     elif kind == "lyrics":
         line(-7, -5, 7, -5)
         line(-7, 0, 2.5, 0)
@@ -12874,6 +12881,13 @@ FR.update({'Unlocked: {what}': 'Débloqué : {what}', 'Professional moves first 
 # --------------------------------------------------------------------------- #
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.2', [
+        'Hoops dunks are harder: five timed keys, each E or R. Fail and you drop the ball and the other team picks it up',
+        'Hoops bots now close in on a player who stands still: after about 5 seconds against easier teams and 2 to 3 against the best, and the red edge shows sooner. Players also block each other and slow a carrier down',
+        'Ranked: leaving or abandoning a match counts as a loss and costs rating. The ranked card wording is clearer (next rank, teams you face)',
+        'Small player: smaller, badges sit in the title bar between Rubenium and your name, and the diamond is now a plain badge on/off switch',
+        'Play always opens on its main menu after you leave it. VIEW PROFILE (with an eye) replaces View as others',
+    ]),
     ('11.1', [
         'Casino levels start again and follow the coins in your wallet only (items no longer count). They are much harder to reach, a little more boosted, and you must hold the coins for a while first (2 hours, then 6, 12 and 24) with a countdown on your level card. A level you earn stays yours',
         'Leaderboards: new Hoops and Hoops ranked boards, Karting board and fastest times, and Hours now shows hours and minutes',
@@ -22985,7 +22999,7 @@ class Flair(QWidget):
             self.setFixedHeight(int(u + S(2)))
         else:
             self.setFixedSize(max(1, int(n * (u + g))), int(u + S(2)))
-        self.setVisible(bool(n) and self.ctx.cfg["badge_pos"] != "hidden")
+        self.setVisible(bool(n) and self.ctx.cfg["badge_pos"] != "hidden" and not self.compact)   # folded: they sit in the title bar
         pass
         moving = self.isVisible() and self.fade > 0.01 and any(item_animated(i) for i in self._parts())
         if moving and not self._shine.isActive():
@@ -23194,7 +23208,7 @@ class ChargeButton(QAbstractButton):
 
 class HomePage(Page):
     key = "home"
-    ART, ART_COMPACT, CTRL_H = 88, 64, 38          # 4.1: Compact Music Mode: smaller cover, no button row
+    ART, ART_COMPACT, CTRL_H = 88, 54, 38          # 4.1: Compact Music Mode: smaller cover, no button row
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
@@ -23451,8 +23465,11 @@ class HomePage(Page):
         player when there is nothing to show on it."""
         compact = bool(getattr(self, "_compact", False))
         badges = bool(self.ctx.econ.badges_worn()) and self.ctx.cfg["badge_pos"] != "hidden"
-        self.meta.setVisible(badges or not compact)
+        self.meta.setVisible(not compact)
         self.meta.setFixedHeight(max(S(24), self.flair.height() + S(2)) if badges else S(24))
+        body = getattr(self.ctx.window, "body", None)
+        if body is not None and hasattr(body, "sync_header_badges"):
+            body.sync_header_badges()
 
     def _look_changed(self) -> None:
         self.ctx.cfg.save()
@@ -43606,7 +43623,7 @@ class FriendsPage(Page):
             pass
             ctx._hist = HistoryWindow(ctx)
         songs.clicked.connect(open_songs)
-        see_me = Button(tr("View as others"), "ghost", 30, icon="users")
+        see_me = Button(tr("VIEW PROFILE"), "ghost", 30, icon="eye")
 
         def open_preview() -> None:
             ctx.friends_preview = True
@@ -56789,10 +56806,10 @@ HELP = {
         "off. A charged pass goes by itself after a moment, and the shot meter never waits for ever.",
         "Keep the ball moving: stand still with it, or charge a pass too long, and a defender can smack it out of your "
         "hands. The longer you wait, the more likely.",
-        "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Three keys then "
-        "show (E, R, C or X), each with a ring closing on it: press each key as its ring closes. All three: a monster "
-        "dunk that even goes in over a defender. Two: a dunk. Fewer: you blow it off the rim. A defender in the air at "
-        "the rim blocks anything but a monster dunk.",
+        "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Five keys then "
+        "show (each one E or R), each with a ring closing on it: press each key as its ring closes. All five: a "
+        "monster dunk that even goes in over a defender. Four: a dunk. Fewer: you drop the ball and the other team "
+        "picks it up. A defender in the air at the rim blocks anything but a monster dunk.",
         "WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other "
         "player, Space jumps to block, Shift slides in a defensive stance."], [
         "Passing beats pressing: a bot team-mate who is open will usually score. Lobs go over defenders, bounce passes "
@@ -68299,6 +68316,9 @@ class Body(QWidget):
         self.to_ball.clicked.connect(window.collapse)
         self._press = None
         self._moved = False
+        self._hb_timer = QTimer(self)                  # 11.1: badges in the title bar (small player): shimmer only while shown
+        self._hb_timer.setInterval(50)
+        self._hb_timer.timeout.connect(self.update)
 
     def set_tabs(self) -> None:
         """(Re)build the tab row from the tabs the user keeps switched on."""
@@ -68337,6 +68357,26 @@ class Body(QWidget):
 
     def header_rect(self) -> QRectF:
         return QRectF(0, 0, self.width(), S(HEADER_TOP + HEADER_H + 4))
+
+    def header_badges(self) -> list:
+        """11.1: in the small player the badges move up into the title bar, between "Rubenium" and your name."""
+        try:
+            page = self.win.page()
+            ctx = self.win.ctx
+            if page is None or not getattr(page, "_compact", False) or ctx.cfg["badge_pos"] == "hidden":
+                return []
+            return list(ctx.econ.badges_worn()[:3])
+        except Exception:  # noqa: BLE001
+            return []
+
+    def sync_header_badges(self) -> None:
+        items = self.header_badges()
+        if items and any(item_animated(i) for i in items):
+            if not self._hb_timer.isActive():
+                self._hb_timer.start()
+        else:
+            self._hb_timer.stop()
+        self.update()
 
     def dots_rect(self) -> QRect:
         return QRect(S(PAD), S(HEADER_TOP), S(220), S(HEADER_H))
@@ -68379,7 +68419,14 @@ class Body(QWidget):
             p.setFont(font(10.5, QFont.Weight.DemiBold))
             tw = p.fontMetrics().horizontalAdvance(name)
             h = S(20)
-            pill = QRectF(self.width() - S(PAD) - S(34) - tw - S(22), base.center().y() - h / 2, tw + S(22), h)
+            pill = QRectF(self.width() - S(PAD) - S(34) - tw - S(22), base.center().y() - h / 2 + S(1.5), tw + S(22), h)
+            hb = self.header_badges()
+            if hb:                                           # between the title and the name, a little bigger than before
+                u, gap_ = S(19), S(4)
+                bx = max(x + S(26), pill.left() - S(10) - (len(hb) * (u + gap_) - gap_))
+                if bx + len(hb) * (u + gap_) - gap_ < pill.left() - S(6):
+                    for k, item in enumerate(hb):
+                        paint_item(p, item, QRectF(bx + k * (u + gap_), base.center().y() - u / 2 + S(1.5), u, u), now)
             if pill.left() > x + S(26):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(alpha("#FFFFFF", 0.06))
@@ -71203,6 +71250,7 @@ class App(QObject):
         main = self.main_window
         self._online_busy = True
         self._online_back_open = main.expanded
+        self.reset_play_menu()                              # 11.1: Play always opens on its main menu
         if focus in ("games", "themes", "friends", "giveaway"):
             self.cfg["online_tab"] = focus if focus != "giveaway" else self.cfg["online_tab"]
         if focus == "admin":                       # 4.4: the admin panel opens in the right half, full size
@@ -71313,6 +71361,12 @@ class App(QObject):
         else:
             up()
 
+    def reset_play_menu(self) -> None:
+        """11.1: after leaving Play (Home, another tab, closing Online) it opens on the main Play menu again, not inside
+        Hoops, Karting and so on, so nobody gets lost. A game that is running is never touched."""
+        if getattr(self, "games_sub", None) in ("hoops", "kart", "ranked", "wave", "casino", "free", "freeplay"):
+            self.games_sub = None
+
     def leave_online(self, after=None, ask: bool = True) -> None:
         """The back arrow: tell what leaving would close (lobbies, a live match, a giveaway entry) and ask once; then
         the black hole takes the banner and the ball floats back down to where it lives."""
@@ -71358,6 +71412,7 @@ class App(QObject):
         if not self.online_mode or getattr(self, "_online_busy", False):
             return
         self._online_busy = True
+        self.reset_play_menu()
         ow, main = self._online_win, self.main_window
         if cancel:
             def left(ok: bool, data) -> None:
@@ -76360,7 +76415,7 @@ BOARD_X, BOARD_HW, BOARD_LO, BOARD_HI = 12.8, 0.9, 2.9, 3.95
 THREE_R, THREE_SIDE = 6.75, 6.6
 KEY_HW, KEY_LEN = 2.45, 5.8            # the painted area: half width, length from the baseline
 HB_BALL_R = 0.12
-P_R = 0.38                             # players are cylinders this wide
+P_R = 0.45                             # players are cylinders this wide
 GRAV = 9.8
 
 # -- movement (m/s, m/s2)
@@ -76386,11 +76441,12 @@ COUNT_START, COUNT_AFTER = 5.0, 2.0
 # ring closing on it: press each key as its ring closes. 3 of 3: a monster dunk (it even goes in over a defender),
 # 2 of 3: a dunk, fewer: blown off the rim. A defender in the air at the rim blocks anything but a monster dunk.
 DUNK_R = 2.6                           # the furthest from the hoop's centre you can take off
-DUNK_KEYS = "E"                        # 11.0: always E, E, E (was a random mix of E, R, C and X)
+DUNK_KEYS = "ER"                       # 11.1: five keys, each E or R
 DUNK_LOAD = 0.35                       # two steps on the floor, then off
-DUNK_BEATS = (0.48, 0.86, 1.24)        # when each ring closes on its E (seconds after the take-off E). 11.0: more time
-DUNK_WIN = 0.15                        # how far off a press can be and still count (11.0: a little kinder)
-DUNK_SLAM = 1.38
+DUNK_BEATS = (0.44, 0.72, 1.00, 1.28, 1.56)   # when each ring closes (seconds after the take-off E). 11.1: five keys
+DUNK_WIN = 0.12                        # how far off a press can be and still count
+DUNK_NEED = 4                          # keys needed for a dunk (all five: a monster dunk); fewer and the ball is dropped
+DUNK_SLAM = 1.8
 DUNK_PEAK = 1.05                       # metres off the floor at the slam (hands above the rim)
 DUNK_G = 2 * DUNK_PEAK / (DUNK_SLAM - DUNK_LOAD) ** 2        # floatier than a jump: the hang time
 DUNK_V = DUNK_G * (DUNK_SLAM - DUNK_LOAD)
@@ -76432,8 +76488,8 @@ HOOPS_NBA_GREEN = 1.6                  # 11.0: the NBA bots' shot window, wider 
 
 # 9.5: stand still with the ball this long (seconds, by the bots' level) and both defenders rush you to take it; aiming
 # a shot gives one more second. A red edge builds up on screen as it gets close.
-HOOPS_PRESS = {"Street": 7.0, "Club": 6.0, "Regional": 5.0, "National": 4.0, "Professional": 3.0, "NBA": 2.6}
-HOOPS_PRESS_ONLINE = 4.5                # 10.0.1: in an online duel, the same for both players whatever the bots
+HOOPS_PRESS = {"Street": 5.0, "Club": 4.5, "Regional": 3.8, "National": 3.2, "Professional": 2.6, "NBA": 2.2}   # 11.1: much sooner
+HOOPS_PRESS_ONLINE = 3.5                # 10.0.1: in an online duel, the same for both players whatever the bots
 HOOPS_MATE_MIN = "National"           # 9.5: your team-mate reads the game at least this well (it gets open, it defends)
 
 
@@ -76883,13 +76939,17 @@ class HoopsGame:
         px, pz = getattr(self, "_press_xy", (c.x, c.z))
         self._press_xy = (c.x, c.z)
         moved = hyp(c.x - px, c.z - pz) / max(dt, 1e-6)        # 10.0: real movement (running into a wall is standing still)
-        moving = hyp(i.mx, i.mz) > 0.2 and min(c.speed(), moved) > 0.6
+        # 11.1: only really going somewhere counts: shuffling about inside the same small circle is standing still
+        ax, az = getattr(self, "_press_anchor", (c.x, c.z))
+        moving = hyp(c.x - ax, c.z - az) > 1.8
+        if moving or not hasattr(self, "_press_anchor"):
+            self._press_anchor = (c.x, c.z)
         if moving:
             self.hold_idle = max(0.0, self.hold_idle - dt * 4)
         else:
             self.hold_idle += dt
         self.press_lim = (HOOPS_PRESS_ONLINE if getattr(self, "online", False) else HOOPS_PRESS.get(self.level, 5.0)) \
-            + (1.0 if (i.shift or c.act == "shoot") else 0.0)       # 10.0.1: online duels have their own time
+            + (0.5 if c.act == "shoot" else 0.0)       # 10.0.1: online duels have their own time
         was = self.press
         self.press = self.hold_idle >= self.press_lim
         if self.press and not was:
@@ -77375,7 +77435,7 @@ class HoopsGame:
         ux, uz = norm(p.x - hx, p.z - HOOP_Z)
         if not (ux or uz):
             ux, uz = (-1.0 if hx > 0 else 1.0), 0.0
-        seq = DUNK_KEYS[0] * len(DUNK_BEATS)          # 11.0: E E E, every time
+        seq = "".join(self.rng.choice(DUNK_KEYS) for _ in DUNK_BEATS)      # 11.1: five keys, E or R
         p.dk = {"seq": seq, "hits": [None] * len(DUNK_BEATS), "x0": p.x, "z0": p.z,
                 "sx": hx + ux * 0.55, "sz": HOOP_Z + uz * 0.55, "ux": ux, "uz": uz}
         p.act, p.act_t = "dunk", 0.0
@@ -77448,7 +77508,7 @@ class HoopsGame:
             self.award(blocker.i, "REJECTED", 80)
             self.shot_clock = SHOT_CLOCK
             return
-        if n >= 2:
+        if n >= DUNK_NEED:
             b.mode = "loose"
             b.from_shot = False
             b.x, b.z, b.h = hx, HOOP_Z, RIM_H - 0.05
@@ -77465,13 +77525,15 @@ class HoopsGame:
             if blocker is not None:
                 self.award(p.i, "POSTERIZED", 60)
             return
-        # blown: off the back of the rim
+        # 11.1: failed: the ball is dropped where you took off, and the other team picks it up
         b.mode = "loose"
-        b.from_shot = True
-        b.x, b.z, b.h = hx + dk["ux"] * 0.2, HOOP_Z + dk["uz"] * 0.2, RIM_H + 0.1
-        sp = self.rng.uniform(2.5, 4.0)
-        b.vx, b.vz, b.vh = -dk["ux"] * sp * 0.6 + self.rng.uniform(-1.2, 1.2), -dk["uz"] * sp * 0.6 + self.rng.uniform(-1.2, 1.2), 3.2
-        self.ev("rim", x=b.x, z=b.z)
+        b.from_shot = False
+        b.x, b.z, b.h = dk["x0"] * 0.5 + dk["sx"] * 0.5, dk["z0"] * 0.5 + dk["sz"] * 0.5, 1.0
+        b.vx, b.vz, b.vh = -dk["ux"] * 1.2, -dk["uz"] * 1.2, 1.5
+        b.last_team = 1 - p.team
+        for q in self.team(p.team):
+            q.nopick = 1.6                            # nobody on your team can grab it straight back
+        p.st["to"] += 1
         self.ev("dunk_miss", p=p.i)
         self.shot_clock = SHOT_CLOCK
         if self.clock <= 0 and not self.overtime and self.phase == "play":
@@ -78036,6 +78098,11 @@ class HoopsGame:
                         if self.ball.owner == q.i and q.act in ("hold", "passwind", "gather", "fake", "shoot"):
                             q.zx += sg * nx * push
                             q.zz += sg * nz * push
+                    if a.team != c.team:                      # 11.1: a body in the way slows the carrier right down
+                        for q in (a, c):
+                            if self.ball.owner == q.i:
+                                q.vx *= 0.55
+                                q.vz *= 0.55
                     rv = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz
                     if rv < 0:
                         a.vx += nx * rv * 0.5
@@ -80579,7 +80646,7 @@ class HoopsView(QWidget):
         """A red edge that builds up while you stand still with the ball (full when the defenders rush you)."""
         g = self.g
         lim = max(0.5, g.press_lim)
-        k = clamp((g.hold_idle - lim * 0.35) / (lim * 0.65), 0.0, 1.0) if g.phase == "play" else 0.0
+        k = clamp((g.hold_idle - lim * 0.10) / (lim * 0.90), 0.0, 1.0) if g.phase == "play" else 0.0
         if g.press:
             k = 1.0
         self._press_k = lerp(getattr(self, "_press_k", 0.0), k, 0.2)
@@ -81170,7 +81237,7 @@ class HoopsView(QWidget):
         p.setFont(font(10, QFont.Weight.Black))
         p.setPen(QColor("#F5C04A"))
         p.drawText(QRectF(top.x() - S(120), y + size / 2 + S(4), S(240), S(16)), int(Qt.AlignmentFlag.AlignCenter),
-                   tr("Press E as each ring closes"))
+                   tr("Press E or R as each ring closes"))
 
     def _meter(self, p: QPainter, me, released: bool = False) -> None:
         """The shot meter beside my player: red, a yellow band, the green window; the marker rises."""
@@ -81950,7 +82017,7 @@ class RankCard(QWidget):
         p.setFont(font(9.5, QFont.Weight.DemiBold))
         p.setPen(QColor(TEXT_DIM))
         i = rk["index"]
-        nxt = tr("Next: {r} at {n}", r=tr(rank_name(i + 1)), n=coins_text(RANK_FLOORS[i + 1])) if i + 1 < len(RANK_LIST) \
+        nxt = tr("Next rank: {r}, at rating {n}", r=tr(rank_name(i + 1)), n=coins_text(RANK_FLOORS[i + 1])) if i + 1 < len(RANK_LIST) \
             else tr("The top rank. Your rating keeps going.")
         p.drawText(QRectF(x, r.top() + S(102), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), nxt)
         wins, losses, st = int(self.info.get("wins") or 0), int(self.info.get("losses") or 0), int(self.info.get("streak") or 0)
@@ -82087,7 +82154,7 @@ def build_ranked(page, lay) -> None:
                         10.5, TEXT_DIM, wrap_w=page.W))
     lay.addWidget(RankCard(info, page.W))
     rk = rank_info(int(info.get("mmr") or 0))
-    lay.addWidget(Label(tr("Opponents at your rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
+    lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
     slot = QWidget()
     sl = vbox(slot, 6)
     lay.addWidget(slot)
@@ -82717,10 +82784,10 @@ FR.update({'Starts in {s} s with the players who are here': 'Début dans {s} s a
            'Jusqu’à 4 amis jouent chacun leur tour, 25 secondes par coup. La partie commence avec ceux qui sont dans le salon (au moins 2). Les mises sont entre joueurs : le meilleur les prend (5 % de frais).',
            'Create one above and ask your friends to join.': 'Crées-en une plus haut et invite tes amis.'})   # 11.0
 FR.update({'Bot is searching for items…': 'Le bot cherche des objets…'})   # 11.0
-FR.update({'View as others': 'Voir comme les autres', 'This is how other players see your profile.': 'Voici comment les autres joueurs voient ton profil.'})   # 11.0
+FR.update({'Press E or R as each ring closes': 'Appuie sur E ou R quand chaque cercle se referme', 'VIEW PROFILE': 'VOIR PROFIL', 'View as others': 'Voir comme les autres', 'This is how other players see your profile.': 'Voici comment les autres joueurs voient ton profil.'})   # 11.0
 FR.update({
-    'YOUR RANK': 'TON RANG', 'RANKED': 'CLASSÉ', 'Ranked': 'Classé', 'Rating {n}': 'Cote {n}', 'Rating {d}': 'Cote {d}',
-    'Next: {r} at {n}': 'Suivant : {r} à {n}', 'The top rank. Your rating keeps going.': 'Le rang suprême. Ta cote continue de monter.',
+    'YOUR RANK': 'TON RANG', 'RANKED': 'CLASSÉ', 'Ranked': 'Classé', 'Rating {n}': 'Cote : {n}', 'Rating {d}': 'Cote : {d}',
+    'Next rank: {r}, at rating {n}': 'Rang suivant : {r}, à partir de la cote {n}', 'The top rank. Your rating keeps going.': 'Le rang suprême. Ta cote continue de monter.',
     '{w} wins · {l} losses': '{w} victoires · {l} défaites', '{n} wins in a row': '{n} victoires de suite',
     '{n} losses in a row': '{n} défaites de suite', 'Climb the ladder against bot teams': 'Grimpe l’échelle contre des équipes de bots',
     'Picking the court…': 'Choix du terrain…', 'Play ranked': 'Jouer en classé', 'Ladder': 'Classement',
@@ -82728,14 +82795,14 @@ FR.update({
     'Leaving a ranked match counts as a loss.': 'Quitter un match classé compte comme une défaite.',
     'The server did not start the match': 'Le serveur n’a pas lancé le match', 'Back to Ranked': 'Retour au classé',
     'Disqualified for being away: counted as a loss.': 'Disqualifié pour absence : compté comme une défaite.',
-    'Opponents at your rank: {t}': 'Adversaires à ton rang : {t}', '4 min': '4 min',
+    'Teams you play at this rank: {t}': 'Équipes affrontées à ce rang : {t}', '4 min': '4 min',
     'Hoops ranked: you and a bot team-mate against two bots. Win to climb, lose and you drop. Always 4 minutes, on a court picked by the wheel. Never against other players.':
     'Hoops classé : toi et un coéquipier bot contre deux bots. Gagne pour monter, perds et tu descends. Toujours 4 minutes, sur un terrain tiré par la roue. Jamais contre d’autres joueurs.',
     'Rookie': 'Débutant', 'Challenger': 'Challenger', 'Master': 'Maître', 'Rubenite': 'Rubenite',
     'Rookie 1': 'Débutant 1', 'Rookie 2': 'Débutant 2', 'Rookie 3': 'Débutant 3',
     'Challenger 1': 'Challenger 1', 'Challenger 2': 'Challenger 2', 'Challenger 3': 'Challenger 3',
     'Master 1': 'Maître 1', 'Master 2': 'Maître 2', 'Master 3': 'Maître 3',
-    'Street': 'Rue', 'Street or Club': 'Rue ou Club', 'Regional or National': 'Régional ou National',
+    'Street': 'Street', 'Street or Club': 'Street ou Club', 'Regional or National': 'Régional ou National',
     'Professional or NBA (25% NBA)': 'Professionnel ou NBA (25 % NBA)', 'Professional or NBA (50% NBA)': 'Professionnel ou NBA (50 % NBA)',
     'Professional or NBA (75% NBA)': 'Professionnel ou NBA (75 % NBA)', 'NBA, always': 'NBA, toujours',
     'Rubenium Arena': 'Rubenium Arena', 'Neon Night': 'Nuit Néon', 'Ruby Palace': 'Palais Rubis'})   # 11.0

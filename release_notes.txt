@@ -1,8 +1,9 @@
-Rubenium 11.1
+Rubenium 11.2
 
-- Casino levels start again and follow the coins in your wallet only (items no longer count). They are much harder to reach, a little more boosted, and you must hold the coins for a while first (2 hours, then 6, 12 and 24) with a countdown on your level card. A level you earn stays yours
-- Leaderboards: new Hoops and Hoops ranked boards, Karting board and fastest times, and Hours now shows hours and minutes
-- Easy and Medium bots pay less when you farm them again and again
-- Help for Hoops and Karting brought up to date
+- Hoops dunks are harder: five timed keys, each E or R. Fail and you drop the ball and the other team picks it up
+- Hoops bots now close in on a player who stands still: after about 5 seconds against easier teams and 2 to 3 against the best, and the red edge shows sooner. Players also block each other and slow a carrier down
+- Ranked: leaving or abandoning a match counts as a loss and costs rating. The ranked card wording is clearer (next rank, teams you face)
+- Small player: smaller, badges sit in the title bar between Rubenium and your name, and the diamond is now a plain badge on/off switch
+- Play always opens on its main menu after you leave it. VIEW PROFILE (with an eye) replaces View as others
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
