@@ -55914,7 +55914,7 @@ class FlipStage(QWidget):
         line = QRectF(r.left(), r.top() + S(135), r.width(), S(22))
         if state == "locked" and (searching or join_left > 0):
             p.setPen(QColor("#FFB16B"))
-            p.drawText(line, int(Qt.AlignmentFlag.AlignCenter), bot_phase_text(f, elapsed))
+            p.drawText(line.translated(0, S(10)), int(Qt.AlignmentFlag.AlignCenter), bot_phase_text(f, elapsed))
         elif state == "locked" and count_left > 0:          # 4.2: the bot joined: 3, 2, 1
             k = count_left - math.floor(count_left)
             p.setPen(QColor(ui.accent))
@@ -56062,9 +56062,7 @@ def bot_phases(f: dict, elapsed: float) -> tuple:
 def bot_phase_text(f: dict, elapsed: float) -> str:
     found, join, count = bot_phases(f, elapsed)
     if found > 0 or (join > 0 and not f.get("b")):
-        if found > 12:                                   # 9.2: big flips take the bots a while (up to 2 min)
-            return tr("Big flip: bots take up to 2 min to find these items ({t})", t=jp_clock(found))
-        return tr("Searching for a bot…")
+        return tr("Bot is searching for items…")          # 11.0: no countdown, even on a big flip
     if join > 0:
         return tr("{name} is choosing items…", name=show_name(f, "b"))
     if count > 0:
@@ -82087,6 +82085,7 @@ FR.update({'Starts in {s} s with the players who are here': 'Début dans {s} s a
            'Up to 4 friends take turns, 25 seconds a shot. The match starts with whoever is in the room (at least 2). Bets are between players only: the best player takes them (5% fee).':
            'Jusqu’à 4 amis jouent chacun leur tour, 25 secondes par coup. La partie commence avec ceux qui sont dans le salon (au moins 2). Les mises sont entre joueurs : le meilleur les prend (5 % de frais).',
            'Create one above and ask your friends to join.': 'Crées-en une plus haut et invite tes amis.'})   # 11.0
+FR.update({'Bot is searching for items…': 'Le bot cherche des objets…'})   # 11.0
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
            'World Champion': 'Champion du monde'})   # 11.0
