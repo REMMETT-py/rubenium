@@ -72905,7 +72905,8 @@ class Kart:
                  "prog", "dead", "ghost", "turbo", "turbo_lvl", "drift_t", "drifting", "hb", "braking", "boosting",
                  "slip_t", "slip", "done", "finish_t", "lap_t0", "laps", "blowups", "hits", "wall_hits", "top",
                  "smoke", "throttle", "reverse", "wrong", "checks", "best_lap", "max_check", "drift_turbos", "boost_used",
-                 "boost_waste", "clean_t", "on_line", "line_n", "ev", "start_pen", "start_bonus", "stuck_t", "reset_t", "resets", "off", "pw", "gp")
+                 "boost_waste", "clean_t", "on_line", "line_n", "ev", "start_pen", "start_bonus", "stuck_t", "reset_t", "resets", "off", "pw", "gp",
+                 "wc")
 
     def __init__(self, seat, x, y, h):
         self.seat = seat
@@ -72914,6 +72915,7 @@ class Kart:
         self.off = False                 # 9.3.2: on the grass / sand past the kerb
         self.pw = 1.0                    # 9.5: engine and tyres (1 for every player; the two top bots get more)
         self.gp = 1.0
+        self.wc = False                  # 11.0: the World Champion bot
         self.hp = KART_HP
         self.boost = 100.0
         self.boost_idle = 99.0
@@ -73102,7 +73104,7 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
         if k.drifting and race_on:
             lvl = 2 if k.drift_t >= DRIFT_L2 else (1 if k.drift_t >= DRIFT_L1 else 0)
             if lvl:
-                k.turbo = TURBO_T[lvl]
+                k.turbo = TURBO_T[lvl] * (WC_TURBO if k.wc else 1.0)
                 k.turbo_lvl = lvl
                 k.drift_turbos += 1
                 k.ev.append(("turbo", lvl))
@@ -73316,14 +73318,22 @@ def slipstream(k, others, dt):
 # (1500), the old Racer and Expert are the new bottom two. Elite and Professional drive a tuned line (they look further
 # ahead, steer harder and carry more speed through the corners) and get more engine (pw) and tyre grip (gp) than any
 # player's kart: Elite laps about 6 % quicker than the best players, Professional about 14 % (it can't be beaten).
-BOT_LEVELS = [(100, "Rookie"), (500, "Amateur"), (1000, "Racer"), (1500, "Expert"), (2000, "Elite"), (2500, "Professional")]
+# 11.0: the World Champion (5000). It drives the line at the limit with grip and an engine no player has, drifts the
+# corners for mini turbos that last longer than anyone's, gets a stronger launch, and gains a little as the race goes on.
+WC_CORNER, WC_PW, WC_GP = 1.85, 1.15, 2.05
+WC_GROW, WC_GROW_MAX = 0.0003, 0.03
+WC_LAUNCH, WC_TURBO = 1.2, 1.6
+BOT_LEVELS = [(100, "Rookie"), (500, "Amateur"), (1000, "Racer"), (1500, "Expert"), (2000, "Elite"), (2500, "Professional"),
+              (5000, "World Champion")]                                   # 11.0: World Champion
+KART_ELOS = [e for e, _n in BOT_LEVELS]                                   # 11.0: the only levels you can pick
 #            elo    pace   wobble react  brake_late mistakes drift  boost  avoid  start  corner look0 lookk  gain  damp  pw    gp
 _BOT_TABLE = [(100, 0.675, 13.0, 0.16, 0.12, 0.014, 0.35, 0.75, 0.55, 0.32, 0.43, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
               (500, 0.74, 9.0, 0.11, 0.07, 0.008, 0.60, 0.85, 0.75, 0.20, 0.50, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
               (1000, 0.80, 5.0, 0.07, 0.03, 0.003, 0.85, 0.95, 0.90, 0.12, 0.60, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
               (1500, 1.0, 0.0, 0.0, 0.0, 0.0, 1.00, 1.00, 1.00, 0.0, 1.0, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
               (2000, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.218, 34.8, 0.384, 8.0, 0.288, 1.04, 1.15),
-              (2500, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35)]
+              (2500, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35),
+              (5000, 1.0, 0.0, 0.0, 0.00, 0.0, 1.00, 1.00, 1.00, 0.0, WC_CORNER, 34.8, 0.384, 8.0, 0.288, WC_PW, WC_GP)]
 _BOT_KEYS = ("elo", "pace", "wobble", "react", "late", "mistakes", "drift", "boost", "avoid", "start", "corner",
              "look0", "lookk", "gain", "damp", "pw", "gp")
 
@@ -73338,7 +73348,7 @@ def bot_level_name(elo):
 
 
 def bot_params(elo):
-    elo = clamp(float(elo), 100.0, 2500.0)
+    elo = clamp(float(elo), 100.0, 5000.0)
     rows = _BOT_TABLE
     for a, b in zip(rows, rows[1:]):
         if elo <= b[0]:
@@ -73357,6 +73367,9 @@ class KartBot:
         self.k, self.tr, self.elo = kart, track, int(elo)
         self.p = bot_params(elo)
         kart.pw, kart.gp = self.p["pw"], self.p["gp"]
+        self.wc = int(elo) >= 5000                   # 11.0: the World Champion
+        kart.wc = self.wc
+        self.pw0 = kart.pw
         self.rng = random.Random(seed * 7919 + int(elo))
         self.wob_phase = self.rng.random() * 6.28
         self.mistake = 0.0
@@ -73443,6 +73456,8 @@ class KartBot:
             return inp
         if not race_on:
             return inp
+        if self.wc:                                  # a little more, the longer the race goes
+            k.pw = self.pw0 * (1.0 + min(WC_GROW_MAX, WC_GROW * max(0.0, t)))
         i = k.idx if k.idx >= 0 else tr.locate(k.x, k.y)[0]
         sp = k.speed
         # where to aim: a point on the racing line ahead, a little wobble for the lower levels
@@ -73720,7 +73735,7 @@ def launch(k, inp, t):
         return
     if k.start_bonus == 0.0 and inp.up > 0:
         if t <= 0.15:
-            k.turbo = 0.8
+            k.turbo = WC_LAUNCH if k.wc else 0.8
             k.turbo_lvl = 2
             k.ev.append(("launch", 1))
             k.start_bonus = 1.0
@@ -74827,6 +74842,7 @@ class KartView(QWidget):
 
     # -- drawing
     def paintEvent(self, _e) -> None:
+        self.T_paint = time.monotonic()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -74864,7 +74880,19 @@ class KartView(QWidget):
             bot = bool(info.get("bot"))
             label = "" if k.seat == self.me else (tr("BOT") + " · " + tr(bot_level_name(self.bot_elo)) if bot else str(info.get("name", "?")))
             p.setOpacity(max(0.0, min(1.0, fade)))
-            kart_paint(p, k, kart_col(k.seat, bot), t, label, k.seat == self.me, z)
+            col = kart_col(k.seat, bot)
+            if bot and self.bot_elo >= 5000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
+                hue = (self.T_paint * 0.35) % 1.0
+                col = QColor.fromHsvF(hue, 0.55, 1.0)
+                rg = QRadialGradient(QPointF(k.x, k.y), KART_LEN * 1.25)
+                for stop, dh, a_ in ((0.0, 0.0, 150), (0.45, 0.33, 90), (1.0, 0.66, 0)):
+                    c_ = QColor.fromHsvF((hue + dh) % 1.0, 0.9, 1.0)
+                    c_.setAlpha(a_)
+                    rg.setColorAt(stop, c_)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(rg))
+                p.drawEllipse(QPointF(k.x, k.y), KART_LEN * 1.25, KART_LEN * 1.25)
+            kart_paint(p, k, col, t, label, k.seat == self.me, z)
             p.setOpacity(1.0)
         self.fx.paint(p, view)
         p.restore()
@@ -75535,45 +75563,58 @@ def kart_track(i: int):
 
 KART_TICKS = [100, 250, 500, 1000, 1500, 2000, 2500]
 KART_BANDS = {"Rookie": "55-60%", "Amateur": "65-70%", "Racer": "80%", "Expert": "99%", "Elite": "100%+",   # 9.5
-              "Professional": "100%+"}
+              "Professional": "100%+", "World Champion": "100%+"}
 
 
 class EloSlider(QWidget):
-    """9.2: the bot's level, 100 to 2500. Lines every 50 up to 1000 (where most players will pick), every 250 after,
-    labels at 100, 250, 500, 1000, 1500, 2000 and 2500; the level's name and the score it races at show above."""
+    """9.2: the bot's level. 11.0: only the real levels (Rookie 100 to World Champion 5000), evenly spaced: the
+    in-between numbers changed nothing, so they are gone. The level's name and the score it races at show above."""
     changed = pyqtSignal(int)
+    COLS = {"Rookie": "#7BE0A0", "Amateur": "#5EEAD4", "Racer": "#4FC3FF", "Expert": "#9B7BFF",
+            "Elite": "#FF6FD8", "Professional": "#F5C04A", "World Champion": "#FFFFFF"}
 
     def __init__(self, value: int, width: int) -> None:
         super().__init__()
-        self.v = int(max(100, min(2500, value)))
+        self.i = self._near(int(value))
+        self.v = KART_ELOS[self.i]
         self.setFixedSize(width, S(78))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._drag = False
+        self._t = QTimer(self)                               # the World Champion's colours drift slowly
+        self._t.setInterval(80)
+        self._t.timeout.connect(lambda: self.update() if self.v >= 5000 else None)
+        self._t.start()
 
-    def _x(self, v: float) -> float:
-        l, r = S(14), self.width() - S(14)
-        return l + (r - l) * (v - 100) / 2400
+    @staticmethod
+    def _near(v: int) -> int:
+        return min(range(len(KART_ELOS)), key=lambda i: abs(KART_ELOS[i] - v))
 
-    def _v(self, x: float) -> int:
-        l, r = S(14), self.width() - S(14)
-        v = 100 + 2400 * (x - l) / max(1, r - l)
-        return int(max(100, min(2500, round(v / 50) * 50)))
+    def _x(self, i: float) -> float:
+        l, r = S(24), self.width() - S(24)
+        return l + (r - l) * i / (len(KART_ELOS) - 1)
+
+    def _i(self, x: float) -> int:
+        l, r = S(24), self.width() - S(24)
+        return int(max(0, min(len(KART_ELOS) - 1, round((x - l) / max(1, r - l) * (len(KART_ELOS) - 1)))))
+
+    def set_i(self, i: int) -> None:
+        i = int(max(0, min(len(KART_ELOS) - 1, i)))
+        if i != self.i:
+            self.i, self.v = i, KART_ELOS[i]
+            self.update()
+            self.changed.emit(self.v)
 
     def set(self, v: int) -> None:
-        v = int(max(100, min(2500, v)))
-        if v != self.v:
-            self.v = v
-            self.update()
-            self.changed.emit(v)
+        self.set_i(self._near(int(v)))
 
     def mousePressEvent(self, e) -> None:
         self._drag = True
-        self.set(self._v(e.position().x()))
+        self.set_i(self._i(e.position().x()))
 
     def mouseMoveEvent(self, e) -> None:
         if self._drag:
-            self.set(self._v(e.position().x()))
+            self.set_i(self._i(e.position().x()))
 
     def mouseReleaseEvent(self, _e) -> None:
         if self._drag:
@@ -75582,55 +75623,60 @@ class EloSlider(QWidget):
 
     def keyPressEvent(self, e) -> None:
         if e.key() in (Qt.Key.Key_Left, Qt.Key.Key_Down):
-            self.set(self.v - 50)
+            self.set_i(self.i - 1)
         elif e.key() in (Qt.Key.Key_Right, Qt.Key.Key_Up):
-            self.set(self.v + 50)
+            self.set_i(self.i + 1)
         else:
             super().keyPressEvent(e)
 
     def wheelEvent(self, e) -> None:
-        self.set(self.v + (50 if e.angleDelta().y() > 0 else -50))
+        self.set_i(self.i + (1 if e.angleDelta().y() > 0 else -1))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         name = bot_level_name(self.v)
-        col = QColor({"Rookie": "#7BE0A0", "Amateur": "#5EEAD4", "Racer": "#4FC3FF", "Expert": "#9B7BFF",
-                      "Elite": "#FF6FD8", "Professional": "#F5C04A"}[name])
+        wc = self.v >= 5000
+        hue = (time.monotonic() * 0.25) % 1.0
+        col = QColor.fromHsvF(hue, 0.55, 1.0) if wc else QColor(self.COLS.get(name, "#FFFFFF"))
         p.setFont(font(13, QFont.Weight.Black))
         p.setPen(col)
-        p.drawText(QRectF(0, 0, self.width(), S(20)), int(Qt.AlignmentFlag.AlignLeft),
-                   f"{self.v}  ·  {tr(name)}")
+        p.drawText(QRectF(0, 0, self.width(), S(20)), int(Qt.AlignmentFlag.AlignLeft), f"{self.v}  ·  {tr(name)}")
         p.setFont(font(10.5, QFont.Weight.DemiBold))
         p.setPen(QColor(TEXT_DIM))
         p.drawText(QRectF(0, 0, self.width(), S(20)), int(Qt.AlignmentFlag.AlignRight),
-                   tr("races at about {s}", s=KART_BANDS[name]))
+                   tr("races at about {s}", s=KART_BANDS.get(name, "100%+")))
         y = S(40)
-        l, r = self._x(100), self._x(2500)
+        l, r = self._x(0), self._x(len(KART_ELOS) - 1)
         g = QLinearGradient(QPointF(l, y), QPointF(r, y))
-        for v, c in ((100, "#7BE0A0"), (1000, "#4FC3FF"), (2000, "#FF6FD8"), (2500, "#F5C04A")):
-            g.setColorAt((v - 100) / 2400, QColor(c))
+        for i, e_ in enumerate(KART_ELOS):
+            g.setColorAt(i / (len(KART_ELOS) - 1), QColor(self.COLS.get(bot_level_name(e_), "#FFFFFF")))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(255, 255, 255, 22))
         p.drawRoundedRect(QRectF(l, y - S(3), r - l, S(6)), S(3), S(3))
         p.setBrush(QBrush(g))
-        p.drawRoundedRect(QRectF(l, y - S(3), self._x(self.v) - l, S(6)), S(3), S(3))
-        for v in list(range(100, 1001, 50)) + list(range(1250, 2501, 250)):
-            x = self._x(v)
-            big = v in KART_TICKS
-            p.setPen(QPen(QColor(255, 255, 255, 150 if big else 60), S(1.5) if big else S(1)))
-            p.drawLine(QPointF(x, y + S(6)), QPointF(x, y + S(14 if big else 10)))
+        p.drawRoundedRect(QRectF(l, y - S(3), self._x(self.i) - l, S(6)), S(3), S(3))
         p.setFont(font(9.5, QFont.Weight.Bold))
-        p.setPen(QColor(TEXT_DIM))
-        for v in KART_TICKS:
-            x = self._x(v)
-            p.drawText(QRectF(x - S(24), y + S(16), S(48), S(16)), int(Qt.AlignmentFlag.AlignCenter), str(v))
-        x = self._x(self.v)
+        for i, e_ in enumerate(KART_ELOS):
+            x = self._x(i)
+            on = i == self.i
+            p.setPen(QPen(QColor(255, 255, 255, 170 if on else 90), S(1.5)))
+            p.drawLine(QPointF(x, y + S(6)), QPointF(x, y + S(14)))
+            p.setPen(QColor(TEXT) if on else QColor(TEXT_DIM))
+            p.drawText(QRectF(x - S(28), y + S(16), S(56), S(16)), int(Qt.AlignmentFlag.AlignCenter), str(e_))
+        x = self._x(self.i)
+        if wc:
+            rg = QRadialGradient(QPointF(x, y), S(18))
+            c1 = QColor.fromHsvF(hue, 0.9, 1.0)
+            c1.setAlpha(170)
+            rg.setColorAt(0, c1)
+            rg.setColorAt(1, QColor(0, 0, 0, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(rg))
+            p.drawEllipse(QPointF(x, y), S(18), S(18))
         p.setPen(QPen(QColor(0, 0, 0, 120), S(1)))
         p.setBrush(QColor("#FFFFFF"))
         p.drawEllipse(QPointF(x, y), S(9), S(9))
-        p.setBrush(col)
-        p.drawEllipse(QPointF(x, y), S(4.5), S(4.5))
 
 
 class CircuitCard(QWidget):
@@ -75700,7 +75746,7 @@ def kart_opts(ctx) -> dict:
             d = dict(cfg["kart"] or {})
         except Exception:  # noqa: BLE001
             d = {}
-        d = {"track": int(d.get("track", 0)), "laps": int(d.get("laps", 3)), "elo": int(d.get("elo", 1000)),
+        d = {"track": int(d.get("track", 0)), "laps": 3, "elo": KART_ELOS[EloSlider._near(int(d.get("elo", 1000)))],
              "size": int(d.get("size", 1)), "bot": bool(d.get("bot", True)), "collide": bool(d.get("collide", True)),
              "boost": bool(d.get("boost", True)), "damage": bool(d.get("damage", True)),
              "races": int(d.get("races", 0))}                  # 9.3.2: races finished on this PC (the first-timer hint)
@@ -75780,9 +75826,7 @@ def build_kart(page, lay) -> None:
     size = Segmented([tr("Solo"), tr("2 players"), tr("3 players")], max(0, min(2, o["size"] - 1)))
     size.changed.connect(lambda i: (o.__setitem__("size", i + 1), kart_save_opts(ctx), ctx.reload_page("games")))
     hl.addWidget(size)
-    laps = Segmented([tr("{n} laps", n=n) for n in (2, 3, 4, 5)], max(0, min(3, o["laps"] - 2)))
-    laps.changed.connect(lambda i: (o.__setitem__("laps", i + 2), kart_save_opts(ctx)))
-    hl.addWidget(laps)
+    o["laps"] = 3                                  # 11.0: every race is 3 laps (so every time compares)
     if o["size"] == 1:
         mode = Segmented([tr("Race the bot"), tr("No bot: show the ideal line")], 0 if o["bot"] else 1)
         mode.changed.connect(lambda i: (o.__setitem__("bot", i == 0), kart_save_opts(ctx)))
@@ -75869,9 +75913,10 @@ def build_kart(page, lay) -> None:
 
 # 9.5: each bot level's best clean 3 lap race on each circuit (measured with the bot driving alone), shown on the
 # time boards beside the players' times
-KART_BOT_TIMES = {0: {100: 122.78, 500: 115.45, 1000: 107.84, 1500: 96.24, 2000: 87.73, 2500: 82.83},
-                  1: {100: 136.06, 500: 124.65, 1000: 114.65, 1500: 99.59, 2000: 90.34, 2500: 84.57},
-                  2: {100: 143.71, 500: 134.78, 1000: 127.18, 1500: 115.77, 2000: 106.92, 2500: 100.73}}
+# 11.0: measured again (3 laps, alone on the circuit, the race code itself), with the World Champion
+KART_BOT_TIMES = {0: {100: 121.91, 500: 115.37, 1000: 108.23, 1500: 96.25, 2000: 87.74, 2500: 82.84, 5000: 74.87},
+                  1: {100: 136.67, 500: 126.02, 1000: 114.42, 1500: 99.6, 2000: 90.35, 2500: 84.57, 5000: 74.66},
+                  2: {100: 144.94, 500: 135.14, 1000: 126.99, 1500: 115.77, 2000: 106.92, 2500: 100.74, 5000: 91.68}}
 
 
 def _kart_times_panel(page, hl, o) -> None:
@@ -75883,7 +75928,7 @@ def _kart_times_panel(page, hl, o) -> None:
         cache = ctx.kart_times = {}
     tab = int(getattr(ctx, "kart_times_tab", o["track"]))
     hl.addWidget(heading(tr("Fastest times")))
-    hl.addWidget(Label(tr("The 10 fastest 3 lap races of each circuit. Press Race to drive against that run as a ghost."),
+    hl.addWidget(Label(tr("The 10 fastest races of each circuit (every race is 3 laps), with the bots' times between them."),
                        10.5, TEXT_DIM, wrap_w=page.W))
     seg = Segmented([tr(kart_track(i).name) for i in range(3)], tab)
     seg.changed.connect(lambda i: (setattr(ctx, "kart_times_tab", i), ctx.reload_page("games")))
@@ -75975,10 +76020,7 @@ def _kart_times_panel(page, hl, o) -> None:
         r.addWidget(num)
         r.addWidget(Label(str(t.get("name") or "?"), 12, TEXT, bold=bool(t.get("me"))), 1)
         r.addWidget(Label(kart_time(sec), 12, GOLD_TEXT, bold=True).fit())
-        btn = Button(tr("Race"), "ghost", 30, icon="play")
-        btn.setFixedWidth(S(86))
-        btn.clicked.connect(lambda _c=False, gid=str(t.get("id")), b=btn: race(gid, b))
-        r.addWidget(btn)
+        r.addSpacing(S(94))                          # 11.0: no ghost replays any more (lines up with the bots' Race)
         hl.addLayout(r)
     mine = d.get("mine")
     if isinstance(mine, dict) and not any(t.get("me") for t in top[:10]):
@@ -77253,7 +77295,7 @@ class KartLink(QObject):
         self.close()
         if solo:
             o = kart_opts(self.ctx)
-            self.ctx.econ.call("rb_kart_create", {"size": 1, "track": int(st.get("track") or 0), "laps": int(st.get("laps") or 3),
+            self.ctx.econ.call("rb_kart_create", {"size": 1, "track": int(st.get("track") or 0), "laps": 3,
                                                   "bot_elo": int(st.get("bot_elo") or 1000), "bot": bool(st.get("bot")),
                                                   "collide": o["collide"], "boost": o["boost"], "damage": o["damage"]},
                                lambda ok, d: (KartLink.open(self.ctx, d), self.ctx.reload_page("games")) if ok
@@ -83202,7 +83244,8 @@ FR.update({'Hold right': 'Maintiens droit', 'Hold right click to charge, let go 
 FR.update({'Hoops controls: one button, one job. With the ball left click shoots, right click passes, F fakes; without it left click steals and right click switches player': 'Contrôles de Hoops : un bouton, une action. Avec le ballon, clic gauche pour tirer, clic droit pour passer, F pour feinter ; sans le ballon, clic gauche pour intercepter et clic droit pour changer de joueur', 'Hoops: shots only once you are past the half-way line, a replay of every basket, and no more players or the ball jumping across the court': 'Hoops : on ne tire qu’après la ligne médiane, un ralenti de chaque panier, et plus de joueurs ni de ballon qui sautent d’un coup sur le terrain', 'Beating bots pays much more: Hoops up to 2 500 a win on Professional, Karting up to 1 500 for beating the Professional bot': 'Battre les bots paie bien plus : jusqu’à 2 500 par victoire en Hoops contre Professionnel, jusqu’à 1 500 en Karting en battant le bot Professionnel', 'Karting and Hoops stats, records and time boards start again from zero': 'Les stats, records et meilleurs temps du Karting et de Hoops repartent de zéro', 'The Casino tile on Home opens the casino doors again, and the case drop list no longer lags': 'La tuile Casino de l’Accueil ouvre à nouveau les portes du casino, et la liste des objets des caisses ne rame plus'})
 FR.update({'Cross the half-way line to shoot': 'Passe la ligne médiane pour tirer'})
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
-           'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs'})   # 11.0
+           'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
+           'World Champion': 'Champion du monde'})   # 11.0
 # SECTION: aerial (sim)
 # Rubenium League: 1 v 1 car soccer on a flat pitch seen from above. No jumps, no air: every touch, dribble, flick,
 # pinch, fake and save happens on the ground. This block has no Qt: the rules, the physics and the match, at a fixed
