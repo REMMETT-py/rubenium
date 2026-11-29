@@ -76785,6 +76785,9 @@ class HoopsGame:
     def _press_step(self, ins, dt):
         """9.5: a human holding the ball without moving: after their level's time (one more while aiming a shot) the
         defenders rush them, and a swipe can take a held ball."""
+        if self.free:                                       # free play: nobody to press you
+            self.hold_idle, self.press = 0.0, False
+            return
         c = self.carrier()
         if c is None or not c.ctrl or c.i != getattr(self, "_press_c", -1):
             self._press_c = c.i if c is not None and c.ctrl else -1
