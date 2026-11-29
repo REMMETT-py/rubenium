@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.2"   # the version people see
-BUILD = "2026.11.29.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.3"   # the version people see
+BUILD = "2026.11.29.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12879,8 +12879,21 @@ FR.update({'Unlocked: {what}': 'Débloqué : {what}', 'Professional moves first 
 # --------------------------------------------------------------------------- #
 # What's new (shown in the New tab; English text is the key, French is in lang_fr)
 # --------------------------------------------------------------------------- #
+FR.update({'Rank ban for leaving a game: {t}': 'Interdiction du classé pour abandon : {t}', 'Searching… {t}': 'Recherche… {t}', 'Cancel': 'Annuler', 'You left a game: wait for your rank ban to end': 'Tu as quitté une partie : attends la fin de ton interdiction', 'Practice mode': 'Mode entraînement', 'Stop practice': 'Arrêter l’entraînement', 'PRACTICE · from {n} m': 'ENTRAÎNEMENT · dès {n} m', 'Practice: nothing is scored': 'Entraînement : rien n’est compté', 'Start from {n} m': 'Partir de {n} m', 'Reach {n} m in a real run to unlock': 'Atteins {n} m dans une vraie course pour débloquer', 'Start from a level you have reached. Nothing is scored or paid, and your best is safe.': 'Pars d’un niveau atteint. Rien n’est compté ni payé, ton record est à l’abri.', 'SAFE START  ·  {t} s': 'DÉPART PROTÉGÉ  ·  {t} s', 'You cannot crash yet: the walls just slide you': 'Tu ne peux pas encore crasher : les murs te font juste glisser', 'REPAIR': 'RÉPARER', 'UNINSTALL': 'DÉSINSTALLER', 'Close Rubenium': 'Fermer Rubenium', 'Close': 'Fermer', 'Jackpot and Horse Racing opening': 'Ouverture du Jackpot et de la Course de chevaux', 'Your level follows the coins in your wallet (items do not count). Average at 50 000, Investor at 250 000, Businessman at 1 000 000, Casino Legend at 5 000 000. Keep those coins for a while (2 hours, then 6, 12 and 24) and the level is yours for good. Free rewards are multiplied by your level.': 'Ton niveau suit les pièces de ton portefeuille (les objets ne comptent pas). Moyen à 50 000, Investisseur à 250 000, Homme d’affaires à 1 000 000, Légende du casino à 5 000 000. Garde ces pièces un moment (2 heures, puis 6, 12 et 24) et le niveau est à toi. Les récompenses gratuites sont multipliées par ton niveau.', 'Admin: new Dev tab to set your own level, XP, coins, keys, reward level, Hoops rating and streak, and Force buttons in Give (force update, free spin and scratch ready, rig the Golden Wheel)': 'Admin : nouvel onglet Dev pour régler ton niveau, XP, pièces, clés, niveau de récompense, cote Hoops et série, et boutons Forcer dans Donner', 'Hoops free play: no more countdowns, Tab sends you straight back to the start, and the ball can no longer fly off the court': 'Jeu libre Hoops : plus de comptes à rebours, Tab te ramène au départ, et la balle ne sort plus du terrain', 'Music tab: your badges always sit in the title bar next to your name and Rubenium': 'Onglet musique : tes badges sont toujours dans la barre de titre, à côté de ton nom et de Rubenium', 'Settings: Repair and Uninstall fold away behind small titles, and a red Close Rubenium button replaces Quit': 'Réglages : Réparer et Désinstaller se replient, et un bouton rouge Fermer Rubenium remplace Quitter', 'Ranked: a short queue before each game, and leaving a game now means a loss plus a 5 minute ranked ban': 'Classé : une courte file d’attente avant chaque partie, et quitter une partie = une défaite et 5 minutes d’interdiction', 'Casino levels: Average 50 000 (x1.5), Investor 250 000 (x2.5), Businessman 1 000 000 (x3.5), Casino Legend 5 000 000 (x5)': 'Niveaux du casino : Moyen 50 000 (x1,5), Investisseur 250 000 (x2,5), Homme d’affaires 1 000 000 (x3,5), Légende 5 000 000 (x5)', 'No more Mythic animations: Black Hole, Warp, Shattered Shard and Eclipse are Legendary now': 'Plus d’animations Mythiques : Trou noir, Distorsion, Éclat et Éclipse sont Légendaires', 'Wave Rush: the bar now fills smoothly up to the 250 m, 500 m, 750 m and 1 000 m markers, the safe start is much clearer (green walls, shield, countdown), a Practice mode starts from any level you reached with nothing scored, and the Platinum trophy is 1 500 m': 'Wave Rush : la barre se remplit en douceur jusqu’aux repères, le départ protégé est bien plus clair, un mode Entraînement part de tout niveau atteint sans rien compter, et le trophée Platine est à 1 500 m', 'Jackpot and Horse Racing notifications are off by default, and the Social tab no longer lists open coinflips': 'Notifications Jackpot et Course de chevaux désactivées par défaut, et l’onglet Social ne liste plus les pile ou face ouverts'})   # 11.3
+
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.3', [
+        'Admin: new Dev tab to set your own level, XP, coins, keys, reward level, Hoops rating and streak, and Force buttons in Give (force update, free spin and scratch ready, rig the Golden Wheel)',
+        'Hoops free play: no more countdowns, Tab sends you straight back to the start, and the ball can no longer fly off the court',
+        'Music tab: your badges always sit in the title bar next to your name and Rubenium',
+        'Settings: Repair and Uninstall fold away behind small titles, and a red Close Rubenium button replaces Quit',
+        'Ranked: a short queue before each game, and leaving a game now means a loss plus a 5 minute ranked ban',
+        'Casino levels: Average 50 000 (x1.5), Investor 250 000 (x2.5), Businessman 1 000 000 (x3.5), Casino Legend 5 000 000 (x5)',
+        'No more Mythic animations: Black Hole, Warp, Shattered Shard and Eclipse are Legendary now',
+        'Wave Rush: the bar now fills smoothly up to the 250 m, 500 m, 750 m and 1 000 m markers, the safe start is much clearer (green walls, shield, countdown), a Practice mode starts from any level you reached with nothing scored, and the Platinum trophy is 1 500 m',
+        'Jackpot and Horse Racing notifications are off by default, and the Social tab no longer lists open coinflips',
+    ]),
     ('11.2', [
         'Hoops dunks are harder: five timed keys, each E or R. Fail and you drop the ball and the other team picks it up',
         'Hoops bots now close in on a player who stands still: after about 5 seconds against easier teams and 2 to 3 against the best, and the red edge shows sooner. Players also block each other and slow a carrier down',
@@ -18705,7 +18718,8 @@ from PyQt6.QtGui import QPolygonF, QRadialGradient  # noqa: E402
 ANIMS = (("blackhole", "Black Hole"), ("warp", "Warp"), ("shatter", "Shattered Shard"), ("eclipse", "Eclipse"),
          ("glitch", "Glitch"), ("origami", "Origami"), ("phoenix", "Phoenix"), ("rift", "Rift"),
          ("nova", "Supernova"), ("pixel", "Pixel Dust"), ("ripple", "Ripple"))
-ANIM_RARITY = {"blackhole": "exotic", "warp": "exotic", "shatter": "exotic", "eclipse": "exotic",
+ANIM_TITAN = ("blackhole", "warp", "shatter", "eclipse")     # 11.3: these four are Legendary now, and keep their Titanium
+ANIM_RARITY = {"blackhole": "epic", "warp": "epic", "shatter": "epic", "eclipse": "epic",
                "glitch": "epic", "origami": "epic", "phoenix": "epic", "rift": "epic",
                "nova": "special", "pixel": "special", "ripple": "special"}
 ANIM_IDS = tuple(a[0] for a in ANIMS)
@@ -18714,7 +18728,7 @@ ANIM_FINS = (("", "Original"), ("titanium", "Titanium"), ("gold", "Gold"), ("pri
 
 def anim_fins(design: str) -> tuple:
     """9.5: Titanium is for Mythic animations only; Epic and Legendary come in Gold and Prismatic."""
-    return ANIM_FIN_IDS if ANIM_RARITY.get(design) == "exotic" else ("", "gold", "prismatic")
+    return ANIM_FIN_IDS if design in ANIM_TITAN else ("", "gold", "prismatic")
 ANIM_FIN_IDS = tuple(f[0] for f in ANIM_FINS)
 ANIM_SHORT = {"": "Base", "titanium": "Titanium", "gold": "Gold", "prismatic": "Prismatic"}
 ANIM_LOOK = {"nova": ("#FF8A2B", "#FFD27A"), "shatter": ("#4FD8FF", "#B4F0FF"), "rift": ("#9B5CFF", "#E0C8FF"),
@@ -23454,7 +23468,7 @@ class HomePage(Page):
         """The badges sit on their own line above the song title (or under the artist): they never cover it."""
         # 11.0: the badges' size, gap and place are worked out here (how many there are, folded or not): they always
         # sit on their own line above the title, to the left
-        self.flair.compact = bool(getattr(self, "_compact", False))
+        self.flair.compact = True                    # 11.3: the badges live in the title bar now
         self.flair.fade = 1.0
         self.flair.fit()
         self.flair.update()
@@ -23464,7 +23478,7 @@ class HomePage(Page):
         """11.0: the line above the title: badges (left) and the small buttons (right). It folds away in the small
         player when there is nothing to show on it."""
         compact = bool(getattr(self, "_compact", False))
-        badges = bool(self.ctx.econ.badges_worn()) and self.ctx.cfg["badge_pos"] != "hidden"
+        badges = False                              # 11.3: in the title bar
         self.meta.setVisible(not compact)
         self.meta.setFixedHeight(max(S(24), self.flair.height() + S(2)) if badges else S(24))
         body = getattr(self.ctx.window, "body", None)
@@ -25088,32 +25102,47 @@ class SettingsPage(StylePart, Page):
             note(tr("Rubenium is a free fan-made app. It is not made by, endorsed by or affiliated with Spotify, "
                     "Epic Games, Psyonix or any other company or game named in it. Coins and items have no money "
                     "value and can never be bought or cashed out."))
-            # 6.0: Repair, for when the Update button does nothing or Rubenium acts broken
-            lay.addWidget(heading(tr("Repair")))
-            note(tr("Update not working, or Rubenium acting strange? Repair downloads the newest Rubenium again and "
-                    "reinstalls it cleanly over this one, then opens it again."))
-            note(tr("It only replaces the program files. Your account, coins, keys, items, levels, friends and settings "
-                    "are NOT touched: your account is saved online and your settings stay in Documents\\Rubenium."))
+            # 11.3: Repair and Uninstall hide behind a small folding title, so they are not in the way
+            def fold(title: str, parts: list) -> None:
+                box = QWidget()
+                bl = vbox(box, 6)
+                bl.setContentsMargins(0, 0, 0, 0)
+                for w in parts:
+                    bl.addWidget(w) if isinstance(w, QWidget) else None
+                box.setVisible(False)
+                head = Button(title + "   ▸", "quiet", 22)
+                head.setFixedWidth(max(S(130), head.sizeHint().width()))
+
+                def flip() -> None:
+                    box.setVisible(not box.isVisible())
+                    head.setText(title + ("   ▾" if box.isVisible() else "   ▸"))
+                head.clicked.connect(flip)
+                lay.addWidget(head, 0, Qt.AlignmentFlag.AlignLeft)
+                lay.addWidget(box)
+
+            def small(text: str) -> Label:
+                return Label(text, 10, TEXT_DIM, wrap_w=self.W)
             fix = Button(tr("Repair Rubenium"), "ghost", 34, icon="refresh")
             fix.clicked.connect(lambda: repair_dialog(ctx))
-            lay.addWidget(fix)
-            # 9.1: Uninstall, for good, with every warning before it
-            lay.addWidget(heading(tr("Uninstall")))
-            note(tr("Removes Rubenium from this PC: the program, your settings, backups, saved lyrics, logs, "
-                    "shortcuts and start with Windows. Rocket League swaps and the game start screen are put back "
-                    "to the game's own files first."))
-            note(tr("Your online account is NOT deleted: coins, keys, items, levels and friends stay saved online. "
-                    "If you are logged in, your settings are backed up online first, so you can restore them if you "
-                    "install Rubenium again."))
-            note(tr("This cannot be undone on this PC. Hold the button until it is full (4 seconds)."))
+            fold(tr("REPAIR"), [
+                small(tr("Update not working, or Rubenium acting strange? Repair downloads the newest Rubenium again and "
+                         "reinstalls it cleanly over this one, then opens it again.")),
+                small(tr("It only replaces the program files. Your account, coins, keys, items, levels, friends and settings "
+                         "are NOT touched: your account is saved online and your settings stay in Documents\\Rubenium.")), fix])
             gone = ChargeButton(tr("Hold to uninstall Rubenium"))
             gone.confirmed.connect(ctx.uninstall_app)
-            lay.addWidget(gone)
+            fold(tr("UNINSTALL"), [
+                small(tr("Removes Rubenium from this PC: the program, your settings, backups, saved lyrics, logs, "
+                         "shortcuts and start with Windows. Rocket League swaps and the game start screen are put back "
+                         "to the game's own files first.")),
+                small(tr("Your online account is NOT deleted: coins, keys, items, levels and friends stay saved online. "
+                         "If you are logged in, your settings are backed up online first, so you can restore them if you "
+                         "install Rubenium again.")),
+                small(tr("This cannot be undone on this PC. Hold the button until it is full (4 seconds).")), gone])
             lay.addSpacing(S(10))
-            leave = Button(tr("Quit Rubenium"), "quiet", 22)
-            leave.setFixedWidth(max(S(120), leave.sizeHint().width()))
-            leave.clicked.connect(lambda: ctx.window.confirm(tr("Quit Rubenium?"), ctx.quit, yes=tr("Quit")))
-            lay.addWidget(leave, 0, Qt.AlignmentFlag.AlignHCenter)
+            leave = Button(tr("Close Rubenium"), "danger", 34)
+            leave.clicked.connect(lambda: ctx.window.confirm(tr("Quit Rubenium?"), ctx.quit, yes=tr("Close")))
+            lay.addWidget(leave)
 
 
 # ==================================================================================================
@@ -43532,14 +43561,12 @@ def build_activity(page, lay) -> None:
     if unread:
         rows.append(("#2EE6D6", tr("{n} unread messages", n=unread) if unread > 1 else tr("1 unread message"), tr("Read"),
                      lambda: (setattr(ctx, "social_tab", 2), ctx.reload_page()), None))
-    golf, flip = int(act.get("golf_open") or 0), int(act.get("flip_open") or 0)
+    golf = int(act.get("golf_open") or 0)
     pass
     if golf:
         rows.append(("#3DDC84", tr("{n} Mini Golf matches to join", n=golf) if golf > 1 else tr("1 Mini Golf match to join"),
                      tr("Join"), lambda: go(ctx, "golf"), None))
-    if flip:
-        rows.append(("#FF8A3D", tr("{n} coinflips to join", n=flip) if flip > 1 else tr("1 coinflip to join"),
-                     tr("Join"), lambda: go(ctx, "flip"), None))
+    # 11.3: no row for open coinflips here any more
     for g in live.get("giveaways") or []:
         if g.get("state") == "live" and not g.get("joined"):
             rows.append(("#FF5CC8", tr("Live giveaway: {title}", title=g.get("title", "")), tr("Open"), lambda: go(ctx, "giveaway"), None))
@@ -44852,8 +44879,8 @@ class AdminPage(Page):
     """4.4: the admin panel, rebuilt to be clicked, not typed: pick players and things from lists, see the result
     in the list. English only."""
     key = "admin"
-    SECTIONS = ["Players", "Give", "Rig", "Live", "Economy", "Coinflips", "Cases", "Bots", "Swaps", "Locks", "Log", "Replays"]
-    ICONS = ["users", "gift", "spark", "timer", "coin", "swap", "folder", "robot", "shuffle", "lock", "refresh", "eye"]
+    SECTIONS = ["Players", "Give", "Rig", "Live", "Economy", "Coinflips", "Cases", "Bots", "Swaps", "Locks", "Log", "Replays", "Dev"]
+    ICONS = ["users", "gift", "spark", "timer", "coin", "swap", "folder", "robot", "shuffle", "lock", "refresh", "eye", "crown"]
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
@@ -44868,7 +44895,7 @@ class AdminPage(Page):
         lay.addWidget(pick)
         self._lockdown_row(lay)
         [self._players, self._give, self._rig, self._live, self._settings, self._flips, self._cases,
-         self._bots, self._swaps, self._locks, self._log, self._replays][tab](lay)
+         self._bots, self._swaps, self._locks, self._log, self._replays, self._dev][tab](lay)
 
     # -- helpers
     def state(self, name: str) -> dict:
@@ -45157,13 +45184,15 @@ class AdminPage(Page):
     def _give(self, lay) -> None:
         st = self.state("give")
         mode = int(st.get("mode") or 0)
-        seg = Segmented(["Players", "Everyone", "Set balance"], mode)
+        seg = Segmented(["Players", "Everyone", "Set balance", "Force"], mode)
         seg.changed.connect(lambda i: (st.__setitem__("mode", i), self.ctx.reload_page("admin")))
         lay.addWidget(seg)
         if mode == 1:
             return self._give_all(lay, st)
         if mode == 2:
             return self._set_balance(lay, st)
+        if mode == 3:
+            return self._force(lay, st)
         lay.addWidget(heading("To"))
         self.player_chips(lay, st, multi=True)
         lay.addWidget(heading("What"))
@@ -45244,6 +45273,58 @@ class AdminPage(Page):
         go.clicked.connect(lambda: FormDialog(self.ctx, f"{to}'s balance", [("c", "Coins", "0"), ("k", "Keys", "0")],
                                               "Set", save))
         lay.addWidget(go)
+
+    def _force(self, lay, st: dict) -> None:
+        """11.3: force buttons: things that happen right now."""
+        lay.addWidget(heading("Force: everyone"))
+        b = Button("Force everyone to update", "ghost", 36, icon="refresh")
+        b.clicked.connect(lambda: self.confirm_do("Lock online play for older versions of Rubenium?", "rb_admin_force_update", {}, "Done"))
+        lay.addWidget(b)
+        lay.addWidget(heading("Force: one player"))
+        self.player_chips(lay, st, multi=False)
+        to = (st.get("to") or [None])[0]
+        for label, fn, args, ok in (
+                ("Free spin + scratch card ready", "rb_admin_reset_timers", {"name": to}, f"{to}: ready"),
+                ("Rig their Golden Wheel ON", "rb_admin_rig_gold", {"name": to, "rig": True}, f"{to}: gold rigged"),
+                ("Rig their Golden Wheel OFF", "rb_admin_rig_gold", {"name": to, "rig": False}, f"{to}: gold normal"),
+                ("Rig their next free spin: Golden Wheel", "rb_admin_rig", {"name": to, "kind": "wheel", "key": "", "data": {"slot": 8}}, f"{to}: rigged")):
+            bt = Button(label, "primary" if to else "ghost", 34)
+            bt.setEnabled(bool(to))
+            bt.clicked.connect(lambda _=False, fn=fn, args=args, ok=ok: self.do(fn, args, ok))
+            lay.addWidget(bt)
+
+    def confirm_do(self, text: str, fn: str, args: dict, ok: str) -> None:
+        self.do(fn, args, ok)
+
+    def _dev(self, lay) -> None:
+        """11.3: set your own levels, ranks, XP, coins, keys and reward level."""
+        me = self.ctx.online.username() or ""
+        lay.addWidget(heading(f"Dev: {me}"))
+        lay.addWidget(Label("Only changes your own account.", 10, TEXT_DIM, wrap_w=self.W))
+        rows = [("Level", "level", "Level (1 or more)", "rb_admin_dev"), ("XP (add or take)", "xp", "XP, e.g. 5000 or -5000", "rb_admin_xp"),
+                ("Coins", "coins", "Coins", "rb_admin_set_balance"), ("Keys", "keys", "Keys", "rb_admin_set_balance"),
+                ("Reward level (0 Poor - 4 Casino Legend)", "tier", "0 to 4", "rb_admin_dev"),
+                ("Hoops rank rating (MMR)", "mmr", "Rating, e.g. 1500", "rb_admin_dev"),
+                ("Daily streak", "streak", "Days", "rb_admin_dev")]
+        for label, what, hint, fn in rows:
+            b = Button(label, "ghost", 34)
+
+            def save(v, dlg, what=what, fn=fn) -> None:
+                try:
+                    n = int(str(v["n"]).replace(" ", ""))
+                except ValueError:
+                    return dlg.say("Whole numbers")
+                dlg.close()
+                if what == "xp":
+                    self.do(fn, {"name": me, "delta": n, "reason": "dev"}, f"XP {n:+d}")
+                elif what == "coins":
+                    self.do(fn, {"name": me, "new_coins": max(0, n), "new_keys": int(self.ctx.econ.keys)}, f"Coins: {coins_text(max(0, n))}")
+                elif what == "keys":
+                    self.do(fn, {"name": me, "new_coins": int(self.ctx.econ.coins), "new_keys": max(0, n)}, f"Keys: {max(0, n)}")
+                else:
+                    self.do(fn, {"what": what, "val": n}, f"{what}: {n}")
+            b.clicked.connect(lambda _=False, label=label, hint=hint, save=save: FormDialog(self.ctx, label, [("n", hint, "")], "Set", save))
+            lay.addWidget(b)
 
     @staticmethod
     def dict_name(kind: str) -> str:
@@ -46867,8 +46948,10 @@ NOTE_KINDS = {"trade": ("Trade requests", "#E8C26A"), "friend": ("Friend request
          "market": ("Market: new items, sales and offers", "#4FC3FF"), "gift": ("Gifts, giveaways and rewards", "#FF5CC8"),
          "ready": ("Free spin, daily case and quests ready", "#B36BFF"), "tips": ("Tips to keep going", "#9AA4AD"),
          "message": ("Messages from friends", "#2EE6D6"), "duel": ("Duels: Mini Golf and Coinflip", "#FF8A3D"),
-         "level": ("Levels and XP", "#FFE08A"), "admin": ("Rubenium news and safety", "#FF5C5C")}
-DEFAULT = {k: True for k in NOTE_KINDS}
+         "level": ("Levels and XP", "#FFE08A"), "admin": ("Rubenium news and safety", "#FF5C5C"),
+         "events": ("Jackpot and Horse Racing opening", "#FFC94D")}
+OFF_BY_DEFAULT = ("events",)                           # 11.3: these start switched off
+DEFAULT = {k: k not in OFF_BY_DEFAULT for k in NOTE_KINDS}
 
 
 def beep(volume: int) -> None:
@@ -47059,7 +47142,7 @@ class Notifier(QObject):
         if not self.ctx.cfg["notify_all"]:
             return False
         cfg = self.ctx.cfg["notify"] if isinstance(self.ctx.cfg["notify"], dict) else {}
-        return bool(cfg.get(kind, True))
+        return bool(cfg.get(kind, kind not in OFF_BY_DEFAULT))
 
     # -- the history (kept on this PC: Shop > Notifications)
     def _history_path(self):
@@ -47600,7 +47683,7 @@ class KindRow(QWidget):
 
     def is_on(self) -> bool:
         d = self.ctx.cfg["notify"] if isinstance(self.ctx.cfg["notify"], dict) else {}
-        return bool(d.get(self.kind, True))
+        return bool(d.get(self.kind, self.kind not in OFF_BY_DEFAULT))
 
     def mousePressEvent(self, e) -> None:
         e.accept()
@@ -52669,8 +52752,8 @@ def tier_info(ctx) -> dict:
     return {"tier": i, "name": tiers[i][0], "mult": tiers[i][2], "wealth": bal, "next": nxt}
 
 
-WEALTH_TIERS = [("Poor", 0, 1.0, "#9AA5B1"), ("Average", 200000, 1.4, "#5FD3A0"), ("Investor", 1500000, 2.0, "#4FC3FF"),
-                ("Businessman", 10000000, 3.0, "#F5C04A"), ("Casino Legend", 60000000, 4.5, "#FF5CA8")]     # 11.1
+WEALTH_TIERS = [("Poor", 0, 1.0, "#9AA5B1"), ("Average", 50000, 1.5, "#5FD3A0"), ("Investor", 250000, 2.5, "#4FC3FF"),
+                ("Businessman", 1000000, 3.5, "#F5C04A"), ("Casino Legend", 5000000, 5.0, "#FF5CA8")]     # 11.3
 TIER_ICONS = ("coin", "chart", "gem", "briefcase", "crown")
 
 
@@ -52804,8 +52887,8 @@ class TierBanner(QWidget):
         self.setFixedHeight(S(92))
         lay = hbox(self, 6, (S(14), S(8), S(10), 0))
         lay.addStretch(1)
-        lay.addWidget(HelpDot(tr("Your level follows the coins in your wallet (items do not count). Average at 200 000, Investor at "
-                                 "1 500 000, Businessman at 10 000 000, Casino Legend at 60 000 000. Keep those coins for a while "
+        lay.addWidget(HelpDot(tr("Your level follows the coins in your wallet (items do not count). Average at 50 000, Investor at "
+                                 "250 000, Businessman at 1 000 000, Casino Legend at 5 000 000. Keep those coins for a while "
                                  "(2 hours, then 6, 12 and 24) and the level is yours for good. Free rewards are multiplied by "
                                  "your level."),
                               tr("Wealth tier")), 0, Qt.AlignmentFlag.AlignTop)
@@ -64875,6 +64958,9 @@ class WaveView(QWidget):
         self.result = None                   # duel: (title, line, colour) once it is over
         self.bot_on = bool(page.ctx.cfg["wave_bot"])       # 5.1: the practice bot
         self.bot = None
+        self.practice_on = False             # 11.3: practice mode: start from a level you reached, nothing is scored
+        self.practice_m = 0
+        self._bot_saved = self.bot_on
         self.runners = {}                    # 9.2: a room: the other players' waves, by name
         self.spec = None                     # 9.2: who you are watching after your crash
         self.my_col = None                   # 9.2: your seat's colour in a room
@@ -64918,6 +65004,35 @@ class WaveView(QWidget):
     def wait(self, text: str = "") -> None:
         self.state = "wait"
         self.message = text
+        self.update()
+
+    # -- 11.3: practice mode (local only: no server run, nothing is paid or counted)
+    def start_practice(self, metres_from: int) -> None:
+        if not self.practice_on:
+            self._bot_saved = self.bot_on
+        self.practice_on, self.practice_m = True, int(metres_from)
+        self.bot_on = False                                  # the ghost belongs to real runs
+        seed = random.randrange(1, 2 ** 31 - 1)
+        self.load(seed)
+        x0 = self.practice_m * 100
+        self.course.ensure(x0 + 4000)
+        segs = self.course.segs
+        i = 0
+        while i + 1 < len(segs) and x0 >= segs[i][0] + segs[i][1]:
+            i += 1
+        self.i = i
+        top, bot = self.course.bounds(i, x0)
+        self.x, self.y = x0, (top + bot) // 2
+        self.trail = [(self.x, self.y)]
+        self.state = "ready"
+        self.message = ""
+        self.update()
+
+    def stop_practice(self) -> None:
+        self.practice_on = False
+        self.bot_on = self._bot_saved
+        self.state = "wait"
+        self.message = ""
         self.update()
 
     # -- input
@@ -65131,6 +65246,10 @@ class WaveView(QWidget):
         QTimer.singleShot(0, lambda: GamePerf.leave(self.ctx))
         rnd = random.Random(self.t)
         self.parts = [(rnd.uniform(0, math.tau), rnd.uniform(90, 420), rnd.uniform(3, 7)) for _ in range(26)]
+        if self.practice_on:                                 # 11.3: practice: nothing is sent, nothing is paid
+            self.message, self.message_col = tr("Practice: nothing is scored"), "#FFB04A"
+            self.can_retry = True
+            return
         if self.on_end:
             self.on_end(self.t, list(self.toggles), self.x)
 
@@ -65231,16 +65350,32 @@ class WaveView(QWidget):
                 self._paint_ghost(p, r, cam, sc, now)
                 self._paint_room(p, r, cam, sc, now)
                 self._paint_wave(p, r, cam, sc, self.my_col or col, now)
-        if self.state == "run" and self.t <= WAVE_SLIDE and self.course is not None:     # 5.1: the start slide
+        if self.state == "run" and self.t <= WAVE_SLIDE and self.course is not None:     # 11.3: a clear "you cannot die yet"
             k = 1.0 - self.t / WAVE_SLIDE
+            left_s = (WAVE_SLIDE - self.t) / WAVE_TPS
+            safe = QColor("#3DDC84")
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(alpha("#3DDC84", 0.18 * k))
-            p.drawRect(QRectF(0, r.height() - S(8), r.width(), S(8)))
-            p.drawRect(QRectF(0, 0, r.width(), S(8)))
-            p.setPen(alpha("#FFFFFF", 0.85 * k))
-            p.setFont(font(12, QFont.Weight.Bold))
-            p.drawText(QRectF(0, r.height() * 0.12, r.width(), S(22)), int(Qt.AlignmentFlag.AlignCenter),
-                       tr("Hold to go up, let go to go down"))
+            for edge in (0, 1):                           # a bright green energy field along both walls
+                band = QRectF(0, 0 if edge == 0 else r.height() - S(16), r.width(), S(16))
+                g = QLinearGradient(band.topLeft(), band.bottomLeft())
+                a0, a1 = (0.55 * k, 0.0) if edge == 0 else (0.0, 0.55 * k)
+                g.setColorAt(0, alpha(safe, a0))
+                g.setColorAt(1, alpha(safe, a1))
+                p.setBrush(g)
+                p.drawRect(band)
+            p.setBrush(alpha(safe, 0.06 * k))
+            p.drawRect(r)
+            pill = QRectF(r.width() / 2 - S(110), r.height() * 0.10, S(220), S(26))
+            p.setBrush(alpha("#06140C", 0.78))
+            p.setPen(QPen(alpha(safe, 0.9), S(1.4)))
+            p.drawRoundedRect(pill, S(13), S(13))
+            p.setPen(safe)
+            p.setFont(font(11.5, QFont.Weight.Black, 1))
+            p.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), tr("SAFE START  ·  {t} s", t=f"{left_s:.1f}"))
+            p.setPen(alpha("#FFFFFF", 0.85 * min(1.0, k * 2)))
+            p.setFont(font(10.5, QFont.Weight.Bold))
+            p.drawText(QRectF(0, pill.bottom() + S(4), r.width(), S(20)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("You cannot crash yet: the walls just slide you"))
         p.setClipping(False)
         p.resetTransform()
         p.setClipPath(clip)
@@ -65576,6 +65711,13 @@ class WaveView(QWidget):
                 p.drawEllipse(q, S(sz) * (1 - 0.5 * k), S(sz) * (1 - 0.5 * k))
             return
         up = self.held if self.state == "run" else True
+        if self.state == "run" and self.t <= WAVE_SLIDE:          # 11.3: a shield bubble while you cannot crash
+            kk = 1.0 - self.t / WAVE_SLIDE
+            pulse = 1.0 + 0.08 * math.sin(now * 9)
+            rad = max(S(14), WAVE_R * sc * 3.4) * pulse
+            p.setPen(QPen(alpha("#3DDC84", 0.35 + 0.5 * kk), S(2)))
+            p.setBrush(alpha("#3DDC84", 0.12 + 0.12 * kk))
+            p.drawEllipse(c, rad, rad)
         p.save()
         p.translate(c)
         p.rotate(-45 if up else 45)
@@ -65604,7 +65746,11 @@ class WaveView(QWidget):
             p.drawText(QRectF(r.width() * 0.3, S(4), S(60), S(22)), int(Qt.AlignmentFlag.AlignVCenter), "GOD")
         p.setFont(font(9.5, QFont.Weight.Bold))
         p.setPen(QColor(TEXT_DIM))
-        if self.watch is None and self.replay is None and self.state in ("run", "ready", "count") and x < WAVE_FREE_X:
+        if self.practice_on:
+            p.setPen(QColor("#FFB04A"))                   # 11.3: practice: it never counts
+            p.drawText(QRectF(S(12), S(26), r.width() * 0.28, S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("PRACTICE · from {n} m", n=self.practice_m))
+        elif self.watch is None and self.replay is None and self.state in ("run", "ready", "count") and x < WAVE_FREE_X:
             p.setPen(QColor("#FFC94D"))                   # 5.3: the first 100 m pay nothing
             p.drawText(QRectF(S(12), S(26), r.width() * 0.28, S(16)), int(Qt.AlignmentFlag.AlignVCenter),
                        tr("Coins from {n} m", n=metres(WAVE_FREE_X)))
@@ -65659,10 +65805,11 @@ class WaveView(QWidget):
         g = QLinearGradient(bar.topLeft(), bar.topRight())
         for k in range(5):
             g.setColorAt(k / 4, level_colour(k * 250))
-        fill = QRectF(bar.left(), bar.top(), max(bar.height(), bar.width() * d / 1000), bar.height())
+        mx = max(0.0, float(x) / 100.0)                      # 11.3: the bar grows with the metres, smoothly
+        fill = QRectF(bar.left(), bar.top(), max(bar.height(), bar.width() * min(1.0, mx / 1000.0)), bar.height())
         p.setBrush(g)
         p.drawRoundedRect(fill, bar.height() / 2, bar.height() / 2)
-        if d < 1000:                                         # a soft shine running along the fill
+        if mx < 1000:                                        # a soft shine running along the fill
             sx = fill.left() + (now * 0.6 % 1.0) * fill.width()
             sh = QLinearGradient(QPointF(sx - S(14), 0), QPointF(sx + S(14), 0))
             sh.setColorAt(0, alpha("#FFFFFF", 0.0))
@@ -65672,10 +65819,10 @@ class WaveView(QWidget):
             p.drawRoundedRect(fill, bar.height() / 2, bar.height() / 2)
         p.setFont(font(8, QFont.Weight.Bold))
         for (lo, name), metres_at in zip(WAVE_TIERS[1:], (250, 500, 750, 1000)):    # where each level starts
-            tx = bar.left() + bar.width() * lo / 1000
-            p.setPen(QPen(alpha("#FFFFFF", 0.55 if d >= lo else 0.25), 1))
+            tx = bar.left() + bar.width() * metres_at / 1000
+            p.setPen(QPen(alpha("#FFFFFF", 0.55 if mx >= metres_at else 0.25), 1))
             p.drawLine(QPointF(tx, bar.top() - S(2)), QPointF(tx, bar.bottom() + S(2)))
-            p.setPen(alpha("#FFFFFF", 0.55 if d >= lo else 0.35))
+            p.setPen(alpha("#FFFFFF", 0.55 if mx >= metres_at else 0.35))
             p.drawText(QRectF(tx - S(30), bar.bottom() + S(2), S(60), S(12)), int(Qt.AlignmentFlag.AlignCenter),
                        f"{metres_at} m")
         ti = wave_tier_of(d)
@@ -65686,7 +65833,7 @@ class WaveView(QWidget):
                    Qt.AlignmentFlag.AlignVCenter), tr(WAVE_TIERS[ti][1]).upper())
         p.setPen(QColor(TEXT_DIM))
         p.setFont(font(8.5, QFont.Weight.Bold))
-        nxt = tr("Next level at {n} m", n=WAVE_TIERS[ti + 1][0] * 110 // 100) if ti + 1 < len(WAVE_TIERS) else \
+        nxt = tr("Next level at {n} m", n=(250, 500, 750, 1000)[ti]) if ti + 1 < len(WAVE_TIERS) else \
             (tr("Hardest level") if d >= 1000 else tr("Hardest at {n} m", n=1100))
         p.drawText(QRectF(bar.left(), bar.top() - S(13), bar.width(), S(12)), int(Qt.AlignmentFlag.AlignRight |
                    Qt.AlignmentFlag.AlignVCenter), nxt)
@@ -65798,6 +65945,68 @@ def build_wave(page, lay) -> None:
 def _controls(page, lay) -> None:
     pass
     lay.addWidget(ControlsBar([(["Hold", "Space", "Up", "W"], tr("Hold to rise, let go to fall"))], page.W))
+
+
+class WavePracticeCard(QWidget):
+    """11.3: Practice mode: buttons that unlock at the level starts (250 m, 500 m...) you have reached. Starts a run from
+    there, on its own random course, and nothing is scored or paid."""
+    STEPS = ((0, "Easy"), (250, "Medium"), (500, "Hard"), (750, "Insane"), (1000, "Extreme"))
+
+    def __init__(self, ctx, view, width: int, on_exit) -> None:
+        super().__init__()
+        self.ctx, self.view, self.on_exit, self._sig = ctx, view, on_exit, None
+        self.lay = vbox(self, 6)
+        self._t = QTimer(self)
+        self._t.setInterval(700)
+        self._t.timeout.connect(self.refresh)
+        self._t.start()
+        self.W = width
+        self.refresh()
+
+    def refresh(self) -> None:
+        v = self.view
+        sig = (int(v.best) // 100 // 250, v.practice_on, v.practice_m)
+        if sig == self._sig:
+            return
+        self._sig = sig
+        while self.lay.count():
+            it = self.lay.takeAt(0)
+            if it.widget() is not None:
+                it.widget().setParent(None)
+            elif it.layout() is not None:
+                while it.layout().count():
+                    w = it.layout().takeAt(0).widget()
+                    if w is not None:
+                        w.setParent(None)
+        self.lay.addWidget(heading(tr("Practice mode")))
+        self.lay.addWidget(Label(tr("Start from a level you have reached. Nothing is scored or paid, and your best is safe."),
+                                 10, TEXT_DIM, wrap_w=self.W))
+        row = hbox(spacing=6)
+        for m, name in self.STEPS:
+            ok = int(v.best) >= m * 100
+            on = v.practice_on and v.practice_m == m
+            b = Button(tr(name) if ok else f"{m} m", "primary" if on else "ghost", 34, icon=None if ok else "lock")
+            b.setEnabled(ok)
+            b.setToolTip(tr("Start from {n} m", n=m) if ok else tr("Reach {n} m in a real run to unlock", n=m))
+            b.clicked.connect(lambda _=False, m=m: self._go(m))
+            row.addWidget(b, 1)
+        self.lay.addLayout(row)
+        if v.practice_on:
+            stop = Button(tr("Stop practice"), "quiet", 28)
+            stop.clicked.connect(self._stop)
+            self.lay.addWidget(stop)
+
+    def _go(self, m: int) -> None:
+        self.view.start_practice(m)
+        self._sig = None
+        self.refresh()
+        self.view.setFocus()
+
+    def _stop(self) -> None:
+        self.view.stop_practice()
+        self._sig = None
+        self.refresh()
+        self.on_exit()
 
 
 # -- 5.1: the practice bot
@@ -65982,12 +66191,17 @@ def _solo(page, lay) -> None:
 
     def press(on: bool) -> None:
         if on and view.state == "dead":
+            if view.practice_on:                                # 11.3: practice: a fresh course, same start
+                if time.monotonic() - view.dead_at > 0.9:
+                    view.start_practice(view.practice_m)
+                return
             return retry_ready()
         old_press(on)
     view._press = press
     lay.addWidget(view)
     lay.addWidget(WaveBotCard(ctx, view, page.W))
     _controls(page, lay)
+    lay.addWidget(WavePracticeCard(ctx, view, page.W, fetch))
     fetch()
 
 
@@ -68363,7 +68577,7 @@ class Body(QWidget):
         try:
             page = self.win.page()
             ctx = self.win.ctx
-            if page is None or not getattr(page, "_compact", False) or ctx.cfg["badge_pos"] == "hidden":
+            if page is None or not isinstance(page, HomePage) or ctx.cfg["badge_pos"] == "hidden":
                 return []
             return list(ctx.econ.badges_worn()[:3])
         except Exception:  # noqa: BLE001
@@ -70872,7 +71086,7 @@ class App(QObject):
         if rph == "open" and rleft >= 20 and rd.get("id") and getattr(self, "_race_told", None) != rd.get("id"):
             self._race_told = rd.get("id")
             try:
-                self.notifier.push("duel", tr("HORSE RACE IS OPEN"),
+                self.notifier.push("events", tr("HORSE RACE IS OPEN"),
                                    tr("Bets close in about {t}. Bet in Games > Horse Racing", t=jp_words(rleft)), "horses")
             except Exception:  # noqa: BLE001
                 log.exception("race bell")
@@ -70883,7 +71097,7 @@ class App(QObject):
             return
         self._jp_told = slot
         try:
-            self.notifier.push("duel", tr("JACKPOT IS OPEN"),
+            self.notifier.push("events", tr("JACKPOT IS OPEN"),
                                tr("Waiting for a player: the clock starts when someone joins. Join in Games > Jackpot")
                                if phase == "waiting" else
                                tr("Open for about {t}. Join in Games > Jackpot", t=jp_words(left)), "jackpot")
@@ -76753,15 +76967,17 @@ class HoopsGame:
     def start_toss(self, team):
         """The referee throws the ball to a random player of this team; then the countdown."""
         self.reset_positions()
-        tm = self.team(team)
+        tm = [q for q in self.team(team) if not q.gone and q.exit <= 0] or self.team(team)     # 11.3: never toss to someone off the court
         target = tm[self.rng.randrange(len(tm))]
         self.toss_to = target.i
         b = self.ball
         b.mode = "pass"
         tx, tz = target.x + target.fx * 0.35, target.z
-        b.f = {"kind": "toss", "x0": b.x, "z0": b.z, "h0": b.h, "x1": tx, "z1": tz, "h1": 1.25, "T": 1.05,
+        b.f = {"kind": "toss", "x0": b.x, "z0": b.z, "h0": b.h, "x1": tx, "z1": tz, "h1": 1.25, "T": 0.08 if self.free else 1.05,
                "t": 0.0, "apex": 3.4, "curve": 0.0, "to": target.i, "by": -1}
         self.poss = team
+        if self.free:                                      # 11.3: free play: no waiting, straight back into play
+            self.count_len = 0.05
         self.phase, self.phase_t = "toss", 0.0
         self.ev("whistle_short")
         self.ev("toss", team=team, to=target.i)
@@ -76776,7 +76992,7 @@ class HoopsGame:
         ph = self.phase
         if ph == "intro":
             if self.free:
-                if self.phase_t >= 0.4:
+                if self.phase_t >= 0.05:
                     self.start_toss(0)
                 return
             if self.phase_t >= 2.6:                         # the coin flip shows for 2.6 s
@@ -79940,14 +80156,12 @@ class HoopsView(QWidget):
         key = e.key()
         self.last_input = self.T
         if key == Qt.Key.Key_Tab:                     # 9.5: hold Tab for the scoreboard
-            if self.free:                             # 11.0: free play: Tab sends the team-mate off the court, or back
-                r = self.g.toggle_mate()
-                if r == "off":
-                    self._msg(tr("Team-mate off the court. Tab brings him back"), "#9FB4FF", 2.4)
-                elif r == "on":
-                    self._msg(tr("Team-mate is back"), "#3BE38A", 1.8)
-                elif r == "ball":
-                    self._msg(tr("Pass him the ball first, or take it back"), "#FFB04A", 2.2)
+            if self.free:                             # 11.3: free play: Tab = back to the start point, at once
+                g = self.g
+                for q in g.players:
+                    q.gone = q.team == 1
+                    q.exit = 0.0
+                g.start_toss(0)
                 return
             self.board = True
             return
@@ -81436,7 +81650,7 @@ class HoopsView(QWidget):
                 tips = [(mv, tr("move")), (tr("Shift"), tr("defend")), (tr("Left"), tr("steal")), (tr("Space"), tr("jump")),
                         (tr("Right"), tr("switch player"))]
             if getattr(g, "free", False):
-                tips = tips + [("Tab", tr("team-mate off / on"))]
+                tips = tips + [("Tab", tr("back to the start"))]
             x = S(14)
             y = self.height() - S(34)
             for k, t in tips:
@@ -81908,8 +82122,8 @@ def build_hoops(page, lay) -> None:
     free = Button(tr("Free play"), "ghost", 40, icon="play")
     free.clicked.connect(lambda: HoopsFreeLink.start(ctx, int(o.get("court", 0))))
     hl.addWidget(free)
-    hl.addWidget(Label(tr("You and your team-mate on an empty court: no opponents, no clock, no prize. Press Tab to send "
-                          "your team-mate off the court, and again to bring him back."), 10, TEXT_FAINT, wrap_w=page.W))
+    hl.addWidget(Label(tr("You and your team-mate on an empty court: no opponents, no clock, no prize. Press Tab to go "
+                          "back to the start point at once."), 10, TEXT_FAINT, wrap_w=page.W))
     build_hoops_online(page, hl, o)
     QTimer.singleShot(450, lambda: open_guide(ctx, "hoops"))
     keys = hoops_keys()
@@ -81949,6 +82163,7 @@ def load_ranked(ctx, then=None) -> None:
         if ok and isinstance(d, dict):
             old = getattr(ctx, "hoops_rank", None)
             ctx.hoops_rank = d
+            ctx.rank_ban_until = time.monotonic() + int(d.get("ban_left") or 0)      # 11.3: the 5 minute ranked ban
             if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked":
                 ctx.reload_page("games")
             if then:
@@ -82160,7 +82375,32 @@ def build_ranked(page, lay) -> None:
     lay.addWidget(slot)
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
     sl.addWidget(play)
-    state = {"busy": False}
+    state = {"busy": False, "queue": None}
+    ban_note = Label("", 10.5, "#FF5C5C", bold=True, wrap_w=page.W)
+    lay.addWidget(ban_note)
+
+    def ban_left() -> int:
+        return max(0, int(math.ceil(getattr(ctx, "rank_ban_until", 0.0) - time.monotonic())))
+
+    def ban_tick() -> None:
+        try:
+            left = ban_left()
+            if left > 0:
+                ban_note.setText(tr("Rank ban for leaving a game: {t}", t=f"{left // 60}:{left % 60:02d}"))
+                ban_note.setVisible(True)
+                if not state["busy"]:
+                    play.setEnabled(False)
+            else:
+                ban_note.setVisible(False)
+                if not state["busy"] and not play.isEnabled():
+                    play.setEnabled(True)
+        except RuntimeError:
+            bt.stop()
+    bt = QTimer(page)
+    bt.setInterval(500)
+    bt.timeout.connect(ban_tick)
+    bt.start()
+    ban_tick()
 
     def clear_slot() -> None:
         while sl.count():
@@ -82169,17 +82409,52 @@ def build_ranked(page, lay) -> None:
                 w.setParent(None)
 
     def go() -> None:
-        if state["busy"] or not ctx.online.logged_in():
+        if state["busy"] or not ctx.online.logged_in() or ban_left() > 0:
             return
         state["busy"] = True
         play.setEnabled(False)
+        # 11.3: a short queue first: looking for a game, with a Cancel
+        wait = random.uniform(3.0, 8.0)
+        t0 = time.monotonic()
+        qt = QTimer(page)
+        qt.setInterval(250)
+        cancel = Button(tr("Cancel"), "ghost", 30)
+        sl.addWidget(cancel)
 
+        def abort() -> None:
+            qt.stop()
+            state["busy"] = False
+            try:
+                clear_slot()
+                sl.addWidget(play)
+                play.setText(tr("Play ranked"))
+                play.setEnabled(True)
+            except RuntimeError:
+                pass
+        cancel.clicked.connect(abort)
+
+        def queue_tick() -> None:
+            try:
+                el = time.monotonic() - t0
+                play.setText(tr("Searching… {t}", t=f"0:{int(el):02d}"))
+                if el >= wait:
+                    qt.stop()
+                    cancel.setParent(None)
+                    play.setText(tr("Play ranked"))
+                    start_now()
+            except RuntimeError:
+                qt.stop()
+        qt.timeout.connect(queue_tick)
+        qt.start()
+        queue_tick()
+
+    def start_now() -> None:
         def done(ok: bool, d) -> None:
             if not ok or not isinstance(d, dict) or not d.get("id"):
                 state["busy"] = False
                 try:
                     play.setEnabled(True)
-                    ctx.toast(tr(str(d)) if not ok else tr("The server did not start the match"), "warn")
+                    ctx.toast(tr("You left a game: wait for your rank ban to end") if (not ok and "rb_ranked_ban" in str(d)) else (tr(str(d)) if not ok else tr("The server did not start the match")), "warn")
                 except RuntimeError:
                     pass
                 return
@@ -82815,7 +83090,7 @@ FR.update({'Play a match': 'Jouer un match', 'For fun and coins, any team, any l
            'Toi et ton coéquipier sur un terrain vide : pas d’adversaires, pas de chrono, pas de gain. Appuie sur Tab pour envoyer ton coéquipier hors du terrain, et encore pour le faire revenir.',
            'FREE PLAY': 'JEU LIBRE', 'NOBODY': 'PERSONNE', 'Team-mate off the court. Tab brings him back': 'Coéquipier hors du terrain. Tab le fait revenir',
            'Team-mate is back': 'Le coéquipier est de retour', 'Pass him the ball first, or take it back': 'Passe-lui d’abord le ballon, ou reprends-le',
-           'team-mate off / on': 'coéquipier parti / de retour', 'each time a ring closes': 'à chaque cercle qui se referme'})   # 11.0
+           'team-mate off / on': 'coéquipier parti / de retour', 'back to the start': 'retour au départ', 'You and your team-mate on an empty court: no opponents, no clock, no prize. Press Tab to go back to the start point at once.': 'Toi et ton coéquipier sur un terrain vide : pas d’adversaires, pas de chrono, pas de prix. Appuie sur Tab pour revenir au départ tout de suite.', 'each time a ring closes': 'à chaque cercle qui se referme'})   # 11.0
 FR.update({'Your level follows the coins in your wallet (items do not count). Average at 200 000, Investor at 1 500 000, Businessman at 10 000 000, Casino Legend at 60 000 000. Keep those coins for a while (2 hours, then 6, 12 and 24) and the level is yours for good. Free rewards are multiplied by your level.': 'Ton niveau suit les pièces de ton portefeuille (les objets ne comptent pas). Moyen à 200 000, Investisseur à 1 500 000, Businessman à 10 000 000, Légende du casino à 60 000 000. Garde ces pièces un moment (2 heures, puis 6, 12 et 24) et le niveau est à toi pour de bon. Les récompenses gratuites sont multipliées par ton niveau.', '{name} any moment now': '{name} dans un instant', 'Hold your coins: {name} in {t}': 'Garde tes pièces : {name} dans {t}', 'Your level follows the coins in your wallet ({c}). Items do not count': 'Ton niveau suit les pièces de ton portefeuille ({c}). Les objets ne comptent pas'})
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
