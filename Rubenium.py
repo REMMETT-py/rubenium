@@ -76710,11 +76710,12 @@ class GameVolume(QWidget):
     """9.5: in the race / match top bar: two small sliders, effects and crowd/engines (left = off). They are the same
     settings as Settings > Sounds."""
 
-    def __init__(self, ctx, on_change=None) -> None:
+    def __init__(self, ctx, on_change=None, engines: bool = True) -> None:
         super().__init__()
         self.ctx = ctx
         lay = hbox(self, 6)
-        for key, icon_txt, tip in (("vol_fx", tr("Effects"), tr("Game effects")), ("vol_amb", tr("Crowd / engines"), tr("Crowd and engines"))):
+        rows = (("vol_fx", tr("Effects"), tr("Game effects")), ("vol_amb", tr("Engines"), tr("Engines")))
+        for key, icon_txt, tip in (rows if engines else rows[:1]):     # 11.0: Hoops has no engines bar
             lab = Label(icon_txt, 10, TEXT_DIM, bold=True)
             lab.setFixedWidth(lab.text_width() + S(6))
             sl = Slider(0, 100, float(ctx.cfg[key]), 5, None)
@@ -76740,6 +76741,7 @@ class KartStage(QWidget):
     the screen allows), then the race fades in over it; when you leave it fades out and the menu goes back to its
     size. The menu takes the keyboard while the race is on (it gives it back after). The top bar says where you are;
     Leave quits the race (after asking while it runs)."""
+    ENGINES = True
 
     def __init__(self, link) -> None:
         self.host = link.ctx.window
@@ -76752,7 +76754,7 @@ class KartStage(QWidget):
         bl = hbox(self.bar, 8, (S(14), 0, S(10), 0))
         self.title = Label("", 13, TEXT, bold=True)
         bl.addWidget(self.title, 1)
-        self.sound = GameVolume(link.ctx, self.focus)          # 9.5: sliders instead of on / off
+        self.sound = GameVolume(link.ctx, self.focus, engines=self.ENGINES)   # 9.5: sliders instead of on / off
         bl.addWidget(self.sound)
         self.leave = Button(tr("Leave"), "ghost", 30)
         self.leave.clicked.connect(self.ask_leave)
@@ -80446,10 +80448,10 @@ class HoopsAudio(KartAudio):
             "count": tone(660, 660, 0.18, 7, 0.2),
             "go": tone(1320, 1320, 0.45, 3.5, 0.25),
             "coin": mix((tone(1900, 1900, 0.5, 5, 0.1), 0.5), (tone(2800, 2800, 0.4, 6, 0.1), 0.3)),
-            "roar": roar(3.2),
-            "boom": mix((noise(1.1, 4.0, 0.08), 1.4), (tone(90, 30, 1.1, 3.5, 0.5), 0.9)),
+            "roar": [],                      # 11.0: the crowd's noise bursts are gone (they sounded like static)
+            "boom": mix((noise(0.35, 9.0, 0.08), 0.6), (tone(90, 30, 1.1, 3.5, 0.5), 1.0)),
             "jump": tone(300, 520, 0.08, 10, 0.1),
-            "ooh": [v * 0.6 for v in roar(1.4)],
+            "ooh": [],
             "tick": tone(1500, 1500, 0.04, 20, 0.1),
             "spin": mix((noise(0.15, 8, 0.6, 0.01), 0.3), (tone(2500, 3300, 0.08, 6, 0.1), 0.4)),
         }
@@ -80463,31 +80465,30 @@ class HoopsAudio(KartAudio):
             self.start()
 
     def _render(self, n: int) -> bytes:
-        out = [0.0] * n
-        a = self.crowd["a"] * (1 + self.crowd["hype"] * 1.4)
-        y1, y2, y3 = self._c
-        rnd = self.noise.random
-        for i in range(n):
-            y1 += (rnd() * 2 - 1 - y1) * 0.05
-            y2 += (rnd() * 2 - 1 - y2) * 0.18
-            y3 += (rnd() * 2 - 1 - y3) * 0.5
-            out[i] = (y1 * 1.6 + y2 * 0.55 + y3 * 0.08) * a * KartAudio.amb_l
-        self._c = [y1, y2, y3]
+        """11.0: no more background crowd hiss (it was filtered white noise under the whole match: the static).
+        Only the sounds of the game play, mixed a buffer at a time; silence costs nothing."""
         with self.lock:
-            keep = []
-            for v in self.voices:
-                smp, pos, g = v
-                g *= KartAudio.fx_l                         # 9.5: the effects slider
-                m = min(n, len(smp) - pos)
-                for i in range(m):
-                    out[i] += smp[pos + i] * g
-                v[1] = pos + m
-                if v[1] < len(smp):
-                    keep.append(v)
-            self.voices = keep
+            voices, self.voices = self.voices, []
+        if not voices:
+            return bytes(2 * n)
+        out = [0.0] * n
+        keep = []
+        fx = KartAudio.fx_l
+        for v in voices:
+            smp, pos, g = v
+            g *= fx
+            m = min(n, len(smp) - pos)
+            if m > 0:
+                seg = smp[pos:pos + m]
+                out[:m] = [o + q * g for o, q in zip(out, seg)]
+            v[1] = pos + m
+            if v[1] < len(smp):
+                keep.append(v)
+        with self.lock:
+            self.voices = keep + self.voices
         import array
-        buf = array.array("h", (int(max(-1.0, min(1.0, x * self.vol)) * 32000) for x in out))
-        return buf.tobytes()
+        vol = self.vol * 32000
+        return array.array("h", [int(vol * (1.0 if x > 1.0 else -1.0 if x < -1.0 else x)) for x in out]).tobytes()
 
 
 class HoopsView(QWidget):
@@ -80572,6 +80573,7 @@ class HoopsView(QWidget):
         self.net_jit = 0.02
         self.net_delay = 0.12
         self.net_shown = None
+        self.pred = None                     # 11.0: the guest's own player, predicted [x, z, vx, vz]
 
     # -- 9.6: online duels
     def set_online(self, role: str, mode: str, other: str) -> None:
@@ -80722,6 +80724,44 @@ class HoopsView(QWidget):
             self._acc = HOOPS_DT
         if i > 2:                                          # the past we will never draw again
             del buf[:i - 2]
+
+    def _guest_predict(self, dt: float) -> None:
+        """11.0: the guest's own player answers the keys at once on this PC (the host's answer only comes back a
+        moment later): it moves here as the game would move it, and is pulled gently onto where the host says it is.
+        Only while running free or dribbling; holding the ball, shooting, dunking and the restarts show the host's."""
+        g = self.g
+        me = g.players[0] if g.players else None
+        if me is None or self.replay is not None:
+            self.pred = None
+            return
+        ax, az = me.x, me.z
+        free = g.phase == "play" and me.act in ("free", "dribble", "steal") and me.h <= 0.05 and me.stun <= 0
+        if not free or self.pred is None or hyp(self.pred[0] - ax, self.pred[1] - az) > 1.6:
+            self.pred = [ax, az, me.vx, me.vz] if free else None
+            return
+        i = self._inp(consume=False) if self._has_keys() else HoopsInput()
+        mx, mz = i.mx, i.mz
+        ml = hyp(mx, mz)
+        if ml > 1:
+            mx, mz = mx / ml, mz / ml
+        has = g.ball.owner == 0
+        want = DRIB if has else (STANCE if i.shift else RUN)
+        if me.act == "steal":
+            want *= 0.5
+        px, pz, vx, vz = self.pred
+        tvx, tvz = mx * want, mz * want
+        acc = ACC if hyp(tvx, tvz) > hyp(vx, vz) else DEC
+        dvx, dvz = tvx - vx, tvz - vz
+        dl = hyp(dvx, dvz)
+        if dl > acc * dt:
+            dvx, dvz = dvx / dl * acc * dt, dvz / dl * acc * dt
+        vx, vz = vx + dvx, vz + dvz
+        px, pz = px + vx * dt, pz + vz * dt
+        k = 1.0 - math.exp(-dt / 0.22)                      # onto the host's truth in about a fifth of a second
+        px += (ax - px) * k
+        pz += (az - pz) * k
+        px, pz = clamp(px, -HALF_L - 1.2, HALF_L + 1.2), clamp(pz, -1.2, COURT_W + 1.2)
+        self.pred = [px, pz, vx, vz]
 
     # -- input
     def _inp(self, consume: bool = True) -> "HoopsInput":
@@ -80891,6 +80931,7 @@ class HoopsView(QWidget):
                         if self.g.phase != "score" and self.wipe_then is None:
                             self._end_replay()
                     self._guest_step()
+                    self._guest_predict(dt)
                 elif self.replay is not None:
                     self._replay_step(dt)
                 elif self.wipe_then is None or self.wipe < 0.5:
@@ -81370,6 +81411,13 @@ class HoopsView(QWidget):
             if prev is not None and not self.paused and g.phase != "intro":
                 s = hoops_lerp_snap(prev, s, clamp(self._acc / HOOPS_DT, 0.0, 1.0))
             players, ball = s
+            pr = getattr(self, "pred", None)
+            if self.role == "guest" and pr is not None and players:      # 11.0: my player, answering at once
+                players = list(players)
+                ex, ez = pr[0] - players[0][0], pr[1] - players[0][1]
+                players[0] = (pr[0], pr[1]) + tuple(players[0][2:])
+                if ball[4] == 0:
+                    ball = (ball[0] + ex, ball[1] + ez) + tuple(ball[2:])
         self._arena(p)
         self._floor(p)
         self._lights(p)
@@ -82835,6 +82883,7 @@ class HoopsResults(QWidget):
 class HoopsStage(KartStage):
     """9.5: the match inside the online menu, like Karting (9.3 opened its own window, which could fall behind
     Rubenium): the menu grows sideways, then the court fades in over it; Leave or Esc asks while the match runs."""
+    ENGINES = False
 
     def __init__(self, link) -> None:
         super().__init__(link)
@@ -83153,7 +83202,7 @@ FR.update({'Hold right': 'Maintiens droit', 'Hold right click to charge, let go 
 FR.update({'Hoops controls: one button, one job. With the ball left click shoots, right click passes, F fakes; without it left click steals and right click switches player': 'Contrôles de Hoops : un bouton, une action. Avec le ballon, clic gauche pour tirer, clic droit pour passer, F pour feinter ; sans le ballon, clic gauche pour intercepter et clic droit pour changer de joueur', 'Hoops: shots only once you are past the half-way line, a replay of every basket, and no more players or the ball jumping across the court': 'Hoops : on ne tire qu’après la ligne médiane, un ralenti de chaque panier, et plus de joueurs ni de ballon qui sautent d’un coup sur le terrain', 'Beating bots pays much more: Hoops up to 2 500 a win on Professional, Karting up to 1 500 for beating the Professional bot': 'Battre les bots paie bien plus : jusqu’à 2 500 par victoire en Hoops contre Professionnel, jusqu’à 1 500 en Karting en battant le bot Professionnel', 'Karting and Hoops stats, records and time boards start again from zero': 'Les stats, records et meilleurs temps du Karting et de Hoops repartent de zéro', 'The Casino tile on Home opens the casino doors again, and the case drop list no longer lags': 'La tuile Casino de l’Accueil ouvre à nouveau les portes du casino, et la liste des objets des caisses ne rame plus'})
 FR.update({'Cross the half-way line to shoot': 'Passe la ligne médiane pour tirer'})
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
-           'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme'})   # 11.0
+           'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs'})   # 11.0
 # SECTION: aerial (sim)
 # Rubenium League: 1 v 1 car soccer on a flat pitch seen from above. No jumps, no air: every touch, dribble, flick,
 # pinch, fake and save happens on the ground. This block has no Qt: the rules, the physics and the match, at a fixed
