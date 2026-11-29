@@ -81833,7 +81833,9 @@ class HoopsView(QWidget):
         p.setFont(font(40, QFont.Weight.Black, 3))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(0, h * 0.26, w, S(60)), int(Qt.AlignmentFlag.AlignCenter), tr("PAUSED"))
-        btns = [("resume", tr("Resume")), ("restart", tr("Restart the match")), ("quit", tr("Leave the match"))]
+        btns = [("resume", tr("Resume")), ("quit", tr("Leave the match"))]
+        if not getattr(self, "no_restart", False):          # 11.3: no restart in ranked (it would dodge the match)
+            btns.insert(1, ("restart", tr("Restart the match")))
         self._pause_btns = []
         y = h * 0.26 + S(90)
         for i, (name, text) in enumerate(btns):
@@ -82861,6 +82863,7 @@ class HoopsRankedLink(HoopsLink):
             self.win = HoopsStage(self)
             self.win.open()
         view = HoopsView(self.level, 4.0, 0, "", 1)
+        view.no_restart = True                              # 11.3: ranked has no restart in the pause menu
         view.court_i = int(self.info.get("court") or 0)
         view.finished.connect(self._finished)
         view.quit_req.connect(self.win.ask_leave)
