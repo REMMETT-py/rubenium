@@ -43408,25 +43408,18 @@ def profile_numbers(prof: dict, width: int) -> QWidget:
     st = prof.get("stats") or {}
     bet, won = int(st.get("bet") or 0), int(st.get("won") or 0)
     seen = tr("Online") if prof.get("online") else (ago_text(prof.get("seen")) or "—")
-    return Numbers([
+    return Numbers([                                  # 11.0: the twelve numbers that matter (the rest was bloat)
             (played_text(int(prof.get("minutes") or 0)), tr("Played")), (seen, tr("Last Seen")),
             (int(st.get("friends") or 0), tr("Friends")),
-            (int(st.get("items") or 0), tr("Items")), (coins_text(int(st.get("worth") or 0)), tr("Collection Worth")),
-            (int(st.get("badges") or 0), tr("Badges")),
-            (int(st.get("gold") or 0), tr("Gold Badges"), "#E8C26A"), (int(st.get("cases") or 0), tr("Cases Opened")),
-            (int(st.get("trades") or 0), tr("Trades")),
-            (int(st.get("rounds") or 0), tr("Casino Bets")), (coins_text(int(st.get("best") or 0)), tr("Best Win")),
+            (coins_text(int(st.get("worth") or 0)), tr("Collection Worth")),
+            (int(st.get("badges") or 0), tr("Badges")), (int(st.get("cases") or 0), tr("Cases Opened")),
+            (coins_text(int(st.get("best") or 0)), tr("Best Win")),
             (("+" if won >= bet else "−") + coins_text(abs(won - bet)), tr("Casino Result"),
              "#5BE08A" if won >= bet else "#FF7A7A"),
-            (int(st.get("mini") or 0), tr("Beat Tap")), (int(st.get("park") or 0), tr("Parking")),
-            (int(st.get("spins") or 0), tr("Free Spins")),
-            (f"{coins_text(int(st.get('wave') or 0))} m", tr("Wave Rush best"), "#7FE8FF"),     # 5.13: records
-            (int(st.get("flip") or 0), tr("Coinflips won")), (int(st.get("golf") or 0), tr("Golf games")),
-            (int(st.get("c4") or 0), tr("Connect 4 wins")), (int(st.get("cups") or 0), tr("Cups won")),
-            (int(st.get("ships") or 0), tr("Battleships wins")),   # 9.1
+            (f"{coins_text(int(st.get('wave') or 0))} m", tr("Wave Rush best"), "#7FE8FF"),
+            (int(st.get("flip") or 0), tr("Coinflips won")),
             (int(st.get("insane") or 0), tr("Professional bots beaten"), "#FF7AD9"),
-            (int(st.get("arena") or 0), tr("Duels won")), (coins_text(int(st.get("horses") or 0)), tr("Best horse win")),
-            (coins_text(int(st.get("skill") or 0)), tr("Mini game coins"))], width)   # 9.2: trophies only in their tab
+            (coins_text(int(st.get("skill") or 0)), tr("Mini game coins"))], width)
 
 
 class FriendsPage(Page):
@@ -43482,8 +43475,15 @@ class FriendsPage(Page):
             pass
             ctx._hist = HistoryWindow(ctx)
         songs.clicked.connect(open_songs)
+        see_me = Button(tr("View as others"), "ghost", 30, icon="users")
+
+        def open_preview() -> None:
+            ctx.friends_preview = True
+            self.open_profile(ctx.online.username())
+        see_me.clicked.connect(open_preview)
         line.addWidget(edit, 1)
         line.addWidget(songs, 1)
+        line.addWidget(see_me, 1)
         self.lay.addLayout(line)
         build_activity(self, self.lay)               # 4.0: everything waiting for you, in one place
         tab = int(getattr(ctx, "social_tab", 0) or 0)
@@ -43777,10 +43777,17 @@ class FriendsPage(Page):
         data = getattr(ctx, "friends_data", None)
         top = hbox(spacing=8)
         back = IconButton("back", 30, tip=tr("Back"))
-        back.clicked.connect(lambda: self.open_profile(None))
+
+        def leave() -> None:
+            ctx.friends_preview = False
+            self.open_profile(None)
+        back.clicked.connect(leave)
         top.addWidget(back)
         top.addWidget(Label(name, 16, bold=True), 1)
         self.lay.addLayout(top)
+        preview = bool(getattr(ctx, "friends_preview", False)) and str(name).lower() == str(ctx.online.username() or "").lower()   # 11.0: my own profile, as other players see it
+        if preview:
+            self.lay.addWidget(Label(tr("This is how other players see your profile."), 11, TEXT_DIM, wrap_w=self.W))
         if data is None:
             self.lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
             return ctx.online.ask("rb_profile", {"name": name}, self._got_profile)
@@ -43790,7 +43797,7 @@ class FriendsPage(Page):
         owned = set(badges)
         worn_now = [w for w in ((prof.get("equip") or {}).get(k) for k in ("badge1", "badge2", "badge3")) if w and
                     (w in owned or (w.endswith(":grey") and any(b.startswith(w[:-4]) for b in owned)))]
-        self.lay.addWidget(Showcase3(ctx, worn_now, self.W, prof.get("me")))
+        self.lay.addWidget(Showcase3(ctx, worn_now, self.W, False if preview else prof.get("me")))
         eq_ = prof.get("equip") or {}
         shelf = [eq_.get(k) for k in ("trophy1", "trophy2", "trophy3") if eq_.get(k)]
         if shelf:                                          # 5.13: the trophies they chose to show
@@ -43802,7 +43809,7 @@ class FriendsPage(Page):
             self.lay.addWidget(BadgeStrip(ctx, badges, worn_now, self.W))
         else:
             self.lay.addWidget(Label(tr("No badges yet"), 12, TEXT_DIM))
-        if prof.get("stats") is None:
+        if prof.get("stats") is None or preview:
             return
         see = Button(tr("See {name}'s stats", name=name) if not prof.get("me") else tr("See my stats"), "primary", 36,
                      icon="chart")                       # 9.2: every number lives in the Stats tab now
@@ -82096,6 +82103,7 @@ FR.update({'Starts in {s} s with the players who are here': 'Début dans {s} s a
            'Jusqu’à 4 amis jouent chacun leur tour, 25 secondes par coup. La partie commence avec ceux qui sont dans le salon (au moins 2). Les mises sont entre joueurs : le meilleur les prend (5 % de frais).',
            'Create one above and ask your friends to join.': 'Crées-en une plus haut et invite tes amis.'})   # 11.0
 FR.update({'Bot is searching for items…': 'Le bot cherche des objets…'})   # 11.0
+FR.update({'View as others': 'Voir comme les autres', 'This is how other players see your profile.': 'Voici comment les autres joueurs voient ton profil.'})   # 11.0
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
            'World Champion': 'Champion du monde'})   # 11.0
