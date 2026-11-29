@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.3"   # the version people see
-BUILD = "2026.11.29.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.3.1"   # the version people see
+BUILD = "2026.11.29.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12883,6 +12883,9 @@ FR.update({'Rank ban for leaving a game: {t}': 'Interdiction du classé pour aba
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.3.1', [
+        'Hoops ranked: fixed the stuck Play button (the search text did not update) and dunks are always E, R, E, R, E',
+    ]),
     ('11.3', [
         'Admin: new Dev tab to set your own level, XP, coins, keys, reward level, Hoops rating and streak, and Force buttons in Give (force update, free spin and scratch ready, rig the Golden Wheel)',
         'Hoops free play: no more countdowns, Tab sends you straight back to the start, and the ball can no longer fly off the court',
@@ -77651,7 +77654,7 @@ class HoopsGame:
         ux, uz = norm(p.x - hx, p.z - HOOP_Z)
         if not (ux or uz):
             ux, uz = (-1.0 if hx > 0 else 1.0), 0.0
-        seq = "".join(self.rng.choice(DUNK_KEYS) for _ in DUNK_BEATS)      # 11.1: five keys, E or R
+        seq = "ERERE"[:len(DUNK_BEATS)]                                   # 11.3: always E R E R E
         p.dk = {"seq": seq, "hits": [None] * len(DUNK_BEATS), "x0": p.x, "z0": p.z,
                 "sx": hx + ux * 0.55, "sz": HOOP_Z + uz * 0.55, "ux": ux, "uz": uz}
         p.act, p.act_t = "dunk", 0.0
@@ -82429,7 +82432,7 @@ def build_ranked(page, lay) -> None:
             try:
                 clear_slot()
                 sl.addWidget(play)
-                play.setText(tr("Play ranked"))
+                play.set_text(tr("Play ranked"))
                 play.setEnabled(True)
             except RuntimeError:
                 pass
@@ -82438,14 +82441,18 @@ def build_ranked(page, lay) -> None:
         def queue_tick() -> None:
             try:
                 el = time.monotonic() - t0
-                play.setText(tr("Searching… {t}", t=f"0:{int(el):02d}"))
+                play.set_text(tr("Searching… {t}", t=f"0:{int(el):02d}"))
                 if el >= wait:
                     qt.stop()
                     cancel.setParent(None)
-                    play.setText(tr("Play ranked"))
+                    play.set_text(tr("Play ranked"))
                     start_now()
             except RuntimeError:
                 qt.stop()
+            except Exception as e:  # noqa: BLE001  never leave the page stuck on the queue
+                qt.stop()
+                log.error("ranked queue: %s", e)
+                abort()
         qt.timeout.connect(queue_tick)
         qt.start()
         queue_tick()

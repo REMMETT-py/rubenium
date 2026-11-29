@@ -1,13 +1,5 @@
-Rubenium 11.3
+Rubenium 11.3.1
 
-- Admin: new Dev tab to set your own level, XP, coins, keys, reward level, Hoops rating and streak, and Force buttons in Give (force update, free spin and scratch ready, rig the Golden Wheel)
-- Hoops free play: no more countdowns, Tab sends you straight back to the start, and the ball can no longer fly off the court
-- Music tab: your badges always sit in the title bar next to your name and Rubenium
-- Settings: Repair and Uninstall fold away behind small titles, and a red Close Rubenium button replaces Quit
-- Ranked: a short queue before each game, and leaving a game now means a loss plus a 5 minute ranked ban
-- Casino levels: Average 50 000 (x1.5), Investor 250 000 (x2.5), Businessman 1 000 000 (x3.5), Casino Legend 5 000 000 (x5)
-- No more Mythic animations: Black Hole, Warp, Shattered Shard and Eclipse are Legendary now
-- Wave Rush: the bar now fills smoothly up to the 250 m, 500 m, 750 m and 1 000 m markers, the safe start is much clearer (green walls, shield, countdown), a Practice mode starts from any level you reached with nothing scored, and the Platinum trophy is 1 500 m
-- Jackpot and Horse Racing notifications are off by default, and the Social tab no longer lists open coinflips
+- Hoops ranked: fixed the stuck Play button (the search text did not update) and dunks are always E, R, E, R, E
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
