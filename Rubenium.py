@@ -39689,6 +39689,9 @@ class GamesPage(Page):
             if sub == "hoops":                                       # 9.3: Hoops
                 build_hoops(self, lay)
                 return
+            if sub == "ranked":                                      # 11.0: the Ranked area
+                build_ranked(self, lay)
+                return
             if sub == "kart":                                        # 9.2: Karting
                 build_kart(self, lay)
                 return
@@ -39732,6 +39735,7 @@ class GamesPage(Page):
         if getattr(self.ctx, "casino_door_auto", False):       # 9.5: from the Casino tile on Home: the doors open
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
+        lay.addWidget(RankedBanner(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games")))   # 11.0
         advent_card(self, lay)
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
@@ -56690,6 +56694,19 @@ HELP = {
         "little. Shorter matches pay less, longer ones more, and your wealth tier multiplies it. The daily limit grows "
         "with your tier; Casino Legend has none.",
         "Leaving a match counts as a loss and pays nothing."]),
+    "ranked": ("Ranked", [
+        "Hoops ranked: you and a bot team-mate against two bot teams. The server picks your opponents from your rank, "
+        "so you can't ask for an easy team. Every match is 4 minutes, on a court chosen by the wheel. You never play "
+        "other players here.",
+        "Ten ranks: Rookie 1 to 3, Challenger 1 to 3, Master 1 to 3 and Rubenite, which starts at a rating of 2 500. "
+        "Your rating keeps going up above that, there is no rank after Rubenite.",
+        "Win and your rating goes up, lose and it goes down. The higher you are, the less a win gives and the more a "
+        "loss takes, so the top is hard to reach and harder to keep."], [
+        "Rookie plays Street and Club, Challenger plays Regional and National, Master plays Professional and NBA (the "
+        "higher your Master rank, the more often NBA) and Rubenite only plays NBA.",
+        "Leaving a ranked match, or being away from the keyboard, counts as a loss."], [
+        "Ranked matches pay coins like a normal Hoops match against the same team, with the usual daily limit.",
+        "The ladder shows the best ten players by rating."]),
     "kart": ("Karting", [
         "Race 1 to 3 players and always one bot over 2 to 5 laps. Up, left, down, right: W A S D (Z Q S D in French) or the arrows.",
         "Shift boosts while the bar lasts. It refills slowly once you have not boosted for 2 seconds, so save it for the long straights.",
@@ -81662,6 +81679,285 @@ def build_hoops(page, lay) -> None:
         hl.addWidget(Label(txt, 10.5, TEXT_DIM, wrap_w=page.W))
 
 
+# ---------------------------------------------------------------------------------------------------- 11.0: Hoops ranked
+HOOPS_RANK_TEAMS = ["Street", "Street or Club", "Club", "Regional", "Regional or National", "National",
+                    "Professional or NBA (25% NBA)", "Professional or NBA (50% NBA)", "Professional or NBA (75% NBA)",
+                    "NBA, always"]                      # the opponents at each rank (the server picks, see migration 102)
+
+
+def ranked_cached(ctx) -> dict:
+    d = getattr(ctx, "hoops_rank", None)
+    return d if isinstance(d, dict) else {}
+
+
+def load_ranked(ctx, then=None) -> None:
+    """Your rating and the top of the ladder (the page reloads when they change)."""
+    def got_info(ok: bool, d) -> None:
+        if ok and isinstance(d, dict):
+            old = getattr(ctx, "hoops_rank", None)
+            ctx.hoops_rank = d
+            if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked":
+                ctx.reload_page("games")
+            if then:
+                then()
+
+    def got_top(ok: bool, d) -> None:
+        if ok and isinstance(d, list):
+            old = getattr(ctx, "hoops_top", None)
+            ctx.hoops_top = d
+            if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked":
+                ctx.reload_page("games")
+    ctx.online.ask("rb_hoops_ranked_info", {}, got_info)
+    ctx.online.ask("rb_hoops_ranked_top", {}, got_top)
+
+
+class RankCard(QWidget):
+    """Your Hoops rank: the emblem, the rank in big letters, the rating, the way to the next rank, your record."""
+
+    def __init__(self, info: dict, width: int) -> None:
+        super().__init__()
+        self.info = info or {}
+        self.rk = rank_info(int(self.info.get("mmr") or 0))
+        self.setFixedSize(width, S(150))
+        self._t = None
+        if self.rk["rank"] == 3:                             # Rubenite shines
+            self._t = QTimer(self)
+            self._t.setInterval(50)
+            self._t.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        if self._t is not None:
+            self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        if self._t is not None:
+            self._t.stop()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        rk = self.rk
+        col = QColor(rk["colour"])
+        paint_surface(p, r, S(16), 0.07, 0.0, edge=alpha(col, 0.55))
+        rank_draw_emblem(p, QRectF(r.left() + S(14), r.top() + S(14), S(112), S(112)), rk["rank"], rk["tier"], 0,
+                         time.monotonic())
+        x = r.left() + S(140)
+        w = r.width() - S(154)
+        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(x, r.top() + S(12), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR RANK"))
+        p.setFont(font(24, QFont.Weight.Black))
+        p.setPen(col)
+        p.drawText(QRectF(x, r.top() + S(28), w, S(36)), int(Qt.AlignmentFlag.AlignVCenter), tr(rk["label"]))
+        p.setFont(font(12, QFont.Weight.Bold))
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(x, r.top() + S(64), w, S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Rating {n}", n=coins_text(int(rk["mmr"]))))
+        # the way to the next rank
+        bar = QRectF(x, r.top() + S(92), w, S(8))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.10))
+        p.drawRoundedRect(bar, S(4), S(4))
+        p.setBrush(col)
+        p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(S(8), bar.width() * rk["frac"]), bar.height()), S(4), S(4))
+        p.setFont(font(9.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        i = rk["index"]
+        nxt = tr("Next: {r} at {n}", r=tr(rank_name(i + 1)), n=coins_text(RANK_FLOORS[i + 1])) if i + 1 < len(RANK_LIST) \
+            else tr("The top rank. Your rating keeps going.")
+        p.drawText(QRectF(x, r.top() + S(102), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), nxt)
+        wins, losses, st = int(self.info.get("wins") or 0), int(self.info.get("losses") or 0), int(self.info.get("streak") or 0)
+        line = tr("{w} wins · {l} losses", w=wins, l=losses)
+        if abs(st) >= 2:
+            line += "  ·  " + (tr("{n} wins in a row", n=st) if st > 0 else tr("{n} losses in a row", n=-st))
+        p.drawText(QRectF(x, r.top() + S(120), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), line)
+
+
+class RankedBanner(QWidget):
+    """The Ranked tile on Play: your rank, one click to the ranked page."""
+
+    def __init__(self, ctx, on_click) -> None:
+        super().__init__()
+        self.ctx, self.on_click = ctx, on_click
+        self.setFixedHeight(S(92))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hover = False
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            sfx.play("pick")
+            self.on_click()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        rk = rank_info(int(ranked_cached(self.ctx).get("mmr") or 0))
+        col = QColor(rk["colour"])
+        paint_surface(p, r, S(16), 0.08, 0.05 if self._hover else 0.0, edge=alpha(col, 0.6 if self._hover else 0.35))
+        rank_draw_emblem(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), rk["rank"], rk["tier"], 0, 0.0, glow=False)
+        p.setFont(font(9.5, QFont.Weight.Black, 1.4))
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("RANKED"))
+        p.setFont(font(17, QFont.Weight.Black))
+        p.setPen(col)
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Hoops") + "  ·  " + tr(rk["label"]))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("Climb the ladder against bot teams"))
+
+
+class CourtWheel(QWidget):
+    """The court wheel: a strip of the three courts that spins and slows to a stop on the court the server chose."""
+    landed = pyqtSignal()
+    SPIN_S = 3.2
+
+    def __init__(self, target: int, width: int) -> None:
+        super().__init__()
+        self.target = int(target) % len(HOOPS_COURTS)
+        self.setFixedSize(width, S(96))
+        self.tw = S(150)
+        self.t0 = time.monotonic()
+        self.done = False
+        n = len(HOOPS_COURTS)
+        self.total = (n * 5 + self.target) * self.tw            # five turns, then the chosen court under the marker
+        self._t = QTimer(self)
+        self._t.setInterval(16)
+        self._t.timeout.connect(self._tick)
+        self._t.start()
+
+    def _pos(self) -> float:
+        k = min(1.0, (time.monotonic() - self.t0) / self.SPIN_S)
+        return self.total * (1.0 - (1.0 - k) ** 3)
+
+    def _tick(self) -> None:
+        if not self.done and time.monotonic() - self.t0 >= self.SPIN_S:
+            self.done = True
+            self._t.stop()
+            sfx.play("on")
+            self.landed.emit()
+        self.update()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        paint_surface(p, r, S(14), 0.06, 0.0, edge=alpha("#FFFFFF", 0.18))
+        n = len(HOOPS_COURTS)
+        pos = self._pos()
+        p.save()
+        path = QPainterPath()
+        path.addRoundedRect(r, S(14), S(14))
+        p.setClipPath(path)
+        cx = r.center().x()
+        first = int((pos - cx) // self.tw) - 1
+        for k in range(first, first + int(r.width() // self.tw) + 4):
+            court = hoops_court(k % n)
+            x = k * self.tw - pos + cx - self.tw / 2 + self.tw / 2
+            tile = QRectF(x - self.tw / 2 + S(4), r.top() + S(8), self.tw - S(8), r.height() - S(16))
+            lamp = court["lamp"]
+            g = QLinearGradient(tile.topLeft(), tile.bottomRight())
+            g.setColorAt(0, QColor(court["sky"][1]))
+            g.setColorAt(1, QColor(lamp[0] // 3, lamp[1] // 3, lamp[2] // 3))
+            p.setPen(QPen(QColor(lamp[0], lamp[1], lamp[2], 140), 1.2))
+            p.setBrush(QBrush(g))
+            p.drawRoundedRect(tile, S(10), S(10))
+            p.setFont(font(10.5, QFont.Weight.Black, 0.8))
+            p.setPen(QColor(255, 255, 255, 235))
+            p.drawText(tile, int(Qt.AlignmentFlag.AlignCenter), tr(court["name"]).upper())
+        p.restore()
+        p.setPen(QPen(QColor("#F5C04A"), S(2.5)))
+        p.drawLine(QPointF(cx, r.top() + S(2)), QPointF(cx, r.bottom() - S(2)))
+
+
+def build_ranked(page, lay) -> None:
+    """11.0: the Ranked area (apart from Mini games). Hoops ranked: you and a bot team-mate against two bot teams picked
+    by your rank, 4 minutes, a court chosen by the wheel. Never against other players."""
+    ctx = page.ctx
+    top = hbox(spacing=8)
+    back = IconButton("back", 32, tip=tr("Back"))
+    back.clicked.connect(lambda: page.open_sub(None))
+    top.addWidget(back)
+    top.addWidget(Label(tr("Ranked"), 16, bold=True), 1)
+    top.addWidget(HelpButton(ctx, "ranked"))
+    lay.addLayout(top)
+    info = ranked_cached(ctx)
+    if not info:
+        load_ranked(ctx)
+    lay.addWidget(Label(tr("Hoops ranked: you and a bot team-mate against two bots. Win to climb, lose and you drop. "
+                           "Always 4 minutes, on a court picked by the wheel. Never against other players."),
+                        10.5, TEXT_DIM, wrap_w=page.W))
+    lay.addWidget(RankCard(info, page.W))
+    rk = rank_info(int(info.get("mmr") or 0))
+    lay.addWidget(Label(tr("Opponents at your rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
+    slot = QWidget()
+    sl = vbox(slot, 6)
+    lay.addWidget(slot)
+    play = Button(tr("Play ranked"), "primary", 46, icon="play")
+    sl.addWidget(play)
+    state = {"busy": False}
+
+    def clear_slot() -> None:
+        while sl.count():
+            w = sl.takeAt(0).widget()
+            if w is not None:
+                w.setParent(None)
+
+    def go() -> None:
+        if state["busy"] or not ctx.online.logged_in():
+            return
+        state["busy"] = True
+        play.setEnabled(False)
+
+        def done(ok: bool, d) -> None:
+            if not ok or not isinstance(d, dict) or not d.get("id"):
+                state["busy"] = False
+                try:
+                    play.setEnabled(True)
+                    ctx.toast(tr(str(d)) if not ok else tr("The server did not start the match"), "warn")
+                except RuntimeError:
+                    pass
+                return
+            try:
+                clear_slot()
+                sl.addWidget(Label(tr("Picking the court…"), 11, TEXT_DIM))
+                wheel = CourtWheel(int(d.get("court") or 0), page.W)
+                sl.addWidget(wheel)
+                wheel.landed.connect(lambda: QTimer.singleShot(900, lambda: HoopsRankedLink.start(ctx, d)))
+            except RuntimeError:
+                HoopsRankedLink.start(ctx, d)
+        ctx.econ.call("rb_hoops_ranked_start", {}, done)
+    play.clicked.connect(go)
+    lay.addWidget(heading(tr("Ladder")))
+    rows = getattr(ctx, "hoops_top", None)
+    me = (ctx.online.username() or "").lower()
+    if not rows:
+        lay.addWidget(Label(tr("Nobody has played ranked yet. Be the first."), 10.5, TEXT_FAINT, wrap_w=page.W))
+    else:
+        for n, row in enumerate(rows[:10], 1):
+            line = hbox(spacing=8)
+            rr = rank_info(int(row.get("mmr") or 0))
+            who = Label(f"{n}.  {row.get('name', '?')}", 11, GOLD_TEXT if str(row.get("name", "")).lower() == me else TEXT)
+            line.addWidget(who, 1)
+            line.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]))
+            line.addWidget(Label(coins_text(int(row.get("mmr") or 0)), 10.5, TEXT_DIM))
+            lay.addLayout(line)
+    lay.addWidget(_Poll(8000, lambda: load_ranked(ctx)))
+    lay.addWidget(Label(tr("Leaving a ranked match counts as a loss."), 10, TEXT_FAINT, wrap_w=page.W))
+
+
 class HoopsResults(QWidget):
     """9.3: after the final buzzer: the score, your line, your team-mate's, and the prize."""
 
@@ -81750,6 +82046,15 @@ class HoopsResults(QWidget):
             if self.paid.get("capped"):
                 txt += "   ·   " + tr("daily limit reached")
         p.drawText(QRectF(0, y, w, S(26)), int(Qt.AlignmentFlag.AlignVCenter), txt)
+        if isinstance(self.paid, dict) and self.paid.get("ranked"):      # 11.0: the rating change
+            d = int(self.paid.get("delta") or 0)
+            rk = rank_info(int(self.paid.get("mmr") or 0))
+            p.setFont(font(13, QFont.Weight.Black))
+            p.setPen(QColor("#3BE38A") if d >= 0 else QColor("#FF6B78"))
+            p.drawText(QRectF(0, y + S(26), w, S(24)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("Rating {d}", d=("+" if d >= 0 else "−") + str(abs(d))) + "   ·   " + tr(rk["label"])
+                       + "  (" + coins_text(rk["mmr"]) + ")")
+            y += S(26)
         # 9.5: the MVP: the most match points (the feed's points, plus the quiet ones)
         pl = r.get("players") or []
         if pl:
@@ -81774,6 +82079,8 @@ class HoopsResults(QWidget):
 
     def set_paid(self, paid) -> None:
         self.paid = paid
+        if isinstance(paid, dict) and paid.get("ranked"):
+            self.setFixedHeight(S(366))                 # room for the rating line
         self.update()
 
 
@@ -81828,8 +82135,10 @@ class HoopsOverlay(KartOverlay):
         again.clicked.connect(link.again)
         btns.addWidget(back, 1)
         btns.addWidget(again, 1)
-        if getattr(link, "rid", None):               # 9.6: an online duel: find the next one on the Hoops page
+        if getattr(link, "rid", None) or getattr(link, "ranked", False):   # 9.6: online duels, 11.0: ranked: back to the page
             again.hide()
+        if getattr(link, "ranked", False):
+            back.set_text(tr("Back to Ranked"))
         cl.addLayout(btns)
         self.card = card
         row.addWidget(card)
@@ -81941,6 +82250,81 @@ class HoopsLink(QObject):
         try:
             if self.ctx.window.showing("games") and getattr(self.ctx, "games_sub", None) == "hoops":
                 self.ctx.hoops_lobby = None
+                self.ctx.reload_page("games")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class HoopsRankedLink(HoopsLink):
+    """11.0: a ranked match. The server already chose the opponents and the court (the wheel only showed it): this opens
+    the match, sends the result for the rating, and a Leave counts as a loss."""
+    ranked = True
+
+    @classmethod
+    def start(cls, ctx, info: dict) -> None:
+        if HoopsLink._cur is not None and HoopsLink._cur.win is not None:
+            try:
+                HoopsLink._cur.win.focus()
+                return
+            except RuntimeError:
+                HoopsLink._cur = None
+        HoopsLink._cur = HoopsRankedLink(ctx, info)
+
+    def __init__(self, ctx, info: dict) -> None:
+        self.info = dict(info)
+        QObject.__init__(self)
+        self.ctx, self.level, self.mins, self.replays = ctx, str(info.get("level") or "Club"), 4, 1
+        self.gid = info.get("id")
+        self.win = None
+        self.view = None
+        self.results = None
+        self.done = False
+        self.left = False
+        sfx.play("on")
+        self._open()
+
+    def _open(self) -> None:
+        self.done = False
+        if self.win is None:
+            self.win = HoopsStage(self)
+            self.win.open()
+        view = HoopsView(self.level, 4.0, 0, "", 1)
+        view.court_i = int(self.info.get("court") or 0)
+        view.finished.connect(self._finished)
+        view.quit_req.connect(self.win.ask_leave)
+        self.win.set_view(view)
+        self.view = view
+        self.win.title.set_text(tr("Ranked") + "  ·  " + hoops_lv(self.level) + "  ·  " + tr("4 min"))
+
+    def _finished(self, res: dict) -> None:
+        self.ctx.hoops_rank = None
+        if res.get("dq"):                                 # AFK: a loss for the rating, nothing paid
+            self.done = True
+            self.results = HoopsResults(res, None, max(S(560), int(self.win.width() * 0.6)))
+            self.win.show_results(self.results)
+            self.results.set_paid(tr("Disqualified for being away: counted as a loss."))
+            self._leave_call()
+            return
+        HoopsLink._finished(self, res)
+
+    def _leave_call(self) -> None:
+        if self.gid and not self.left:
+            self.left = True
+            self.ctx.econ.call("rb_hoops_ranked_leave", {"gid": self.gid}, lambda _ok, _d: None, once=True)
+
+    def leave(self) -> None:
+        self._leave_call()
+        self.ctx.hoops_rank = None
+        self.close()
+
+    def again(self) -> None:
+        self.close()
+
+    def window_closed(self, w) -> None:
+        self.ctx.hoops_rank = None
+        HoopsLink.window_closed(self, w)
+        try:
+            if self.ctx.window.showing("games") and getattr(self.ctx, "games_sub", None) == "ranked":
                 self.ctx.reload_page("games")
         except Exception:  # noqa: BLE001
             pass
@@ -82104,6 +82488,27 @@ FR.update({'Starts in {s} s with the players who are here': 'Début dans {s} s a
            'Create one above and ask your friends to join.': 'Crées-en une plus haut et invite tes amis.'})   # 11.0
 FR.update({'Bot is searching for items…': 'Le bot cherche des objets…'})   # 11.0
 FR.update({'View as others': 'Voir comme les autres', 'This is how other players see your profile.': 'Voici comment les autres joueurs voient ton profil.'})   # 11.0
+FR.update({
+    'YOUR RANK': 'TON RANG', 'RANKED': 'CLASSÉ', 'Ranked': 'Classé', 'Rating {n}': 'Cote {n}', 'Rating {d}': 'Cote {d}',
+    'Next: {r} at {n}': 'Suivant : {r} à {n}', 'The top rank. Your rating keeps going.': 'Le rang suprême. Ta cote continue de monter.',
+    '{w} wins · {l} losses': '{w} victoires · {l} défaites', '{n} wins in a row': '{n} victoires de suite',
+    '{n} losses in a row': '{n} défaites de suite', 'Climb the ladder against bot teams': 'Grimpe l’échelle contre des équipes de bots',
+    'Picking the court…': 'Choix du terrain…', 'Play ranked': 'Jouer en classé', 'Ladder': 'Classement',
+    'Nobody has played ranked yet. Be the first.': 'Personne n’a encore joué en classé. Sois le premier.',
+    'Leaving a ranked match counts as a loss.': 'Quitter un match classé compte comme une défaite.',
+    'The server did not start the match': 'Le serveur n’a pas lancé le match', 'Back to Ranked': 'Retour au classé',
+    'Disqualified for being away: counted as a loss.': 'Disqualifié pour absence : compté comme une défaite.',
+    'Opponents at your rank: {t}': 'Adversaires à ton rang : {t}', '4 min': '4 min',
+    'Hoops ranked: you and a bot team-mate against two bots. Win to climb, lose and you drop. Always 4 minutes, on a court picked by the wheel. Never against other players.':
+    'Hoops classé : toi et un coéquipier bot contre deux bots. Gagne pour monter, perds et tu descends. Toujours 4 minutes, sur un terrain tiré par la roue. Jamais contre d’autres joueurs.',
+    'Rookie': 'Débutant', 'Challenger': 'Challenger', 'Master': 'Maître', 'Rubenite': 'Rubenite',
+    'Rookie 1': 'Débutant 1', 'Rookie 2': 'Débutant 2', 'Rookie 3': 'Débutant 3',
+    'Challenger 1': 'Challenger 1', 'Challenger 2': 'Challenger 2', 'Challenger 3': 'Challenger 3',
+    'Master 1': 'Maître 1', 'Master 2': 'Maître 2', 'Master 3': 'Maître 3',
+    'Street': 'Rue', 'Street or Club': 'Rue ou Club', 'Regional or National': 'Régional ou National',
+    'Professional or NBA (25% NBA)': 'Professionnel ou NBA (25 % NBA)', 'Professional or NBA (50% NBA)': 'Professionnel ou NBA (50 % NBA)',
+    'Professional or NBA (75% NBA)': 'Professionnel ou NBA (75 % NBA)', 'NBA, always': 'NBA, toujours',
+    'Rubenium Arena': 'Rubenium Arena', 'Neon Night': 'Nuit Néon', 'Ruby Palace': 'Palais Rubis'})   # 11.0
 FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to play': 'Clique ici pour jouer',
            'Press E as each ring closes': 'Appuie sur E quand chaque cercle se referme', 'Engines': 'Moteurs',
            'World Champion': 'Champion du monde'})   # 11.0
