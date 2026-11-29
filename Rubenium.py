@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.5"   # the version people see
-BUILD = "2026.11.29.7"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.6"   # the version people see
+BUILD = "2026.11.29.8"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -3906,7 +3906,7 @@ class Econ(QObject):
             pass
 
     def fetch_catalog(self) -> None:
-        pass
+        self._cat_at = time.monotonic()
 
         def work():
             try:
@@ -8180,6 +8180,50 @@ class ControlsBar(QWidget):
                 x += w
 
 
+_QUIET = {"on": False, "timers": [], "gc": False}
+
+
+def perf_quiet(ctx, on: bool) -> None:
+    """11.6: while a case spins, the background timers rest and the garbage collector is held back, so the strip never hitches.
+    Pages are not held (unlike a game run). Always undone when the spin ends."""
+    import gc
+    if on == _QUIET["on"] or GamePerf.on:
+        return
+    _QUIET["on"] = on
+    if on:
+        _QUIET["timers"] = []
+        for nm in ("_zoomer", "_pin", "_jp_t", "_dot_timer", "_xp_watch", "_audio", "_screen_timer"):
+            tm = getattr(ctx, nm, None)
+            try:
+                if tm is not None and tm.isActive():
+                    tm.stop()
+                    _QUIET["timers"].append(tm)
+            except RuntimeError:
+                pass
+        try:
+            gc.collect()
+            gc.freeze()
+            gc.disable()
+            _QUIET["gc"] = True
+        except Exception:  # noqa: BLE001
+            pass
+        QTimer.singleShot(20000, lambda: perf_quiet(ctx, False))        # never longer than a spin
+    else:
+        for tm in _QUIET["timers"]:
+            try:
+                tm.start()
+            except RuntimeError:
+                pass
+        _QUIET["timers"] = []
+        if _QUIET["gc"]:
+            try:
+                gc.unfreeze()
+                gc.enable()
+            except Exception:  # noqa: BLE001
+                pass
+            _QUIET["gc"] = False
+
+
 class GamePerf:
     """6.0: the hidden performance mode for Wave Rush. While a run is on: no garbage collection pauses (Python's
     collector could freeze a frame for tens of milliseconds), Windows timers at 1 ms, the app a little ahead of
@@ -8207,6 +8251,15 @@ class GamePerf:
         cls.on = True
         cls.long = long
         ctx.wave_running = True
+        cls._paused = []                              # 11.6: the background timers rest during a run (each one is a little hitch)
+        for nm in ("_zoomer", "_pin", "_jp_t", "_dot_timer", "_xp_watch", "_audio", "_screen_timer"):
+            tm = getattr(ctx, nm, None)
+            try:
+                if tm is not None and tm.isActive():
+                    tm.stop()
+                    cls._paused.append(tm)
+            except RuntimeError:
+                pass
         if cls._dog is None:
             cls._dog = QTimer()
             cls._dog.setInterval(1000)
@@ -8239,6 +8292,12 @@ class GamePerf:
             return
         cls.on = False
         ctx.wave_running = False
+        for tm in getattr(cls, "_paused", []) or []:
+            try:
+                tm.start()
+            except RuntimeError:
+                pass
+        cls._paused = []
         if cls._dog is not None:
             cls._dog.stop()
         import gc
@@ -12910,6 +12969,17 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.6', [
+        'Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready',
+        '4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)',
+        'Animations are longer and more detailed, and they also play when you press the online ON/OFF button',
+        "Karting: pick each bot's level with ‹ ›, see its skill on a small bar with its Elo, and every level has its own car colour",
+        'Karting: press the eye next to YOU to spectate and watch up to 3 bots race without playing',
+        'Karting: the World Champion is faster and cleaner, and the Karting tile says Up to 4 karts',
+        'Ranked: all rank icons are remastered (more detail at tier 2 and 3, and a blazing Rubenite), Rank and Elo shown on Play, a shorter search at low ranks, and the Top players list no longer overlaps the ranks',
+        'Fewer mini freezes while opening cases and in Wave Rush, and the shop re-reads its prices so animations can be bought',
+        'Rewards page title is now Casino Level',
+    ]),
     ('11.5', [
         'Karting: lobbies of up to 4 karts. Press + to add bots or players: 2 players with 2 bots, 3 bots against you, 3 players and a bot... (more than one bot needs the server update)',
         'Karting: a cleaner menu, with one place for your lobby, the rules on one line and one big Start button',
@@ -16058,16 +16128,21 @@ class Updater(QObject):
     progress = pyqtSignal(int)        # download percent
     failed = pyqtSignal(str)          # install failed: message key
     ready = pyqtSignal(str)           # installed: path to start
+    staged = pyqtSignal(str)          # 11.6: downloaded and checked in the background: waits for a safe moment
 
     def __init__(self, current: str) -> None:
         super().__init__()
         self.current = current
+        self.stage_mode = False        # 11.6: download only (no overlay, no restart): the app installs it when it is safe
+        self.staged_path = ""
+        self.staged_ver = ""
+        self._checks = 0
         self.latest: dict = {}
         self.checking = False          # 5.10: checking and installing are two things (a check no longer blocks
         self.installing = False        # the Update button: that was why it did nothing)
         self.install_after = False
         self._timer = QTimer(self)
-        self._timer.setInterval(6 * 3600 * 1000)
+        self._timer.setInterval(10 * 60 * 1000)          # 11.6: a new version is noticed within ten minutes
         self._timer.timeout.connect(lambda: self.check(manual=False))
 
     def start(self) -> None:
@@ -16175,7 +16250,8 @@ class Updater(QObject):
                 log.info("server update check failed (%s): asking GitHub", exc)
                 info, tag = self._latest_from_github()
             else:
-                if version_tuple(tag) <= version_tuple(self.current):
+                self._checks += 1
+                if version_tuple(tag) <= version_tuple(self.current) and (manual or self._checks % 6 == 1):
                     # 10.0.1: the server's note can be behind a release (it is set by hand): GitHub has the last word
                     try:
                         info2, tag2 = self._latest_from_github()
@@ -16231,10 +16307,35 @@ class Updater(QObject):
         return info, tag
 
     # -- installing
+    def stage(self) -> bool:
+        """11.6: download the newest version quietly (checked against its SHA-256) and keep it ready. Nothing opens,
+        nothing restarts: the app installs it at a safe moment. A version already ready is kept."""
+        import sys
+        if not getattr(sys, "frozen", False) or not self.latest:
+            return False
+        if self.staged_ver == self.latest.get("version") and self.staged_path and Path(self.staged_path).exists():
+            self.staged.emit(self.staged_path)
+            return True
+        if self.installing:
+            return True
+        self.stage_mode = True
+        return self.install()
+
+    def apply_staged(self) -> bool:
+        """Install the ready version now (the setup waits for Rubenium to close, then installs and starts it again)."""
+        if self.staged_path and Path(self.staged_path).exists():
+            self.stage_mode = False
+            self.ready.emit(self.staged_path)
+            return True
+        return False
+
     def install(self) -> bool:
         """Download and install the newest version. 5.10: always does something: if a check is running or nothing is
         known yet, it installs right after the check."""
         import time as _t
+        if self.staged_path and self.staged_ver == (self.latest or {}).get("version") and not self.stage_mode \
+                and Path(self.staged_path).exists():
+            return self.apply_staged()                    # 11.6: already downloaded: install it at once
         if self.installing and _t.monotonic() - getattr(self, "_install_at", 0.0) > 300:
             self.installing = False                       # 6.0: a download that hung for 5 minutes never blocks the button
         if self.installing:
@@ -16355,6 +16456,11 @@ class Updater(QObject):
                 if not done:
                     raise FileNotFoundError("no setup in release")
                 self.busy = False
+                if self.stage_mode:
+                    self.stage_mode = False
+                    self.staged_path, self.staged_ver = str(setup), str(info.get("version"))
+                    self.staged.emit(str(setup))
+                    return
                 self.ready.emit(str(setup))
             else:
                 script = Path(sys.argv[0]).resolve()
@@ -18774,11 +18880,13 @@ from PyQt6.QtGui import QPolygonF, QRadialGradient  # noqa: E402
 # 9.5: re-ranked (the cooler, the rarer), six new ones; listed from the top tier down
 ANIMS = (("blackhole", "Black Hole"), ("warp", "Warp"), ("shatter", "Shattered Shard"), ("eclipse", "Eclipse"),
          ("glitch", "Glitch"), ("origami", "Origami"), ("phoenix", "Phoenix"), ("rift", "Rift"),
-         ("nova", "Supernova"), ("pixel", "Pixel Dust"), ("ripple", "Ripple"))
+         ("nova", "Supernova"), ("pixel", "Pixel Dust"), ("ripple", "Ripple"),
+         ("galaxy", "Galaxy Swirl"), ("storm", "Thunder Strike"), ("hologram", "Hologram"), ("sakura", "Blossom"))   # 11.6
 ANIM_TITAN = ("blackhole", "warp", "shatter", "eclipse")     # 11.3: these four are Legendary now, and keep their Titanium
 ANIM_RARITY = {"blackhole": "epic", "warp": "epic", "shatter": "epic", "eclipse": "epic",
                "glitch": "epic", "origami": "epic", "phoenix": "epic", "rift": "epic",
-               "nova": "special", "pixel": "special", "ripple": "special"}
+               "nova": "special", "pixel": "special", "ripple": "special",
+               "galaxy": "epic", "storm": "epic", "hologram": "epic", "sakura": "special"}
 ANIM_IDS = tuple(a[0] for a in ANIMS)
 ANIM_FINS = (("", "Original"), ("titanium", "Titanium"), ("gold", "Gold"), ("prismatic", "Prismatic"))   # 9.1
 
@@ -18791,7 +18899,9 @@ ANIM_SHORT = {"": "Base", "titanium": "Titanium", "gold": "Gold", "prismatic": "
 ANIM_LOOK = {"nova": ("#FF8A2B", "#FFD27A"), "shatter": ("#4FD8FF", "#B4F0FF"), "rift": ("#9B5CFF", "#E0C8FF"),
              "phoenix": ("#FF4A1C", "#FFB627"), "eclipse": ("#E0405A", "#FFE08A"),
              "blackhole": ("#7A5CFF", "#FFB36B"), "warp": ("#3D8BFF", "#BFE3FF"), "glitch": ("#FF2E88", "#2EF2FF"),
-             "origami": ("#FF7A59", "#FFE6D6"), "pixel": ("#3DDC84", "#C9FFE0"), "ripple": ("#2EC4FF", "#C8F2FF")}
+             "origami": ("#FF7A59", "#FFE6D6"), "pixel": ("#3DDC84", "#C9FFE0"), "ripple": ("#2EC4FF", "#C8F2FF"),
+             "galaxy": ("#7B5CFF", "#FFC8F4"), "storm": ("#4C6BFF", "#C9D8FF"), "hologram": ("#14E0D0", "#B8FFF8"),
+             "sakura": ("#FF8FB8", "#FFE0EC")}
 
 
 def anim_id(design: str, fin: str = "") -> str:
@@ -19743,9 +19853,241 @@ def _anim_ripple(p, k, now, m, hole, d, fin, banner, ball) -> None:
         ball(hole, d * (0.55 + 0.45 * e + 0.12 * math.sin(e * math.pi)), min(1.0, e * 3))
 
 
-_ANIM_PAINT = {"nova": _anim_nova, "shatter": _anim_shatter, "rift": _anim_rift, "phoenix": _anim_phoenix,
+# ---- 11.6: four more. Every one is longer than the old ones and layers more detail, using cheap shapes only.
+def _a_emerge(p, k: float, k0: float, src: QPointF, hole: QPointF, d: float, a: QColor, b: QColor, fin: str, ball, rings: int = 2) -> None:
+    """The ball is born at src at k0 and settles at the hole, with a pulse of rings."""
+    if k < k0:
+        return
+    u = (k - k0) / max(1e-3, 1.0 - k0)
+    t = _e3(u * 1.15)
+    pos = _lerp(src, hole, t)
+    _a_glow(p, pos, d * (2.0 - 0.7 * t), b if fin != "blacktitan" else a, 0.5 * (1 - 0.6 * t), fin)
+    ball(pos, d * (0.45 + 0.55 * min(1.0, u * 3)), min(1.0, u * 6))
+    for j in range(rings):
+        q = u * 1.3 - j * 0.22
+        if 0 < q < 1:
+            _a_ring(p, pos, d * (0.6 + 2.2 * q), b if j % 2 else a, 0.7 * (1 - q), S(2.2 - 0.5 * j))
+
+
+def _anim_storm(p, k, now, m, hole, d, fin, banner, ball) -> None:
+    """Thunder Strike: clouds roll over the banner, rain falls, three bolts hit it, the last one at the hole."""
+    a, b, core = anim_cols("storm", fin, now)
+    c = m.center()
+    dark = _e3(k / 0.2) * (1 - _e3((k - 0.66) / 0.22))
+    gone = _e3((k - 0.52) / 0.2)
+    flash = 0.0
+    strikes = ((0.22, 0.36), (0.34, 0.62), (0.47, 0.5), (0.58, 0.5))
+    for st, xf in strikes:
+        q = (k - st) / 0.07
+        if 0 <= q <= 1:
+            flash = max(flash, (1 - q) ** 2)
+    if gone < 0.995:
+        banner(m, 1.0 - gone)
+        p.fillRect(m, QColor(8, 10, 26, int(185 * dark * (1 - gone))))
+        for i in range(34):                                     # cloud puffs rolling in along the top
+            x = m.left() + ((i * 0.6180339 + now * 0.05 * (1 if i % 2 else -1)) % 1.0) * m.width()
+            r = S(10) + (i % 5) * S(3.2)
+            _a_glow(p, QPointF(x, m.top() + S(6) + (i % 3) * S(5)), r * 2.2, QColor(58, 64, 96), 0.7 * dark * (1 - gone))
+        rnd = random.Random(5)
+        for i in range(46):                                     # rain
+            x = m.left() + rnd.random() * m.width()
+            y = m.top() + ((now * 2.6 + rnd.random()) % 1.0) * m.height()
+            p.setPen(QPen(alpha(b, 0.5 * dark * (1 - gone)), S(1)))
+            p.drawLine(QPointF(x, y), QPointF(x - S(2.5), y + S(9)))
+        p.setPen(Qt.PenStyle.NoPen)
+    for n_, (st, xf) in enumerate(strikes):                     # the bolts: three on the banner, the last one on the hole
+        q = (k - st) / 0.09
+        if not 0 <= q <= 1:
+            continue
+        end = hole if n_ == 3 else QPointF(m.left() + m.width() * xf, m.center().y() + (n_ - 1) * S(8))
+        beg = QPointF(end.x() + (n_ - 1) * S(26), m.top() - S(18))
+        rnd = random.Random(n_ * 13 + int(now * 24) // 2)
+        for br in range(2 if n_ == 3 else 1):
+            path = _bolt(rnd, beg, QPointF(end.x() + br * S(16), end.y()), 11, S(7))
+            for w_, al in ((S(8), 0.14), (S(3.4), 0.55), (S(1.4), 1.0)):
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(alpha(core if w_ < S(2) else b, al * (1 - q * 0.6)), w_, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawPath(path)
+        p.setPen(Qt.PenStyle.NoPen)
+        _a_glow(p, end, d * (1.4 + 1.2 * (1 - q)), b, 0.6 * (1 - q), fin)
+    if flash > 0.01:
+        p.fillRect(m.adjusted(-S(10), -S(10), S(10), S(10)), QColor(255, 255, 255, int(110 * flash)))
+    if k > 0.6:                                                 # sparks thrown up by the last strike
+        u = (k - 0.6) / 0.4
+        rnd = random.Random(9)
+        for i in range(36):
+            ang = rnd.uniform(0, math.tau)
+            dist = d * rnd.uniform(0.8, 3.6) * _e3(u * 1.1)
+            _a_dot(p, QPointF(hole.x() + math.cos(ang) * dist, hole.y() + math.sin(ang) * dist * 0.8 + u * S(10)),
+                   S(rnd.uniform(0.9, 2.2)), b if i % 2 else core, b, fin, 0.9 * (1 - u), i % 7 == 0)
+    _a_emerge(p, k, 0.6, hole, hole, d, a, b, fin, ball, 3)
+
+
+def _anim_sakura(p, k, now, m, hole, d, fin, banner, ball) -> None:
+    """Blossom: the banner comes apart into petals that spiral in a soft wind and gather into the ball."""
+    a, b, core = anim_cols("sakura", fin, now)
+    c = m.center()
+    melt = _e3(k / 0.5)
+    if melt < 0.995:
+        banner(m, 1.0 - melt)
+        sh = _e3((k - 0.05) / 0.3)
+        p.fillRect(m, alpha(a, 0.16 * sh * (1 - melt)))
+    rnd = random.Random(11)
+    n = 84
+    for i in range(n):
+        sx = m.left() + rnd.random() * m.width()
+        sy = m.top() + rnd.random() * m.height()
+        delay = rnd.random() * 0.32 + (sx - m.left()) / m.width() * 0.12
+        f = (k - 0.06 - delay) / 0.58
+        if f <= 0:
+            continue
+        f = min(1.0, f)
+        e = _e3(f)
+        swirl = math.sin(f * math.pi * 2.2 + i) * m.height() * 0.55 * (1 - e) * (0.4 + 0.6 * rnd.random())
+        pos = QPointF(sx + (hole.x() - sx) * e + math.cos(i * 1.7) * swirl * 0.7, sy + (hole.y() - sy) * e + swirl * 0.5 - math.sin(f * math.pi) * S(18))
+        ang = (now * (70 + i % 40) + i * 30) % 360
+        sz = (0.75 + 0.5 * rnd.random()) * (1 - 0.55 * e)
+        op = min(1.0, f * 6) * (1 - max(0.0, (f - 0.9) / 0.1))
+        col = a if i % 3 else b
+        p.save()
+        p.translate(pos)
+        p.rotate(ang)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha(col, 0.92 * op))
+        pet = QPainterPath()
+        pet.moveTo(0, -S(5.2) * sz)
+        pet.cubicTo(S(4.2) * sz, -S(3) * sz, S(3.6) * sz, S(3.4) * sz, 0, S(5.2) * sz)
+        pet.cubicTo(-S(3.6) * sz, S(3.4) * sz, -S(4.2) * sz, -S(3) * sz, 0, -S(5.2) * sz)
+        p.drawPath(pet)
+        p.setBrush(alpha(core, 0.55 * op))
+        p.drawEllipse(QPointF(0, -S(2.4) * sz), S(1.0) * sz, S(1.0) * sz)
+        p.restore()
+    if k > 0.5:                                                 # a blossom opens around the ball
+        u = _e3((k - 0.5) / 0.4)
+        for j in range(5):
+            ang = j * math.tau / 5 + now * 1.3
+            r0 = d * (0.55 + 0.5 * u)
+            p.save()
+            p.translate(hole.x() + math.cos(ang) * r0, hole.y() + math.sin(ang) * r0)
+            p.rotate(math.degrees(ang) + 90)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha(b if j % 2 else a, 0.85 * (1 - max(0.0, (k - 0.88) / 0.12))))
+            p.drawEllipse(QPointF(0, 0), d * 0.2 * u, d * 0.34 * u)
+            p.restore()
+    _a_emerge(p, k, 0.55, hole, hole, d, a, b, fin, ball, 2)
+
+
+def _anim_hologram(p, k, now, m, hole, d, fin, banner, ball) -> None:
+    """Hologram: the banner flickers into cyan scan lines, slices glitch sideways, it folds to a line and a point, and
+    the ball is scanned in from the top."""
+    a, b, core = anim_cols("hologram", fin, now)
+    c = m.center()
+    glitch = _e3(k / 0.18) * (1 - _e3((k - 0.34) / 0.2))
+    sy = 1.0 - _e3((k - 0.36) / 0.2)
+    sx = 1.0 - _e3((k - 0.52) / 0.18)
+    if sx > 0.01:
+        h = max(S(2.4), m.height() * sy)
+        w = max(S(2.4), m.width() * sx)
+        box = QRectF(c.x() - w / 2, c.y() - h / 2, w, h)
+        n = 12
+        for i in range(n):
+            strip = QRectF(box.left() - S(30), box.top() + box.height() * i / n, box.width() + S(60), box.height() / n + 1)
+            off = (math.sin(now * 37 + i * 2.1) * S(9) + (S(14) if (i + int(now * 12)) % 7 == 0 else 0)) * glitch
+            p.save()
+            p.setClipRect(strip, Qt.ClipOperation.IntersectClip)
+            if (int(now * 24) + i) % 11 == 0 and glitch > 0.2:      # a flicker: the strip blinks out
+                p.setOpacity(0.25)
+            banner(box.translated(off, 0), 1.0 - 0.25 * (1 - sy))
+            p.restore()
+        p.fillRect(box, alpha(a, 0.22 * (glitch + (1 - sy))))
+        p.setPen(QPen(alpha(b, 0.28 + 0.2 * glitch), S(1)))
+        y = box.top()
+        while y < box.bottom():                                    # scan lines
+            p.drawLine(QPointF(box.left(), y), QPointF(box.right(), y))
+            y += S(4)
+        p.setPen(Qt.PenStyle.NoPen)
+        sweep = ((now * 1.4) % 1.0)
+        p.fillRect(QRectF(box.left(), box.top() + box.height() * sweep - S(3), box.width(), S(6)), alpha(core, 0.35 * (1 - sx * 0.3)))
+        if sy < 0.2:                                               # the folded line
+            _a_glow(p, c, w * 0.5, b, 0.5 * (1 - sx), fin)
+    if k > 0.7:                                                    # the ball is scanned in from the top
+        u = _e3((k - 0.7) / 0.3)
+        reveal = d * 1.4 * u
+        p.save()
+        p.setClipRect(QRectF(hole.x() - d * 2, hole.y() - d * 0.8, d * 4, reveal), Qt.ClipOperation.IntersectClip)
+        ball(hole, d, min(1.0, u * 3))
+        p.restore()
+        p.setPen(QPen(alpha(core, 0.9 * (1 - u)), S(1.6)))
+        p.drawLine(QPointF(hole.x() - d * 1.2, hole.y() - d * 0.8 + reveal), QPointF(hole.x() + d * 1.2, hole.y() - d * 0.8 + reveal))
+        p.setPen(Qt.PenStyle.NoPen)
+        for j in range(3):                                         # a turning wire cage
+            p.save()
+            p.translate(hole)
+            p.rotate(now * 60 + j * 60)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(alpha(b, 0.7 * (1 - u * 0.7)), S(1.1)))
+            p.drawEllipse(QPointF(0, 0), d * (0.9 + 0.35 * u), d * (0.9 + 0.35 * u) * (0.28 + 0.22 * j))
+            p.restore()
+        p.setPen(Qt.PenStyle.NoPen)
+        _a_glow(p, hole, d * 1.8, b, 0.35 * (1 - u * 0.5), fin)
+
+
+def _anim_galaxy(p, k, now, m, hole, d, fin, banner, ball) -> None:
+    """Galaxy Swirl: the banner twists into a spiral of stars that winds into a bright core and gives birth to the ball."""
+    a, b, core = anim_cols("galaxy", fin, now)
+    c = m.center()
+    twist = _e3(k / 0.5)
+    spread = _e3((k - 0.08) / 0.3)
+    wind = _e3((k - 0.52) / 0.3)
+    centre = _lerp(c, hole, _e3((k - 0.5) / 0.38))
+    if twist < 0.99:
+        p.save()
+        p.translate(c)
+        p.rotate(math.degrees(twist * math.pi * 1.5))
+        sc = 1.0 - 0.9 * twist
+        p.scale(sc, sc * (1 - 0.3 * twist))
+        p.translate(-c)
+        banner(m, 1.0 - _e3((k - 0.12) / 0.4))
+        p.restore()
+    R = min(m.width() * 0.5, m.height() * 1.35) * (1 - 0.92 * wind)
+    if spread > 0.01:
+        _a_glow(p, centre, R * 0.9 + d, a, 0.3 * spread, fin)
+        arms, per = 3, 30
+        for arm in range(arms):
+            for j in range(per):
+                f = j / per
+                r = R * (f ** 0.85) * spread
+                th = arm * math.tau / arms + f * 5.4 + now * (1.1 + 0.9 * wind) - wind * 2.5
+                x = centre.x() + math.cos(th) * r
+                y = centre.y() + math.sin(th) * r * 0.55
+                tw = 0.55 + 0.45 * math.sin(now * 5 + arm * 7 + j)
+                _a_dot(p, QPointF(x, y), S(1.0 + 1.9 * (1 - f)) * (0.4 + 0.6 * spread), b if j % 3 else a, b, fin,
+                       min(1.0, spread * 1.6) * tw * (1 - max(0.0, (wind - 0.75) * 4)), j % 9 == 0)
+        _a_glow(p, centre, d * (0.5 + 1.1 * wind), core, 0.55 * spread, fin)
+    rnd = random.Random(3)
+    for i in range(26):                                         # dust far from the arms
+        ang = rnd.uniform(0, math.tau)
+        rr = R * rnd.uniform(0.4, 1.2) * spread
+        _a_dot(p, QPointF(centre.x() + math.cos(ang + now * 0.3) * rr, centre.y() + math.sin(ang + now * 0.3) * rr * 0.55),
+               S(rnd.uniform(0.6, 1.3)), core, core, fin, 0.5 * spread * (1 - wind))
+    _a_emerge(p, k, 0.74, hole, hole, d, a, b, fin, ball, 3)
+
+
+_ANIM_PAINT = {"storm": _anim_storm, "sakura": _anim_sakura, "hologram": _anim_hologram, "galaxy": _anim_galaxy,
+               "nova": _anim_nova, "shatter": _anim_shatter, "rift": _anim_rift, "phoenix": _anim_phoenix,
                "eclipse": _anim_eclipse, "blackhole": _anim_blackhole, "warp": _anim_warp, "glitch": _anim_glitch,
                "origami": _anim_origami, "pixel": _anim_pixel, "ripple": _anim_ripple}
+
+
+ANIM_MS = {"blackhole": 2100, "warp": 1900, "shatter": 1900, "eclipse": 2000, "phoenix": 1900, "rift": 1700, "glitch": 1600,
+           "origami": 1800, "nova": 1800, "pixel": 1500, "ripple": 1600,
+           "galaxy": 2300, "storm": 2100, "hologram": 2000, "sakura": 2200}     # 11.6: longer, so they look cooler
+
+
+def anim_ms(anim, drop: bool = False) -> int:
+    """How long the animation worn takes (anim = (design, finish)); coming back down is a little quicker."""
+    ms = ANIM_MS.get(anim[0], 1250) if anim else 700
+    return int(ms * (0.85 if drop else 1.0))
 
 
 def paint_anim(p: QPainter, design: str, fin: str, k: float, now: float, m: QRectF, hole: QPointF, d: float, banner, ball) -> None:
@@ -19832,6 +20174,38 @@ def paint_anim_thumb(p: QPainter, item: str, box: QRectF, now: float) -> None:
             q = (now * 0.6 + j * 0.5) % 1.0
             p.setPen(QPen(alpha(b, 0.7 * (1 - q)), max(1.0, r * 0.04)))
             p.drawEllipse(c, r * (0.45 + 0.45 * q), r * (0.45 + 0.45 * q))
+    elif design == "galaxy":
+        for arm in range(3):
+            for j in range(7):
+                f = j / 7
+                th = arm * math.tau / 3 + f * 4.4 + now * 0.8
+                q = QPointF(c.x() + math.cos(th) * r * 0.78 * f, c.y() + math.sin(th) * r * 0.45 * f)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(alpha(b, 0.9))
+                p.drawEllipse(q, r * 0.045, r * 0.045)
+        p.setPen(QPen(alpha(b, 0.7), max(1.0, r * 0.04)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+    elif design == "storm":
+        bolt = QPainterPath(QPointF(c.x() + r * 0.1, c.y() - r * 0.85))
+        for dx, dy in ((-0.22, -0.4), (0.06, -0.38), (-0.2, 0.05), (0.05, 0.05), (-0.16, 0.85)):
+            bolt.lineTo(QPointF(c.x() + r * dx, c.y() + r * dy))
+        p.drawPath(bolt)
+    elif design == "hologram":
+        for i in range(5):
+            y = c.y() - r * 0.6 + i * r * 0.3
+            p.drawLine(QPointF(c.x() - r * 0.8, y), QPointF(c.x() + r * 0.8, y))
+    elif design == "sakura":
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(5):
+            ang = i * math.tau / 5 + now * 0.7
+            p.save()
+            p.translate(c.x() + math.cos(ang) * r * 0.62, c.y() + math.sin(ang) * r * 0.62)
+            p.rotate(math.degrees(ang) + 90)
+            p.setBrush(alpha(b if i % 2 else a, 0.9))
+            p.drawEllipse(QPointF(0, 0), r * 0.1, r * 0.17)
+            p.restore()
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(alpha(b, 0.7), max(1.0, r * 0.04)))
     elif design == "eclipse":
         p.setBrush(QColor("#08060C"))
         p.drawEllipse(QPointF(c.x() + r * 0.12, c.y() - r * 0.06), r * 0.34, r * 0.34)
@@ -28366,6 +28740,7 @@ class CaseReel(QWidget):
         self._t0 = time.monotonic()
         self._last_cell = int(self.offset // (self.cw + self.gap))
         self._sparks = []
+        perf_quiet(self.ctx, True)
         self._frames.setInterval(16)
         self._frames.start()
 
@@ -28407,6 +28782,7 @@ class CaseReel(QWidget):
             return
         self.state = "result"
         self._stop_t = time.monotonic()
+        perf_quiet(self.ctx, False)
         tier = self._tier()
         cls = int(self.result.get("cls") or 0)
         rank = tier + (1 if cls >= 2 else 0)                  # the rarer, the bigger the tune
@@ -28437,6 +28813,7 @@ class CaseReel(QWidget):
         self.skip()
         if self.state == "landed" and self.result is not None:
             self._reveal()
+        perf_quiet(self.ctx, False)
 
     def _card(self, p: QPainter, rect: QRectF, drop: tuple, now: float, flash: float = 0.0, reveal: bool = False) -> None:
         kind, what = drop
@@ -29396,6 +29773,8 @@ def wear_look(ctx, item: str, on: bool) -> None:
 
 def build_cosmetics(page, lay) -> None:
     ctx, ec = page.ctx, page.ctx.econ
+    if time.monotonic() - getattr(ec, "_cat_at", 0.0) > 120:      # 11.6: the shop always reads fresh prices (an old saved list said "not for sale")
+        ec.fetch_catalog()
     if not ec.ready or not ec.catalog:
         return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to see the shop"), 12, TEXT_DIM))
     pass
@@ -30156,6 +30535,9 @@ def build_animations(page, lay, shop: bool) -> None:
                 def done(ok: bool, data) -> None:
                     if not ok:
                         sfx.play("off")
+                        if "for sale" in str(data):
+                            ec.fetch_catalog()
+                            return ctx.toast(tr("The shop list was out of date: it is refreshing, try again in a moment"), "warn")
                         return ctx.toast(tr(str(data)), "warn")
                     sfx.play("on")
                     ctx.toast(tr("Bought: {what}", what=item_name(it)))
@@ -40015,7 +40397,7 @@ class GamesPage(Page):
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(duels)], 2))
         lay.addWidget(help_row(tr("Multiplayer"), tr("Play with up to 4 players at once, for fun or for a bet.")))
         multi = [("Mini Golf", "Up to 4 players", lambda: open_games_part(ctx, "duels", back="games")),
-                 ("Karting", "3 players + bot", lambda: open_games_part(ctx, "kart", back="games")),
+                 ("Karting", "Up to 4 karts", lambda: open_games_part(ctx, "kart", back="games")),
                  ("Hoops", "2 v 2 against bots", lambda: open_games_part(ctx, "hoops", back="games"))]
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(multi)], 2))
 
@@ -53455,7 +53837,7 @@ class RewardsPage(Page):
         super().__init__(ctx)
         ec, w = ctx.econ, ctx.wallet
         lay = vbox(self, 12)
-        lay.addWidget(titled(tr("Rewards"), tr("Free coins and keys. Each one comes back on its own timer, and all of them "
+        lay.addWidget(titled(tr("Casino Level"), tr("Free coins and keys. Each one comes back on its own timer, and all of them "
                                                "grow with your wealth tier."), 24))
         lay.addWidget(TierBanner(ctx))
         if ctx.online.logged_in():                    # fresh timers and forge price each time the page opens
@@ -62846,7 +63228,7 @@ def _make_class():
             self.show()
             if win.IS_WIN:
                 win.set_topmost(int(self.winId()))
-            self.drop.to(1.0, 1100 if self._anim_in else 620)
+            self.drop.to(1.0, anim_ms(self._anim_in, True) if self._anim_in else 620)
             self._retime()
             self.ctx.on_visibility()
 
@@ -62922,7 +63304,7 @@ def _make_class():
             self._anim = self._anim_pick()
             self.suck.setEasingCurve(QEasingCurve.Type.Linear)
             self.suck.jump(0.0)
-            self.suck.to(1.0, 1250 if self._anim else 700)
+            self.suck.to(1.0, anim_ms(self._anim) if self._anim else 700)
             for page in self.each_page():
                 page.on_hide()
             sfx.play("off")
@@ -63041,9 +63423,10 @@ def _make_class():
             self.body.hide()
             self.phase = "leaving"
             self.expanded = False
-            self.suck.setEasingCurve(QEasingCurve.Type.InOutCubic)
+            self._anim = self._anim_pick()                # 11.6: the worn animation plays here too (the ON/OFF button), not only on the R
+            self.suck.setEasingCurve(QEasingCurve.Type.Linear if self._anim else QEasingCurve.Type.InOutCubic)
             self.suck.jump(0.0)
-            self.suck.to(1.0, 420)
+            self.suck.to(1.0, anim_ms(self._anim) if self._anim else 420)
             sfx.play("off")
 
         def _suck_done(self) -> None:
@@ -63121,6 +63504,15 @@ def _make_class():
             """Lifts, shrinks very slightly and fades: no spinning."""
             k = self.suck.level
             m = self._max_l
+            anim = getattr(self, "_anim", None)
+            if anim is not None and self._pm is not None:
+                try:
+                    return self._paint_special(p, time.monotonic(), k, anim)
+                except Exception:  # noqa: BLE001
+                    log.exception("animation failed: back to the simple one")
+                    self._anim_bad, self._anim = True, None
+                    p.setOpacity(1.0)
+                    p.setClipping(False)
             s = 1.0 - 0.04 * k
             lift = S(70) * k * k
             w, h = m.width() * s, m.height() * s
@@ -69722,10 +70114,15 @@ class App(QObject):
         self.updater = extras.Updater(BUILD)
         self.updater.found.connect(self._update_found)
         self.updater.checked.connect(self._update_checked)
-        self.updater.progress.connect(lambda pct: self.window.show_busy(
+        self.updater.progress.connect(lambda pct: None if self.updater.stage_mode else self.window.show_busy(
             tr("Repairing… {p}%", p=pct) if getattr(self, "repairing", False) else tr("Downloading update… {p}%", p=pct)))
         self.updater.ready.connect(self._update_ready)
         self.updater.failed.connect(self._update_failed)
+        self.updater.staged.connect(self._update_staged)
+        self._staged_told = ""
+        self._staged_timer = QTimer(self)                 # 11.6: installs a downloaded update at the first safe moment
+        self._staged_timer.setInterval(15000)
+        self._staged_timer.timeout.connect(self._staged_tick)
         self._update_prompted = ""
         extras.Updater.cleanup()
         pass
@@ -71097,7 +71494,7 @@ class App(QObject):
     def _update_found(self, info: dict) -> None:
         """4.4: a new version installs by itself, straight away: no question (an old version can't play online).
         5.10: no new check from here (that started a check that found it again, forever, and nothing installed)."""
-        if not self.outdated:
+        if not self.outdated and not getattr(sys, "frozen", False):     # 11.6: the installed app downloads quietly and is not locked meanwhile
             self.outdated = True
             self.window.sync_lock()
         if self.window.current == "settings" and self.window.expanded:
@@ -71109,12 +71506,57 @@ class App(QObject):
         if not info or self._update_prompted == info["version"] or self.updater.installing:
             return
         self._update_prompted = info["version"]
+        if getattr(sys, "frozen", False) and not getattr(self, "outdated_forced", False):
+            self.updater.stage()                          # 11.6: downloads quietly; installs when it is safe (see _staged_tick)
+            return
         if self.tray is not None and not self.window.expanded:
             self.tray.showMessage("Rubenium", tr("Updating to {v}…", v=info["label"]),
                                   QSystemTrayIcon.MessageIcon.Information, 4000)
         else:
             self.toast(tr("Updating to {v}…", v=info["label"]))
         self.install_update()
+
+    def _update_staged(self, path: str) -> None:
+        """11.6: the new version is downloaded and checked. It installs by itself when nothing is going on: never during a
+        game, a round, a match or a fullscreen program."""
+        log.info("update staged: %s", path)
+        if not self._staged_timer.isActive():
+            self._staged_timer.start()
+        QTimer.singleShot(1500, self._staged_tick)
+
+    def update_safe(self) -> bool:
+        """Nothing is running that an update would cut off."""
+        try:
+            if self.updater.installing or getattr(self, "uninstalling", False) or getattr(self, "repairing", False):
+                return False
+            if GamePerf.on or self.econ.rounds_held() or self.rocket.working:
+                return False
+            kl = getattr(self, "kart_link", None)
+            if kl is not None and kl.alive() and not isinstance(kl, KartWatch):
+                return False
+            if getattr(HoopsLink, "_cur", None) is not None or fullscreen_in_front():
+                return False
+            if self.window.morph.busy:
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        return True
+
+    def _staged_tick(self) -> None:
+        up = self.updater
+        if not up.staged_path or up.staged_ver == "" or version_tuple(up.staged_ver) <= version_tuple(BUILD):
+            return self._staged_timer.stop()
+        label = (up.latest or {}).get("label") or up.staged_ver
+        if not self.update_safe():
+            if self.window.expanded and self._staged_told != up.staged_ver:
+                self._staged_told = up.staged_ver
+                self.toast(tr("Rubenium {v} is ready: it installs as soon as your game or round ends", v=label))
+            return
+        # safe: with the menu open it installs now (and says so); with the menu closed once the PC has been quiet a minute
+        if self.window.expanded or idle_seconds() >= 60 or self.outdated:
+            self._staged_timer.stop()
+            self.toast(tr("Updating to {v}…", v=label))
+            QTimer.singleShot(1200, up.apply_staged)
 
     def repair_app(self) -> None:
         """6.0: reinstall the newest version over this one (asked for in Settings > UPDATE, after a clear warning)."""
@@ -71238,6 +71680,10 @@ class App(QObject):
 
     def _update_failed(self, key: str) -> None:
         self._update_prompted = ""                   # 4.4: the next check tries again by itself
+        if self.updater.stage_mode:                  # 11.6: a quiet download that failed stays quiet: it tries again later
+            self.updater.stage_mode = False
+            log.info("quiet update download failed: %s", key)
+            return
         repairing, self.repairing = getattr(self, "repairing", False), False
         self._update_fails = getattr(self, "_update_fails", 0) + 1
         if self._update_fails >= 2 and key != "blocked":      # 6.0: never nothing: the download page opens by itself
@@ -72404,7 +72850,7 @@ def slipstream(k, others, dt):
 # player's kart: Elite laps about 6 % quicker than the best players, Professional about 14 % (it can't be beaten).
 # 11.0: the World Champion (5000). It drives the line at the limit with grip and an engine no player has, drifts the
 # corners for mini turbos that last longer than anyone's, gets a stronger launch, and gains a little as the race goes on.
-WC_CORNER, WC_PW, WC_GP = 1.85, 1.15, 2.05
+WC_CORNER, WC_PW, WC_GP = 1.9, 1.2, 2.12
 WC_GROW, WC_GROW_MAX = 0.0003, 0.03
 WC_LAUNCH, WC_TURBO = 1.2, 1.6
 BOT_LEVELS = [(100, "Rookie"), (500, "Amateur"), (1000, "Racer"), (1500, "Expert"), (2000, "Elite"), (2500, "Professional"),
@@ -72876,8 +73322,18 @@ KART_THEMES = {
 }
 
 
-def kart_col(seat: int, bot: bool = False) -> QColor:
-    return QColor(KART_BOT_COLS[max(0, seat - 3) % 3] if bot else KART_COLS[seat % 4])
+BOT_LEVEL_COLS = {"Rookie": "#7BE0A0", "Amateur": "#5EEAD4", "Racer": "#4FC3FF", "Expert": "#9B7BFF",
+                  "Elite": "#FF6FD8", "Professional": "#F5C04A", "World Champion": "#FFFFFF"}      # 11.6: a car colour for each level
+
+
+def bot_col(elo: int) -> str:
+    return BOT_LEVEL_COLS.get(bot_level_name(int(elo)), "#F5C04A")
+
+
+def kart_col(seat: int, bot: bool = False, elo: int = 0) -> QColor:
+    if bot:
+        return QColor(bot_col(elo) if elo else KART_BOT_COLS[max(0, seat - 3) % 3])
+    return QColor(KART_COLS[seat % 4])
 
 
 class KartTiles:
@@ -74005,7 +74461,7 @@ class KartView(QWidget):
             bot = bool(info.get("bot"))
             label = "" if k.seat == self.me else (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(k.seat))) if bot else str(info.get("name", "?")))
             p.setOpacity(max(0.0, min(1.0, fade)))
-            col = kart_col(k.seat, bot)
+            col = kart_col(k.seat, bot, self.elo_of(k.seat))
             if bot and self.elo_of(k.seat) >= 5000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
                 hue = (self.T_paint * 0.35) % 1.0
                 col = QColor.fromHsvF(hue, 0.55, 1.0)
@@ -74124,7 +74580,7 @@ class KartView(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(8, 10, 14, 150 if kk.seat != self.me else 210))
             p.drawRoundedRect(r, S(8), S(8))
-            p.setBrush(kart_col(kk.seat, bot))
+            p.setBrush(kart_col(kk.seat, bot, self.elo_of(kk.seat)))
             p.drawRoundedRect(QRectF(r.left(), r.top(), S(5), r.height()), S(2), S(2))
             p.setFont(font(11.5, QFont.Weight.Bold))
             p.setPen(QColor("#FFFFFF"))
@@ -74281,7 +74737,7 @@ class KartView(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 22 if me else 8))
             p.drawRoundedRect(r, S(8), S(8))
-            p.setBrush(kart_col(kk.seat, bot))
+            p.setBrush(kart_col(kk.seat, bot, self.elo_of(kk.seat)))
             p.drawRoundedRect(QRectF(r.left(), r.top(), S(5), r.height()), S(2), S(2))
             x = x0 + S(20)
             for ci, ((t_, cw), v) in enumerate(zip(cols, vals)):
@@ -74372,7 +74828,7 @@ class KartView(QWidget):
             rad = (8 if k.seat == self.me else 6) / sc * S(1)
             p.setBrush(QColor(0, 0, 0, 200))
             p.drawEllipse(QPointF(k.x, k.y), rad * 1.35, rad * 1.35)
-            p.setBrush(kart_col(k.seat, bot))
+            p.setBrush(kart_col(k.seat, bot, self.elo_of(k.seat)))
             p.drawEllipse(QPointF(k.x, k.y), rad, rad)
         p.restore()
 
@@ -74934,12 +75390,37 @@ def kart_save_opts(ctx) -> None:
         pass
 
 
+class LevelBar(QWidget):
+    """11.6: a small line of 7 steps that shows how good a bot is (filled up to its level, in its car colour) with its Elo."""
+
+    def __init__(self, k: int, elo: int) -> None:
+        super().__init__()
+        self.k, self.elo = k, int(elo)
+        self.setFixedSize(S(112), S(30))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor(bot_col(self.elo))
+        w = self.width()
+        seg = (w - S(6) * 6) / 7.0
+        for j in range(7):
+            on = j <= self.k
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(col if on else QColor(255, 255, 255, 40))
+            p.drawRoundedRect(QRectF(j * (seg + S(6)), S(3), seg, S(7)), S(3), S(3))
+        p.setFont(font(9.5, QFont.Weight.Bold))
+        p.setPen(col if self.elo < 5000 or True else col)
+        p.drawText(QRectF(0, S(12), w, S(16)), int(Qt.AlignmentFlag.AlignCenter), f"{self.elo} Elo")
+        p.end()
+
+
 def _kart_slot_bg(w: QWidget, v, i: int) -> None:
     p = QPainter(w)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     r = QRectF(w.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
     on = i < 0 or bool(v)
-    col = KART_COLS[0] if i < 0 else (QColor("#9AA0AE") if v == "p" else QColor("#F5C04A")) if on else None
+    col = KART_COLS[0] if i < 0 else (QColor("#9AA0AE") if v == "p" else QColor(bot_col(v))) if on else None
     paint_surface(p, r, S(10), 0.07 if on else 0.02, 0.0, edge=alpha(col, 0.45) if on else QColor(255, 255, 255, 22))
     if on:
         p.setPen(Qt.PenStyle.NoPen)
@@ -75024,22 +75505,34 @@ def build_kart(page, lay) -> None:
         rl = hbox(w, 8, (S(12), 0, S(8), 0))
         col = KART_COLS[0] if i < 0 else None
         if i < 0:
-            rl.addWidget(Label("●", 16, KART_COLS[0]).fit())
-            rl.addWidget(Label(tr("You"), 12.5, TEXT, bold=True), 1)
+            spec = bool(o.get("spectate"))
+            rl.addWidget(Label("●", 16, TEXT_FAINT if spec else KART_COLS[0]).fit())
+            rl.addWidget(Label(tr("SPECTATE") if spec else tr("You"), 12.5, TEXT_FAINT if spec else TEXT, bold=True), 1)
+            eb = Button("✕" if spec else "", "ghost", 28, icon="" if spec else "eye")
+            eb.setFixedWidth(S(44))
+            eb.setToolTip(tr("Play again as a driver") if spec else tr("Spectate: sit this race out and watch the bots"))
+            eb.setEnabled(spec or ("p" not in slots and any(isinstance(x, int) for x in slots)))
+            eb.clicked.connect(lambda _c=False: (o.__setitem__("spectate", not spec), kart_save_opts(ctx), ctx.reload_page("games")))
+            rl.addWidget(eb)
         elif v == "p":
             rl.addWidget(Label("●", 16, TEXT_FAINT).fit())
             rl.addWidget(Label(tr("Another player (waits in a room)"), 12, TEXT, bold=True), 1)
         elif isinstance(v, int):
             nb = sum(1 for x in slots[:i] if isinstance(x, int))
-            rl.addWidget(Label("●", 16, KART_BOT_COLS[nb % 3]).fit())
+            rl.addWidget(Label("●", 16, bot_col(v)).fit())
             rl.addWidget(Label(tr("BOT") + " · " + tr(bot_level_name(v)), 12, TEXT, bold=True), 1)
             k = KART_ELOS.index(v)
-            for d_, txt in ((-1, "‹"), (1, "›")):
-                b = Button(txt, "ghost", 28)
-                b.setFixedWidth(S(34))
-                b.setEnabled(0 <= k + d_ < len(KART_ELOS))
-                b.clicked.connect(lambda _c=False, d_=d_, k=k: set_slot(i, KART_ELOS[k + d_]))
-                rl.addWidget(b)
+            lb = Button("‹", "ghost", 28)
+            lb.setFixedWidth(S(34))
+            lb.setEnabled(k > 0)
+            lb.clicked.connect(lambda _c=False, k=k: set_slot(i, KART_ELOS[k - 1]))
+            rl.addWidget(lb)
+            rl.addWidget(LevelBar(k, v), 0, Qt.AlignmentFlag.AlignVCenter)       # 11.6: the skill, between the arrows
+            rb = Button("›", "ghost", 28)
+            rb.setFixedWidth(S(34))
+            rb.setEnabled(k < len(KART_ELOS) - 1)
+            rb.clicked.connect(lambda _c=False, k=k: set_slot(i, KART_ELOS[k + 1]))
+            rl.addWidget(rb)
         else:
             rl.addWidget(Label("○", 16, TEXT_FAINT).fit())
             rl.addWidget(Label(tr("Empty"), 12, TEXT_FAINT), 1)
@@ -75058,6 +75551,8 @@ def build_kart(page, lay) -> None:
         w.paintEvent = lambda e, w=w, v=v, i=i: _kart_slot_bg(w, v, i)
         return w
 
+    if o.get("spectate") and ("p" in slots or not any(isinstance(x, int) for x in slots)):
+        o["spectate"] = False
     hl.addWidget(slot_row(-1, "me"))
     for i, v in enumerate(slots):
         hl.addWidget(slot_row(i, v))
@@ -75085,9 +75580,15 @@ def build_kart(page, lay) -> None:
         orow.addSpacing(S(10))
     orow.addStretch(1)
     hl.addLayout(orow)
-    go = Button(tr("Open the room") if n_pl else tr("Start the race"), "primary", 46, icon="play")
+    spec = bool(o.get("spectate")) and n_bots > 0
+    go = Button(tr("Watch the race") if spec else tr("Open the room") if n_pl else tr("Start the race"), "primary", 46,
+                icon="eye" if spec else "play")
 
     def create() -> None:
+        if spec:
+            sfx.play("on")
+            kart_watch(ctx, o["track"], [v for v in slots if isinstance(v, int)])
+            return ctx.reload_page("games")
         go.setEnabled(False)
         bots = [v for v in slots if isinstance(v, int)]
         size = 1 + n_pl
@@ -75166,9 +75667,9 @@ def build_kart(page, lay) -> None:
 # 9.5: each bot level's best clean 3 lap race on each circuit (measured with the bot driving alone), shown on the
 # time boards beside the players' times
 # 11.0: measured again (3 laps, alone on the circuit, the race code itself), with the World Champion
-KART_BOT_TIMES = {0: {100: 121.91, 500: 115.37, 1000: 108.23, 1500: 96.25, 2000: 87.74, 2500: 82.84, 5000: 74.87},
-                  1: {100: 136.67, 500: 126.02, 1000: 114.42, 1500: 99.6, 2000: 90.35, 2500: 84.57, 5000: 74.66},
-                  2: {100: 144.94, 500: 135.14, 1000: 126.99, 1500: 115.77, 2000: 106.92, 2500: 100.74, 5000: 91.68}}
+KART_BOT_TIMES = {0: {100: 121.91, 500: 115.37, 1000: 108.23, 1500: 96.25, 2000: 87.74, 2500: 82.84, 5000: 72.5},
+                  1: {100: 136.67, 500: 126.02, 1000: 114.42, 1500: 99.6, 2000: 90.35, 2500: 84.57, 5000: 72.5},
+                  2: {100: 144.94, 500: 135.14, 1000: 126.99, 1500: 115.77, 2000: 106.92, 2500: 100.74, 5000: 89.9}}
 
 
 def _kart_times_panel(page, hl, o) -> None:
@@ -75265,7 +75766,7 @@ def _kart_room_panel(page, lay, link) -> None:
             lay.addLayout(r)
         for bi, e in enumerate(belos[:3]):
             r = hbox(spacing=8)
-            r.addWidget(Label("●", 14, KART_BOT_COLS[bi]).fit())
+            r.addWidget(Label("●", 14, bot_col(e)).fit())
             r.addWidget(Label(tr("BOT") + " · " + tr(bot_level_name(e)), 12, TEXT, bold=True), 1)
             lay.addLayout(r)
         row = hbox(spacing=8)
@@ -75315,7 +75816,7 @@ class KartResults(QWidget):
             for i, e in enumerate(elos[:3]):
                 src = st if i == 0 else (xb[i - 1] if i - 1 < len(xb) else {})
                 laps = (st.get("bot_laps") if i == 0 else src.get("laps")) or []
-                rows.append({"name": tr("BOT") + " · " + tr(bot_level_name(e)), "seat": 3 + i, "bot": True,
+                rows.append({"name": tr("BOT") + " · " + tr(bot_level_name(e)), "seat": 3 + i, "bot": True, "elo": e,
                              "ms": st.get("bot_ms") if i == 0 else src.get("ms"), "best": min(laps) if laps else None, "blowups": None,
                              "score": st.get("bot_score") if i == 0 else src.get("score"),
                              "place": st.get("bot_place") if i == 0 else src.get("place"), "paid": 0, "me": False, "gone": False})
@@ -75356,7 +75857,7 @@ class KartResults(QWidget):
         win_ms = next((r["ms"] for r in self.rows if r.get("ms")), None)
         for r in self.rows:
             box = QRectF(0, y, w, self.rh - S(6))
-            col = kart_col(r["seat"], r["bot"])
+            col = kart_col(r["seat"], r["bot"], r.get("elo") or 0)
             paint_surface(p, box, S(10), 0.08 if r["me"] else 0.04, 0.0, edge=alpha(col, 0.6 if r["place"] == 1 else 0.25))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(col)
@@ -76568,8 +77069,10 @@ class KartWatch(KartLink):
     """11.5: the eye. A race on this PC only (nothing is sent, nothing is paid): a bot drives the circuit alone and the
     camera follows it, so you can learn its lines, its braking and where it drifts. You are not in it."""
 
-    def __init__(self, ctx, track: int, elo: int) -> None:
+    def __init__(self, ctx, track: int, elos) -> None:
         QObject.__init__(self)
+        elos = [int(e) for e in (elos if isinstance(elos, (list, tuple)) else [elos])][:3]
+        elo = elos[0]
         self.ctx = ctx
         self.rid = "watch"
         self.st = {"state": "live", "size": 1, "track": track, "laps": 3, "bot": True, "bot_elo": elo}
@@ -76584,8 +77087,9 @@ class KartWatch(KartLink):
         self.timer.setInterval(100)
         self.timer.timeout.connect(self._tick)
         self.timer.start()
-        seats = [{"seat": 3, "slot": 0, "bot": True, "seed": random.randint(1, 999)}, {"seat": 0, "slot": 1, "name": "-"}]
-        view = KartView(track, 3, seats, 0, bot_seat=3, bot_elo=elo, bot_here=True, bot_elos={3: elo},
+        seats = [{"seat": 3 + i, "slot": i, "bot": True, "seed": random.randint(1, 999)} for i in range(len(elos))]
+        seats.append({"seat": 0, "slot": 3, "name": "-"})
+        view = KartView(track, 3, seats, 0, bot_seat=3, bot_elo=elo, bot_here=True, bot_elos={3 + i: e for i, e in enumerate(elos)},
                         opts={"collide": False, "boost": True, "damage": False}, go_at=time.monotonic() + KART_COUNT + 0.5)
         view.watch_only = True
         view.dq = True                                        # your kart is not there: the camera follows the bot
@@ -76594,11 +77098,11 @@ class KartWatch(KartLink):
         self.view = view
         self.show_window()
         self.win.set_view(view)
-        self.win.title.set_text(tr("Watching a bot") + "  ·  " + tr(view.tr.name) + "  ·  " + tr(bot_level_name(elo)) + f" ({elo})")
+        self.win.title.set_text(tr("Spectating") + "  ·  " + tr(view.tr.name) + "  ·  " + "  ·  ".join(tr(bot_level_name(e)) for e in elos))
         QTimer.singleShot(0, self._prepare)
 
     def racing(self) -> bool:
-        return self.view is not None and not self.view.race.karts[3].done
+        return self.view is not None and any(not self.view.race.karts[b].done for b in self.view.bot_map)
 
     def got_state(self, st) -> None:
         pass
@@ -76607,7 +77111,7 @@ class KartWatch(KartLink):
         v = self.view
         if self.closed or v is None:
             return
-        if v.race.karts[3].done:
+        if all(v.race.karts[b].done for b in v.bot_map):
             self.over_at = self.over_at or time.monotonic()
             if time.monotonic() - self.over_at > 7.0:
                 self.close()
@@ -76624,14 +77128,14 @@ class KartWatch(KartLink):
         self.close()
 
 
-def kart_watch(ctx, track: int, elo: int) -> None:
+def kart_watch(ctx, track: int, elo) -> None:
     """Open the eye on a bot of this level on this circuit."""
     old = getattr(ctx, "kart_link", None)
     if old is not None and old.alive() and not isinstance(old, KartWatch):
         return ctx.toast(tr("Finish or leave your room first"), "warn")
     if old is not None:
         old.stop()
-    link = KartWatch(ctx, int(track), int(elo))
+    link = KartWatch(ctx, int(track), elo)
     ctx.kart_link = link
 
 
@@ -82416,7 +82920,7 @@ class RankedBanner(QWidget):
         p.setFont(font(17, QFont.Weight.Black))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(28), r.width() - S(110), S(28)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr(rk["label"]) + "  ·  " + coins_text(int(rk["mmr"])))
+                   tr("Rank") + " " + tr(rk["label"]) + "  ·  " + tr("Elo") + " " + str(int(rk["mmr"])))
         p.setFont(font(10.5, QFont.Weight.DemiBold))
         p.setPen(QColor(235, 235, 240, 220))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(58), r.width() - S(110), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
@@ -82488,7 +82992,7 @@ class KartRankedBanner(QWidget):
         p.setFont(font(10.5, QFont.Weight.DemiBold))
         p.setPen(QColor(235, 235, 240, int(220 * (1 - h))))
         p.drawText(QRectF(r.left() + S(16), r.top() + S(60), r.width() - S(32), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Ranked races are on their way"))
+                   tr("Climb the ladder against rival drivers"))
         if h > 0.02:
             p.save()
             p.setOpacity(h)
@@ -82646,7 +83150,8 @@ def build_ranked(page, lay) -> None:
             return
         state["busy"], state["asked"] = True, False
         state["t0"] = time.monotonic()
-        state["wait"] = random.uniform(3.0, 8.0)
+        ix = int(rank_info(int(info.get("mmr") or 0))["index"])      # 11.6: low ranks find a game fast
+        state["wait"] = random.uniform(0.8 + 0.25 * ix, 1.8 + 0.55 * ix)
         play.setEnabled(False)
         play.set_text(tr("Searching…"))
         cancel.show()
@@ -82662,6 +83167,7 @@ def build_ranked(page, lay) -> None:
                            "13 to 30, depending on how far behind you finished. Leaving a game takes 30."),
                         10, TEXT_FAINT, wrap_w=page.W))
     lay.addWidget(RankLadder(int(info.get("mmr") or 0), page.W))
+    lay.addSpacing(S(16))
     lay.addWidget(heading(tr("Top players")))
     rows = getattr(ctx, "hoops_top", None)
     me = (ctx.online.username() or "").lower()
@@ -83170,172 +83676,258 @@ def rank_info(mmr: float) -> dict:
             "mmr": int(round(mmr)), "label": rank_name(i), "div": 0}
 
 
+def _rank_plate(shape: int) -> QPainterPath:
+    pl = QPainterPath()
+    pts = {0: [(0, -34), (30, -17), (30, 17), (0, 34), (-30, 17), (-30, -17)],
+           1: [(0, -36), (29, -17), (29, 14), (0, 36), (-29, 14), (-29, -17)],
+           3: [(0, -40), (24, -26), (30, -2), (20, 24), (0, 40), (-20, 24), (-30, -2), (-24, -26)],
+           4: [(0, -44), (24, -24), (32, 4), (15, 32), (0, 44), (-15, 32), (-32, 4), (-24, -24)]}[shape]
+    pl.moveTo(*pts[0])
+    for x, y in pts[1:]:
+        pl.lineTo(x, y)
+    pl.closeSubpath()
+    return pl
+
+
+def _rank_spark(p: QPainter, x: float, y: float, sz: float, col: QColor) -> None:
+    q = QPainterPath()
+    q.moveTo(x, y - sz * 1.6)
+    q.lineTo(x + sz * 0.5, y)
+    q.lineTo(x, y + sz * 1.6)
+    q.lineTo(x - sz * 0.5, y)
+    q.closeSubpath()
+    q2 = QPainterPath()
+    q2.moveTo(x - sz * 1.6, y)
+    q2.lineTo(x, y + sz * 0.5)
+    q2.lineTo(x + sz * 1.6, y)
+    q2.lineTo(x, y - sz * 0.5)
+    q2.closeSubpath()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(col)
+    p.drawPath(q)
+    p.drawPath(q2)
+
+
 def rank_draw_emblem(p: QPainter, r: QRectF, rank: int, tier: int = 1, div: int = 1, t: float = 0.0,
-                       glow: bool = True) -> None:
-    """The five rank emblems: one family whose shape grows with rank. Rookie a bolt on a hex plate, Challenger twin
-    chevrons, Elite a cut crystal with short wings, Champion a crowned flame with wings, Rubenite a faceted ruby with
-    the Rubenium R and a slow shine. Tier: pips under it; division: bars on the plate."""
+                     glow: bool = True) -> None:
+    """11.6: the ranks, remastered in a bold metal-and-light style. Rookie a bolt on a hex plate, Challenger twin chevrons
+    on a winged shield, Master a flaming crown, Rubenite a blazing ruby. Tier 1 is clean, tier 2 adds a bevel, fins and
+    sparks, tier 3 adds big feathered wings, a ring of light, a symbol aura and many more sparks. Rubenite has all of it and
+    moves: turning rings, rising flames, orbiting embers and a pulsing core."""
     col = QColor(RANK_FAMILIES[rank][1])
     fam = rank
-    rank = RANK_FAMILIES[fam][2]                     # the shape: 0 hex, 1 chevrons, 3 crown, 4 ruby
-    dark = col.darker(260)
-    light = col.lighter(150)
+    shape = RANK_FAMILIES[fam][2]                    # 0 hex, 1 chevrons, 3 crown, 4 ruby
+    ruby = shape == 4
+    d = 3 if ruby else max(1, min(3, int(tier or 1)))
+    dark, light, hot = col.darker(300), col.lighter(160), col.lighter(215)
+    live = t > 0
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    c = r.center()
-    s = min(r.width(), r.height()) / 2.0
-    p.translate(c)
-    p.scale(s / 50.0, s / 50.0)                      # draw in a 100 x 100 box
+    p.translate(r.center())
+    sc = min(r.width(), r.height()) / 100.0
+    p.scale(sc, sc)
+    pulse = 0.5 + 0.5 * math.sin(t * 3.0) if live else 0.6
     if glow:
-        g = QRadialGradient(QPointF(0, 0), 52)
-        g.setColorAt(0, alpha(col, 0.35 + 0.1 * fam))
+        g = QRadialGradient(QPointF(0, 0), 56)
+        g.setColorAt(0, alpha(col, 0.22 + 0.12 * d + (0.12 * pulse if ruby else 0)))
         g.setColorAt(1, alpha(col, 0.0))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(g)
-        p.drawEllipse(QPointF(0, 0), 52, 52)
-    # wings (Elite and up), longer with rank
-    if rank >= 2:
-        wl = 16 + 8 * (rank - 2)
+        p.drawEllipse(QPointF(0, 0), 56, 56)
+    # a ring of light (tier 3 and Rubenite)
+    if d >= 3:
+        p.save()
+        p.rotate((t * 24) % 360 if ruby else 0)
+        pen = QPen(alpha(hot, 0.75 if ruby else 0.45), 1.6)
+        pen.setDashPattern([2.0, 3.2] if not ruby else [5.0, 2.5])
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(0, 0), 47, 47)
+        if ruby:
+            p.rotate(-(t * 52) % 360 * 2 if live else 0)
+            pen2 = QPen(alpha("#FFFFFF", 0.5), 1.0)
+            pen2.setDashPattern([1.0, 5.0])
+            p.setPen(pen2)
+            p.drawEllipse(QPointF(0, 0), 51, 51)
+        p.restore()
+    # wings: short fins at tier 2, big feathered wings at tier 3 (longer still on Rubenite)
+    if d >= 2 and shape != 0 or d >= 3:
+        feathers = 1 if d == 2 else (4 if ruby else 3)
+        wl = (13 if d == 2 else 22) + (5 if ruby else 0)
         for sx in (-1, 1):
-            w = QPainterPath()
-            w.moveTo(sx * 18, -6)
-            w.cubicTo(sx * (18 + wl), -22, sx * (24 + wl), -4, sx * (20 + wl * 0.9), 10)
-            w.cubicTo(sx * (14 + wl * 0.6), 6, sx * 22, 12, sx * 16, 16)
-            w.closeSubpath()
-            wg = QLinearGradient(QPointF(sx * 18, 0), QPointF(sx * (22 + wl), 0))
-            wg.setColorAt(0, light)
-            wg.setColorAt(1, alpha(col, 0.55))
-            p.setPen(QPen(dark, 1.6))
-            p.setBrush(wg)
-            p.drawPath(w)
-    # the plate
-    plate = QPainterPath()
-    if rank == 0:
-        for i in range(6):
-            a = math.pi / 3 * i + math.pi / 6
-            pt = QPointF(30 * math.cos(a), 30 * math.sin(a))
-            plate.moveTo(pt) if i == 0 else plate.lineTo(pt)
-    elif rank == 1:
-        plate.moveTo(0, -34)
-        plate.lineTo(28, -16)
-        plate.lineTo(28, 14)
-        plate.lineTo(0, 34)
-        plate.lineTo(-28, 14)
-        plate.lineTo(-28, -16)
-    elif rank == 2:
-        plate.moveTo(0, -38)
-        plate.lineTo(24, -12)
-        plate.lineTo(16, 30)
-        plate.lineTo(0, 38)
-        plate.lineTo(-16, 30)
-        plate.lineTo(-24, -12)
-    elif rank == 3:
-        plate.moveTo(0, -40)
-        plate.cubicTo(18, -26, 30, -8, 22, 16)
-        plate.cubicTo(16, 30, 6, 36, 0, 38)
-        plate.cubicTo(-6, 36, -16, 30, -22, 16)
-        plate.cubicTo(-30, -8, -18, -26, 0, -40)
+            for k in range(feathers):
+                oy = -10 + k * 9.5
+                ln = wl - k * 4.5
+                bs = 26
+                w = QPainterPath()
+                w.moveTo(sx * bs, oy)
+                w.cubicTo(sx * (bs + ln * 0.5), oy - 14, sx * (bs + 2 + ln), oy - 10, sx * (bs + 4 + ln), oy + 2)
+                w.cubicTo(sx * (bs - 2 + ln * 0.6), oy + 2, sx * (bs + 4), oy + 8, sx * bs, oy + 9)
+                w.closeSubpath()
+                wg = QLinearGradient(QPointF(sx * bs, 0), QPointF(sx * (bs + 4 + ln), 0))
+                wg.setColorAt(0, light)
+                wg.setColorAt(1, alpha(col, 0.3))
+                p.setPen(QPen(dark, 1.3))
+                p.setBrush(wg)
+                p.drawPath(w)
+    if ruby:
+        for k, (fx, fh, ph) in enumerate(((-11, 25, 0.0), (0, 34, 1.7), (11, 25, 3.1))):
+            wob = math.sin(t * 7 + ph) * 3 if live else 0
+            fl = QPainterPath()
+            fl.moveTo(fx - 7, -30)
+            fl.cubicTo(fx - 8, -30 - fh * 0.5, fx + wob - 1, -30 - fh * 0.7, fx + wob, -30 - fh)
+            fl.cubicTo(fx + wob + 3, -30 - fh * 0.6, fx + 8, -30 - fh * 0.4, fx + 7, -30)
+            fl.closeSubpath()
+            fg = QLinearGradient(QPointF(0, -30), QPointF(0, -30 - fh))
+            fg.setColorAt(0, alpha("#FF2E63", 0.95))
+            fg.setColorAt(0.6, alpha("#FF9A3C", 0.9))
+            fg.setColorAt(1, alpha("#FFF1A8", 0.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(fg)
+            p.drawPath(fl)
+    # the plate: a thick dark rim, a metal body, a lit bevel
+    plate = _rank_plate(shape)
+    p.setPen(QPen(QColor("#080A12"), 5.0))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPath(plate)
+    pg = QLinearGradient(QPointF(-20, -44), QPointF(24, 44))
+    if ruby:
+        pg.setColorAt(0, QColor("#FF2A58"))
+        pg.setColorAt(0.35, QColor("#C40A33"))
+        pg.setColorAt(0.75, QColor("#74081F"))
+        pg.setColorAt(1, QColor("#33040E"))
     else:
-        plate.moveTo(0, -42)
-        plate.lineTo(26, -20)
-        plate.lineTo(30, 6)
-        plate.lineTo(14, 32)
-        plate.lineTo(0, 42)
-        plate.lineTo(-14, 32)
-        plate.lineTo(-30, 6)
-        plate.lineTo(-26, -20)
-    plate.closeSubpath()
-    pg = QLinearGradient(QPointF(0, -40), QPointF(0, 40))
-    pg.setColorAt(0, light)
-    pg.setColorAt(0.5, col)
-    pg.setColorAt(1, dark)
-    p.setPen(QPen(QColor("#0B0E16"), 2.4))
+        pg.setColorAt(0, hot)
+        pg.setColorAt(0.32, col)
+        pg.setColorAt(0.7, col.darker(150))
+        pg.setColorAt(1, dark)
+    p.setPen(QPen(light, 1.4))
     p.setBrush(pg)
     p.drawPath(plate)
-    # facets (Elite and up)
-    if rank >= 2:
-        p.setPen(QPen(alpha("#FFFFFF", 0.35), 1.2))
-        p.drawLine(QPointF(0, -36), QPointF(0, 36))
-        p.drawLine(QPointF(-22, -12), QPointF(0, 6))
-        p.drawLine(QPointF(22, -12), QPointF(0, 6))
-    # the crown (Champion) / the shine (Rubenite)
-    if rank == 3:
-        cr = QPainterPath()
-        cr.moveTo(-16, -38)
-        cr.lineTo(-10, -50)
-        cr.lineTo(-4, -42)
-        cr.lineTo(0, -54)
-        cr.lineTo(4, -42)
-        cr.lineTo(10, -50)
-        cr.lineTo(16, -38)
-        cr.closeSubpath()
-        p.setPen(QPen(dark, 1.4))
-        p.setBrush(QColor("#FFE08A"))
-        p.drawPath(cr)
-    if rank == 4:
-        p.save()
-        p.setClipPath(plate)
-        x = -60 + ((t * 30) % 160)
-        sh = QLinearGradient(QPointF(x - 14, -40), QPointF(x + 14, 40))
+    p.save()
+    p.setClipPath(plate)
+    sheen = QLinearGradient(QPointF(-30, -44), QPointF(10, 10))          # a soft white sheen over the top left
+    sheen.setColorAt(0, alpha("#FFFFFF", 0.22 if ruby else 0.5))
+    sheen.setColorAt(1, alpha("#FFFFFF", 0.0))
+    p.fillRect(QRectF(-50, -50, 100, 100), QBrush(sheen))
+    if ruby:                                                           # cut facets
+        for pts, a_ in (([(0, -44), (24, -24), (0, -4)], 0.30), ([(-24, -24), (0, -44), (0, -4)], 0.12),
+                        ([(24, -24), (32, 4), (0, -4)], 0.05), ([(-32, 4), (-24, -24), (0, -4)], 0.22),
+                        ([(32, 4), (15, 32), (0, -4)], -0.18), ([(-15, 32), (-32, 4), (0, -4)], -0.10),
+                        ([(15, 32), (0, 44), (-15, 32), (0, -4)], -0.28)):
+            fp = QPainterPath(QPointF(*pts[0]))
+            for q in pts[1:]:
+                fp.lineTo(*q)
+            fp.closeSubpath()
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#FFFFFF", a_ * 0.6) if a_ > 0 else alpha("#000000", -a_ * 1.3))
+            p.drawPath(fp)
+        x = -60 + ((t * 34) % 150)
+        sh = QLinearGradient(QPointF(x - 12, -44), QPointF(x + 12, 44))
         sh.setColorAt(0, alpha("#FFFFFF", 0.0))
-        sh.setColorAt(0.5, alpha("#FFFFFF", 0.45))
+        sh.setColorAt(0.5, alpha("#FFFFFF", 0.55))
         sh.setColorAt(1, alpha("#FFFFFF", 0.0))
         p.fillRect(QRectF(-50, -50, 100, 100), QBrush(sh))
+    elif d >= 2:                                                       # facet lines and a bevel
+        p.setPen(QPen(alpha("#FFFFFF", 0.28), 1.0))
+        p.drawLine(QPointF(0, -38), QPointF(0, 38))
+        p.drawLine(QPointF(-26, -14), QPointF(0, 6))
+        p.drawLine(QPointF(26, -14), QPointF(0, 6))
+    p.restore()
+    if d >= 2:
+        inner = QPainterPath()
+        inner.addPath(plate)
+        p.save()
+        p.scale(0.82, 0.82)
+        p.setPen(QPen(alpha("#FFFFFF", 0.35 if not ruby else 0.5), 1.4))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(plate)
         p.restore()
-    # the symbol
-    p.setPen(QPen(QColor("#0B0E16"), 1.4))
-    p.setBrush(QColor("#FFFFFF"))
-    if rank == 0:
-        b = QPainterPath()
-        b.moveTo(4, -20)
-        b.lineTo(-10, 4)
-        b.lineTo(0, 4)
-        b.lineTo(-4, 20)
-        b.lineTo(10, -4)
-        b.lineTo(0, -4)
-        b.closeSubpath()
-        p.drawPath(b)
-    elif rank == 1:
-        for dy in (-8, 6):
-            ch = QPainterPath()
-            ch.moveTo(-14, dy + 6)
-            ch.lineTo(0, dy - 6)
-            ch.lineTo(14, dy + 6)
-            ch.lineTo(14, dy + 12)
-            ch.lineTo(0, dy)
-            ch.lineTo(-14, dy + 12)
-            ch.closeSubpath()
-            p.drawPath(ch)
-    elif rank == 2:
-        cy = QPainterPath()
-        cy.moveTo(0, -18)
-        cy.lineTo(10, -4)
-        cy.lineTo(0, 18)
-        cy.lineTo(-10, -4)
-        cy.closeSubpath()
-        p.drawPath(cy)
-    elif rank == 3:
-        fl = QPainterPath()
-        fl.moveTo(0, -20)
-        fl.cubicTo(12, -6, 12, 8, 0, 18)
-        fl.cubicTo(-12, 8, -10, -4, -2, -8)
-        fl.cubicTo(-4, 0, 2, 2, 0, -20)
-        p.drawPath(fl)
-    else:
-        p.setFont(font(26, QFont.Weight.Black))
-        p.setPen(QColor("#FFFFFF"))
-        p.drawText(QRectF(-20, -22, 40, 40), int(Qt.AlignmentFlag.AlignCenter), "R")
-    # division bars (not used by the 10-rank ladder) and tier pips (none on Rubenite)
-    for i in range(3 if div else 0):
-        on = i < div
+    # the top: a gem (Rookie 3), a crown (Master), flames (Rubenite)
+    if shape == 3:
+        cr = QPainterPath()
+        cr.moveTo(-17, -36)
+        cr.lineTo(-13, -50)
+        cr.lineTo(-6, -41)
+        cr.lineTo(0, -56)
+        cr.lineTo(6, -41)
+        cr.lineTo(13, -50)
+        cr.lineTo(17, -36)
+        cr.closeSubpath()
+        cg = QLinearGradient(QPointF(0, -56), QPointF(0, -36))
+        cg.setColorAt(0, QColor("#FFF3B8"))
+        cg.setColorAt(1, QColor("#E0A21E"))
+        p.setPen(QPen(QColor("#4A3208"), 1.6))
+        p.setBrush(cg)
+        p.drawPath(cr)
+    # the symbol, over an aura at tier 3
+    if d >= 3:
+        ag = QRadialGradient(QPointF(0, 0), 26)
+        ag.setColorAt(0, alpha("#FFD0DA" if ruby else "#FFFFFF", (0.28 + 0.14 * pulse) if ruby else 0.4))
+        ag.setColorAt(1, alpha(hot, 0.0))
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#FFFFFF") if on else alpha("#000000", 0.35))
-        p.drawRoundedRect(QRectF(-13 + i * 9.5, 24, 7, 4), 1.5, 1.5)
-    for i in range(3 if tier else 0):
+        p.setBrush(ag)
+        p.drawEllipse(QPointF(0, 0), 26, 26)
+    sym = QPainterPath()
+    if shape == 0:
+        sym.moveTo(5, -22)
+        sym.lineTo(-11, 3)
+        sym.lineTo(0, 3)
+        sym.lineTo(-5, 22)
+        sym.lineTo(11, -4)
+        sym.lineTo(0, -4)
+        sym.closeSubpath()
+    elif shape == 1:
+        for dy in ((-9, 5) if d < 3 else (-12, 0, 12)):
+            sym.moveTo(-15, dy + 6)
+            sym.lineTo(0, dy - 7)
+            sym.lineTo(15, dy + 6)
+            sym.lineTo(15, dy + 12)
+            sym.lineTo(0, dy - 1)
+            sym.lineTo(-15, dy + 12)
+            sym.closeSubpath()
+    elif shape == 3:
+        sym.moveTo(0, -22)
+        sym.cubicTo(14, -7, 14, 9, 0, 21)
+        sym.cubicTo(-14, 9, -12, -4, -3, -9)
+        sym.cubicTo(-5, 0, 3, 3, 0, -22)
+        sym.closeSubpath()
+    sg = QLinearGradient(QPointF(0, -22), QPointF(0, 22))
+    sg.setColorAt(0, QColor("#FFFFFF"))
+    sg.setColorAt(1, alpha(hot, 1.0))
+    if ruby:
+        p.setFont(font(30, QFont.Weight.Black))
+        p.setPen(QColor(0, 0, 0, 120))
+        p.drawText(QRectF(-20, -20, 40, 44), int(Qt.AlignmentFlag.AlignCenter), "R")
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(-20, -23, 40, 44), int(Qt.AlignmentFlag.AlignCenter), "R")
+    else:
+        p.setPen(QPen(QColor("#080A12"), 2.2))
+        p.setBrush(sg)
+        p.drawPath(sym)
+    # tier pips (Rubenite has none)
+    for i in range(3 if (tier and not ruby) else 0):
         on = i < tier
-        p.setPen(QPen(dark, 1.0))
-        p.setBrush(light if on else alpha("#000000", 0.4))
-        p.drawEllipse(QPointF(-12 + i * 12, 47), 4, 4)
+        pip = QPainterPath()
+        pip.moveTo(-14 + i * 14, 44)
+        pip.lineTo(-10 + i * 14, 48.5)
+        pip.lineTo(-14 + i * 14, 53)
+        pip.lineTo(-18 + i * 14, 48.5)
+        pip.closeSubpath()
+        p.setPen(QPen(QColor("#080A12"), 1.2))
+        p.setBrush(light if on else alpha("#000000", 0.45))
+        p.drawPath(pip)
+    # sparks: none at tier 1, a few at tier 2, many at tier 3, plus rising embers on Rubenite
+    n = {1: 0, 2: 4, 3: 10}[d] + (6 if ruby else 0)
+    for i in range(n):
+        ang = i * 2.39996 + (t * 0.5 if ruby else 0.0)
+        rad = 44 + (i * 7) % 11
+        tw = (0.45 + 0.55 * math.sin(t * 3.0 + i * 1.7)) if live else 0.8
+        _rank_spark(p, rad * math.cos(ang), rad * math.sin(ang) * 0.95, 1.1 + (i % 3) * 0.55, alpha("#FFFFFF" if i % 2 else hot, max(0.15, tw)))
+    if ruby and live:
+        for i in range(5):                                             # embers drifting up from the flames
+            u = (t * 0.7 + i * 0.2) % 1.0
+            _rank_spark(p, -14 + i * 7 + math.sin(t * 4 + i) * 3, -46 - u * 18, 1.2 * (1 - u) + 0.3, alpha("#FFD08A", 1 - u))
     p.restore()
 
 
@@ -83408,3 +84000,7 @@ FR.update({'Changed your mind? While shooting, right click calls the shot off. W
 FR.update({'Updates arrive again: the app was told it was up to date and never saw 9.5 or 10.0': 'Les mises à jour arrivent à nouveau : l’appli croyait être à jour et n’a jamais vu la 9.5 ni la 10.0', 'Hoops: hold the ball still too long and a defender can knock it out of your hands': 'Hoops : garde le ballon immobile trop longtemps et un défenseur peut te l’arracher des mains', 'Hoops: changed your mind? Right click calls a shot off, left click calls a pass off, and a charged pass goes by itself after a moment': 'Hoops : changé d’avis ? Clic droit annule un tir, clic gauche annule une passe, et une passe chargée part toute seule après un instant', 'Hoops: Professional (NBA) bots make every clean shot: only a block stops them': 'Hoops : les bots Professionnels (NBA) marquent chaque tir propre : seul un contre les arrête', 'Home: a small music player under the live game, with play, skip and volume': 'Accueil : un petit lecteur de musique sous le jeu en direct, avec lecture, morceau suivant et volume', 'Leaving Karting or Hoops brings Rubenium straight back to the front': 'Quitter le Karting ou Hoops ramène Rubenium au premier plan'})   # 10.0.1 news
 FR.update({'RANKED  ·  HOOPS': 'CLASSÉ  ·  HOOPS', 'RANKED  ·  KARTING': 'CLASSÉ  ·  KARTING', 'Race for a rank': 'Course pour un rang', 'Ranked races are on their way': 'Les courses classées arrivent', 'COMING SOON': 'BIENTÔT', 'MMR': 'MMR', '3 circuits, 3 laps, up to 4 karts: you, other players and bots. After the race everyone gets a score out of 100%.': '3 circuits, 3 tours, jusqu’à 4 karts : toi, d’autres joueurs et des bots. Après la course, chacun reçoit un score sur 100 %.', 'Your race': 'Ta course', 'You': 'Toi', 'Another player (waits in a room)': 'Un autre joueur (attend dans un salon)', 'Empty': 'Vide', 'Bot': 'Bot', 'Player': 'Joueur', 'Remove': 'Retirer', "You against {n} bot(s). Use ‹ › to change a bot's level.": 'Toi contre {n} bot(s). Utilise ‹ › pour changer le niveau d’un bot.', 'The race starts when every seat is taken, or when you start it. Players find your room in Open rooms.': 'La course démarre quand toutes les places sont prises, ou quand tu la lances. Les joueurs trouvent ton salon dans Salons ouverts.', 'Alone on the track: a coloured racing line shows the way. Add a bot or a player above.': 'Seul sur la piste : une trajectoire colorée montre le chemin. Ajoute un bot ou un joueur ci-dessus.', 'Racing line level': 'Niveau de la trajectoire', 'Bumping': 'Contacts', 'Boost': 'Boost', 'Damage': 'Dégâts', 'Open the room': 'Ouvrir le salon', 'More than one bot needs the latest server update': 'Plus d’un bot demande la dernière mise à jour du serveur', '{n} bot(s)': '{n} bot(s)', 'Watching a bot': 'Tu regardes un bot', 'Finish or leave your room first': 'Termine ou quitte d’abord ton salon', 'Watch this bot drive this circuit (you are not in the race)': 'Regarde ce bot rouler sur ce circuit (tu n’es pas dans la course)', "The 10 fastest races of each circuit (every race is 3 laps), with the bots' times between them.": 'Les 10 courses les plus rapides de chaque circuit (3 tours), avec les temps des bots entre eux.'})   # 11.5: karting lobbies, the eye, ranked banners
 FR.update({'Karting: lobbies of up to 4 karts. Press + to add bots or players: 2 players with 2 bots, 3 bots against you, 3 players and a bot... (more than one bot needs the server update)': 'Karting : des salons jusqu’à 4 karts. Appuie sur + pour ajouter des bots ou des joueurs : 2 joueurs avec 2 bots, 3 bots contre toi, 3 joueurs et un bot... (plus d’un bot demande la mise à jour du serveur)', 'Karting: a cleaner menu, with one place for your lobby, the rules on one line and one big Start button': 'Karting : un menu plus clair, avec un seul endroit pour ton salon, les règles sur une ligne et un gros bouton Démarrer', 'Karting: the eye on the Fastest times list lets you watch a bot drive a circuit and learn how it races (you are not in the race)': 'Karting : l’œil dans les temps les plus rapides te laisse regarder un bot rouler sur un circuit pour apprendre comment il pilote (tu n’es pas dans la course)', 'Karting: a new snowy circuit, Frostbite Pass, with falling snow, pines, snowmen and ice (same line, so every bot time still holds)': 'Karting : un nouveau circuit enneigé, Col du Givre, avec neige qui tombe, sapins, bonshommes de neige et glace (même tracé, donc tous les temps des bots restent valables)', 'Karting Ranked button with its own look, locked for now: COMING SOON': 'Bouton Karting classé avec son propre décor, verrouillé pour l’instant : BIENTÔT', 'Hoops ranked slide has a real basketball scene (court, hoop, players, ball)': 'La bannière Hoops classé a un vrai décor de basket (terrain, panier, joueurs, ballon)', 'Ranked tab: your MMR is big, wins and losses are tiny at the bottom': 'Onglet Classé : ton MMR est en grand, victoires et défaites sont petites en bas'})   # 11.5 news
+FR.update({'Rank':'Rang','Elo':'Elo','Climb the ladder against rival drivers':'Grimpe l’échelle face à des pilotes rivaux','Up to 4 karts':'Jusqu’à 4 karts','Casino Level':'Niveau Casino'})
+FR.update({'SPECTATE':'SPECTATEUR','Play again as a driver':'Reprendre le volant','Spectate: sit this race out and watch the bots':'Spectateur : passe cette course et regarde les bots','Watch the race':'Regarder la course','Spectating':'Spectateur'})
+FR.update({'Galaxy Swirl':'Spirale galactique','Thunder Strike':'Coup de foudre','Hologram':'Hologramme','Blossom':'Floraison','Gold Galaxy Swirl':'Spirale galactique Or','The shop list was out of date: it is refreshing, try again in a moment':'La liste de la boutique était périmée : elle se met à jour, réessaie dans un instant','Rubenium {v} is ready: it installs as soon as your game or round ends':'Rubenium {v} est prêt : il s’installe dès que ta partie ou ta manche se termine'})
+FR.update({'Updates: Rubenium now downloads a new version by itself in the background and installs it when nothing is going on (never during a game, round or match). Open Rubenium and it is ready': 'Mises à jour : Rubenium télécharge tout seul une nouvelle version en arrière-plan et l’installe quand rien n’est en cours (jamais pendant une partie, une manche ou un match). Ouvre Rubenium et elle est prête', '4 new animations: Galaxy Swirl, Thunder Strike, Hologram and Blossom, each in Original, Gold and Prismatic (needs the server update)': '4 nouvelles animations : Spirale galactique, Coup de foudre, Hologramme et Floraison, chacune en Original, Or et Prismatique (demande la mise à jour du serveur)', 'Animations are longer and more detailed, and they also play when you press the online ON/OFF button': 'Les animations sont plus longues et plus détaillées, et elles se jouent aussi quand tu appuies sur le bouton ACTIVÉ/DÉSACTIVÉ du mode en ligne', "Karting: pick each bot's level with ‹ ›, see its skill on a small bar with its Elo, and every level has its own car colour": 'Karting : choisis le niveau de chaque bot avec ‹ ›, vois son niveau sur une petite barre avec son Elo, et chaque niveau a sa propre couleur de voiture', 'Karting: press the eye next to YOU to spectate and watch up to 3 bots race without playing': 'Karting : appuie sur l’œil à côté de TOI pour regarder jusqu’à 3 bots courir sans jouer', 'Karting: the World Champion is faster and cleaner, and the Karting tile says Up to 4 karts': 'Karting : le Champion du monde est plus rapide et plus propre, et la tuile Karting indique Jusqu’à 4 karts', 'Ranked: all rank icons are remastered (more detail at tier 2 and 3, and a blazing Rubenite), Rank and Elo shown on Play, a shorter search at low ranks, and the Top players list no longer overlaps the ranks': 'Classé : toutes les icônes de rang sont refaites (plus de détails aux paliers 2 et 3, et un Rubenite flamboyant), Rang et Elo affichés dans Jouer, une recherche plus courte aux petits rangs, et la liste des meilleurs joueurs ne chevauche plus les rangs', 'Fewer mini freezes while opening cases and in Wave Rush, and the shop re-reads its prices so animations can be bought': 'Moins de micro-saccades à l’ouverture des caisses et dans Wave Rush, et la boutique relit ses prix pour pouvoir acheter les animations', 'Rewards page title is now Casino Level': 'Le titre de la page Récompenses est maintenant Niveau Casino'})   # 11.6 news
