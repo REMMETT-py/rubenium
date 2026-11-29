@@ -50760,8 +50760,18 @@ class PlayHistory(RaceHistory):
             q["streak"] = max(q["streak"], q["cur"])
         self.games = sorted(games.values(), key=lambda q: -q["n"])[:16]
         self.hover = self.hover_day = self.hover_g = None
+        old_h = self.height()
         self.setFixedHeight(self._layout())
+        if self.height() != old_h and self.parentWidget() is not None:
+            refit_scroll(self)                  # 11.0: the data came after the page was built: the page grows with it,
+            QTimer.singleShot(0, self._refit)      # so the tiles below no longer sit under the bars
         self.update()
+
+    def _refit(self) -> None:
+        try:
+            refit_scroll(self)
+        except RuntimeError:
+            pass
 
     # ---- geometry ----------------------------------------------------------------------------------------------------
     def _layout(self) -> int:
