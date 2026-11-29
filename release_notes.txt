@@ -1,5 +1,20 @@
-Rubenium 11.3.1
+Rubenium 11.4
 
-- Hoops ranked: fixed the stuck Play button (the search text did not update) and dunks are always E, R, E, R, E
+- Hoops: every ranked rank has its own rating (Rookie 1 up to Rubenite), a win is always +25 and a loss takes 13 to 30 by how close it was, all ranked ratings start again
+- Hoops ranked: 2 min 30, a random court straight away (no wheel), a rank ladder from the lowest at the top to the hardest at the bottom, and no more text over the search
+- Hoops: the three courts look different, free play is a button at the top, how to play is in the ? at the top, online Hoops is gone, fixed 2 min 30 matches
+- Advent Calendar moved to Rewards, under the Key Forge
+- Block Blast: every new set of pieces can be placed on the board
+- Karting: you can race the World Champion bot again (needs the server update)
+- Forgot password: after the admin confirms it is you, you pick your new password yourself
+- Golden Wheel: the slots now show what they really pay
+- Leaderboards: Hours count all your hours, like your profile (needs the server update)
+- Connect 4 and Trifade: the Professional bot sometimes lets you move first (needs the server update)
+- Tabs no longer stay closed after one failed server call
+- Crown Vault: the list of items shows one kind at a time, so it no longer lags
+- Wave Rush free play: no Easy button, an ON/OFF switch that turns on by itself, greyed out so you know it is not a real run
+- Settings: Repair and Uninstall open and close without overlapping
+- The start and login screen show in alt-tab like a normal window
+- Admin: Live, Economy, Cases, Log and Replays are gone; Dev has exact Hoops ranks, Wave Rush Legit and ADMIN cheats, and quick tools
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.

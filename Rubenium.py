@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.3.1"   # the version people see
-BUILD = "2026.11.29.5"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.4"   # the version people see
+BUILD = "2026.11.29.6"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -3130,6 +3130,20 @@ class Online(QObject):
                 self._back.emit(lambda: done(False, "Something went wrong: try again"))
         threading.Thread(target=work, daemon=True).start()
 
+    def reset_set(self, rid: str, password: str, done) -> None:
+        """11.4: the admin confirmed it is you: you pick the new password yourself."""
+        def work():
+            try:
+                _request("/rest/v1/rpc/rb_reset_set", {"rid": rid, "pc": pc_id(), "new_password": password})
+                self._back.emit(lambda: done(True, ""))
+            except ApiError as err:
+                msg = explain(err)
+                self._back.emit(lambda: done(False, msg))
+            except Exception:  # noqa: BLE001
+                log.exception("reset set failed")
+                self._back.emit(lambda: done(False, "Something went wrong: try again"))
+        threading.Thread(target=work, daemon=True).start()
+
     def reset_status(self, rid: str, done) -> None:
         def work():
             try:
@@ -3260,6 +3274,7 @@ class Econ(QObject):
         self.avatar_v = 0
         self.stock: dict = {}                    # case id -> gifted cases waiting
         self.scratch_in = 0                      # seconds until the next scratch card
+        self._so_until = 0.0
         self.server_old = False                  # the server has not had the 2.4 update yet
         self.streak, self.streak_day = 0, None
         self.looks: dict = {}                    # username -> {tag, frame, banner} for everyone (2.6)
@@ -3716,6 +3731,16 @@ class Econ(QObject):
         """Lockdown (or online mode locked): the online tabs are covered, except for the admins who must be able to
         lift it (the server still refuses them everything that is locked)."""
         return not self.admin and (bool(self.locks.get("lockdown")) or "online" in (self.locks.get("locked") or []))
+
+    @property
+    def server_old(self) -> bool:
+        """11.4: "the server is being updated" lasts 45 seconds, then the app tries again. It used to stay on until
+        Rubenium was restarted, so one failed call (a server update running at that moment) closed tabs for good."""
+        return time.monotonic() < getattr(self, "_so_until", 0.0)
+
+    @server_old.setter
+    def server_old(self, on: bool) -> None:
+        self._so_until = time.monotonic() + 45.0 if on else 0.0
 
     def is_locked(self, feature: str) -> bool:
         """The admin switched this part off (or Rubenium is in lockdown). The server refuses it anyway.
@@ -12881,8 +12906,28 @@ FR.update({'Unlocked: {what}': 'Débloqué : {what}', 'Professional moves first 
 # --------------------------------------------------------------------------- #
 FR.update({'Rank ban for leaving a game: {t}': 'Interdiction du classé pour abandon : {t}', 'Searching… {t}': 'Recherche… {t}', 'Cancel': 'Annuler', 'You left a game: wait for your rank ban to end': 'Tu as quitté une partie : attends la fin de ton interdiction', 'Practice mode': 'Mode entraînement', 'Stop practice': 'Arrêter l’entraînement', 'PRACTICE · from {n} m': 'ENTRAÎNEMENT · dès {n} m', 'Practice: nothing is scored': 'Entraînement : rien n’est compté', 'Start from {n} m': 'Partir de {n} m', 'Reach {n} m in a real run to unlock': 'Atteins {n} m dans une vraie course pour débloquer', 'Start from a level you have reached. Nothing is scored or paid, and your best is safe.': 'Pars d’un niveau atteint. Rien n’est compté ni payé, ton record est à l’abri.', 'SAFE START  ·  {t} s': 'DÉPART PROTÉGÉ  ·  {t} s', 'You cannot crash yet: the walls just slide you': 'Tu ne peux pas encore crasher : les murs te font juste glisser', 'REPAIR': 'RÉPARER', 'UNINSTALL': 'DÉSINSTALLER', 'Close Rubenium': 'Fermer Rubenium', 'Close': 'Fermer', 'Jackpot and Horse Racing opening': 'Ouverture du Jackpot et de la Course de chevaux', 'Your level follows the coins in your wallet (items do not count). Average at 50 000, Investor at 250 000, Businessman at 1 000 000, Casino Legend at 5 000 000. Keep those coins for a while (2 hours, then 6, 12 and 24) and the level is yours for good. Free rewards are multiplied by your level.': 'Ton niveau suit les pièces de ton portefeuille (les objets ne comptent pas). Moyen à 50 000, Investisseur à 250 000, Homme d’affaires à 1 000 000, Légende du casino à 5 000 000. Garde ces pièces un moment (2 heures, puis 6, 12 et 24) et le niveau est à toi. Les récompenses gratuites sont multipliées par ton niveau.', 'Admin: new Dev tab to set your own level, XP, coins, keys, reward level, Hoops rating and streak, and Force buttons in Give (force update, free spin and scratch ready, rig the Golden Wheel)': 'Admin : nouvel onglet Dev pour régler ton niveau, XP, pièces, clés, niveau de récompense, cote Hoops et série, et boutons Forcer dans Donner', 'Hoops free play: no more countdowns, Tab sends you straight back to the start, and the ball can no longer fly off the court': 'Jeu libre Hoops : plus de comptes à rebours, Tab te ramène au départ, et la balle ne sort plus du terrain', 'Music tab: your badges always sit in the title bar next to your name and Rubenium': 'Onglet musique : tes badges sont toujours dans la barre de titre, à côté de ton nom et de Rubenium', 'Settings: Repair and Uninstall fold away behind small titles, and a red Close Rubenium button replaces Quit': 'Réglages : Réparer et Désinstaller se replient, et un bouton rouge Fermer Rubenium remplace Quitter', 'Ranked: a short queue before each game, and leaving a game now means a loss plus a 5 minute ranked ban': 'Classé : une courte file d’attente avant chaque partie, et quitter une partie = une défaite et 5 minutes d’interdiction', 'Casino levels: Average 50 000 (x1.5), Investor 250 000 (x2.5), Businessman 1 000 000 (x3.5), Casino Legend 5 000 000 (x5)': 'Niveaux du casino : Moyen 50 000 (x1,5), Investisseur 250 000 (x2,5), Homme d’affaires 1 000 000 (x3,5), Légende 5 000 000 (x5)', 'No more Mythic animations: Black Hole, Warp, Shattered Shard and Eclipse are Legendary now': 'Plus d’animations Mythiques : Trou noir, Distorsion, Éclat et Éclipse sont Légendaires', 'Wave Rush: the bar now fills smoothly up to the 250 m, 500 m, 750 m and 1 000 m markers, the safe start is much clearer (green walls, shield, countdown), a Practice mode starts from any level you reached with nothing scored, and the Platinum trophy is 1 500 m': 'Wave Rush : la barre se remplit en douceur jusqu’aux repères, le départ protégé est bien plus clair, un mode Entraînement part de tout niveau atteint sans rien compter, et le trophée Platine est à 1 500 m', 'Jackpot and Horse Racing notifications are off by default, and the Social tab no longer lists open coinflips': 'Notifications Jackpot et Course de chevaux désactivées par défaut, et l’onglet Social ne liste plus les pile ou face ouverts'})   # 11.3
 
+FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  {t}': "Recherche d'une partie…  {t}", 'Rank ban for leaving a game: {t}': 'Interdiction du classé pour abandon : {t}', 'Match found': 'Partie trouvée', 'Ranks': 'Rangs', 'Top players': 'Meilleurs joueurs', 'from {n}': 'dès {n}', 'YOU  ·  {n}': 'TOI  ·  {n}', 'Free play': 'Jeu libre', 'ON': 'ACTIVÉ', 'OFF': 'DÉSACTIVÉ', 'FREE PLAY · from {n} m': 'JEU LIBRE · dès {n} m', 'ADMIN cheat: this run is not saved': "Triche ADMIN : cette course n'est pas enregistrée", 'Your new password': 'Ton nouveau mot de passe', 'Save': 'Enregistrer', 'The admin confirmed it is you': "L'admin a confirmé que c'est toi", 'New password saved. Press Log in.': 'Mot de passe enregistré. Appuie sur Connexion.'})
+
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.4', [
+        'Hoops: every ranked rank has its own rating (Rookie 1 up to Rubenite), a win is always +25 and a loss takes 13 to 30 by how close it was, all ranked ratings start again',
+        'Hoops ranked: 2 min 30, a random court straight away (no wheel), a rank ladder from the lowest at the top to the hardest at the bottom, and no more text over the search',
+        'Hoops: the three courts look different, free play is a button at the top, how to play is in the ? at the top, online Hoops is gone, fixed 2 min 30 matches',
+        'Advent Calendar moved to Rewards, under the Key Forge',
+        'Block Blast: every new set of pieces can be placed on the board',
+        'Karting: you can race the World Champion bot again (needs the server update)',
+        'Forgot password: after the admin confirms it is you, you pick your new password yourself',
+        'Golden Wheel: the slots now show what they really pay',
+        'Leaderboards: Hours count all your hours, like your profile (needs the server update)',
+        'Connect 4 and Trifade: the Professional bot sometimes lets you move first (needs the server update)',
+        'Tabs no longer stay closed after one failed server call',
+        'Crown Vault: the list of items shows one kind at a time, so it no longer lags',
+        'Wave Rush free play: no Easy button, an ON/OFF switch that turns on by itself, greyed out so you know it is not a real run',
+        'Settings: Repair and Uninstall open and close without overlapping',
+        'The start and login screen show in alt-tab like a normal window',
+        'Admin: Live, Economy, Cases, Log and Replays are gone; Dev has exact Hoops ranks, Wave Rush Legit and ADMIN cheats, and quick tools',
+    ]),
     ('11.3.1', [
         'Hoops ranked: fixed the stuck Play button (the search text did not update) and dunks are always E, R, E, R, E',
     ]),
@@ -25107,21 +25152,27 @@ class SettingsPage(StylePart, Page):
                     "value and can never be bought or cashed out."))
             # 11.3: Repair and Uninstall hide behind a small folding title, so they are not in the way
             def fold(title: str, parts: list) -> None:
-                box = QWidget()
-                bl = vbox(box, 6)
-                bl.setContentsMargins(0, 0, 0, 0)
-                for w in parts:
-                    bl.addWidget(w) if isinstance(w, QWidget) else None
-                box.setVisible(False)
-                head = Button(title + "   ▸", "quiet", 22)
+                # 11.4: the open/closed state lives on ctx and the page is rebuilt, so the page measures itself again
+                # (hiding a box in place left the page the old height and everything overlapped)
+                opened = getattr(ctx, "folds_open", None)
+                if opened is None:
+                    opened = ctx.folds_open = set()
+                on = title in opened
+                head = Button(title + ("   ▾" if on else "   ▸"), "quiet", 22)
                 head.setFixedWidth(max(S(130), head.sizeHint().width()))
 
                 def flip() -> None:
-                    box.setVisible(not box.isVisible())
-                    head.setText(title + ("   ▾" if box.isVisible() else "   ▸"))
+                    opened.symmetric_difference_update({title})
+                    ctx.reload_page()
                 head.clicked.connect(flip)
                 lay.addWidget(head, 0, Qt.AlignmentFlag.AlignLeft)
-                lay.addWidget(box)
+                if on:
+                    box = QWidget()
+                    bl = vbox(box, 6)
+                    bl.setContentsMargins(0, 0, 0, 0)
+                    for w in parts:
+                        bl.addWidget(w) if isinstance(w, QWidget) else None
+                    lay.addWidget(box)
 
             def small(text: str) -> Label:
                 return Label(text, 10, TEXT_DIM, wrap_w=self.W)
@@ -26059,6 +26110,30 @@ class ShopPage(StylePart, Page):
             grid_ = CaseItemsGrid(ctx, case, self.W)          # 5.15: what you can get, at a glance
             if grid_.items:
                 lay.addWidget(heading(tr("What you can get ({n})", n=len(grid_.items))))
+                if len(grid_.items) > 60:
+                    # 11.4: a case with hundreds of items (the Crown Vault) shows one kind at a time, never all at once
+                    cat = ctx.econ.catalog or {}
+                    kinds = []
+                    for it, _c in grid_.items:
+                        k_ = (cat.get(it) or {}).get("kind") or ("badge" if it.startswith("badge:") else "other")
+                        if k_ not in kinds:
+                            kinds.append(k_)
+                    picks = getattr(ctx, "case_kind", None)
+                    if picks is None:
+                        picks = ctx.case_kind = {}
+                    cur = picks.get(case["id"])
+                    if cur not in kinds:
+                        cur = kinds[0]
+                    names = {"badge": "Badges", "banner": "Banners", "frame": "Frames", "anim": "Animations", "ball": "Balls",
+                             "line": "Lines", "theme": "Themes", "font": "Fonts", "other": "Other"}
+                    ch = Chips([tr(names.get(k_, k_.title())) for k_ in kinds], kinds, cur, per_row=4, height=26)
+
+                    def pick_kind(k_, cid=case["id"]) -> None:
+                        ctx.case_kind[cid] = k_
+                        ctx.reload_page()
+                    ch.toggled.connect(pick_kind)
+                    lay.addWidget(ch)
+                    grid_.set_kind(cur, 72)
                 lay.addWidget(grid_)
             drops = DropList(self, case)
             if drops.rows:
@@ -27780,8 +27855,17 @@ class CaseItemsGrid(QWidget):
         self.cell = S(46)
         self.per = max(1, int(width // self.cell))
         n = len(self.items)
+        self.all_items = list(self.items)
         self.setFixedSize(width, int(((n + self.per - 1) // self.per) * self.cell) if n else 0)
         self.setMouseTracking(True)          # 9.5: no animation timer: a still picture of every drop (it lagged)
+
+    def set_kind(self, kind: str, cap: int) -> None:
+        """11.4: only one kind of item, and at most `cap` squares (the full list is under See all rewards)."""
+        cat = self.ctx.econ.catalog or {}
+        self.items = [r for r in self.all_items
+                      if ((cat.get(r[0]) or {}).get("kind") or ("badge" if r[0].startswith("badge:") else "other")) == kind][:cap]
+        self.setFixedSize(self.width(), int(((len(self.items) + self.per - 1) // self.per) * self.cell) if self.items else 0)
+        self.update()
 
     def _rect(self, k: int) -> QRectF:
         return QRectF((k % self.per) * self.cell, (k // self.per) * self.cell, self.cell, self.cell)
@@ -39899,7 +39983,6 @@ class GamesPage(Page):
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
         lay.addWidget(RankedBanner(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games")))   # 11.0
-        advent_card(self, lay)
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
@@ -44882,8 +44965,8 @@ class AdminPage(Page):
     """4.4: the admin panel, rebuilt to be clicked, not typed: pick players and things from lists, see the result
     in the list. English only."""
     key = "admin"
-    SECTIONS = ["Players", "Give", "Rig", "Live", "Economy", "Coinflips", "Cases", "Bots", "Swaps", "Locks", "Log", "Replays", "Dev"]
-    ICONS = ["users", "gift", "spark", "timer", "coin", "swap", "folder", "robot", "shuffle", "lock", "refresh", "eye", "crown"]
+    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev"]   # 11.4: Live, Economy, Cases, Log and Replays are gone
+    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown"]
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
@@ -44893,12 +44976,11 @@ class AdminPage(Page):
             return
         tab = int(getattr(ctx, "admin_tab", 0) or 0)
         tab = tab if 0 <= tab < len(self.SECTIONS) else 0
-        pick = NavTiles(list(zip(self.SECTIONS, self.ICONS)), tab, per_row=6)       # 9.1: 6 + 6
+        pick = NavTiles(list(zip(self.SECTIONS, self.ICONS)), tab, per_row=4)       # 11.4: 4 + 4
         pick.changed.connect(self._section)
         lay.addWidget(pick)
         self._lockdown_row(lay)
-        [self._players, self._give, self._rig, self._live, self._settings, self._flips, self._cases,
-         self._bots, self._swaps, self._locks, self._log, self._replays, self._dev][tab](lay)
+        [self._players, self._give, self._rig, self._flips, self._bots, self._swaps, self._locks, self._dev][tab](lay)
 
     # -- helpers
     def state(self, name: str) -> dict:
@@ -45328,6 +45410,52 @@ class AdminPage(Page):
                     self.do(fn, {"what": what, "val": n}, f"{what}: {n}")
             b.clicked.connect(lambda _=False, label=label, hint=hint, save=save: FormDialog(self.ctx, label, [("n", hint, "")], "Set", save))
             lay.addWidget(b)
+        # 11.4: the exact Hoops rank and division (sets the rating to where that rank starts)
+        lay.addWidget(heading("Hoops rank"))
+        hs = self.state("dev_rank")
+        cur = rank_info(int(getattr(self.ctx, "hoops_rank", None) and self.ctx.hoops_rank.get("mmr") or 0))["index"]
+        pick = int(hs.get("i", cur))
+        names = [rank_name(i) for i in range(len(RANK_LIST))]
+        ch = Chips(names, list(range(len(names))), pick, per_row=3, height=28)
+
+        def chose(i) -> None:
+            hs["i"] = int(i)
+            self.ctx.reload_page("admin")
+        ch.toggled.connect(chose)
+        lay.addWidget(ch)
+        setr = Button(f"Set rank: {names[pick]} (rating {coins_text(RANK_FLOORS[pick])})", "primary", 34)
+        setr.clicked.connect(lambda: self.do("rb_admin_dev", {"what": "mmr", "val": int(RANK_FLOORS[pick])},
+                                             f"Hoops rank: {names[pick]}", after=lambda: load_ranked(self.ctx)))
+        lay.addWidget(setr)
+        # 11.4: Wave Rush cheats, one at a time (only for admins; never shown to anyone else)
+        lay.addWidget(heading("Wave Rush cheats"))
+        cur_c = wave_cheat(self.ctx)
+        for key, label, note in (("legit", "Legit cheat", "The wave flies itself. The score counts, so you can set a record."),
+                                 ("admin", "ADMIN cheat", "You can crash and slide on walls. The score is NOT saved.")):
+            row = hbox(spacing=8)
+            row.addWidget(Label(label, 11.5, TEXT, bold=True, wrap_w=self.W - S(70)), 1)
+            t = Toggle(cur_c == key)
+
+            def flip(v, k=key) -> None:
+                self.ctx.wave_cheat = k if v else ""
+                self.ctx.wave_god = bool(v and k == "admin")
+                self.ctx.reload_page("admin")
+            t.toggled_by_user.connect(flip)
+            row.addWidget(t)
+            lay.addLayout(row)
+            lay.addWidget(Label(note, 10, TEXT_DIM, wrap_w=self.W))
+        lay.addWidget(heading("Quick tools"))
+        for label, fn, args, ok in (("Free spin + scratch card ready", "rb_admin_reset_timers", {"name": me}, "Ready"),):
+            qb = Button(label, "ghost", 34)
+            qb.clicked.connect(lambda _=False, fn=fn, args=args, ok=ok: self.do(fn, args, ok))
+            lay.addWidget(qb)
+        for label, add in (("+1 000 000 coins", 1_000_000), ("+100 keys", 100)):
+            qb = Button(label, "ghost", 34)
+            if "keys" in label:
+                qb.clicked.connect(lambda _=False, add=add: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(self.ctx.econ.coins), "new_keys": int(self.ctx.econ.keys) + add}, f"+{add} keys"))
+            else:
+                qb.clicked.connect(lambda _=False, add=add: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(self.ctx.econ.coins) + add, "new_keys": int(self.ctx.econ.keys)}, "+1 000 000 coins"))
+            lay.addWidget(qb)
 
     @staticmethod
     def dict_name(kind: str) -> str:
@@ -45567,45 +45695,6 @@ class AdminPage(Page):
         lay.addWidget(Table([(r["name"], describe(r)[:40], "remove", "#FF7A7A") for r in rigs], self.W, remove))
 
     # -- Live: giveaways and sales, set up by clicking
-    def _live(self, lay) -> None:
-        live = self.ctx.econ.live
-        st = self.state("live")
-        mode = st.get("mode") or "giveaway"
-        seg = Segmented(["New giveaway", "New sale"], 0 if mode == "giveaway" else 1)
-        seg.changed.connect(lambda i: (st.__setitem__("mode", "giveaway" if i == 0 else "sale"), self.ctx.reload_page("admin")))
-        lay.addWidget(seg)
-        if mode == "giveaway":
-            self._giveaway_form(lay, self.state("giveaway"))
-        else:
-            self._sale_form(lay, self.state("sale"))
-        lay.addWidget(heading("Giveaways now"))
-        gs = live.get("giveaways") or []
-        if not gs:
-            lay.addWidget(Label("None", 11, TEXT_FAINT))
-        for g in gs:
-            lay.addWidget(Label(f"{g['title']} · {g['state']} · {g.get('entries', 0)} joined · {clock_text(int(g.get('left') or 0))}",
-                                11.5, TEXT, wrap_w=self.W))
-            if g["state"] == "live":
-                l2 = hbox(spacing=6)
-                draw = Button("Draw now", "primary", 28)
-                draw.clicked.connect(lambda _=False, x=g: self.do("rb_admin_giveaway_end", {"giveaway": x["id"], "draw": True}, "Drawn"))
-                stop = Button("Cancel", "ghost", 28)
-                stop.clicked.connect(lambda _=False, x=g: self.do("rb_admin_giveaway_end", {"giveaway": x["id"], "draw": False}, "Cancelled"))
-                l2.addWidget(draw, 1)
-                l2.addWidget(stop, 1)
-                lay.addLayout(l2)
-        lay.addWidget(heading("Sales now"))
-        ss = live.get("sales") or []
-        if not ss:
-            lay.addWidget(Label("None", 11, TEXT_FAINT))
-        for s in ss:
-            l3 = hbox(spacing=6)
-            l3.addWidget(Label(f"-{s['pct']}%  {s['what']}  · {clock_text(int(s.get('left') or 0))}", 11.5, TEXT), 1)
-            end = Button("End", "ghost", 28)
-            end.clicked.connect(lambda _=False, x=s: self.do("rb_admin_sale_end", {"sale": x["id"]}, "Sale ended"))
-            l3.addWidget(end)
-            lay.addLayout(l3)
-
     def _choice(self, lay, st: dict, key: str, title: str, opts: list, default, fmt=str, per_row: int = 5):
         if len(opts) > 3 and all(isinstance(o, int) and not isinstance(o, bool) for o in opts):
             return self._slide(lay, st, key, title, min(opts), max(opts), default, fmt)
@@ -45626,76 +45715,6 @@ class AdminPage(Page):
         lay.addWidget(sl)
         return sl.value()
 
-    def _giveaway_form(self, lay, st: dict) -> None:
-        kind = self._choice(lay, st, "kind", "Prize", ["coins", "keys", "case", "item"], "coins",
-                            lambda k: {"coins": "Coins", "keys": "Keys", "case": "A case", "item": "An item"}[k], 4)
-        what, thing = "", ""
-        if kind in ("coins", "keys"):
-            opts = [500, 1000, 5000, 10000, 50000, 100000] if kind == "coins" else [1, 2, 5, 10, 20, 50]
-            amount = self._choice(lay, st, kind + "_n", "Each winner gets", opts, opts[1], coins_text, 6)
-            thing = f"{coins_text(amount)} {kind}"
-        else:
-            if kind == "case":
-                cg = CaseGrid([c["id"] for c in self.ctx.econ.cases], self.W, st.get("case") or "")
-                cg.picked.connect(lambda cid: (st.__setitem__("case", cid), self.ctx.reload_page("admin")))
-                lay.addWidget(cg)
-                what = st.get("case") or ""
-                pass
-                thing = CASE_NAMES.get(what, "")
-            else:
-                item_picker(self, lay, st)
-                what = st.get("item") or ""
-                thing = en_name(what) if what else ""
-            amount = self._choice(lay, st, "count", "Each winner gets", [1, 2, 3, 5, 10], 1, str, 5)
-        winners = self._choice(lay, st, "winners", "Winners", [1, 2, 3, 5, 10, 20], 1, str, 6)
-        minutes = self._choice(lay, st, "minutes", "Lasts", [5, 15, 30, 60, 120, 240], 30, lambda m: f"{m} min", 6)
-        hours = self._choice(lay, st, "hours", "Only for players with at least", [0, 1, 5, 10, 25, 50], 0,
-                             lambda h: "anyone" if h == 0 else f"{h} h", 6)
-        ready = bool(thing)
-        prize = f"{amount} × {thing}" if kind in ("case", "item") else thing
-        go = Button(f"Start: {prize} for {winners} winner{'s' if winners > 1 else ''}, {minutes} min"
-                    if ready else "Pick a prize", "primary" if ready else "ghost", 40, icon="gift")
-        go.setEnabled(ready)
-        go.clicked.connect(lambda: self.do("rb_admin_giveaway", {
-            "title": "Giveaway", "kind": kind, "what": what, "amount": int(amount), "winners": int(winners),
-            "minutes": int(minutes), "min_hours": int(hours)}, "Giveaway live"))
-        lay.addWidget(go)
-
-    def _sale_form(self, lay, st: dict) -> None:
-        cat = self.ctx.econ.catalog
-        scope = self._choice(lay, st, "scope", "On sale", ["all", "one"], "all",
-                             lambda s: "A whole kind or design" if s == "all" else "One exact item", 2)
-        if scope == "all":
-            kinds = [k for k, _n in ITEM_KINDS if k not in ("tag", "coupon")]
-            kind = self._choice(lay, st, "skind", "Kind", kinds, "theme", lambda k: dict(ITEM_KINDS)[k], 4)
-            bases = []
-            for k in sorted(cat, key=lambda k: (int(cat[k].get("value") or 0), k)):     # 4.5: plainest version as the icon
-                v = cat[k]
-                if v.get("kind") == kind and v.get("price") is not None and (kind, v.get("base")) not in [(kind, b) for b, _ in bases]:
-                    bases.append((v.get("base"), k))
-            lay.addWidget(Label("Design", 10.5, TEXT_DIM, bold=True))
-            base = st.get("sbase") or ""
-            grid = ItemGrid(self.ctx, [{"item": k} for _b, k in bases], self.W, 8, 50,
-                            next((i for i, (b, _k) in enumerate(bases) if b == base), -1), moving=False)
-            grid.picked.connect(lambda i: (st.__setitem__("sbase", "" if bases[i][0] == base else bases[i][0]), self.ctx.reload_page("admin")))
-            lay.addWidget(grid)
-            what = f"{kind}:{base}" if base else kind
-            thing = (en_name(next(k for b, k in bases if b == base)).split(" · ")[0] + " (every colour)") if base else \
-                f"every {dict(ITEM_KINDS)[kind].lower()[:-1]}"
-        else:
-            item_picker(self, lay, st)
-            what = st.get("item") or ""
-            thing = en_name(what) if what else ""
-        pct = self._choice(lay, st, "pct", "Off", [10, 20, 25, 30, 40, 50], 25, lambda p: f"-{p}%", 6)
-        minutes = self._choice(lay, st, "minutes", "Lasts", [30, 60, 120, 240, 480, 1440], 120,
-                               lambda m: f"{m // 60} h" if m >= 60 else f"{m} min", 6)
-        ready = bool(what)
-        go = Button(f"Start: -{pct}% on {thing}" if ready else "Pick what goes on sale", "primary" if ready else "ghost", 40)
-        go.setEnabled(ready)
-        go.clicked.connect(lambda: self.do("rb_admin_sale", {"what": what, "pct": int(pct), "minutes": int(minutes)}, "Sale live"))
-        lay.addWidget(go)
-
-    # -- Coinflips: Rubenium offers, picked by clicking
     def _flips(self, lay) -> None:
         st = self.state("flip")
         lay.addWidget(heading("New Rubenium offer"))
@@ -45805,307 +45824,6 @@ class AdminPage(Page):
             return self.ctx.toast(en("Nothing to undo for {name}", name=name), "warn")
         self.ctx.window.confirm(en("Undo “{what}” on {target}?", what=last["action"], target=name),
                                 lambda: self.do("rb_admin_undo", {"entry": last["id"]}, en("Undone")), yes=en("Undo"))
-
-    def _cases(self, lay) -> None:
-        pass
-        st = self.fetch("rb_admin_stats", {})
-        if st is None:
-            return lay.addWidget(Label(en("Loading…"), 12, TEXT_DIM))
-        cases = st.get("cases") or []
-
-        def edit(i: int) -> None:
-            c = cases[i]
-            fields = [("p", en("Price"), c["price"])]
-            if not c.get("grid"):                         # 4.7: badge cases follow the fixed odds table
-                fields += [("o", en("Drop odds (6 numbers, total 10 000)"), ",".join(map(str, c["odds"]))),
-                           ("v", en("Finish odds (5 numbers, total 100 000)"), ",".join(map(str, c["variants"])))]
-            fields += [("a", en("Coins: lowest"), c["coin_min"]), ("b", en("Coins: highest"), c["coin_max"])]
-            FormDialog(self.ctx, en(CASE_NAMES.get(c["id"], c["id"])), fields, en("Save"),
-                       lambda v, dlg: self._save_case(c, v, dlg))
-        lay.addWidget(Table([(en(CASE_NAMES.get(c["id"], c["id"])), coins_text(int(c["price"])),
-                              f"L {c['odds'][4] / 100:g}% · M {c['odds'][5] / 100:g}%") for c in cases], self.W, edit))
-
-    def _save_case(self, c: dict, v: dict, dlg) -> None:
-        cid = c["id"]
-        try:
-            odds = [int(x) for x in v["o"].split(",")] if "o" in v else list(c["odds"])
-            var = [int(x) for x in v["v"].split(",")] if "v" in v else list(c["variants"])
-        except ValueError:
-            return dlg.say(en("Numbers separated by commas"))
-        if len(odds) != 6 or sum(odds) != 10000 or len(var) != 5 or sum(var) != 100000:
-            return dlg.say(en("Drop odds: 6 numbers, total 10 000. Finish odds: 5 numbers, total 100 000."))
-        dlg.close()
-        self.do("rb_admin_case", {"which": cid, "new_price": _int(v["p"], 1), "new_odds": odds, "new_variants": var,
-                                  "new_min": _int(v["a"], 0), "new_max": _int(v["b"], 0)}, en("Saved"))
-
-    def _settings(self, lay) -> None:
-        code = Button(en("Admin code (second step)"), "quiet", 34, icon="lock")
-        code.clicked.connect(lambda: open_admin_step(self.ctx, "set"))
-        lay.addWidget(code)
-        st = self.fetch("rb_admin_stats", {})
-        if st is None:
-            return lay.addWidget(Label(en("Loading…"), 12, TEXT_DIM))
-        cfg = st.get("config") or {}
-        keys = sorted(k for k in cfg if not k.startswith(("reset_", "remaster_", "admin_step", "og_", "advent"))
-                      and not k.endswith(("_tick", "_until")))
-        lay.addWidget(Numbers([(st.get("players", 0), "Players"), (st.get("online", 0), "Online"),
-                               (st.get("today", 0), "Today"), (coins_text(int(st.get("coins") or 0)), "Coins"),
-                               (st.get("keys", 0), "Keys"), (st.get("items", 0), "Items")], self.W))
-        ar = self.fetch("rb_admin_arena", {"kind": None}) or {}
-        if ar:
-            def _name(k):
-                return en("Jackpot") if k == "jackpot" else en("Horse Race")
-            left = max(0, int((ar.get("next_at") or 0) - (ar.get("now") or 0)))
-            if ar.get("cur_kind"):
-                line = en("Running now: {k}. Next: {n}, {m} min after it ends.", k=_name(ar["cur_kind"]), n=_name(ar.get("next_kind")),
-                          m=int((ar.get("gap") or 900) // 60))
-            else:
-                line = en("Next: {n} in {t} (always {m} min after the last one).", n=_name(ar.get("next_kind")),
-                          t=f"{left // 60}:{left % 60:02d}", m=int((ar.get("gap") or 900) // 60))
-            lay.addWidget(Label(line, 12, TEXT_DIM))
-        row = QWidget()
-        rl = QHBoxLayout(row)
-        rl.setContentsMargins(0, 0, 0, 0)
-        for kind, label in (("jackpot", en("Start the Jackpot now")), ("race", en("Start a Horse Race now"))):
-            b = Button(label, "ghost", 30, icon="refresh")
-            b.setToolTip(en("Only when no Jackpot or Horse Race is running. The next one follows 15 minutes after this one ends."))
-            b.clicked.connect(lambda _=False, k=kind, t=label: self.ctx.window.confirm(
-                t + "?", lambda: self.do("rb_admin_arena", {"kind": k}, en("Started")), yes=en("Yes")))
-            rl.addWidget(b)
-        lay.addWidget(row)
-        rig = self.fetch("rb_admin_race_rig", {}) or {}                  # 6.8: rig the finishing order of a Horse Race
-        if rig:
-            cur = rig.get("rig")
-            names = [str(int(x) + 1) for x in cur] if cur else []
-            lay.addWidget(Label(en("Race rig: {r}", r=(" → ".join("#" + n for n in names) + en(" (after {n} race(s))", n=int(rig.get("skip") or 0))
-                                                      if int(rig.get("skip") or 0) else " → ".join("#" + n for n in names)) if names else en("none")),
-                                12, GOLD_TEXT if names else TEXT_DIM, wrap_w=self.W))
-            rrow = QWidget()
-            rrl = QHBoxLayout(rrow)
-            rrl.setContentsMargins(0, 0, 0, 0)
-            setb = Button(en("Rig the Horse Race"), "ghost", 30, icon="refresh")
-            setb.setToolTip(en("Choose who wins (and 2nd, 3rd) in a Horse Race, and which race. Players are not told."))
-
-            def do_rig(v, dlg) -> None:
-                try:
-                    order = [int(x) - 1 for x in (v.get("a"), v.get("b"), v.get("c")) if str(x).strip()]
-                    skip = int(str(v.get("s") or "0").strip() or 0)
-                except ValueError:
-                    return dlg.say(en("Numbers from 1 to 5"))
-                if not order or len(set(order)) != len(order) or any(x < 0 or x > 4 for x in order) or skip < 0:
-                    return dlg.say(en("Pick different horses from 1 to 5, the first one is needed"))
-                dlg.close()
-                self.do("rb_admin_race_rig", {"places": order, "skip": skip, "clear": False}, en("Rigged"))
-            setb.clicked.connect(lambda: FormDialog(self.ctx, en("Rig the Horse Race"), [
-                ("a", en("1st place: horse 1 to 5"), ""), ("b", en("2nd place (optional)"), ""), ("c", en("3rd place (optional)"), ""),
-                ("s", en("Races to let pass first (0 = the race that locks next)"), "0")], en("Rig it"), do_rig))
-            rrl.addWidget(setb)
-            clr = Button(en("Remove the rig"), "ghost", 30)
-            clr.clicked.connect(lambda: self.do("rb_admin_race_rig", {"places": None, "skip": 0, "clear": True}, en("Removed")))
-            rrl.addWidget(clr)
-            lay.addWidget(rrow)
-        force = Button(en("Everyone must update to my version"), "ghost", 30, icon="refresh")
-        force.setToolTip(en("Older versions can no longer play online until they update"))
-        force.clicked.connect(lambda: self.ctx.window.confirm(
-            en("Lock online play for older versions of Rubenium?"), lambda: self.do("rb_admin_force_update", {}, en("Done")),
-            yes=en("Yes")))
-        lay.addWidget(force)
-
-        def edit(i: int) -> None:
-            k = keys[i]
-            FormDialog(self.ctx, k, [("v", en("New value"), cfg[k])], en("Save"),
-                       lambda v, dlg: self._save_setting(k, v["v"], dlg))
-        lay.addWidget(Table([(k, "", str(cfg[k])) for k in keys], self.W, edit))
-
-    def _save_setting(self, key: str, text: str, dlg) -> None:
-        try:
-            value = float(text.replace(",", "."))
-        except ValueError:
-            return dlg.say(en("A number"))
-        dlg.close()
-        self.do("rb_admin_set", {"setting": key, "new_value": value}, en("Saved"))
-
-    def _log(self, lay) -> None:
-        rows = self.fetch("rb_admin_audit", {})
-        if rows is None:
-            return lay.addWidget(Label(en("Loading…"), 12, TEXT_DIM))
-
-        def undo(i: int) -> None:
-            r = rows[i]
-            if r.get("undone"):
-                return self.ctx.toast(en("Already undone"), "warn")
-            if not r.get("can_undo"):
-                return self.ctx.toast(en("This cannot be undone"), "warn")
-            self.ctx.window.confirm(en("Undo “{what}” on {target}?", what=r["action"], target=r.get("target") or "-"),
-                                    lambda: self.do("rb_admin_undo", {"entry": r["id"]}, en("Undone")), yes=en("Undo"))
-        lay.addWidget(Table([(("↩ " if r.get("can_undo") else ("✓ " if r.get("undone") else "")) + r["action"],
-                              str(r.get("target") or "")[:16], str(r["at"])[5:16].replace("T", " "),
-                              TEXT_DIM if r.get("undone") else ("#FFC94D" if r.get("can_undo") else TEXT)) for r in rows],
-                            self.W, undo))
-
-    # -- 9.1: Replays: every Arena game, bot game, duel, coinflip, casino round and held pay, to look for cheating
-    REPLAY_KINDS = [("all", "All"), ("arena", "Arena"), ("c4", "Connect 4 bot"), ("mini", "Mini games"), ("golf", "Mini Golf"),
-                    ("wave", "Wave Rush"), ("flip", "Coinflip"), ("casino", "Casino"), ("held", "Held pays")]
-
-    def _replays(self, lay) -> None:
-        st = self.state("Replays")
-        if st.get("open"):
-            return self._replay(lay, st)
-        kind = st.get("kind") or "all"
-        ch = Chips([k[1] for k in self.REPLAY_KINDS], [k[0] for k in self.REPLAY_KINDS], kind, per_row=5, height=28)
-        ch.toggled.connect(lambda k: (st.update(kind=k), self.ctx.reload_page("admin")))
-        lay.addWidget(ch)
-        row = hbox(spacing=6)
-        who = st.get("name") or ""
-        pick = Button(f"Player: {who}" if who else "All players", "primary" if who else "ghost", 30, icon="users")
-        pick.clicked.connect(lambda: FormDialog(self.ctx, "Replays of one player", [("n", "Username", who)], "Show",
-                                                lambda v, d: (d.close(), st.update(name=v["n"].strip()),
-                                                              self.ctx.reload_page("admin"))))
-        row.addWidget(pick, 2)
-        if who:
-            clear = Button("Everyone", "ghost", 30)
-            clear.clicked.connect(lambda: (st.update(name=""), self.ctx.reload_page("admin")))
-            row.addWidget(clear, 1)
-        flag = Button("Flagged only", "primary" if st.get("flagged") else "ghost", 30, icon="flag")
-        flag.clicked.connect(lambda: (st.update(flagged=not st.get("flagged")), self.ctx.reload_page("admin")))
-        row.addWidget(flag, 1)
-        ref = IconButton("refresh", 30, tip="Refresh")
-        ref.clicked.connect(self._reload)
-        row.addWidget(ref)
-        lay.addLayout(row)
-        rows = self.fetch("rb_admin_replays", {"kind": kind, "name": who or None, "flagged": bool(st.get("flagged")),
-                                               "lim": 150})
-        if rows is None:
-            return self._loading(lay)
-        if not isinstance(rows, list) or not rows:
-            return lay.addWidget(Label("Nothing saved for this choice yet.", 11, TEXT_FAINT))
-        n_flag = sum(1 for r in rows if r.get("flags"))
-        lay.addWidget(Label(f"{len(rows)} games, newest first  ·  {n_flag} flagged. Click one to see it move by move.",
-                            10.5, TEXT_DIM, wrap_w=self.W))
-        lst = ReplayRows(rows, self.W)
-        lst.picked.connect(lambda i: (st.update(open=rows[i], step=-1), self.ctx.reload_page("admin")))
-        lay.addWidget(lst)
-
-    def _replay(self, lay, st: dict) -> None:
-        row = st["open"]
-        top = hbox(spacing=8)
-        back = IconButton("back", 30, tip="Back")
-        back.clicked.connect(lambda: (st.pop("open", None), self.ctx.reload_page("admin")))
-        top.addWidget(back)
-        top.addWidget(Label(str(row.get("what") or ""), 14, bold=True), 1)
-        lay.addLayout(top)
-        flags = [f for f in (row.get("flags") or []) if f]
-        lay.addWidget(Label(" vs ".join(str(x) for x in (row.get("who") or [])) + "  ·  " +
-                            replay_names(row.get("result"), row.get("who")) +
-                            "  ·  " + str(row.get("at") or "")[:16].replace("T", " "), 11, TEXT_DIM, wrap_w=self.W))
-        if flags:
-            lay.addWidget(Label("⚑ " + replay_names(", ".join(flags), row.get("who")), 11.5, "#FF7A8E", bold=True,
-                                wrap_w=self.W))
-        kind = row.get("kind")
-        d = self.fetch("rb_admin_replay", {"kind": kind, "rid": str(row.get("id"))})
-        if d is None:
-            return self._loading(lay)
-        if not isinstance(d, dict) or not d:
-            return lay.addWidget(Label("This game is gone.", 11, TEXT_FAINT))
-        game = None
-        if kind == "arena":
-            game, moves, secret = d.get("kind"), list(d.get("moves") or []), d.get("secret") or {}
-            names = d.get("names") or ["?", "?"]
-        elif kind == "c4":
-            game, secret = "c4", {}
-            first = 2 if d.get("bot_first") else 1
-            moves = [{"s": first if k % 2 == 0 else 3 - first, "m": int(m)} for k, m in enumerate(d.get("moves") or [])]
-            names = [d.get("name") or "?", f"{str(d.get('level') or '').title()} bot"]
-        if game:
-            frames = replay_frames(game, moves, secret)
-            step = int(st.get("step", -1))
-            step = len(frames) - 1 if step < 0 or step >= len(frames) else step
-            st["step"] = step
-            data, mv = frames[step]
-            side_names = {"c4": f"Red: {names[0]}   ·   Yellow: {names[1]}", "reversi": f"Dark: {names[0]}   ·   Light: {names[1]}"
-                          }.get(game, f"Big grid: {names[0]}'s shots at {names[1]}'s fleet   ·   Small grid: {names[1]}'s shots")
-            lay.addWidget(Label(side_names, 10.5, TEXT_DIM, wrap_w=self.W))
-            info = f"Move {step} of {len(frames) - 1}"
-            if mv:
-                who_ = names[int(mv.get("s") or 1) - 1]
-                think = mv.get("ms")
-                info += f"  ·  {who_}: " + ("passed" if int(mv.get("m", 0)) < 0 else arena_cell_name(game, int(mv.get("m"))))
-                if think is not None:
-                    info += f"  ·  thought {int(think) / 1000:.1f} s"
-                if mv.get("hit") is not None:
-                    info += "  ·  hit" if mv.get("hit") else "  ·  miss"
-            lay.addWidget(Label(info, 12, GOLD_TEXT, bold=True))
-            board = ArenaBoard(game, self.W)
-            board.set_data(data)
-            board._flash.jump(1.0)                       # the last move stays ringed
-            board.setCursor(Qt.CursorShape.ArrowCursor)
-            lay.addWidget(board, 0, Qt.AlignmentFlag.AlignHCenter)
-            nav = hbox(spacing=6)
-            for text, to in (("|<", 0), ("<", max(0, step - 1)), (">", min(len(frames) - 1, step + 1)), (">|", len(frames) - 1)):
-                b = Button(text, "ghost", 30)
-                b.clicked.connect(lambda _c=False, t=to: (st.update(step=t), self.ctx.reload_page("admin")))
-                nav.addWidget(b)
-            lay.addLayout(nav)
-            ms = [int(m.get("ms")) for m in moves if m.get("ms") is not None and int(m.get("s") or 0) == 1]
-            if ms:
-                ms.sort()
-                lay.addWidget(Label(f"{names[0]} thinking: fastest {ms[0] / 1000:.1f} s · middle {ms[len(ms) // 2] / 1000:.1f} s · "
-                                    f"slowest {ms[-1] / 1000:.1f} s over {len(ms)} moves", 10.5, TEXT_DIM, wrap_w=self.W))
-        if kind == "held":
-            self._held_actions(lay, d)
-        # every field the server keeps, for anything the board does not show
-        skip = {"moves", "secret", "board", "names", "recent"} if game else {"recent"}
-        lines = []
-        for k, v in d.items():
-            if k in skip:
-                continue
-            text = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
-            lines.append((k, "", text[:90] + ("…" if len(text) > 90 else ""), TEXT))
-        lay.addWidget(heading("Saved data"))
-        lay.addWidget(Table(lines, self.W))
-        if kind == "held" and d.get("recent"):
-            lay.addWidget(heading("Their last rounds of this game"))
-            lay.addWidget(Table([(f"base {r.get('base')}", "held" if r.get("held") else "", f"pay {r.get('pay')}  ·  " +
-                                  str(r.get("at") or "")[5:19].replace("T", " "), "#FF7A8E" if r.get("held") else TEXT)
-                                 for r in d["recent"]], self.W))
-
-    def _held_actions(self, lay, d: dict) -> None:
-        if d.get("state") != "held":
-            return lay.addWidget(Label(f"Already {d.get('state')}.", 11, TEXT_DIM))
-        lay.addWidget(Label(f"{d.get('coins')} coins from {d.get('game')} are waiting ({d.get('why')}). Look at the rounds "
-                            "below, then:", 11, TEXT, wrap_w=self.W))
-        row = hbox(spacing=6)
-        st = self.state("Replays")
-        for text, kind, pay, trust in (("Pay", "primary", True, False), ("Pay and trust", "ghost", True, True),
-                                       ("Don't pay", "danger", False, False)):
-            b = Button(text, kind, 34)
-            b.clicked.connect(lambda _c=False, pay=pay, trust=trust: self.do(
-                "rb_admin_held", {"hid": d.get("id"), "pay": pay, "trust": trust},
-                "Paid" if pay else "Not paid", lambda: st.pop("open", None)))
-            row.addWidget(b)
-        lay.addLayout(row)
-        lay.addWidget(Label("Trust: pays everything they have waiting and never holds them again.", 10, TEXT_FAINT, wrap_w=self.W))
-
-    # -- forgotten passwords: is it really them?
-
-    VERDICTS = {"real": ("Looks real: asked from the account's own PC", "#3DDC84"),
-                "fake": ("Looks fake: asked from another user's PC", "#FF5C6C"),
-                "unsure": ("Not sure: a PC we do not know", "#FFC94D"),
-                "no_account": ("No account with this name", "#9AA4AD")}
-
-    # -- Bots: fake accounts that live on their own
-
-    BOT_FIELDS = [("hours", "Hours played", "40"), ("days", "Account age in days", "30"), ("coins", "Coins", "8000"),
-                  ("keys", "Keys", "6"), ("streak", "Login streak (days)", "5"), ("badges", "Badges to own (0 to 60)", "12"),
-                  ("active", "How often online, % (0 to 100)", "60"), ("from", "Online from (hour, 0 to 23)", "16"),
-                  ("to", "Online until (hour, 0 to 23)", "23"), ("level", "Level (0 to 100)", "12")]
-    # 5.9: numbers shown on the bot's profile and in the leaderboards, added on top of what it really did
-    BOT_STATS = [("friends", "Friends"), ("cases", "Cases opened"), ("trades", "Trades"), ("rounds", "Casino bets"),
-                 ("won", "Casino coins won"), ("best", "Best casino win"), ("spins", "Free spins"), ("duels", "Duels won"),
-                 ("flip", "Coinflips won"), ("jackpot", "Jackpots won"), ("golf", "Mini Golf wins"),
-                 ("wave", "Wave Rush best (m)"), ("blocks", "Block Blast best"), ("mini", "Beat Tap games"),
-                 ("park", "Parking games"), ("memory", "Memory games"), ("sweeper", "Minesweeper wins"),
-                 ("tower", "Tower best floor")]
 
     def _bot_cfg(self, v: dict, dlg) -> dict:
         cfg = {}
@@ -46625,14 +46343,10 @@ class AdminPage(Page):
                 lay.addWidget(Label(f, 10.5, TEXT_DIM, wrap_w=self.W))
             if r.get("state") == "open":
                 line = hbox(spacing=6)
-                yes = Button(en("Give new password"), "primary", 28)
+                yes = Button(en("It is them: let them choose"), "primary", 28)
                 no = Button(en("Refuse"), "ghost", 28)
                 rid = r["id"]
-                import secrets
-                temp = "Rb-" + secrets.token_hex(4)
-                yes.clicked.connect(lambda _c=False, rid=rid, temp=temp: FormDialog(
-                    self.ctx, en("New password"), [("p", en("Temporary password (8 or more)"), temp)], en("Give"),
-                    lambda v, dlg: (dlg.close(), self.do("rb_admin_reset_do", {"rid": rid, "new_password": v["p"]}, en("Done")))))
+                yes.clicked.connect(lambda _c=False, rid=rid: self.do("rb_admin_reset_ok", {"rid": rid}, en("Approved: they can pick a password")))
                 no.clicked.connect(lambda _c=False, rid=rid: self.do("rb_admin_reset_do", {"rid": rid, "new_password": None}, en("Refused")))
                 line.addWidget(yes, 1)
                 line.addWidget(no, 1)
@@ -51634,7 +51348,25 @@ from PyQt6.QtWidgets import QWidget
 
 WHEEL_GOLD = "#E8C26A"
 # 4.7: the server's slots, in the same order (rb_gold_wheel)
-WHEEL_SLOTS = ["10000", "shiny", "20000", "premium", "40000", "mythic", "100000", "royal", "250000"]   # 6.3
+WHEEL_BASE = ["2500", "shiny", "5000", "premium", "10000", "mythic", "25000", "royal", "75000"]      # what the server rolls (11.4)
+WHEEL_SLOTS = list(WHEEL_BASE)
+
+
+def wheel_slots(ctx) -> list:
+    """11.4: the wheel shows what it really pays: the server's prizes times your reward level (it showed old, bigger
+    numbers, so a "20K" slot paid less)."""
+    try:
+        m = float((getattr(ctx.econ, "tier", None) or {}).get("mult") or 1)
+    except (TypeError, ValueError, AttributeError):
+        m = 1.0
+    out = []
+    for b in WHEEL_BASE:
+        if not b.isdigit():
+            out.append(b)
+            continue
+        v = int(b) * m
+        out.append(str(int(round(v / 5) * 5) if v < 100 else int(round(v / 10) * 10)))
+    return out
 WHEEL_ODDS = [26, 14, 20, 10, 12, 8, 4, 5, 1]
 SPIN_S = 5.5
 
@@ -51739,7 +51471,7 @@ class _Wheel(QWidget):
         seg = 360.0 / n
         box = QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius)
         win = self.panel.slot if landed else -1
-        for i, slot in enumerate(WHEEL_SLOTS):
+        for i, slot in enumerate(wheel_slots(self.panel.ctx)):
             start = 90.0 - (i * seg - self.angle)
             g = QRadialGradient(c, radius)
             if slot.isdigit():
@@ -51879,7 +51611,8 @@ class GoldWheelPanel(QWidget):
             shake(self.ctx.window, 3.0, 250)
         except Exception:  # noqa: BLE001
             pass
-        self.result.set_text("+ " + slot_text(WHEEL_SLOTS[self.slot]))
+        won = int((self.prize or {}).get("coins_won") or 0)         # 11.4: say what the server really paid
+        self.result.set_text("+ " + (tr("{n} coins", n=coins_text(won)) if won > 0 else slot_text(wheel_slots(self.ctx)[self.slot])))
         claim_lock(self.ctx, 0)
         left = int(self.prize.get("left") or 0)
         self.later.setEnabled(True)
@@ -51901,7 +51634,7 @@ class GoldWheelPanel(QWidget):
         self.ctx._gold_panel = None
         if self.prize is not None and self.wheel.spinning:
             self.ctx.econ.absorb(self.prize)
-            self.ctx.toast("+ " + slot_text(WHEEL_SLOTS[self.slot]), "good")
+            self.ctx.toast("+ " + slot_text(wheel_slots(self.ctx)[self.slot]), "good")
 
 
 # ==================================================================================================
@@ -53694,6 +53427,16 @@ class HubPage(Page):
         open_games_part(self.ctx, name, back="hub")
 
 
+class _AdventHost:
+    """11.4: what the Advent banner needs from a page (the context, the width, and a way into the calendar)."""
+
+    def __init__(self, page) -> None:
+        self.ctx, self.W = page.ctx, page.W
+
+    def open_sub(self, name) -> None:
+        open_games_part(self.ctx, name, back="rewards")
+
+
 class RewardsPage(Page):
     """9.0: every free way to get coins and keys in one place, multiplied by your wealth tier."""
     key = "rewards"
@@ -53747,6 +53490,7 @@ class RewardsPage(Page):
             lay.addWidget(KeyForge(ctx))
             if "hourly" in (getattr(ec, "forge", None) or {}):      # 9.4: free keys every hour
                 lay.addWidget(HourlyKeys(ctx))
+        advent_card(_AdventHost(self), lay)                         # 11.4: the Advent Calendar lives here, under the Key Forge
         lay.addStretch(1)
 
 
@@ -54744,8 +54488,30 @@ def visible_tabs(cfg) -> list:
     return [t for t in TABS if shown(t[0])]
 
 
+class ErrorPage(Page):
+    """11.4: if a page fails to build it shows this (and logs why) instead of a black, dead screen."""
+    key = "error"
+
+    def __init__(self, ctx, what: str = "") -> None:
+        super().__init__(ctx)
+        lay = vbox(self, 8)
+        lay.addWidget(Label(tr("This part could not open"), 14, bold=True))
+        lay.addWidget(Label(tr("Go back and try again. If it keeps happening, press Repair in Settings."), 10.5, TEXT_DIM, wrap_w=self.W))
+        if what:
+            lay.addWidget(Label(what[:300], 9.5, TEXT_FAINT, wrap_w=self.W))
+
+
 def make_page(ctx, key: str) -> Page:
-    return PAGES[key](ctx)
+    try:
+        return PAGES[key](ctx)
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        log.error("page %s failed to build: %s", key, traceback.format_exc())
+        try:
+            ctx.games_sub = None                              # so the next try starts from the main menu
+        except Exception:  # noqa: BLE001
+            pass
+        return ErrorPage(ctx, f"{key}: {type(e).__name__}: {e}")
 
 
 # ==================================================================================================
@@ -55064,9 +54830,8 @@ def advent_card(page, lay) -> None:
     if data is None:
         def then(changed: bool) -> None:
             d = ctx.advent_data or {}
-            if changed and (d.get("open") or d.get("admin")) and ctx.window.showing("games") \
-                    and not getattr(ctx, "games_sub", None) and not ctx.casino:
-                ctx.reload_page("games")
+            if changed and (d.get("open") or d.get("admin")) and ctx.window.showing("rewards"):
+                ctx.reload_page("rewards")
         if ctx.online.logged_in() and not ctx.econ.server_old:
             load_advent(ctx, then)
         return
@@ -56730,7 +56495,7 @@ HELP = {
     "connect4": ("Connect 4", [
         "Drop discs in the columns. Line up 4 of yours (across, down or diagonal) before the bot does.",
         "Easy is quick and makes mistakes. Medium sees a few moves ahead. Hard moves first and looks far ahead.",
-        "Professional moves first and always looks for the strongest move. Beat it for 1 200 coins."], [
+        "Professional sometimes moves first and always looks for the strongest move. Beat it for 1 200 coins."], [
         "Take the middle column early, block every line of 3, and set up two threats at once."], [
         "A win: Easy 80 · Medium 180 · Hard 400 · Professional 1 200 coins. A draw pays a quarter of it.",
         "Free: no bet. Your first 8 rounds of each game every day pay double, then full pay with no daily limit (all of it times your tier).",
@@ -56873,10 +56638,9 @@ HELP = {
         "Online: the best player takes all the players' bets, minus a {golf}% fee. Everyone also earns coins by strokes.",
         "Running out of time counts as a stroke. 6 strokes at most a hole."]),
     "hoops": ("Hoops", [
-        "Two teams of two on a full court, 2 to 5 minutes. Against the bots you are blue with a bot team-mate and red is "
-        "two bots at the level you pick (Street, Club, Regional, National, Professional or NBA). Free play has no "
-        "pressure: Tab changes team-mate. Online 1 v 1 is player against player, with no bots. Move with W A S D "
-        "(Z Q S D in French) or the arrows.",
+        "Two teams of two on a full court, 2 min 30 a match. You are blue with a bot team-mate and red is two bots at the "
+        "level you pick (Street, Club, Regional, National, Professional or NBA). Free play (top of the Hoops page) has no "
+        "pressure: Tab changes team-mate. Move with W A S D (Z Q S D in French) or the arrows.",
         "With the ball: the circle on the floor (only you see it) is how far you can walk without dribbling. Hold Space "
         "with a direction to dribble: the circle follows the ball. Space + back spins you round fast, and a spin can't "
         "be stolen.",
@@ -56892,8 +56656,8 @@ HELP = {
         "off. A charged pass goes by itself after a moment, and the shot meter never waits for ever.",
         "Keep the ball moving: stand still with it, or charge a pass too long, and a defender can smack it out of your "
         "hands. The longer you wait, the more likely.",
-        "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Five keys then "
-        "show (each one E or R), each with a ring closing on it: press each key as its ring closes. All five: a "
+        "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Then five keys show, "
+        "always E R E R E, each with a ring closing on it: press each key as its ring closes. All five: a "
         "monster dunk that even goes in over a defender. Four: a dunk. Fewer: you drop the ball and the other team "
         "picks it up. A defender in the air at the rim blocks anything but a monster dunk.",
         "WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other "
@@ -56912,12 +56676,12 @@ HELP = {
         "Leaving a match counts as a loss and pays nothing."]),
     "ranked": ("Ranked", [
         "Hoops ranked: you and a bot team-mate against two bot teams. The server picks your opponents from your rank, "
-        "so you can't ask for an easy team. Every match is 4 minutes, on a court chosen by the wheel. You never play "
+        "so you can't ask for an easy team. Every match is 2 min 30, on a random court. You never play "
         "other players here.",
-        "Ten ranks: Rookie 1 to 3, Challenger 1 to 3, Master 1 to 3 and Rubenite, which starts at a rating of 2 500. "
+        "Ten ranks: Rookie 1 to 3, Challenger 1 to 3, Master 1 to 3 and Rubenite, which starts at a rating of 2 000. "
         "Your rating keeps going up above that, there is no rank after Rubenite.",
-        "Win and your rating goes up, lose and it goes down. The higher you are, the less a win gives and the more a "
-        "loss takes, so the top is hard to reach and harder to keep."], [
+        "A win always gives +25. A loss takes 13 to 30 depending on how close the score was. Every rank has its own rating, "
+        "and the Ranks list on the Ranked page shows where you are."], [
         "Rookie plays Street and Club, Challenger plays Regional and National, Master plays Professional and NBA (the "
         "higher your Master rank, the more often NBA) and Rubenite only plays NBA.",
         "Leaving a ranked match, or being away from the keyboard, counts as a loss."], [
@@ -57472,6 +57236,10 @@ class HelpSheet(QWidget):
             lay.addWidget(Label(head, 10, TEXT_DIM, weight=QFont.Weight.Bold))
             for text in lines:
                 lay.addWidget(Label("•  " + text, 11, TEXT, wrap_w=w))
+        if key == "hoops":                                # 11.4: the animated how-to lives here now
+            gb = Button(tr("Watch how to play"), "ghost", 36, icon="play")
+            gb.clicked.connect(lambda: (ctx.window.unembed(self), open_guide(ctx, "hoops", force=True)))
+            lay.addWidget(gb)
         close = Button(tr("Got it"), "primary", 36)
         close.clicked.connect(lambda: ctx.window.unembed(self))
         lay.addSpacing(S(4))
@@ -59608,6 +59376,7 @@ BAG = [i for i, w in enumerate(WEIGHTS) for _ in range(w)]
 class Blocks:
     def __init__(self, n: int, seed: int):
         self.n, self.s = n, seed
+        self.smart = seed >= 2147483648     # 11.4: the server marks rounds whose trays always fit the board
         self.b = [0] * (n * n)          # 0 empty, else colour 1..8
         self.score = 0
         self.streak = 0
@@ -59619,10 +59388,13 @@ class Blocks:
         self._deal()
 
     def _deal(self) -> None:
-        self.tray = []
-        for _ in range(3):
-            self.s = lcg(self.s)
-            self.tray.append(BAG[self.s % len(BAG)])
+        for tries in range(1, 13):
+            self.tray = []
+            for _ in range(3):
+                self.s = lcg(self.s)
+                self.tray.append(BAG[self.s % len(BAG)])
+            if not self.smart or tries >= 12 or all(self.can_place(p) for p in self.tray):
+                break
 
     def fits(self, piece: int, x: int, y: int) -> bool:
         n = self.n
@@ -64931,6 +64703,15 @@ class WaveRunner:
 
 
 # ================================================================ the game view
+def wave_cheat(ctx) -> str:
+    """11.4: the admin's Wave Rush cheat: "legit" (the wave flies itself and the score counts), "admin" (nothing crashes,
+    the score is not saved) or "". Only for admins, set in Admin > Dev."""
+    try:
+        return str(getattr(ctx, "wave_cheat", "") or "") if ctx.econ.admin else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 class WaveView(QWidget):
     """The run. ready -> (press) -> run -> dead. on_end(ticks, toggles, x) is called once when a run ends."""
 
@@ -65048,8 +64829,9 @@ class WaveView(QWidget):
         self.state = "run"
         try:                                              # 5.3: Ruben's secret god mode: the wave flies itself
             ctx = self.page.ctx
-            self.autopilot = bool(ctx.cfg["godmode"] and ctx.cfg["cheats"] and ctx.econ.admin
-                                  and (ctx.online.username() or "").lower() == "ruben" and self.course is not None)
+            self.autopilot = bool((wave_cheat(ctx) == "legit"
+                                   or (ctx.cfg["godmode"] and ctx.cfg["cheats"] and ctx.econ.admin
+                                       and (ctx.online.username() or "").lower() == "ruben")) and self.course is not None)
         except Exception:  # noqa: BLE001
             self.autopilot = False
         self.autobot = WaveBot(WaveCourse(self.seed)) if self.autopilot else None
@@ -65736,6 +65518,8 @@ class WaveView(QWidget):
         p.restore()
 
     def _paint_hud(self, p, r, col, now) -> None:
+        if self.practice_on:                              # 11.4: free play is greyed out so it is never mistaken for a real run
+            p.fillRect(r, alpha("#8A9099", 0.22))
         if self.state == "wait":
             p.fillRect(r, alpha("#000000", 0.55))
             return self._paint_wait(p, r)
@@ -65746,13 +65530,17 @@ class WaveView(QWidget):
         if getattr(self.ctx, "wave_god", False):         # 6.0: Ruben's god mode is on
             p.setPen(QColor("#FF5C8A"))
             p.setFont(font(10, QFont.Weight.Black, 1.5))
-            p.drawText(QRectF(r.width() * 0.3, S(4), S(60), S(22)), int(Qt.AlignmentFlag.AlignVCenter), "GOD")
+            p.drawText(QRectF(r.width() * 0.3, S(4), S(120), S(22)), int(Qt.AlignmentFlag.AlignVCenter), "ADMIN CHEAT")
+        elif wave_cheat(self.ctx) == "legit":
+            p.setPen(QColor("#7BE0A0"))
+            p.setFont(font(10, QFont.Weight.Black, 1.5))
+            p.drawText(QRectF(r.width() * 0.3, S(4), S(120), S(22)), int(Qt.AlignmentFlag.AlignVCenter), "LEGIT CHEAT")
         p.setFont(font(9.5, QFont.Weight.Bold))
         p.setPen(QColor(TEXT_DIM))
         if self.practice_on:
             p.setPen(QColor("#FFB04A"))                   # 11.3: practice: it never counts
             p.drawText(QRectF(S(12), S(26), r.width() * 0.28, S(16)), int(Qt.AlignmentFlag.AlignVCenter),
-                       tr("PRACTICE · from {n} m", n=self.practice_m))
+                       tr("FREE PLAY · from {n} m", n=self.practice_m))
         elif self.watch is None and self.replay is None and self.state in ("run", "ready", "count") and x < WAVE_FREE_X:
             p.setPen(QColor("#FFC94D"))                   # 5.3: the first 100 m pay nothing
             p.drawText(QRectF(S(12), S(26), r.width() * 0.28, S(16)), int(Qt.AlignmentFlag.AlignVCenter),
@@ -65953,7 +65741,7 @@ def _controls(page, lay) -> None:
 class WavePracticeCard(QWidget):
     """11.3: Practice mode: buttons that unlock at the level starts (250 m, 500 m...) you have reached. Starts a run from
     there, on its own random course, and nothing is scored or paid."""
-    STEPS = ((0, "Easy"), (250, "Medium"), (500, "Hard"), (750, "Insane"), (1000, "Extreme"))
+    STEPS = ((250, "Medium"), (500, "Hard"), (750, "Insane"), (1000, "Extreme"))      # 11.4: no Easy: it was the normal game
 
     def __init__(self, ctx, view, width: int, on_exit) -> None:
         super().__init__()
@@ -65981,9 +65769,17 @@ class WavePracticeCard(QWidget):
                     w = it.layout().takeAt(0).widget()
                     if w is not None:
                         w.setParent(None)
-        self.lay.addWidget(heading(tr("Practice mode")))
-        self.lay.addWidget(Label(tr("Start from a level you have reached. Nothing is scored or paid, and your best is safe."),
-                                 10, TEXT_DIM, wrap_w=self.W))
+        head = hbox(spacing=8)
+        head.addWidget(Label(tr("Free play"), 14, "#C9D1D9" if v.practice_on else TEXT, bold=True), 1)
+        head.addWidget(Label(tr("ON") if v.practice_on else tr("OFF"), 11, "#C9D1D9" if v.practice_on else TEXT_DIM, bold=True))
+        sw = Toggle(bool(v.practice_on))
+        sw.toggled_by_user.connect(self._flip)
+        head.addWidget(sw)
+        self.lay.addLayout(head)
+        self.lay.addWidget(Label(tr("FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.")
+                                 if v.practice_on else
+                                 tr("Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself."),
+                                 10, "#C9D1D9" if v.practice_on else TEXT_DIM, wrap_w=self.W))
         row = hbox(spacing=6)
         for m, name in self.STEPS:
             ok = int(v.best) >= m * 100
@@ -65994,10 +65790,17 @@ class WavePracticeCard(QWidget):
             b.clicked.connect(lambda _=False, m=m: self._go(m))
             row.addWidget(b, 1)
         self.lay.addLayout(row)
-        if v.practice_on:
-            stop = Button(tr("Stop practice"), "quiet", 28)
-            stop.clicked.connect(self._stop)
-            self.lay.addWidget(stop)
+
+    def _flip(self, on: bool) -> None:
+        """11.4: the switch. Off = the normal game. On by hand = from the highest level you have unlocked."""
+        if not on:
+            return self._stop()
+        have = [m for m, _n in self.STEPS if int(self.view.best) >= m * 100]
+        if not have:
+            self._sig = None
+            self.refresh()
+            return self.ctx.toast(tr("Reach {n} m in a real run to unlock free play", n=self.STEPS[0][0]), "warn")
+        self._go(have[0])
 
     def _go(self, m: int) -> None:
         self.view.start_practice(m)
@@ -66181,6 +65984,10 @@ def _solo(page, lay) -> None:
                 QTimer.singleShot(700, fetch)                  # the next course, ready for a retry
             except RuntimeError:
                 pass
+        if rid and (getattr(ctx, "wave_god", False) or wave_cheat(ctx) == "admin"):     # 11.4: the ADMIN cheat never saves
+            view.message, view.message_col = tr("ADMIN cheat: this run is not saved"), "#FF5C8A"
+            QTimer.singleShot(700, fetch)
+            return
         if rid:
             ctx.econ.call("rb_wave_finish", {"run": rid, "toggles": toggles, "ticks": ticks}, done)
 
@@ -67892,7 +67699,7 @@ class AccountPanel(QWidget):
         lay.addWidget(self.agree_row)
         self.agree_row.hide()
         self._reset_poll = QTimer(self)
-        self._reset_poll.setInterval(30000)
+        self._reset_poll.setInterval(8000)
         self._reset_poll.timeout.connect(self._reset_check)
         if welcome.ctx.cfg["reset_rid"]:
             self._reset_poll.start()
@@ -67950,7 +67757,7 @@ class AccountPanel(QWidget):
                     ctx.cfg["reset_rid"], ctx.cfg["reset_name"] = str(rid), name
                     ctx.cfg.save()
                     self._reset_poll.start()
-                    self._say(tr("Sent to the admin. Keep Rubenium open: the answer shows here."), ui.accent.name())
+                    self._say(tr("Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm."), ui.accent.name())
                 self.online.ask_reset(name, msg, sent)
             ctx._ask = AskDialog(ctx, tr("Help the admin check it is you"), tr("When you joined, your best item…"),
                                  tr("Send"), got_msg, 200,
@@ -67968,7 +67775,36 @@ class AccountPanel(QWidget):
         def got(ok: bool, ans) -> None:
             if not ok or not isinstance(ans, dict):
                 return
-            if ans.get("state") == "done" and ans.get("password"):
+            if ans.get("state") == "approved":                       # 11.4: pick your new password right now
+                self._reset_poll.stop()
+                if getattr(self, "_picking", False):
+                    return
+                self._picking = True
+
+                def chosen(pw: str, dlg) -> None:
+                    if len(pw) < PASSWORD_MIN:
+                        return dlg.say(tr("Password too short (8 or more)"))
+
+                    def saved(ok2: bool, msg: str) -> None:
+                        if not ok2:
+                            return dlg.say(tr(str(msg)))
+                        dlg.close()
+                        self._picking = False
+                        ctx.cfg["reset_rid"] = ""
+                        ctx.cfg.save()
+                        self.user.setText(ctx.cfg["reset_name"])
+                        self.pw.setText(pw)
+                        self._say(tr("New password saved. Press Log in."), ui.accent.name())
+                    self.online.reset_set(rid, pw, saved)
+                dlg0 = AskDialog(ctx, tr("The admin confirmed it is you"), tr("Your new password"), tr("Save"), chosen, 64,
+                                 tr("Choose your new password now (8 or more characters)."))
+                try:
+                    from PyQt6.QtWidgets import QLineEdit
+                    dlg0.edit.setEchoMode(QLineEdit.EchoMode.Normal)
+                except Exception:  # noqa: BLE001
+                    pass
+                ctx._ask = dlg0
+            elif ans.get("state") == "done" and ans.get("password"):
                 self._reset_poll.stop()
                 self.seg.set_index(0) if hasattr(self.seg, "set_index") else None
                 self.user.setText(ctx.cfg["reset_name"])
@@ -68060,10 +67896,10 @@ class Welcome(QWidget):
         super().__init__()
         self.ctx, self._on_done = ctx, on_done
         self.setWindowTitle("Rubenium")
-        # the start screen is a normal window: it is not pinned over every app (the ball and the menu are)
-        self.setWindowFlags(WINDOW_FLAGS & ~Qt.WindowType.WindowStaysOnTopHint)
+        # 11.4: the start and login screen is a normal application window: it shows in alt-tab and the taskbar, takes
+        # focus, and is not pinned over other apps (the ball and the menu are)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint | Qt.WindowType.Window)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setMouseTracking(True)
         self.phase = "card"                      # card -> fold -> ring -> fly -> done
         self.appear = Tween(self, 0.0, self.update, QEasingCurve.Type.OutCubic)
@@ -79062,6 +78898,7 @@ HOOPS_SKIN = ["#8D5524", "#C68642", "#E0AC69", "#F1C27D", "#5C3A1E", "#FFDBAC"]
 HOOPS_HAIR = ["#1B1B1B", "#3B2416", "#1B1B1B", "#6B4423", "#0E0E0E", "#B8860B"]
 HOOPS_LEVEL_COL = {"Street": "#A7B0BE", "Club": "#7BE0A0", "Regional": "#4FC3FF", "National": "#9B7BFF",
                    "Professional": "#F5C04A", "NBA": "#FF4D6D"}
+HOOPS_MATCH_MINS = 2.5         # 11.4: every match is 2 min 30
 HOOPS_PPM = 44                 # floor image pixels per metre
 HOOPS_APRON = 1.6              # metres of floor drawn past the lines
 
@@ -79121,11 +78958,11 @@ class HoopsCam:
 # arena behind, the lights and the name on the sideline).
 HOOPS_COURTS = [
     {"name": "Rubenium Arena", "hue": 0.085, "sat": 0.48, "val": 0.80, "apron": ("#202838", "#141923"),
-     "sky": ("#05070D", "#0D1220", "#0A0D16"), "lamp": (255, 244, 220), "pool": (70, 55, 35), "crowd": 0, "text": "RUBENIUM ARENA"},
+     "sky": ("#05070D", "#0D1220", "#0A0D16"), "lamp": (255, 244, 220), "pool": (70, 55, 35), "crowd": 0, "text": "RUBENIUM ARENA", "style": "plank", "line": "#F7F3EA"},
     {"name": "Neon Night", "hue": 0.62, "sat": 0.30, "val": 0.42, "apron": ("#2A1840", "#140B22"),
-     "sky": ("#07030F", "#1A0B2E", "#0B0618"), "lamp": (220, 120, 255), "pool": (60, 25, 80), "crowd": 1, "text": "NEON NIGHT"},
+     "sky": ("#07030F", "#1A0B2E", "#0B0618"), "lamp": (220, 120, 255), "pool": (60, 25, 80), "crowd": 1, "text": "NEON NIGHT", "style": "neon", "line": "#5FF3FF"},
     {"name": "Ruby Palace", "hue": 0.105, "sat": 0.34, "val": 0.90, "apron": ("#4A1020", "#2A0812"),
-     "sky": ("#0E0306", "#24070F", "#120408"), "lamp": (255, 210, 140), "pool": (90, 50, 20), "crowd": 2, "text": "RUBY PALACE"},
+     "sky": ("#0E0306", "#24070F", "#120408"), "lamp": (255, 210, 140), "pool": (90, 50, 20), "crowd": 2, "text": "RUBY PALACE", "style": "marble", "line": "#F5C04A"},
 ]
 
 
@@ -79175,10 +79012,54 @@ class HoopsArt:
         court = QRectF(X(-HALF_L), Z(COURT_W), COURT_L * k, COURT_W * k)
         p.save()
         p.setClipRect(court)
+        style = th.get("style", "plank")
+        if style == "neon":                                 # 11.4: a dark glass floor with a glowing grid
+            gg = QLinearGradient(0, court.top(), 0, court.bottom())
+            gg.setColorAt(0, QColor("#0A1226"))
+            gg.setColorAt(0.5, QColor("#142348"))
+            gg.setColorAt(1, QColor("#0A1226"))
+            p.fillRect(court, QBrush(gg))
+            p.setPen(QPen(QColor(95, 243, 255, 38), 1.2))
+            gx = court.left()
+            while gx < court.right():
+                p.drawLine(QPointF(gx, court.top()), QPointF(gx, court.bottom()))
+                gx += 1.0 * k
+            gy = court.top()
+            while gy < court.bottom():
+                p.drawLine(QPointF(court.left(), gy), QPointF(court.right(), gy))
+                gy += 1.0 * k
+            for j in range(10):                             # light streaks
+                sx = rng.uniform(court.left(), court.right())
+                sg = QLinearGradient(sx, 0, sx + 3 * k, 0)
+                sg.setColorAt(0, QColor(255, 80, 220, 0))
+                sg.setColorAt(0.5, QColor(255, 80, 220, 22))
+                sg.setColorAt(1, QColor(255, 80, 220, 0))
+                p.fillRect(QRectF(sx, court.top(), 3 * k, court.height()), QBrush(sg))
+        elif style == "marble":                             # 11.4: polished red marble with gold lines
+            mg = QLinearGradient(court.topLeft(), court.bottomRight())
+            mg.setColorAt(0, QColor("#7A1428"))
+            mg.setColorAt(0.5, QColor("#9C1F36"))
+            mg.setColorAt(1, QColor("#5A0E1E"))
+            p.fillRect(court, QBrush(mg))
+            tile = 2.0 * k
+            for ti in range(int(court.width() / tile) + 1):
+                for tj in range(int(court.height() / tile) + 1):
+                    if (ti + tj) % 2:
+                        p.fillRect(QRectF(court.left() + ti * tile, court.top() + tj * tile, tile, tile), QColor(255, 255, 255, 12))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for j in range(46):                             # veins
+                vx, vy = rng.uniform(court.left(), court.right()), rng.uniform(court.top(), court.bottom())
+                path = QPainterPath(QPointF(vx, vy))
+                for _ in range(4):
+                    nx, ny = vx + rng.uniform(-2.5, 2.5) * k, vy + rng.uniform(-2.5, 2.5) * k
+                    path.quadTo(QPointF((vx + nx) / 2 + rng.uniform(-k, k), (vy + ny) / 2 + rng.uniform(-k, k)), QPointF(nx, ny))
+                    vx, vy = nx, ny
+                p.setPen(QPen(QColor(255, 225, 190, rng.randint(14, 40)), rng.uniform(0.6, 1.6)))
+                p.drawPath(path)
         pw = 0.22 * k
         y = court.top()
         row = 0
-        while y < court.bottom():
+        while style == "plank" and y < court.bottom():
             x = court.left() - rng.uniform(0, 3) * k
             while x < court.right():
                 L = rng.uniform(1.6, 3.4) * k
@@ -79194,16 +79075,16 @@ class HoopsArt:
         # a soft varnish shine down the middle
         sh = QLinearGradient(0, court.top(), 0, court.bottom())
         sh.setColorAt(0.0, QColor(255, 240, 220, 0))
-        sh.setColorAt(0.5, QColor(255, 240, 220, 26))
+        sh.setColorAt(0.5, QColor(255, 240, 220, 26 if style == "plank" else 40))
         sh.setColorAt(1.0, QColor(255, 240, 220, 0))
         p.fillRect(court, QBrush(sh))
         p.restore()
         lw = 0.06 * k
-        white = QColor("#F7F3EA")
+        white = QColor(th.get("line", "#F7F3EA"))
         # the painted areas, in each team's colour (blue defends the left)
         for sgn, team in ((-1, 0), (1, 1)):
             col = QColor(HOOPS_TEAM[team]["main"])
-            col.setAlpha(150)
+            col.setAlpha(110 if style == "neon" else 150)
             base_x = X(sgn * HALF_L)
             inner_x = X(sgn * (HALF_L - KEY_LEN))
             r = QRectF(min(base_x, inner_x), Z(HOOP_Z + KEY_HW), abs(inner_x - base_x), 2 * KEY_HW * k)
@@ -79225,6 +79106,11 @@ class HoopsArt:
             tint = QColor(HOOPS_TEAM[team]["main"])
             tint.setAlpha(34)
             p.fillPath(path, tint)
+            if style == "neon":                              # a soft glow under the lines
+                p.setPen(QPen(QColor(95, 243, 255, 45), lw * 5))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPath(path)
+                p.drawRect(r)
             p.setPen(QPen(white, lw))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(path)
@@ -81878,7 +81764,7 @@ def hoops_opts(ctx) -> dict:
         except Exception:  # noqa: BLE001
             d = {}
         lv = d.get("level", "Regional")
-        d = {"level": lv if lv in HOOPS_LEVELS else "Regional", "mins": int(d.get("mins", 3)) if int(d.get("mins", 3)) in (2, 3, 4, 5) else 3,
+        d = {"level": lv if lv in HOOPS_LEVELS else "Regional", "mins": 3,
              "replays": int(d.get("replays", 1)) if int(d.get("replays", 1)) in (0, 1, 2) else 1,
              "court": int(d.get("court", 0)) % len(HOOPS_COURTS)}
         ctx.hoops_opts = d
@@ -81942,135 +81828,19 @@ class HoopsLevelCard(QWidget):
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), tr("Win: {c}", c=coins_text(win)))
 
 
-def build_hoops_online(page, hl, o) -> None:
-    """9.6: online duels. Make a room (the level and length picked above) or join one. 11.0: 1 v 1 is you against
-    another player, no bots. 2 v 2 together: you and another player against two bots. The list keeps itself up to
-    date (filled in place, never by laying out the page again)."""
-    ctx = page.ctx
-    hl.addWidget(heading(tr("Online duels")))
-    modes = [("vs", tr("1 v 1: no bots")), ("coop", tr("2 v 2 together: against 2 bots"))]
-    cur = getattr(ctx, "hoops_duel_mode", "vs")
-    seg = Segmented([n for _k, n in modes], [k for k, _n in modes].index(cur) if cur in ("vs", "coop") else 0)
-    seg.changed.connect(lambda i: setattr(ctx, "hoops_duel_mode", modes[i][0]))
-    hl.addWidget(seg)
-    hl.addWidget(Label(tr("1 v 1 is a friendly match between two players: a small prize. 2 v 2 together uses the bots' "
-                          "level and the match length picked above, and pays the usual Hoops prize for that level."),
-                       10, TEXT_FAINT, wrap_w=page.W))
-    box = QWidget()
-    bl = vbox(box, 6)
-    hl.addWidget(box)
-    st = {"busy": False, "last": None}
-
-    def ask(fn, args, then=None) -> None:
-        if st["busy"]:
-            return
-        st["busy"] = True
-
-        def got(ok: bool, d) -> None:
-            st["busy"] = False
-            if not ok:
-                try:
-                    ctx.toast(tr(str(d)), "warn")
-                except RuntimeError:
-                    pass
-                return refresh()
-            if then:
-                then(d)
-            refresh()
-        ctx.econ.call(fn, args, got)
-
-    def create() -> None:
-        sfx.play("pick")
-        mode = getattr(ctx, "hoops_duel_mode", "vs")
-        ask("rb_hoops_room_create", {"mode": mode, "level": "Street" if mode == "vs" else o["level"],
-                                     "mins": int(o["mins"])})
-
-    def join(rid) -> None:
-        sfx.play("pick")
-        ask("rb_hoops_room_join", {"rid": rid}, lambda d: HoopsDuelLink.start_room(ctx, d) if isinstance(d, dict) else None)
-
-    def mode_name(m) -> str:
-        return tr("1 v 1") if m == "vs" else tr("2 v 2 together")
-
-    def fill(d) -> None:
-        try:
-            box.isVisible()
-        except RuntimeError:
-            return
-        if d == st["last"]:
-            return
-        st["last"] = d
-        while bl.count():
-            it = bl.takeAt(0)
-            w = it.widget()
-            if w is not None:
-                w.setParent(None)
-            elif it.layout() is not None:
-                lay_ = it.layout()
-                while lay_.count():
-                    w2 = lay_.takeAt(0).widget()
-                    if w2 is not None:
-                        w2.setParent(None)
-        mine = (d or {}).get("mine")
-        if isinstance(mine, dict) and mine.get("state") == "live":
-            HoopsDuelLink.start_room(ctx, mine)
-        if isinstance(mine, dict) and mine.get("state") == "open":
-            row = hbox(spacing=8)
-            lvl = "" if mine.get("mode") == "vs" else hoops_lv(mine.get("level", "")) + ", "
-            row.addWidget(Label(tr("Your room ({mode}, {level}{n} min): waiting for a player…", mode=mode_name(mine.get("mode")),
-                                   level=lvl, n=mine.get("mins")), 10.5, TEXT, wrap_w=page.W - S(130)), 1)
-            cancel = Button(tr("Cancel"), "ghost", 34)
-            cancel.clicked.connect(lambda: ask("rb_hoops_room_leave", {"rid": mine["id"]}))
-            row.addWidget(cancel)
-            bl.addLayout(row)
-        else:
-            mk = Button(tr("Make a room"), "primary", 38, icon="play")
-            mk.clicked.connect(create)
-            bl.addWidget(mk)
-        rooms = (d or {}).get("rooms") or []
-        if not rooms:
-            bl.addWidget(Label(tr("No open rooms right now. Make one and a player can join it."), 10, TEXT_FAINT, wrap_w=page.W))
-        for r in rooms[:8]:
-            row = hbox(spacing=8)
-            who = str(r.get("host") or "?") + ("  ★" if r.get("friend") else "")
-            row.addWidget(Label(who + "  ·  " + mode_name(r.get("mode")) + (
-                                "" if r.get("mode") == "vs" else "  ·  " + hoops_lv(r.get("level", "")))
-                                + "  ·  " + tr("{n} min", n=r.get("mins")), 10.5, TEXT, wrap_w=page.W - S(110)), 1)
-            jb = Button(tr("Join"), "primary", 32)
-            jb.clicked.connect(lambda _=False, rid=r.get("id"): join(rid))
-            row.addWidget(jb)
-            bl.addLayout(row)
-
-    def refresh() -> None:
-        try:
-            box.isVisible()
-        except RuntimeError:
-            return
-        if getattr(ctx, "games_sub", None) != "hoops":
-            return
-
-        def got(ok: bool, d) -> None:
-            if ok and isinstance(d, dict):
-                ctx.hoops_rooms = d
-                fill(d)
-        ctx.online.ask("rb_hoops_rooms", {}, got)
-    fill(getattr(ctx, "hoops_rooms", None) or {})
-    t = QTimer(box)
-    t.setInterval(2500)
-    t.timeout.connect(refresh)
-    t.start()
-    refresh()
-
-
 def build_hoops(page, lay) -> None:
-    """9.3: Hoops in Play > Multiplayer: 2 v 2 basketball, you and a bot team-mate against two bots. Pick the level
-    and the length; the match opens in its own big window."""
+    """9.3: Hoops in Play: 2 v 2 basketball, you and a bot team-mate against two bots. 11.4: always 2 min 30, no online,
+    Free play at the top, and the how to play lives in the golden ?."""
     ctx = page.ctx
     top = hbox(spacing=8)
     back = IconButton("back", 32, tip=tr("Back"))
     back.clicked.connect(lambda: page.open_sub(None))
     top.addWidget(back)
     top.addWidget(Label(tr("Hoops"), 16, bold=True), 1)
+    o = hoops_opts(ctx)
+    free = Button(tr("Free play"), "ghost", 30, icon="play")
+    free.clicked.connect(lambda: HoopsFreeLink.start(ctx, int(o.get("court", 0))))
+    top.addWidget(free)
     top.addWidget(HelpButton(ctx, "hoops"))
     lay.addLayout(top)
     host = QWidget()
@@ -82090,12 +81860,9 @@ def build_hoops(page, lay) -> None:
     if data is None:
         load()
     data = data or {}
-    o = hoops_opts(ctx)
     mult = float(data.get("mult") or 1.0)
-    hl.addWidget(Label(tr("2 v 2 basketball, side on. You and a bot team-mate against two bots. Dribble, pass round "
-                          "the defence, time your shots, and win the game on the last basket."), 10.5, TEXT_DIM, wrap_w=page.W))
     hl.addWidget(heading(tr("Play a match")))
-    hl.addWidget(Label(tr("For fun and coins, any team, any length. For a rating, go to Ranked."), 10, TEXT_FAINT, wrap_w=page.W))
+    hl.addWidget(Label(tr("For fun and coins: 2 min 30, any team. For a rating, go to Ranked."), 10, TEXT_FAINT, wrap_w=page.W))
     grid = QGridLayout()
     grid.setSpacing(S(8))
     cw = (page.W - S(8)) // 2
@@ -82105,41 +81872,14 @@ def build_hoops(page, lay) -> None:
         card.clicked.connect(lambda lv=lv: (o.__setitem__("level", lv), hoops_save_opts(ctx), ctx.reload_page("games")))
         grid.addWidget(card, i // 2, i % 2)
     hl.addLayout(grid)
-    hl.addWidget(heading(tr("Match")))
-    mins = Segmented([tr("{n} min", n=n) for n in (2, 3, 4, 5)], [2, 3, 4, 5].index(o["mins"]))
-    mins.changed.connect(lambda i: (o.__setitem__("mins", [2, 3, 4, 5][i]), hoops_save_opts(ctx)))
-    hl.addWidget(mins)
     hl.addWidget(heading(tr("Court")))
     court = Segmented([tr(c["name"]) for c in HOOPS_COURTS], int(o.get("court", 0)))
     court.changed.connect(lambda i: (o.__setitem__("court", int(i)), hoops_save_opts(ctx)))
     hl.addWidget(court)
     hl.addWidget(Label(tr("A tie at the buzzer goes to overtime: the next basket wins."), 10, TEXT_FAINT, wrap_w=page.W))
-    # 9.5: replays are always on (the big plays and every swish); the choice is gone
     go = Button(tr("Play"), "primary", 44, icon="play")
-    go.clicked.connect(lambda: HoopsLink.start(ctx, o["level"], o["mins"], 0))
-    how = Button(tr("How to play"), "ghost", 44)            # 9.5: the animated guide (shown by itself the first time)
-    how.clicked.connect(lambda: open_guide(ctx, "hoops", force=True))
-    prow = hbox(spacing=8)
-    prow.addWidget(how)
-    prow.addWidget(go, 1)
-    hl.addLayout(prow)
-    hl.addWidget(heading(tr("Free play")))
-    free = Button(tr("Free play"), "ghost", 40, icon="play")
-    free.clicked.connect(lambda: HoopsFreeLink.start(ctx, int(o.get("court", 0))))
-    hl.addWidget(free)
-    hl.addWidget(Label(tr("You and your team-mate on an empty court: no opponents, no clock, no prize. Press Tab to go "
-                          "back to the start point at once."), 10, TEXT_FAINT, wrap_w=page.W))
-    build_hoops_online(page, hl, o)
-    QTimer.singleShot(450, lambda: open_guide(ctx, "hoops"))
-    keys = hoops_keys()
-    hl.addWidget(ControlsBar([([keys["up"], keys["left"], keys["down"], keys["right"]], tr("Move")),
-                              ([tr("Left click")], tr("Shoot (no ball: steal)")),
-                              ([tr("Right click")], tr("Pass (no ball: switch player)")),
-                              (["F"], tr("Fake a shot")),
-                              (["E"], tr("Dunk (near the hoop)")),
-                              (["Space"], tr("Dribble (no ball: jump)")),
-                              (["Shift"], tr("Guard (no ball)")),
-                              ([tr("Esc")], tr("Pause"))], page.W))
+    go.clicked.connect(lambda: HoopsLink.start(ctx, o["level"], 3, 0))
+    hl.addWidget(go)
     if not data:
         pass                                          # the prizes line comes once the server answered
     elif data.get("off"):
@@ -82292,72 +82032,68 @@ class RankedBanner(QWidget):
                    tr("Climb the ladder against bot teams"))
 
 
-class CourtWheel(QWidget):
-    """The court wheel: a strip of the three courts that spins and slows to a stop on the court the server chose."""
-    landed = pyqtSignal()
-    SPIN_S = 3.2
+class RankLadder(QWidget):
+    """11.4: every rank on one scale, the lowest at the top and the hardest at the bottom, with the rating each starts at,
+    the teams you face there, and where you are right now."""
+    ROW = 46
 
-    def __init__(self, target: int, width: int) -> None:
+    def __init__(self, mmr: int, width: int) -> None:
         super().__init__()
-        self.target = int(target) % len(HOOPS_COURTS)
-        self.setFixedSize(width, S(96))
-        self.tw = S(150)
-        self.t0 = time.monotonic()
-        self.done = False
-        n = len(HOOPS_COURTS)
-        self.total = (n * 5 + self.target) * self.tw            # five turns, then the chosen court under the marker
-        self._t = QTimer(self)
-        self._t.setInterval(16)
-        self._t.timeout.connect(self._tick)
-        self._t.start()
-
-    def _pos(self) -> float:
-        k = min(1.0, (time.monotonic() - self.t0) / self.SPIN_S)
-        return self.total * (1.0 - (1.0 - k) ** 3)
-
-    def _tick(self) -> None:
-        if not self.done and time.monotonic() - self.t0 >= self.SPIN_S:
-            self.done = True
-            self._t.stop()
-            sfx.play("on")
-            self.landed.emit()
-        self.update()
+        self.mmr = max(0, int(mmr))
+        self.setFixedSize(width, S(self.ROW) * len(RANK_LIST) + S(8))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        paint_surface(p, r, S(14), 0.06, 0.0, edge=alpha("#FFFFFF", 0.18))
-        n = len(HOOPS_COURTS)
-        pos = self._pos()
-        p.save()
-        path = QPainterPath()
-        path.addRoundedRect(r, S(14), S(14))
-        p.setClipPath(path)
-        cx = r.center().x()
-        first = int((pos - cx) // self.tw) - 1
-        for k in range(first, first + int(r.width() // self.tw) + 4):
-            court = hoops_court(k % n)
-            x = k * self.tw - pos + cx - self.tw / 2 + self.tw / 2
-            tile = QRectF(x - self.tw / 2 + S(4), r.top() + S(8), self.tw - S(8), r.height() - S(16))
-            lamp = court["lamp"]
-            g = QLinearGradient(tile.topLeft(), tile.bottomRight())
-            g.setColorAt(0, QColor(court["sky"][1]))
-            g.setColorAt(1, QColor(lamp[0] // 3, lamp[1] // 3, lamp[2] // 3))
-            p.setPen(QPen(QColor(lamp[0], lamp[1], lamp[2], 140), 1.2))
-            p.setBrush(QBrush(g))
-            p.drawRoundedRect(tile, S(10), S(10))
-            p.setFont(font(10.5, QFont.Weight.Black, 0.8))
-            p.setPen(QColor(255, 255, 255, 235))
-            p.drawText(tile, int(Qt.AlignmentFlag.AlignCenter), tr(court["name"]).upper())
-        p.restore()
-        p.setPen(QPen(QColor("#F5C04A"), S(2.5)))
-        p.drawLine(QPointF(cx, r.top() + S(2)), QPointF(cx, r.bottom() - S(2)))
+        rk = rank_info(self.mmr)
+        row_h = S(self.ROW)
+        bar_x = S(28)
+        n = len(RANK_LIST)
+        # the scale: a bar down the left, coloured by rank, and your place on it
+        for i in range(n):
+            fam = RANK_LIST[i][0]
+            col = QColor(RANK_FAMILIES[fam][1])
+            y0 = S(4) + i * row_h
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha(col, 0.9 if i <= rk["index"] else 0.28))
+            p.drawRoundedRect(QRectF(bar_x - S(3), y0 + S(2), S(6), row_h - S(4)), S(3), S(3))
+        for i in range(n):
+            fam, tier = RANK_LIST[i]
+            col = QColor(RANK_FAMILIES[fam][1])
+            r = QRectF(S(46), S(4) + i * row_h + S(2), self.width() - S(50), row_h - S(4))
+            here = i == rk["index"]
+            paint_surface(p, r, S(10), 0.09 if here else 0.03, 0.0, edge=alpha(col, 0.95 if here else 0.18))
+            rank_draw_emblem(p, QRectF(r.left() + S(6), r.top() + S(4), r.height() - S(8), r.height() - S(8)), fam, tier, 0, 0.0, glow=False)
+            tx = r.left() + r.height() + S(6)
+            p.setFont(font(12, QFont.Weight.Black))
+            p.setPen(col if here or i < rk["index"] else QColor(TEXT_DIM))
+            p.drawText(QRectF(tx, r.top() + S(3), r.width() * 0.45, S(18)), int(Qt.AlignmentFlag.AlignVCenter), tr(rank_name(i)))
+            p.setFont(font(9.5, QFont.Weight.DemiBold))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(tx, r.top() + S(21), r.width() - (tx - r.left()) - S(8), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr(HOOPS_RANK_TEAMS[i]))
+            p.setFont(font(10.5, QFont.Weight.Bold))
+            p.setPen(QColor(TEXT) if here else QColor(TEXT_FAINT))
+            p.drawText(QRectF(r.left(), r.top() + S(3), r.width() - S(10), S(18)),
+                       int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), tr("from {n}", n=coins_text(RANK_FLOORS[i])))
+            if here:
+                p.setFont(font(9.5, QFont.Weight.Black, 0.8))
+                p.setPen(QColor("#3DDC84"))
+                p.drawText(QRectF(r.left(), r.top() + S(21), r.width() - S(10), S(16)),
+                           int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                           tr("YOU  ·  {n}", n=coins_text(self.mmr)))
+        # your marker on the bar
+        i = rk["index"]
+        frac = max(0.0, min(1.0, rk["frac"]))
+        y = S(4) + i * row_h + S(2) + (row_h - S(4)) * frac
+        p.setPen(QPen(QColor("#FFFFFF"), S(1.6)))
+        p.setBrush(QColor("#3DDC84"))
+        p.drawEllipse(QPointF(bar_x, y), S(6), S(6))
 
 
 def build_ranked(page, lay) -> None:
-    """11.0: the Ranked area (apart from Mini games). Hoops ranked: you and a bot team-mate against two bot teams picked
-    by your rank, 4 minutes, a court chosen by the wheel. Never against other players."""
+    """11.4: the Ranked area. Hoops ranked: you and a bot team-mate against two bot teams picked by your rank, 2 min 30,
+    on a random court. A short search first. Never against other players."""
     ctx = page.ctx
     top = hbox(spacing=8)
     back = IconButton("back", 32, tip=tr("Back"))
@@ -82370,114 +82106,93 @@ def build_ranked(page, lay) -> None:
     if not info:
         load_ranked(ctx)
     lay.addWidget(Label(tr("Hoops ranked: you and a bot team-mate against two bots. Win to climb, lose and you drop. "
-                           "Always 4 minutes, on a court picked by the wheel. Never against other players."),
+                           "Always 2 min 30, on a random court. Never against other players."),
                         10.5, TEXT_DIM, wrap_w=page.W))
     lay.addWidget(RankCard(info, page.W))
     rk = rank_info(int(info.get("mmr") or 0))
     lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
-    slot = QWidget()
-    sl = vbox(slot, 6)
-    lay.addWidget(slot)
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
-    sl.addWidget(play)
-    state = {"busy": False, "queue": None}
-    ban_note = Label("", 10.5, "#FF5C5C", bold=True, wrap_w=page.W)
-    lay.addWidget(ban_note)
+    lay.addWidget(play)
+    status = Label("", 10.5, TEXT_DIM, align=Qt.AlignmentFlag.AlignCenter, wrap_w=page.W)
+    status.setFixedHeight(S(36))
+    lay.addWidget(status)
+    cancel = Button(tr("Cancel search"), "ghost", 30)
+    cancel.hide()
+    lay.addWidget(cancel)
+    state = {"busy": False, "t0": 0.0, "wait": 0.0, "asked": False}
 
     def ban_left() -> int:
         return max(0, int(math.ceil(getattr(ctx, "rank_ban_until", 0.0) - time.monotonic())))
 
-    def ban_tick() -> None:
+    def reset_ui() -> None:
+        state["busy"], state["asked"] = False, False
+        cancel.hide()
+        play.setEnabled(ban_left() <= 0)
+        play.set_text(tr("Play ranked"))
+
+    def tick() -> None:
         try:
             left = ban_left()
-            if left > 0:
-                ban_note.setText(tr("Rank ban for leaving a game: {t}", t=f"{left // 60}:{left % 60:02d}"))
-                ban_note.setVisible(True)
-                if not state["busy"]:
-                    play.setEnabled(False)
+            if state["busy"]:
+                el = time.monotonic() - state["t0"]
+                status.setText(tr("Searching for a game…  {t}", t=f"0:{int(el):02d}"))
+                if el >= state["wait"] and not state["asked"]:
+                    state["asked"] = True
+                    cancel.hide()
+                    start()
+            elif left > 0:
+                status.setText(tr("Rank ban for leaving a game: {t}", t=f"{left // 60}:{left % 60:02d}"))
+                play.setEnabled(False)
             else:
-                ban_note.setVisible(False)
-                if not state["busy"] and not play.isEnabled():
+                if not play.isEnabled():
                     play.setEnabled(True)
+                if status.text().startswith(tr("Rank ban")[:8]):
+                    status.setText("")
         except RuntimeError:
-            bt.stop()
-    bt = QTimer(page)
-    bt.setInterval(500)
-    bt.timeout.connect(ban_tick)
-    bt.start()
-    ban_tick()
+            qt.stop()
+    qt = QTimer(page)
+    qt.setInterval(250)
+    qt.timeout.connect(tick)
+    qt.start()
 
-    def clear_slot() -> None:
-        while sl.count():
-            w = sl.takeAt(0).widget()
-            if w is not None:
-                w.setParent(None)
+    def start() -> None:
+        def done(ok: bool, d) -> None:
+            try:
+                if not ok or not isinstance(d, dict) or not d.get("id"):
+                    reset_ui()
+                    status.setText("")
+                    ctx.toast(tr("You left a game: wait for your rank ban to end") if (not ok and "rb_ranked_ban" in str(d))
+                              else (tr(str(d)) if not ok else tr("The server did not start the match")), "warn")
+                    return
+                reset_ui()
+                status.setText(tr("Match found"))
+                HoopsRankedLink.start(ctx, d)
+            except RuntimeError:
+                pass
+        ctx.econ.call("rb_hoops_ranked_start", {}, done)
 
     def go() -> None:
         if state["busy"] or not ctx.online.logged_in() or ban_left() > 0:
             return
-        state["busy"] = True
+        state["busy"], state["asked"] = True, False
+        state["t0"] = time.monotonic()
+        state["wait"] = random.uniform(3.0, 8.0)
         play.setEnabled(False)
-        # 11.3: a short queue first: looking for a game, with a Cancel
-        wait = random.uniform(3.0, 8.0)
-        t0 = time.monotonic()
-        qt = QTimer(page)
-        qt.setInterval(250)
-        cancel = Button(tr("Cancel"), "ghost", 30)
-        sl.addWidget(cancel)
+        play.set_text(tr("Searching…"))
+        cancel.show()
+        tick()
 
-        def abort() -> None:
-            qt.stop()
-            state["busy"] = False
-            try:
-                clear_slot()
-                sl.addWidget(play)
-                play.set_text(tr("Play ranked"))
-                play.setEnabled(True)
-            except RuntimeError:
-                pass
-        cancel.clicked.connect(abort)
-
-        def queue_tick() -> None:
-            try:
-                el = time.monotonic() - t0
-                play.set_text(tr("Searching… {t}", t=f"0:{int(el):02d}"))
-                if el >= wait:
-                    qt.stop()
-                    cancel.setParent(None)
-                    play.set_text(tr("Play ranked"))
-                    start_now()
-            except RuntimeError:
-                qt.stop()
-            except Exception as e:  # noqa: BLE001  never leave the page stuck on the queue
-                qt.stop()
-                log.error("ranked queue: %s", e)
-                abort()
-        qt.timeout.connect(queue_tick)
-        qt.start()
-        queue_tick()
-
-    def start_now() -> None:
-        def done(ok: bool, d) -> None:
-            if not ok or not isinstance(d, dict) or not d.get("id"):
-                state["busy"] = False
-                try:
-                    play.setEnabled(True)
-                    ctx.toast(tr("You left a game: wait for your rank ban to end") if (not ok and "rb_ranked_ban" in str(d)) else (tr(str(d)) if not ok else tr("The server did not start the match")), "warn")
-                except RuntimeError:
-                    pass
-                return
-            try:
-                clear_slot()
-                sl.addWidget(Label(tr("Picking the court…"), 11, TEXT_DIM))
-                wheel = CourtWheel(int(d.get("court") or 0), page.W)
-                sl.addWidget(wheel)
-                wheel.landed.connect(lambda: QTimer.singleShot(900, lambda: HoopsRankedLink.start(ctx, d)))
-            except RuntimeError:
-                HoopsRankedLink.start(ctx, d)
-        ctx.econ.call("rb_hoops_ranked_start", {}, done)
+    def abort() -> None:
+        reset_ui()
+        status.setText("")
     play.clicked.connect(go)
-    lay.addWidget(heading(tr("Ladder")))
+    cancel.clicked.connect(abort)
+    lay.addWidget(heading(tr("Ranks")))
+    lay.addWidget(Label(tr("From the lowest at the top to the hardest at the bottom. A win is always +25. A loss takes "
+                           "13 to 30, depending on how far behind you finished. Leaving a game takes 30."),
+                        10, TEXT_FAINT, wrap_w=page.W))
+    lay.addWidget(RankLadder(int(info.get("mmr") or 0), page.W))
+    lay.addWidget(heading(tr("Top players")))
     rows = getattr(ctx, "hoops_top", None)
     me = (ctx.online.username() or "").lower()
     if not rows:
@@ -82492,7 +82207,7 @@ def build_ranked(page, lay) -> None:
             line.addWidget(Label(coins_text(int(row.get("mmr") or 0)), 10.5, TEXT_DIM))
             lay.addLayout(line)
     lay.addWidget(_Poll(8000, lambda: load_ranked(ctx)))
-    lay.addWidget(Label(tr("Leaving a ranked match counts as a loss."), 10, TEXT_FAINT, wrap_w=page.W))
+    lay.addWidget(Label(tr("Leaving a ranked match counts as a loss and a 5 minute ban."), 10, TEXT_FAINT, wrap_w=page.W))
 
 
 class HoopsResults(QWidget):
@@ -82716,7 +82431,7 @@ class HoopsLink(QObject):
         if self.win is None:
             self.win = HoopsStage(self)
             self.win.open()
-        view = HoopsView(self.level, float(self.mins), 0, "", self.replays)
+        view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", self.replays)
         view.court_i = int(hoops_opts(self.ctx).get("court", 0))
         view.finished.connect(self._finished)
         view.quit_req.connect(self.win.ask_leave)
@@ -82729,7 +82444,7 @@ class HoopsLink(QObject):
             self.win.over = None
         self.win.set_view(view)
         self.view = view
-        self.win.title.set_text(tr("Hoops") + "  ·  " + hoops_lv(self.level) + "  ·  " + tr("{n} min", n=self.mins))
+        self.win.title.set_text(tr("Hoops") + "  ·  " + hoops_lv(self.level) + "  ·  2:30")
 
     def _started(self, ok: bool, d) -> None:
         if ok and isinstance(d, dict):
@@ -82854,7 +82569,7 @@ class HoopsRankedLink(HoopsLink):
     def __init__(self, ctx, info: dict) -> None:
         self.info = dict(info)
         QObject.__init__(self)
-        self.ctx, self.level, self.mins, self.replays = ctx, str(info.get("level") or "Club"), 4, 1
+        self.ctx, self.level, self.mins, self.replays = ctx, str(info.get("level") or "Club"), 3, 1
         self.gid = info.get("id")
         self.win = None
         self.view = None
@@ -82869,7 +82584,7 @@ class HoopsRankedLink(HoopsLink):
         if self.win is None:
             self.win = HoopsStage(self)
             self.win.open()
-        view = HoopsView(self.level, 4.0, 0, "", 1)
+        view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", 1)
         view.no_restart = True                              # 11.3: ranked has no restart in the pause menu
         view.court_i = int(self.info.get("court") or 0)
         view.finished.connect(self._finished)
@@ -82910,155 +82625,6 @@ class HoopsRankedLink(HoopsLink):
                 self.ctx.reload_page("games")
         except Exception:  # noqa: BLE001
             pass
-
-
-class HoopsDuelLink(HoopsLink):
-    """9.6: an online duel. The host's PC runs the match and sends it ~15 times a second; the guest's PC sends its
-    controls and shows the host's match. Each player's prize is the usual Hoops prize for the bots' level."""
-    PING = 50                                   # ms between two sends (11.0: 20 a second, two at once)
-    GONE = 8.0                                  # seconds without news: the other player has left
-
-    @classmethod
-    def start_room(cls, ctx, room: dict) -> None:
-        cur = HoopsLink._cur
-        if cur is not None and cur.win is not None:
-            if isinstance(cur, HoopsDuelLink) and cur.rid == room.get("id"):
-                try:
-                    cur.win.focus()
-                except RuntimeError:
-                    pass
-                return
-            return
-        HoopsLink._cur = HoopsDuelLink(ctx, room)
-
-    def __init__(self, ctx, room: dict) -> None:
-        self.room = dict(room)
-        self.rid = room["id"]
-        self.role = "host" if room.get("me_host") else "guest"
-        self.mode = room.get("mode") or "vs"
-        self.other = (room.get("guest") if self.role == "host" else room.get("host")) or tr("Player")
-        self.in_flight = 0
-        self.seq = 0
-        self.flight_at = 0.0
-        self.opened_at = time.monotonic()
-        self.heard_at = 0.0
-        self.gone = False
-        self.ended = False
-        self.stop_at = None
-        QObject.__init__(self)
-        self.ping = QTimer(self)
-        self.ping.setInterval(self.PING)
-        self.ping.timeout.connect(self._ping)
-        self.ctx, self.level, self.mins, self.replays = ctx, room["level"], int(room["mins"]), 1
-        self.gid = None
-        self.win = None
-        self.view = None
-        self.results = None
-        self.done = False
-        sfx.play("on")
-        self._open()
-
-    def _open(self) -> None:
-        self.gid = None
-        self.done = False
-        self.ctx.econ.call("rb_hoops_start", {"level": self.level, "mins": self.mins}, self._started)
-        if self.win is None:
-            self.win = HoopsStage(self)
-            self.win.open()
-        view = HoopsView(self.level, float(self.mins), int(self.room.get("seed") or 1), "", 1)
-        view.set_online(self.role, self.mode, str(self.other))
-        view.finished.connect(self._finished)
-        view.quit_req.connect(self.win.ask_leave)
-        self.win.set_view(view)
-        self.view = view
-        how = tr("1 v 1") if self.mode == "vs" else tr("2 v 2 together")
-        self.win.title.set_text(tr("Hoops online") + "  ·  " + how + "  ·  " + str(self.other)
-                                + ("" if self.mode == "vs" else "  ·  " + hoops_lv(self.level)))
-        self.ping.start()
-
-    def _ping(self) -> None:
-        now = time.monotonic()
-        if self.stop_at is not None and now > self.stop_at:
-            self.ping.stop()
-            return
-        v = self.view
-        if v is None:
-            return
-        # 11.0: two sends can be on their way at once, so one slow answer never holds the match back
-        if self.in_flight >= 2 and now - self.flight_at < 3.0:
-            return
-        try:
-            data = v.net_payload()
-        except RuntimeError:
-            return
-        self.seq += 1
-        data["q"] = self.seq
-        self.in_flight, self.flight_at = (0 if now - self.flight_at >= 3.0 else self.in_flight) + 1, now
-
-        def got(ok: bool, d) -> None:
-            self.in_flight = max(0, self.in_flight - 1)
-            if self.view is None:
-                return
-            if not ok:
-                if "gone" in str(d).lower():
-                    self._other_gone()
-                return
-            if not isinstance(d, dict):
-                return
-            other, age = d.get("other"), d.get("age")
-            fresh = isinstance(other, dict) and age is not None and float(age) < self.GONE
-            if fresh and not other.get("left"):
-                self.heard_at = time.monotonic()
-                self.view.net_in(other)
-            elif (isinstance(other, dict) and other.get("left")) or \
-                    time.monotonic() - max(self.heard_at, self.opened_at + 12.0) > self.GONE:
-                self._other_gone()
-            if self.role == "guest" and d.get("state") in ("done", "cancelled") and d.get("why") == "host_left":
-                self._other_gone()
-        self.ctx.online.ask("rb_hoops_ping", {"rid": self.rid, "data": data}, got)
-
-    def _other_gone(self) -> None:
-        if self.gone or self.done:
-            return
-        self.gone = True
-        v = self.view
-        if v is None:
-            return
-        v.drop_remote(str(self.other))
-        if self.role == "guest":                     # no host: no match
-            self.done = True
-            self.ping.stop()
-            res = v.result()
-            self.results = HoopsResults(res, None, max(S(560), int(self.win.width() * 0.6)))
-            self.win.show_results(self.results)
-            self.results.set_paid(tr("The host left the match: no result, no prize."))
-
-    def _finished(self, res: dict) -> None:
-        if self.role == "host" and not self.ended:
-            self.ended = True
-            self.ctx.online.ask("rb_hoops_room_end", {"rid": self.rid}, lambda _o, _d: None)
-        self.stop_at = time.monotonic() + 4.0           # the guest still hears the final whistle
-        if self.gone and self.role == "guest":
-            return
-        HoopsLink._finished(self, res)
-
-    def again(self) -> None:                             # back to the Hoops page to find another game
-        self.close()
-
-    def leave(self) -> None:
-        self.ping.stop()
-        if not self.done:
-            self.ctx.online.ask("rb_hoops_room_leave", {"rid": self.rid}, lambda _o, _d: None)
-        self.close()
-
-    def window_closed(self, w) -> None:
-        self.ping.stop()
-        if not self.done and not self.gone:
-            self.ctx.online.ask("rb_hoops_room_leave", {"rid": self.rid}, lambda _o, _d: None)
-        self.ctx.hoops_rooms = None
-        HoopsLink.window_closed(self, w)
-
-
 
 
 FR.update({'Hold right': 'Maintiens droit', 'Hold right click to charge, let go to pass.': 'Maintiens le clic droit pour charger, lâche pour passer.', 'Hold left click, let go in the green. Past half-way only.': 'Maintiens le clic gauche, lâche dans le vert. Seulement après la ligne médiane.', 'No ball: left click steals, Shift guards, Space blocks.': 'Sans ballon : clic gauche pour intercepter, Maj pour défendre, Espace pour contrer.', 'F: fake a shot, then drive past. Back + Space: spin move.': 'F : feinte de tir, puis passe ton défenseur. Arrière + Espace : spin move.', 'Shoot (no ball: steal)': 'Tirer (sans ballon : intercepter)', 'Pass (no ball: switch player)': 'Passer (sans ballon : changer de joueur)', 'Fake a shot': 'Feinte de tir', 'Dribble (no ball: jump)': 'Dribbler (sans ballon : sauter)', 'Guard (no ball)': 'Défendre (sans ballon)', 'One button, one job. WITH THE BALL: left click shoots, right click passes, F fakes, Space dribbles.': 'Un bouton, une action. AVEC LE BALLON : clic gauche pour tirer, clic droit pour passer, F pour feinter, Espace pour dribbler.', 'Shooting: hold left click to rise and let go when the marker is in the green: green goes in almost every time, yellow sometimes, red rarely. The green gets smaller with distance and with a defender in your face. You can only shoot once you are past the half-way line.': 'Tirer : maintiens le clic gauche pour t’élever et lâche quand le repère est dans le vert : le vert rentre presque à chaque fois, le jaune parfois, le rouge rarement. Le vert rétrécit avec la distance et avec un défenseur sur toi. Tu ne peux tirer qu’après la ligne médiane.', "Passing: hold right click to charge a pass to your team-mate (the badge over their head) and let go. While charging, up throws a lob, down a bounce pass, left or right curves it. The line is white when it's safe, orange when risky, red when a defender will cut it off.": 'Passer : maintiens le clic droit pour charger une passe vers ton coéquipier (le badge au-dessus de sa tête) et lâche. Pendant la charge, haut fait un lob, bas une passe à terre, gauche ou droite la brosse. La ligne est blanche quand c’est sûr, orange quand c’est risqué, rouge quand un défenseur va la couper.', 'Faking: press F. You pretend to shoot, the defender jumps, and you drive past while they are in the air.': 'Feinter : appuie sur F. Tu fais semblant de tirer, le défenseur saute, et tu le passes pendant qu’il est en l’air.', 'WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other player, Space jumps to block, Shift slides in a defensive stance.': 'SANS LE BALLON : clic gauche pour intercepter (ça marche sur un dribble bas de ton côté), clic droit pour changer de joueur, Espace pour sauter et contrer, Maj pour glisser en position défensive.'})
@@ -83111,7 +82677,7 @@ FR.update({'Click here to drive': 'Clique ici pour conduire', 'Click here to pla
 RANK_FAMILIES = [("Rookie", "#7BE0A0", 0), ("Challenger", "#4FC3FF", 1), ("Master", "#F5C04A", 3),
                  ("Rubenite", "#FF2E63", 4)]
 RANK_LIST = [(0, 1), (0, 2), (0, 3), (1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3), (3, 0)]   # (family, tier)
-RANK_FLOORS = [0, 250, 500, 800, 1100, 1400, 1700, 2000, 2250, 2500]                            # rating for each rank
+RANK_FLOORS = [0, 150, 300, 500, 700, 925, 1150, 1400, 1675, 2000]                            # rating for each rank
 
 
 def rank_name(i: int) -> str:
