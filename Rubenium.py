@@ -66044,7 +66044,7 @@ class WaveView(QWidget):
         except Exception:  # noqa: BLE001
             hz = 60.0
         hz = max(50.0, min(240.0, hz or 60.0))
-        return max(4, int(1000.0 / hz))
+        return max(3, int(1000.0 / hz) - 1)                # 11.0: a hair quicker than the screen: no doubled frames
 
     def closeEvent(self, e) -> None:
         GamePerf.leave(self.ctx)
@@ -66108,9 +66108,16 @@ class WaveView(QWidget):
             if done:
                 done()
         if self.state == "run":
-            self.acc += min(0.5, now - self.last)          # 5.13: a hitch of up to half a second is caught up, not lost
+            # 11.0: a hitch (Windows or another app stealing a moment) used to be caught up all at once: up to half a
+            # second of the run played in one frame with the old key state, straight into a wall. Now at most three
+            # steps are caught up; the rest of the hitch is simply not played (the run waits for you).
+            gap = now - self.last
             self.last = now
             step = 1.0 / WAVE_TPS
+            keep = min(gap, 3.0 * step)
+            if gap > keep:
+                self.run_t0 += gap - keep                  # the other players' waves stay in step with yours
+            self.acc += keep
             while self.acc >= step and self.state == "run":
                 self.acc -= step
                 self._tick()
@@ -74449,8 +74456,10 @@ class KartView(QWidget):
         return base64.b64encode(zlib.compress(json.dumps(frames, separators=(",", ":")).encode(), 9)).decode()
 
     # -- the network
-    def feed(self, seat: int, snap: list, their_t: float) -> None:
-        """Another PC's kart (or the bot it drives), with the race time it was sent at. 11.0: kept in a short buffer
+    def net_feed(self, seat: int, snap: list, their_t: float) -> None:
+        """Another PC's kart (or the bot it drives), with the race time it was sent at. 11.0: renamed from feed():
+        since 9.5 the view also had a list called feed (the points shown at the top), which hid this method, so every
+        other player's kart was silently dropped: nobody saw anybody move online. Kept in a short buffer
         and drawn a little in the past, between two real positions (smooth whatever the network does), instead of
         guessed ahead from the last one and pulled back when the next came (the old jerky, choppy karts)."""
         if seat not in self.race.remote or not snap:
@@ -77161,7 +77170,7 @@ class KartLink(QObject):
                     v.go_at += (want - v.go_at) * 0.3
                 for snap in d.get("karts") or []:
                     try:
-                        v.feed(int(snap[0]), snap[2:], float(snap[1]))
+                        v.net_feed(int(snap[0]), snap[2:], float(snap[1]))
                     except (TypeError, ValueError, IndexError):
                         pass
                 if d.get("bot_here") and v.bot_seat in v.race.remote:
