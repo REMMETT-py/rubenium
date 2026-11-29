@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "10.0"   # the version people see
-BUILD = "2026.11.28.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.0"   # the version people see
+BUILD = "2026.11.29"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12821,6 +12821,15 @@ FR.update({'Unlocked: {what}': 'Débloqué : {what}', 'Professional moves first 
 # --------------------------------------------------------------------------- #
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.0', [
+        'Hoops ranked: team up with a bot and play two bots to climb Rookie, Challenger, Master and Rubenite, with a rank card and a court wheel',
+        'Hoops free play: practise with no pressure, switch team-mate with Tab, and pick your court',
+        'Hoops online 1 v 1 is now player against player, with no bots',
+        'Minigolf is solo or up to 4 friends, with no bots',
+        'Social: View as others shows your profile the way friends see it, with 12 stat tiles. Play history no longer overlaps',
+        'Sandbox and League are gone',
+        'Cleaner menus for Hoops',
+    ]),
     ('10.0', [
         'Hoops online! Play a friend or anyone else, 1 v 1 with a bot on each team, or team up and take on two bots together',
         'Fresh start for 10.0: coins, items, cases, levels and records were reset, and everyone gets the starter pack',

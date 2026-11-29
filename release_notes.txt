@@ -1,7 +1,11 @@
-Rubenium 10.0
+Rubenium 11.0
 
-- Hoops online! Play a friend or anyone else, 1 v 1 with a bot on each team, or team up and take on two bots together
-- Fresh start for 10.0: coins, items, cases, levels and records were reset, and everyone gets the starter pack
-- Cleaner Home: your profile now sits right under Casino and Mini games. Duels are in Play and Leaderboards are in the side menu
+- Hoops ranked: team up with a bot and play two bots to climb Rookie, Challenger, Master and Rubenite, with a rank card and a court wheel
+- Hoops free play: practise with no pressure, switch team-mate with Tab, and pick your court
+- Hoops online 1 v 1 is now player against player, with no bots
+- Minigolf is solo or up to 4 friends, with no bots
+- Social: View as others shows your profile the way friends see it, with 12 stat tiles. Play history no longer overlaps
+- Sandbox and League are gone
+- Cleaner menus for Hoops
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
