@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.10"   # the version people see
-BUILD = "2026.11.30.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.11"   # the version people see
+BUILD = "2026.11.30.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12977,6 +12977,21 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.11', [
+        "Hoops is 3 v 3: a third player on each team, and the bots play as a team (they share out who to guard, spread out in attack, find the open man and help when you are under pressure). In ranked from Challenger up your team-mates play at the opponents' level: no win is free",
+        'Ranked Hoops has a checkpoint at Master 1: once you reach it you cannot fall below it',
+        'Garage: tune your kart (grip, top speed, acceleration, brakes) and your Hoops player (speed, shot accuracy). Small gains, always paid for somewhere else. The top bots set themselves up too',
+        'Karting: Time trial: race a see-through copy of your own best race on each circuit. The karting menu is now four clear choices: Race bots, Time trial, With friends and Best times',
+        'Karting bots under Expert drive like real players (a natural line, earlier and softer braking, running wide instead of stamping on the brakes) with the same lap times, and the dark racing line on the track is gone',
+        'Tutorials: Karting and Hoops start with 5 short playable steps the first time (hold Skip for 5 seconds to skip). A miss slows the game down and puts you back to try again',
+        'Ranked quests: a Quests button on each ranked page with 1 quest an hour, 2 a day and 3 a week, a new mix each time. Karting and Hoops quests left the Quests tab',
+        'Watch live: an eye next to the players who are playing ranked right now lets you watch their game, smoothly',
+        'Karting rooms: the host can kick a player before the start and close the padlock so only invited friends can join',
+        "Customise: your profile, the Reward Badge you show, animations and the app's style are all in one place (Social > Customise, or the new Customise entry on the side panel). The side panel also has Ranked",
+        'Hoops: no more throwing a turnover straight in from behind the basket, and steals and blocks show over the player who made them',
+        'Trophies for every game: Karting, Hoops, both ranked ladders, Tower, Dice, Rocket, Timing, Minesweeper, Colour Pick, SFX Match, Block Blast, Horse Racing, Scratch cards and Battleships',
+        'Themes show a real preview, Race again and Play again are gone (they left you in a small window), less clutter under the games, and French fixes',
+    ]),
     ('11.10', [
         "Ranked karting is open: you race two bots on a random circuit, 3 laps, a slower one and a faster one, and climb the same ranks as Hoops. Your rating shows one decimal.",
         "Ranked karting: 3 placement games first, checkpoints at Challenger 1 and Master 1 (none between Master and Rubenite, which has no top), and leaving a race is an instant loss",
@@ -57437,16 +57452,18 @@ HELP = {
         "with your tier; Casino Legend has none.",
         "Leaving a match counts as a loss and pays nothing."]),
     "ranked": ("Ranked", [
-        "Hoops ranked: you and a bot team-mate against two bot teams. The server picks your opponents from your rank, "
-        "so you can't ask for an easy team. Every match is 2 min 30, on a random court. You never play "
-        "other players here.",
+        "Hoops ranked is 3 v 3: you and two bot team-mates against three bots. The server picks your opponents from your "
+        "rank, so you can't ask for an easy team. From Challenger up your team-mates play at the opponents' level: no win "
+        "is free. Every match is 2 min 30, on a random court. You never play other players here.",
         "Ten ranks: Rookie 1 to 3, Challenger 1 to 3, Master 1 to 3 and Rubenite, which starts at a rating of 2 000. "
         "Your rating keeps going up above that, there is no rank after Rubenite.",
-        "A win always gives +25. A loss takes 13 to 30 depending on how close the score was. Every rank has its own rating, "
-        "and the Ranks list on the Ranked page shows where you are."], [
+        "A win always gives +25. A loss takes 13 to 30 depending on how close the score was. Once you reach Master 1 you "
+        "cannot fall below it (a checkpoint). The Ranks list on the Ranked page shows where you are."], [
         "Rookie plays Street and Club, Challenger plays Regional and National, Master plays Professional and NBA (the "
         "higher your Master rank, the more often NBA) and Rubenite only plays NBA.",
-        "Leaving a ranked match, or being away from the keyboard, counts as a loss."], [
+        "Leaving a ranked match, or being away from the keyboard, counts as a loss.",
+        "Quests (1 an hour, 2 a day, 3 a week) and the Garage (your player's speed and shot accuracy) are under Play ranked. "
+        "The eye next to a player who is playing now lets you watch them live."], [
         "Ranked matches pay coins like a normal Hoops match against the same team, with the usual daily limit.",
         "The ladder shows the best ten players by rating."]),
     "kart_ranked": ("Ranked karting", [
@@ -57456,7 +57473,9 @@ HELP = {
         "Your rating is shown with one decimal. Ranks go from Rookie to Rubenite, with checkpoints at Challenger 1 and Master 1. "
         "Once you reach a checkpoint you cannot fall below it. Rubenite has no top."], [
         "You play 3 placement games first. Your rating moves a lot in them.",
-        "Leaving a race counts as a loss at once, and a race never restarts. A race you never finish counts as a loss."], [
+        "Leaving a race counts as a loss at once, and a race never restarts. A race you never finish counts as a loss.",
+        "Quests (1 an hour, 2 a day, 3 a week) and the Garage (grip, top speed, acceleration and brakes) are under Play "
+        "ranked. The eye next to a player who is racing now lets you watch them live."], [
         "The podium after each race shows your place and your rating change under your stall."]),
     "kart": ("Karting", [
         "Race 1 to 3 players and always one bot over 3 laps. The bots go from Rookie up to the World Champion (3000). Ranked karting is on the Ranked card: "
@@ -84184,8 +84203,8 @@ def build_ranked(page, lay) -> None:
     info = ranked_cached(ctx)
     if not info:
         load_ranked(ctx)
-    lay.addWidget(Label(tr("Hoops ranked: you and a bot team-mate against two bots. Win to climb, lose and you drop. "
-                           "Always 2 min 30, on a random court. Never against other players."),
+    lay.addWidget(Label(tr("3 v 3: you and two bot team-mates against three bots. Win to climb, lose and you drop. "
+                           "Checkpoint at Master 1. Always 2 min 30, never against other players."),
                         10.5, TEXT_DIM, wrap_w=page.W))
     lay.addWidget(RankCard(info, page.W))
     rk = rank_info(int(info.get("mmr") or 0))
@@ -88186,6 +88205,35 @@ for _k in ("Rookie 1", "Rookie 2", "Rookie 3", "Master 1", "Master 2", "Master 3
 for _k, _v in list(FR.items()):
     if isinstance(_v, str) and ("Maître 1" in _v or "Maître et Rubenite" in _v):
         FR[_k] = _v.replace("Maître 1", "Master 1").replace("Maître et Rubenite", "Master et Rubenite")
+
+FR.update({   # 11.11: help and page texts
+    "Hoops ranked is 3 v 3: you and two bot team-mates against three bots. The server picks your opponents from your rank, so you can't ask for an easy team. From Challenger up your team-mates play at the opponents' level: no win is free. Every match is 2 min 30, on a random court. You never play other players here.":
+    "Hoops classé se joue en 3 contre 3 : toi et deux coéquipiers bots contre trois bots. Le serveur choisit tes adversaires selon ton rang, tu ne peux pas demander une équipe facile. À partir de Challenger, tes coéquipiers jouent au niveau des adversaires : aucune victoire n’est gratuite. Chaque match dure 2 min 30, sur un terrain au hasard. Tu ne joues jamais contre d’autres joueurs ici.",
+    "A win always gives +25. A loss takes 13 to 30 depending on how close the score was. Once you reach Master 1 you cannot fall below it (a checkpoint). The Ranks list on the Ranked page shows where you are.":
+    "Une victoire donne toujours +25. Une défaite retire 13 à 30 selon l’écart. Une fois Master 1 atteint, tu ne peux plus descendre en dessous (un palier). La liste des rangs sur la page Classé montre où tu en es.",
+    "Quests (1 an hour, 2 a day, 3 a week) and the Garage (your player's speed and shot accuracy) are under Play ranked. The eye next to a player who is playing now lets you watch them live.":
+    "Les quêtes (1 par heure, 2 par jour, 3 par semaine) et le Garage (vitesse et précision au tir de ton joueur) sont sous Jouer en classé. L’œil à côté d’un joueur en train de jouer te permet de le regarder en direct.",
+    "Quests (1 an hour, 2 a day, 3 a week) and the Garage (grip, top speed, acceleration and brakes) are under Play ranked. The eye next to a player who is racing now lets you watch them live.":
+    "Les quêtes (1 par heure, 2 par jour, 3 par semaine) et le Garage (adhérence, vitesse de pointe, accélération et freins) sont sous Jouer en classé. L’œil à côté d’un joueur en course te permet de le regarder en direct.",
+    "3 v 3: you and two bot team-mates against three bots. Win to climb, lose and you drop. Checkpoint at Master 1. Always 2 min 30, never against other players.":
+    "3 contre 3 : toi et deux coéquipiers bots contre trois bots. Gagne pour monter, perds et tu descends. Palier à Master 1. Toujours 2 min 30, jamais contre d’autres joueurs.",
+})
+
+FR.update({   # 11.11: news
+    "Hoops is 3 v 3: a third player on each team, and the bots play as a team (they share out who to guard, spread out in attack, find the open man and help when you are under pressure). In ranked from Challenger up your team-mates play at the opponents' level: no win is free": 'Hoops se joue en 3 contre 3 : un troisième joueur dans chaque équipe, et les bots jouent collectif (ils se répartissent les adversaires, s’écartent en attaque, trouvent le joueur libre et aident quand tu es sous pression). En classé à partir de Challenger, tes coéquipiers jouent au niveau des adversaires : aucune victoire n’est gratuite',
+    'Ranked Hoops has a checkpoint at Master 1: once you reach it you cannot fall below it': 'Hoops classé a un palier à Master 1 : une fois atteint, tu ne peux plus descendre en dessous',
+    'Garage: tune your kart (grip, top speed, acceleration, brakes) and your Hoops player (speed, shot accuracy). Small gains, always paid for somewhere else. The top bots set themselves up too': 'Garage : règle ton kart (adhérence, vitesse de pointe, accélération, freins) et ton joueur de Hoops (vitesse, précision au tir). De petits gains, toujours payés ailleurs. Les meilleurs bots se règlent aussi',
+    'Karting: Time trial: race a see-through copy of your own best race on each circuit. The karting menu is now four clear choices: Race bots, Time trial, With friends and Best times': 'Karting : Contre-la-montre : affronte une copie transparente de ta meilleure course sur chaque circuit. Le menu du karting tient en quatre choix clairs : Contre les bots, Contre-la-montre, Entre amis et Meilleurs temps',
+    'Karting bots under Expert drive like real players (a natural line, earlier and softer braking, running wide instead of stamping on the brakes) with the same lap times, and the dark racing line on the track is gone': 'Les bots de karting sous Expert conduisent comme de vrais joueurs (une trajectoire naturelle, un freinage plus tôt et plus doux, ils élargissent au lieu de piler) avec les mêmes temps, et la trajectoire sombre sur la piste a disparu',
+    'Tutorials: Karting and Hoops start with 5 short playable steps the first time (hold Skip for 5 seconds to skip). A miss slows the game down and puts you back to try again': 'Tutoriels : Karting et Hoops commencent par 5 courtes étapes jouables la première fois (maintiens Passer 5 secondes pour sauter). Un raté ralentit le jeu et te remet en place pour réessayer',
+    'Ranked quests: a Quests button on each ranked page with 1 quest an hour, 2 a day and 3 a week, a new mix each time. Karting and Hoops quests left the Quests tab': 'Quêtes classées : un bouton Quêtes sur chaque page classée avec 1 quête par heure, 2 par jour et 3 par semaine, un nouveau mélange à chaque fois. Les quêtes Karting et Hoops ont quitté l’onglet Quêtes',
+    'Watch live: an eye next to the players who are playing ranked right now lets you watch their game, smoothly': 'Regarder en direct : un œil à côté des joueurs en classé en ce moment te permet de regarder leur partie, en douceur',
+    'Karting rooms: the host can kick a player before the start and close the padlock so only invited friends can join': 'Salons de karting : l’hôte peut exclure un joueur avant le départ et fermer le cadenas pour que seuls les amis invités puissent rejoindre',
+    "Customise: your profile, the Reward Badge you show, animations and the app's style are all in one place (Social > Customise, or the new Customise entry on the side panel). The side panel also has Ranked": 'Personnaliser : ton profil, le badge de récompense affiché, les animations et le style de l’app sont au même endroit (Social > Personnaliser, ou la nouvelle entrée Personnaliser du panneau latéral). Le panneau latéral a aussi Classé',
+    'Hoops: no more throwing a turnover straight in from behind the basket, and steals and blocks show over the player who made them': 'Hoops : fini les ballons récupérés sous le panier et renvoyés directement de derrière, et les interceptions et contres s’affichent au-dessus du joueur qui les a faits',
+    'Trophies for every game: Karting, Hoops, both ranked ladders, Tower, Dice, Rocket, Timing, Minesweeper, Colour Pick, SFX Match, Block Blast, Horse Racing, Scratch cards and Battleships': 'Des trophées pour chaque jeu : Karting, Hoops, les deux classements, Tower, Dés, Rocket, Timing, Démineur, Choix de couleur, SFX Match, Block Blast, Course de chevaux, Tickets à gratter et Bataille navale',
+    'Themes show a real preview, Race again and Play again are gone (they left you in a small window), less clutter under the games, and French fixes': 'Les thèmes montrent un vrai aperçu, Rejouer et Recourir ont disparu (ils te laissaient dans une petite fenêtre), moins de texte sous les jeux, et des corrections en français',
+})
 
 if __name__ == "__main__":
     sys.exit(main())
