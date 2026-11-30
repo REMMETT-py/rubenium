@@ -73510,8 +73510,8 @@ GARAGE_PARTS = {"kart": [("grip", "Grip"), ("top", "Top speed"), ("accel", "Acce
                 "hoops": [("speed", "Speed"), ("aim", "Shot accuracy")]}
 GARAGE_MIN, GARAGE_MAX, GARAGE_STEP = 50, 150, 5
 #                 at 150 %   at 50 %
-GARAGE_FX = {"grip": (0.06, 0.10), "top": (0.035, 0.06), "accel": (0.10, 0.20), "brake": (0.14, 0.30),
-             "speed": (0.05, 0.07), "aim": (0.10, 0.14)}
+GARAGE_FX = {"grip": (0.06, 0.10), "top": (0.035, 0.06), "accel": (0.06, 0.20), "brake": (0.06, 0.30),
+             "speed": (0.05, 0.07), "aim": (0.07, 0.10)}      # every gain is at most what any other part loses
 
 
 def garage_default(game: str) -> dict:
