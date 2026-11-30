@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.11.2"   # the version people see
-BUILD = "2026.11.30.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.11.3"   # the version people see
+BUILD = "2026.11.30.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -57435,11 +57435,13 @@ HELP = {
         "Keep the ball moving: stand still with it, or charge a pass too long, and a defender can smack it out of your "
         "hands. The longer you wait, the more likely.",
         "Dunking: close to the hoop with the ball, an E shows over your head: press E to take off. Then five keys show, "
-        "always E R E R E, each with a ring closing on it: press each key as its ring closes. All five: a "
+        "always R E R E R, each with a ring closing on it: press each key as its ring closes. All five: a "
         "monster dunk that even goes in over a defender. Four: a dunk. Fewer: you drop the ball and the other team "
         "picks it up. A defender in the air at the rim blocks anything but a monster dunk.",
         "WITHOUT THE BALL: left click steals (it works on a low dribble on your side), right click switches to your other "
-        "player, Space jumps to block, Shift slides in a defensive stance."], [
+        "player, Space jumps to block, Shift slides in a defensive stance with your hands up.",
+        "After a steal or a turnover, pass to a team-mate before you shoot (or wait 3 seconds): a PASS countdown shows over "
+        "the ball."], [
         "Passing beats pressing: a bot team-mate who is open will usually score. Lobs go over defenders, bounce passes "
         "under jumping ones.",
         "Pump fake a defender who flies at you, then drive past while they are in the air.",
@@ -57463,7 +57465,7 @@ HELP = {
         "Rookie plays Street and Club, Challenger plays Regional and National, Master plays Professional and NBA (the "
         "higher your Master rank, the more often NBA) and Rubenite only plays NBA.",
         "Leaving a ranked match, or being away from the keyboard, counts as a loss.",
-        "Quests (1 an hour, 2 a day, 3 a week) and the Garage (your player's speed and shot accuracy) are under Play ranked. "
+        "Quests (1 an hour, 2 a day, 3 a week) and Performance (your player's speed and shot accuracy) are under Play ranked. "
         "The eye next to a player who is playing now lets you watch them live."], [
         "Ranked matches pay coins like a normal Hoops match against the same team, with the usual daily limit.",
         "The ladder shows the best ten players by rating."]),
@@ -57483,8 +57485,9 @@ HELP = {
         "you race two bots and climb the ranks. The leaderboards and fastest times are the other competition. Up, left, down, right: "
         "W A S D (Z Q S D in French) or the arrows.",
         "Shift boosts while the bar lasts. It refills slowly once you have not boosted for 2 seconds, so save it for the long straights.",
-        "Space is the handbrake: tap it while turning to start a drift, keep steering through the corner, straighten up for a mini "
-        "turbo (blue after a short drift, orange after a long one). Holding it turns very sharply but brakes hard.",
+        "Drift: hold Space while turning into a corner. The kart arcs round under control (it never spins): steer into the "
+        "corner to turn tighter, away to go wider. Let go of Space for a mini turbo (blue after a short drift, orange after a "
+        "long one). Hitting a wall ends the drift with no turbo.",
         "Walls and other karts cost health by how hard you hit them: grazing costs nothing, a full-speed crash wrecks the kart. "
         "A wrecked kart is back on the track 2 seconds later with full health. Hold R for 2 seconds to be put back a little "
         "behind (if you are stuck). After a respawn your kart flashes: others drive through you for a moment.",
@@ -63346,6 +63349,9 @@ def _make_class():
             base = S(RAIL_W) + col_width() + 2 * S(PAD) + 2 * S(GLOW)
             side = wa.width() if getattr(self.ctx, "kart_wide", False) \
                 else 2 * S(WIDE_SIDE)                                   # 9.3.2: a race (or a match) takes it all
+            if getattr(self.ctx, "kart_wide", False):             # 11.11.3: a race or a match: the whole screen width,
+                room = max(0, wa.width() - base - S(12))           # however small the screen or big the app size
+                return int(room * tw.level) // 2 * 2
             room = max(0, min(side, wa.width() - base - S(40)))
             return 0 if room < 2 * S(150) else int(room * tw.level) // 2 * 2
 
@@ -63381,8 +63387,12 @@ def _make_class():
             cw, g = col_width(), S(GLOW)
             w = S(RAIL_W) + cw + 2 * S(PAD) + self._wide_extra(wa)
             h = int(min(wa.height() - S(18), S(HEAD_H + BOTTOM) + S(1000)))
+            tw = getattr(self, "wide", None)
+            if getattr(self.ctx, "kart_wide", False) and tw is not None and tw.level > 0:
+                full = wa.height() - 2 * g - S(8)                  # 11.11.3: and the whole height, centred
+                h = int(h + (max(h, full) - h) * tw.level)
             x = wa.center().x() - w // 2
-            y = wa.top() + S(6)
+            y = wa.top() + S(6) if h < wa.height() - 2 * g - S(10) else wa.top() + (wa.height() - h) // 2
             banner = QRect(x, y, w, h)
             self.setGeometry(banner.adjusted(-g, -g, g, g))
             self._max_l = QRectF(g, g, w, h)
@@ -63571,8 +63581,7 @@ def _make_class():
             cover = self.body.cover
             mode = ("offmode" if ctx.cfg["offline_mode"] and ctx.online.logged_in() else
                     "locked" if ctx.econ.live.get("locked") and not ctx.econ.admin else
-                    "lockdown" if ctx.econ.lockdown_cover() else
-                    "offline" if ctx.online.logged_in() and ctx.online.offline else "")
+                    "lockdown" if ctx.econ.lockdown_cover() else "")      # 11.11.3: no cover for a dropped connection
             on = bool(mode) and self.expanded and self.phase == "shown"
             if on and mode != cover.mode:
                 cover.set_mode(mode, ctx.install_update if mode == "update" else
@@ -64129,6 +64138,32 @@ def fly_up(ctx, main, then) -> None:
         fx.paint_ball(p, pos, d * s)
     fx.add(0.72, paint, done=lambda: _arrived(ctx, fx, QPointF(geo.width() / 2, 0), then))
     spark_burst(fx, start, ui.accent, n=18, reach=70, dur=0.5)
+
+
+def bounce_up(ctx, main, then) -> None:
+    """11.11.3: the ONLINE press in offline mode: the R starts its flight up, stops half way and drops back down."""
+    screen = QGuiApplication.screenAt(main.ball.center) or QGuiApplication.primaryScreen()
+    fx = FxOverlay(ctx, screen)
+    ctx._fx = fx
+    start = fx.local(main.ball.center)
+    peak = QPointF(start.x() + (screen.geometry().width() / 2 - start.x()) * 0.25, start.y() * 0.5)
+    d = BD()
+    main.ball.hide()
+    sfx.play("on")
+
+    def paint(p: QPainter, k: float, _now: float) -> None:
+        if k < 0.45:                                  # up, slowing down
+            e = 1 - (1 - k / 0.45) ** 2
+        else:                                         # and back down, with a small bounce at the end
+            u = (k - 0.45) / 0.55
+            e = 1 - u * u if u < 0.8 else 0.06 * math.sin((u - 0.8) / 0.2 * math.pi)
+        pos = QPointF(start.x() + (peak.x() - start.x()) * e, start.y() + (peak.y() - start.y()) * e)
+        fx.paint_ball(p, pos, d)
+
+    def end() -> None:
+        sfx.play("off")
+        then()
+    fx.add(1.0, paint, done=end)
 
 
 def _arrived(ctx, fx, at, then) -> None:
@@ -70772,6 +70807,7 @@ class App(QObject):
         self.online_mode = False
         self._online_win = None
         self.online.changed.connect(lambda: self.window.sync_lock())     # offline mode: cover the online tabs
+        self.online.changed.connect(self._net_watch)                     # 11.11.3: a lost connection leaves online
         pass
         self.notifier = Notifier(self)              # pop-ups and a quiet beep for what happens online
         try:
@@ -71796,6 +71832,29 @@ class App(QObject):
         from PyQt6.QtWidgets import QWidget
         return any(getattr(w, "busy", False) is True for w in page.findChildren(QWidget))
 
+    def _net_watch(self) -> None:
+        """11.11.3: the connection dropped (not offline mode): no flickering cover any more. After 8 seconds still
+        without it, you are taken out of online, but never in the middle of a game, a race or a match (that waits)."""
+        off = self.online.logged_in() and self.online.offline and not self.cfg["offline_mode"]
+        if not off:
+            self._net_off_at = None
+            return
+        if getattr(self, "_net_off_at", None) is None:
+            self._net_off_at = time.monotonic()
+            QTimer.singleShot(8000, self._net_kick)
+
+    def _net_kick(self) -> None:
+        if getattr(self, "_net_off_at", None) is None or not self.online.offline or self.cfg["offline_mode"]:
+            return
+        busy = (getattr(self, "kart_wide", False) or HoopsLink._cur is not None or getattr(self, "kart_link", None) is not None
+                or getattr(self, "tut_link", None) is not None or self._game_running() or jackpot_holds(self))
+        if busy:
+            QTimer.singleShot(5000, self._net_kick)
+            return
+        if self.online_mode:
+            self.toast(tr("Connection lost: you left online. Rubenium reconnects by itself."), "warn")
+            self.leave_online(ask=False)
+
     def set_offline_mode(self, on: bool) -> bool:
         """Offline mode: Rubenium makes no internet request. It cannot be used to dodge anything: it can only be
         switched on between games, cases and trades, at most once a minute, and the time spent offline earns
@@ -72361,6 +72420,8 @@ class App(QObject):
             return
         if not self.online.logged_in():
             return self.toast(tr("Log in first"), "warn")
+        if self.cfg["offline_mode"] or self.online.offline:   # 11.11.3: up, then straight back down, and to Settings
+            return self._online_refused("offmode" if self.cfg["offline_mode"] else "offline")
         if self.econ.lockdown_cover() or (self.econ.live.get("locked") and not self.econ.admin):
             sfx.play("off")                                # 9.1: in a lockdown the ONLINE button does nothing
             return self.toast(tr("Online is paused for a moment by the Rubenium team. Nothing you own is lost."), "warn")
@@ -72446,9 +72507,10 @@ class App(QObject):
         else:
             fly()
 
-    def _online_refused(self) -> None:
+    def _online_refused(self, why: str = "update") -> None:
         """5.15: online needs the latest version. The ball goes up into the black hole as usual, and a moment later
-        it drops back down like nothing happened, with a message (and the update starts)."""
+        it drops back down like nothing happened, with a message (and the update starts). 11.11.3: the same, half
+        way up, in offline mode or without internet: then Settings opens, where online can be switched back on."""
         if getattr(self, "_online_busy", False):
             return
         main = self.main_window
@@ -72462,6 +72524,16 @@ class App(QObject):
                     main.show_ball()
                 except Exception:  # noqa: BLE001
                     main.ball.show()
+                if why != "update":
+                    self.toast(tr("You are in offline mode: switch it off in Settings to go online") if why == "offmode"
+                               else tr("No internet connection: check it, then try again"), "warn")
+                    try:
+                        if not main.expanded:
+                            main.expand()
+                        main.goto("settings")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
                 self.toast(tr("Please update to the latest version to play online: updating now…"), "warn")
                 self.install_update()
             try:
@@ -72472,7 +72544,25 @@ class App(QObject):
 
         def up() -> None:
             try:
-                fly_up(self, main, lambda: QTimer.singleShot(1500, back))
+                if why == "update":
+                    fly_up(self, main, lambda: QTimer.singleShot(1500, back))
+                else:                                      # half way up, then back down
+                    def landed2() -> None:
+                        self._online_busy = False
+                        try:
+                            main.ball.set_center(main.ball.center)
+                            main.show_ball()
+                        except Exception:  # noqa: BLE001
+                            main.ball.show()
+                        self.toast(tr("You are in offline mode: switch it off in Settings to go online") if why == "offmode"
+                                   else tr("No internet connection: check it, then try again"), "warn")
+                        try:
+                            if not main.expanded:
+                                main.expand()
+                            main.goto("settings")
+                        except Exception:  # noqa: BLE001
+                            pass
+                    bounce_up(self, main, landed2)
             except Exception:  # noqa: BLE001
                 log.exception("fly up failed")
                 self._online_busy = False
@@ -72749,6 +72839,7 @@ BOOST_DRAIN, BOOST_FILL, BOOST_WAIT = 32.0, 8.5, 2.0
 WALL_SAFE, WALL_DMG = 130.0, 0.38   # speed into a wall below this does no damage; damage per unit above it
 BUMP_SAFE, BUMP_DMG = 190.0, 0.20
 DRIFT_L1, DRIFT_L2 = 0.65, 1.45     # s of drifting for a blue / orange mini turbo
+DRIFT_P1, DRIFT_P2 = 0.5, 1.1       # 11.11.3: the same for a player drift (hold Space): sooner, easier
 TURBO_T = (0.0, 0.9, 1.6)          # 9.3.2: was 0.55 / 1.05 s
 SLIP_DIST, SLIP_T = 200.0, 0.5      # slipstream: this close behind someone for this long
 KMH = 0.18                          # display: units/s to km/h
@@ -73050,7 +73141,7 @@ class Kart:
                  "slip_t", "slip", "done", "finish_t", "lap_t0", "laps", "blowups", "hits", "wall_hits", "top",
                  "smoke", "throttle", "reverse", "wrong", "checks", "best_lap", "max_check", "drift_turbos", "boost_used",
                  "boost_waste", "clean_t", "on_line", "line_n", "ev", "start_pen", "start_bonus", "stuck_t", "reset_t", "resets", "off", "pw", "gp",
-                 "wc", "tm", "am", "bm", "ch")
+                 "wc", "tm", "am", "bm", "ch", "ddir")
 
     def __init__(self, seat, x, y, h):
         self.seat = seat
@@ -73076,6 +73167,7 @@ class Kart:
         self.turbo_lvl = 0
         self.drift_t = 0.0
         self.drifting = False
+        self.ddir = 0                    # 11.11.3: a player drift: -1 left, 1 right, 0 none
         self.hb = self.braking = self.boosting = self.reverse = False
         self.throttle = 0.0
         self.slip_t = 0.0
@@ -73127,10 +73219,11 @@ class Kart:
 
 
 class KartInput:
-    __slots__ = ("up", "down", "left", "right", "boost", "hb", "reset")
+    __slots__ = ("up", "down", "left", "right", "boost", "hb", "reset", "drift")
 
-    def __init__(self, up=0.0, down=0.0, left=0.0, right=0.0, boost=False, hb=False, reset=False):
+    def __init__(self, up=0.0, down=0.0, left=0.0, right=0.0, boost=False, hb=False, reset=False, drift=False):
         self.up, self.down, self.left, self.right, self.boost, self.hb, self.reset = up, down, left, right, boost, hb, reset
+        self.drift = drift          # 11.11.3: the players' drift (hold Space); the bots still use the handbrake
 
 
 def kart_step(k, inp, track, dt, t, race_on, opts):
@@ -73156,10 +73249,11 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
     vf = k.vx * cos_h + k.vy * sin_h
     vl = -k.vx * sin_h + k.vy * cos_h
     if not race_on:                  # 9.3.2: over the line it just rolls on (and fades out); never a reverse crawl
-        inp = KartInput() if k.done else KartInput(down=1.0 if vf > 15 else 0.0, hb=inp.hb, left=inp.left, right=inp.right)
+        inp = KartInput() if k.done else KartInput(down=1.0 if vf > 15 else 0.0, hb=inp.hb, left=inp.left, right=inp.right,
+                                                   drift=inp.drift)
     if k.start_pen > 0:                      # pressed too early: the wheels spin for a moment
         k.start_pen -= dt
-        inp = KartInput(left=inp.left, right=inp.right, hb=inp.hb)
+        inp = KartInput(left=inp.left, right=inp.right, hb=inp.hb, drift=inp.drift)
     # steering: eased in so a keyboard tap is gentle
     want = clamp(inp.right - inp.left, -1.0, 1.0)
     rate = 12.0 if abs(want) > abs(k.steer) else 18.0      # 9.3.2: quicker in and back (was 7.5 / 11)
@@ -73221,10 +73315,13 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
     # turning
     s = abs(vf)
     yaw_max = YAW_LO + (YAW_HI - YAW_LO) * min(1.0, s / V_MAX)
-    if k.hb or k.drifting:
+    if (k.hb or k.drifting) and not k.ddir:
         yaw_max *= YAW_HB
     turn_ok = min(1.0, s / 70.0)                          # no spinning on the spot
     target_w = k.steer * yaw_max * turn_ok * (1 if vf >= 0 else -1)
+    if k.ddir:                                            # 11.11.3: a player drift: always turning into the corner,
+        arc = clamp(0.85 + 0.65 * k.steer * k.ddir, 0.2, 1.5)      # steering only makes it tighter or wider
+        target_w = k.ddir * arc * yaw_max * 1.08 * turn_ok
     k.w += (target_w - k.w) * min(1.0, dt * (16.0 if not k.hb else 10.0))   # 9.3.2: the nose answers at once
     k.h = wrap_pi(k.h + k.w * dt)
     cos_h, sin_h = math.cos(k.h), math.sin(k.h)
@@ -73246,7 +73343,27 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
     k.vy = vf * sin_h + vl * cos_h
     # drift: sliding sideways with the handbrake or right after it, at speed
     slide = abs(vl) > 38 and abs(vf) > 140
-    if k.hb and abs(vf) > 140 and abs(k.steer) > 0.3:
+    if k.ddir or (inp.drift and not k.hb and abs(vf) > 150 and abs(k.steer) > 0.25):
+        # 11.11.3: the players' drift: hold Space while turning, the kart arcs round the corner under control (it
+        # never spins), let go of Space for the mini turbo. Slowing right down cancels it with no turbo.
+        if not k.ddir:
+            k.ddir = 1 if k.steer > 0 else -1
+            k.drifting, k.drift_t = True, 0.0
+        elif not inp.drift or abs(vf) < 110:
+            lvl = 2 if k.drift_t >= DRIFT_P2 else (1 if k.drift_t >= DRIFT_P1 else 0)
+            if lvl and race_on and abs(vf) >= 110:
+                k.turbo = TURBO_T[lvl] * (WC_TURBO if k.wc else 1.0)
+                k.turbo_lvl = lvl
+                k.drift_turbos += 1
+                k.ev.append(("turbo", lvl))
+            k.ddir = 0
+            k.drifting = False
+        if k.ddir:
+            k.drift_t += dt
+            k.turbo_lvl = 2 if k.drift_t >= DRIFT_P2 else (1 if k.drift_t >= DRIFT_P1 else 0)
+        else:
+            k.drift_t = 0.0
+    elif k.hb and abs(vf) > 140 and abs(k.steer) > 0.3:
         k.drifting = True
     elif not k.hb and (abs(k.steer) < 0.15 or (not slide and k.drift_t > 0.4 and abs(k.steer) < 0.5)):
         if k.drifting and race_on:
@@ -73257,20 +73374,24 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
                 k.drift_turbos += 1
                 k.ev.append(("turbo", lvl))
         k.drifting = False
-    if abs(vf) < 110:
-        k.drifting = False
-    if k.drifting:
-        k.drift_t += dt
-        k.turbo_lvl = 2 if k.drift_t >= DRIFT_L2 else (1 if k.drift_t >= DRIFT_L1 else 0)
-    else:
-        k.drift_t = 0.0
+    if not k.ddir:
+        if abs(vf) < 110:
+            k.drifting = False
+        if k.drifting:
+            k.drift_t += dt
+            k.turbo_lvl = 2 if k.drift_t >= DRIFT_L2 else (1 if k.drift_t >= DRIFT_L1 else 0)
+        else:
+            k.drift_t = 0.0
     k.smoke = 1.0 if (k.hb and s > 30) or (abs(vl) > 70) or k.start_pen > 0 else max(0.0, k.smoke - dt * 4)
     k.x += k.vx * dt
     k.y += k.vy * dt
     sp = math.hypot(k.vx, k.vy)
     if sp > k.top:
         k.top = sp
+    n_ev = len(k.ev)
     walls(k, track, t, opts.get("damage", True))
+    if k.ddir and any(e[0] == "wall" and e[1] > 60 for e in k.ev[n_ev:]):
+        k.ddir, k.drifting, k.drift_t = 0, False, 0.0     # 11.11.3: a wall hit ends the drift, no turbo
     # where it is on the circuit
     i, lat, _a = track.locate(k.x, k.y, k.idx)
     k.idx = i
@@ -73342,6 +73463,7 @@ def respawn(k, track, reset=False):
     k.ghost = KART_GHOST
     k.drifting = False
     k.drift_t = 0.0
+    k.ddir = 0
     k.turbo = 0.0
     k.idx = i
     k.ev.append(("respawn", reset))
@@ -73512,7 +73634,8 @@ GARAGE_PARTS = {"kart": [("grip", "Grip"), ("top", "Top speed"), ("accel", "Acce
 GARAGE_MIN, GARAGE_MAX, GARAGE_STEP = 50, 150, 5
 #                 at 150 %   at 50 %
 GARAGE_FX = {"grip": (0.06, 0.10), "top": (0.035, 0.06), "accel": (0.06, 0.20), "brake": (0.06, 0.30),
-             "speed": (0.05, 0.07), "aim": (0.07, 0.10)}      # every gain is at most what any other part loses
+             "speed": (0.09, 0.11), "aim": (0.16, 0.18)}      # every gain is at most what any other part loses
+# 11.11.3: Hoops performance counts for more (speed up to +9 %, the green up to +16 %); karting stays as measured
 
 
 def garage_default(game: str) -> dict:
@@ -74832,7 +74955,7 @@ class KartView(QWidget):
         down = 1.0 if (k & {Qt.Key.Key_S, Qt.Key.Key_Down}) else 0.0
         left = 1.0 if (k & {Qt.Key.Key_A, Qt.Key.Key_Q, Qt.Key.Key_Left}) else 0.0
         right = 1.0 if (k & {Qt.Key.Key_D, Qt.Key.Key_Right}) else 0.0
-        return KartInput(up, down, left, right, Qt.Key.Key_Shift in k, Qt.Key.Key_Space in k, Qt.Key.Key_R in k)
+        return KartInput(up, down, left, right, Qt.Key.Key_Shift in k, False, Qt.Key.Key_R in k, Qt.Key.Key_Space in k)
 
     def keyPressEvent(self, e) -> None:
         if e.isAutoRepeat():
@@ -74923,6 +75046,8 @@ class KartView(QWidget):
         """9.5: 45 s without touching anything once the race is on: disqualified. The kart blows up for good and the
         camera follows the others to the end."""
         k = self.kart
+        if getattr(self, "watch_only", False):                     # 11.11.3: a watcher is never disqualified
+            return
         if self.keys or self.race.t < 0 or k.done or self.dq:
             self.last_input = now if (self.keys or self.race.t < 0) else self.last_input
             return
@@ -75316,7 +75441,7 @@ class KartView(QWidget):
         # bottom left: keys
         keys = kart_keys()
         hint = (f"{keys['up']} {keys['left']} {keys['down']} {keys['right']}  " + tr("drive") + "   ·   Shift  " + tr("boost")
-                + "   ·   " + tr("Space") + "  " + tr("handbrake / drift") + "   ·   " + tr("hold R") + "  " + tr("respawn"))
+                + "   ·   " + tr("hold Space") + "  " + tr("drift") + "   ·   " + tr("hold R") + "  " + tr("respawn"))
         p.setFont(font(11, QFont.Weight.DemiBold))
         fw = p.fontMetrics().horizontalAdvance(hint) + S(24)
         r = QRectF(pad, h - pad - S(30), fw, S(30))
@@ -75374,7 +75499,7 @@ class KartView(QWidget):
                 p.setPen(col)
                 p.drawText(sr, int(Qt.AlignmentFlag.AlignCenter), f"{d:+.2f}")
         self._feed_paint(p, w)
-        if not self.dq and not mine.done and t > 0:
+        if not self.dq and not mine.done and t > 0 and not getattr(self, "watch_only", False):
             idle = time.monotonic() - self.last_input
             if idle >= self.AFK_WARN:
                 self._banner(p, w, h * 0.55, tr("Are you there? Disqualified in {n}", n=max(0, int(math.ceil(self.AFK_KICK - idle)))),
@@ -77132,7 +77257,7 @@ GUIDES = {
     "kart": (lambda: tr("How to play Karting"), _guide_kart, [
         ("drive", lambda: tr("Drive"), lambda: tr("Throttle and steer. Stay on the tarmac: grass slows you down.")),
         ("brake", lambda: tr("Brake"), lambda: tr("Brake before the corner, not in it. Hold it to reverse.")),
-        ("drift", lambda: tr("Drift for a mini turbo"), lambda: tr("Tap Space in a corner and keep steering. Let go for the turbo.")),
+        ("drift", lambda: tr("Drift for a mini turbo"), lambda: tr("Hold Space while turning into a corner. Let go for the turbo.")),
         ("boost", lambda: tr("Boost"), lambda: tr("Hold Shift on the straights. It refills on its own.")),
         ("slip", lambda: tr("Slipstream"), lambda: tr("Stay right behind a kart: more top speed, then pass it.")),
         ("reset", lambda: tr("Stuck?"), lambda: tr("Hold R for 2 seconds to get back on the track.")),
@@ -78057,6 +78182,7 @@ SHOT_CANCEL = 0.65                     # 10.0.1: a shot can be called off until 
 SMACK = {"Street": 0.6, "Club": 0.75, "Regional": 0.9, "National": 1.0, "Professional": 1.2, "NBA": 1.4}   # 10.0.1: how often a swipe knocks a held ball loose
 SHOT_CLOCK = 14.0
 COUNT_START, COUNT_AFTER = 5.0, 2.0
+PASS_FIRST_T = 3.0                     # 11.11.3: after a steal or a turnover: pass, or wait this long, before a shot
 # 9.6: the dunk. Close to the hoop with the ball, E takes off; then three keys show one after the other, each with a
 # ring closing on it: press each key as its ring closes. 3 of 3: a monster dunk (it even goes in over a defender),
 # 2 of 3: a dunk, fewer: blown off the rim. A defender in the air at the rim blocks anything but a monster dunk.
@@ -78329,6 +78455,8 @@ class HoopsGame:
                 garage_apply_hoops(q, GARAGE_NOW.get("hoops"))
             elif not q.human and q.level in ("Professional", "NBA"):
                 garage_apply_hoops(q, HOOPS_BOT_SETUP[[x.i for x in self.team(q.team)].index(q.i) % len(HOOPS_BOT_SETUP)])
+            elif not q.human:                    # 11.11.3: every bot (your team-mates too) picks its own performance
+                garage_apply_hoops(q, HOOPS_BOT_PICKS[random.Random(hash((q.i, q.num, q.level))).randrange(len(HOOPS_BOT_PICKS))])
         if "legs" in self.cheats and self.players:
             self.players[0].spd_m *= 1.12
         self.reset_positions()
@@ -78942,6 +79070,8 @@ class HoopsGame:
             p.arms_up = max(p.arms_up, 0.6) if not has else p.arms_up
         elif p.act != "shoot":
             p.arms_up = max(0.0, p.arms_up - dt * 2.5)
+        if not has and inp.shift and p.act in ("free", "steal"):
+            p.arms_up = 1.0                               # 11.11.3: guarding with Shift: the hands are up all the time
         if p.stun > 0:
             want_v *= 0.45
         if not p.ctrl:
@@ -79071,6 +79201,10 @@ class HoopsGame:
                 lmb_down = True
         if a == "dribble":
             p.drib_at = self.t
+        if (p.key_now == "E" or (lmb_down and inp.shift)) and self.shot_locked(p):
+            if p.ctrl:                                    # 11.11.3: after a steal, pass before you shoot
+                self.ev("pass_first", p=p.i, left=round(self.lock_until - self.t, 1))
+            return 0.0
         if p.key_now == "E" and a in ("hold", "dribble") and p.h <= 0 and self.can_dunk(p):
             self._dunk_start(p)                           # 9.6
             return 0.0
@@ -79142,7 +79276,7 @@ class HoopsGame:
         ux, uz = norm(p.x - hx, p.z - HOOP_Z)
         if not (ux or uz):
             ux, uz = (-1.0 if hx > 0 else 1.0), 0.0
-        seq = "ERERE"[:len(DUNK_BEATS)]                                   # 11.3: always E R E R E
+        seq = "RERER"[:len(DUNK_BEATS)]                                   # 11.11.3: always R E R E R
         p.dk = {"seq": seq, "hits": [None] * len(DUNK_BEATS), "x0": p.x, "z0": p.z,
                 "sx": hx + ux * 0.55, "sz": HOOP_Z + uz * 0.55, "ux": ux, "uz": uz}
         p.act, p.act_t = "dunk", 0.0
@@ -79380,6 +79514,8 @@ class HoopsGame:
         old = self.poss
         if old != p.team:
             self.poss_t = self.t                     # 11.11: when the ball last changed team
+            if self.phase == "play" and not reb:     # 11.11.3: a steal or a turnover: pass first (or wait 3 s)
+                self.lock_team, self.lock_until = p.team, self.t + PASS_FIRST_T
         if old != p.team or reb:
             self.poss_id += 1
         if reb:
@@ -79488,7 +79624,13 @@ class HoopsGame:
         r_lob, _f = self.pass_risk(p, "lob", max(0.3, charge), aim)
         return "lob" if r_lob < r_chest - 0.15 else "chest"
 
+    def shot_locked(self, p) -> bool:
+        """11.11.3: right after a steal or a turnover the team must pass (or wait 3 seconds) before shooting."""
+        return getattr(self, "lock_team", None) == p.team and self.t < getattr(self, "lock_until", 0.0)
+
     def _pass(self, p, kind, charge, aim):
+        if getattr(self, "lock_team", None) == p.team:
+            self.lock_team = None                    # 11.11.3: a pass clears the pass-first rule
         if p.ctrl and kind not in ("chest", "lob"):
             kind = "chest"
         risk, f = self.pass_risk(p, kind, charge, aim)
@@ -80174,7 +80316,8 @@ class HoopsBot:
             ux, uz = norm(p.x - s[0], p.z - s[1])
             closing = s[2] * ux + s[3] * uz
         # 9.6: close to the rim: the better bots go up for the dunk (more often with nobody in the way)
-        if p.act in ("hold", "dribble") and g.can_dunk(p) and hyp(hx - p.x, HOOP_Z - p.z) <= DUNK_R - 0.2:
+        locked = g.shot_locked(p)                    # 11.11.3: after a steal: pass first
+        if not locked and not getattr(p, "no_dunk", False) and p.act in ("hold", "dribble") and g.can_dunk(p) and hyp(hx - p.x, HOOP_Z - p.z) <= DUNK_R - 0.2:
             want = DUNK_WANT.get(p.level, 0.5) * (1.0 if near_d > 1.4 else 0.6)
             if rng.random() < want:
                 inp.key, inp.kid = "E", inp.kid + 1
@@ -80186,8 +80329,10 @@ class HoopsBot:
             want_shot = True                          # an open three
         if clock < 2.2 and pct > 0.05:
             want_shot = True
-        if own_half:
+        if own_half or locked:
             want_shot = False
+        if locked and mate is not None and risk < 0.6:
+            return self._pass(kind, risk)
         # pump fake when a defender is flying at you
         if want_shot and closing > 3.0 and near_d < 2.4 and rng.random() < k["fake"] * 2 and g.t - self.fake_used > 2.5:
             self.fake_used = g.t
@@ -82033,6 +82178,11 @@ class HoopsView(QWidget):
                         pass
             elif kind == "swipe":
                 self.audio.play("swipe", 0.4)
+            elif kind == "pass_first":                       # 11.11.3
+                if g.players[d["p"]].team == me_team:
+                    self._msg(tr("Steal: pass to a team-mate first ({n} s)", n=max(1, int(math.ceil(d.get("left") or 1)))),
+                              "#FFC94A", 1.0)
+                    self.audio.play("tick")
             elif kind == "own_half":                         # 9.5
                 if g.players[d["p"]].team == me_team:
                     self._msg(tr("Cross the half-way line to shoot"), "#FFC94A", 1.2)
@@ -82475,7 +82625,7 @@ class HoopsView(QWidget):
 
     def _afk_warn(self, p: QPainter) -> None:
         g = self.g
-        if self.dq or g.phase in ("over", "intro"):
+        if self.dq or g.phase in ("over", "intro") or getattr(self, "spec", False):     # 11.11.3: never for a watcher
             return
         idle = self.T - self.last_input
         if idle < self.AFK_WARN:
@@ -82825,24 +82975,31 @@ class HoopsView(QWidget):
             pl = g.players[i]
             top = cam.pt(d[0], d[1], d[2] + 2.25)
             s = cam.scale(d[1])
-            if i == me_i:
-                # 9.5: a YOU tag above the chevron, so you never lose yourself
-                p.setFont(font(9.5, QFont.Weight.Black, 1.5))
-                yt = top.y() - S(36) + math.sin(self.T * 4) * S(2)
-                yr = QRectF(top.x() - S(20), yt, S(40), S(17))
+            if g.ball.owner == i and g.phase == "play" and g.shot_locked(pl):
+                # 11.11.3: after a steal: "PASS" and the seconds left, over the ball carrier
+                left = max(1, int(math.ceil(g.lock_until - g.t)))
+                p.setFont(font(10, QFont.Weight.Black, 1.2))
+                txt = tr("PASS") + f"  {left}"
+                tw = p.fontMetrics().horizontalAdvance(txt) + S(16)
+                r = QRectF(top.x() - tw / 2, top.y() - S(64), tw, S(19))
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(HOOPS_TEAM[0]["main"]))
-                p.drawRoundedRect(yr, S(8), S(8))
-                p.setPen(QColor("#FFFFFF"))
-                you = getattr(self, "you_label", None) or tr("YOU")         # 11.11: a watcher sees the player's name
-                if you != tr("YOU"):
-                    p.setFont(font(9.5, QFont.Weight.Black))
-                    yw = max(S(40), p.fontMetrics().horizontalAdvance(you) + S(14))
-                    yr = QRectF(top.x() - yw / 2, yt, yw, S(17))
-                    p.setBrush(QColor(HOOPS_TEAM[0]["main"]))
-                    p.setPen(Qt.PenStyle.NoPen)
-                    p.drawRoundedRect(yr, S(8), S(8))
-                    p.setPen(QColor("#FFFFFF"))
+                p.setBrush(QColor(255, 201, 74, 235))
+                p.drawRoundedRect(r, S(9), S(9))
+                p.setPen(QColor("#1A1200"))
+                p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), txt)
+            if i == me_i and getattr(self, "spec", False):
+                pass                                    # 11.11.3: a watcher is not told which player it is
+            elif i == me_i:
+                # 9.5: a YOU tag above the chevron, so you never lose yourself. 11.11.3: bigger, in gold
+                p.setFont(font(12, QFont.Weight.Black, 1.5))
+                yt = top.y() - S(42) + math.sin(self.T * 4) * S(2)
+                you = tr("YOU")
+                yw = p.fontMetrics().horizontalAdvance(you) + S(22)
+                yr = QRectF(top.x() - yw / 2, yt, yw, S(23))
+                p.setPen(QPen(QColor("#FFFFFF"), S(2)))
+                p.setBrush(QColor("#FFC94A"))
+                p.drawRoundedRect(yr, S(11), S(11))
+                p.setPen(QColor("#1A1200"))
                 p.drawText(yr, int(Qt.AlignmentFlag.AlignCenter), you)
                 # a chevron in my colour
                 a = S(7) + s * 0.05
@@ -82854,7 +83011,7 @@ class HoopsView(QWidget):
                 p.setPen(QPen(QColor(0, 0, 0, 140), S(5), cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawPath(path)
-                p.setPen(QPen(QColor(HOOPS_TEAM[0]["light"]), S(3), cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
+                p.setPen(QPen(QColor("#FFC94A"), S(3), cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
                 p.drawPath(path)
             elif pl.team == 0:
                 # my team-mate: their number; a pass badge when I have the ball
@@ -83244,7 +83401,7 @@ class HoopsView(QWidget):
                 elif me.act == "shoot":
                     tips = [(tr("Let go of left"), tr("in the green")), (tr("Right"), tr("call it off"))]
                 elif me.act == "dunk":
-                    tips = [("E", tr("each time a ring closes"))]
+                    tips = [("R / E", tr("the key in each ring, as it closes"))]
                 else:
                     tips = [(tr("Space") + " + " + mv, tr("dribble")), (tr("Left"), tr("shoot")), (tr("Right"), tr("pass")),
                             ("F", tr("fake"))]
@@ -83255,27 +83412,34 @@ class HoopsView(QWidget):
             else:
                 tips = [(mv, tr("move")), (tr("Shift"), tr("defend")), (tr("Left"), tr("steal")), (tr("Space"), tr("jump")),
                         (tr("Right"), tr("switch player"))]
-            if getattr(g, "free", False):
+            if getattr(g, "free", False) and not hasattr(self, "t_steps"):
                 tips = tips + [("Tab", tr("back to the start"))]
-            x = S(14)
-            y = self.height() - S(34)
+            # 11.11.3: bigger and easier to read: one dark bar, white key caps, bold labels
+            fk, ft = font(12, QFont.Weight.Black), font(12, QFont.Weight.Bold)
+            parts = []
             for k, t in tips:
-                p.setFont(font(10, QFont.Weight.Black))
-                kw = p.fontMetrics().horizontalAdvance(k) + S(12)
-                p.setFont(font(10, QFont.Weight.DemiBold))
-                tw = p.fontMetrics().horizontalAdvance(t) + S(8)
+                p.setFont(fk)
+                kw = p.fontMetrics().horizontalAdvance(k) + S(16)
+                p.setFont(ft)
+                parts.append((k, t, kw, p.fontMetrics().horizontalAdvance(t) + S(6)))
+            total = sum(kw + tw + S(22) for _k, _t, kw, tw in parts) - S(22) + S(24)
+            x = S(14)
+            y = self.height() - S(46)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(6, 8, 14, 215))
+            p.drawRoundedRect(QRectF(x, y - S(7), total, S(38)), S(12), S(12))
+            x += S(12)
+            for k, t, kw, tw in parts:
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(8, 10, 18, 190))
-                p.drawRoundedRect(QRectF(x - S(4), y - S(3), kw + tw + S(8), S(24)), S(8), S(8))
-                p.setBrush(QColor(255, 255, 255, 230))
-                p.drawRoundedRect(QRectF(x, y, kw, S(18)), S(5), S(5))
-                p.setFont(font(10, QFont.Weight.Black))
+                p.setBrush(QColor(255, 255, 255, 240))
+                p.drawRoundedRect(QRectF(x, y, kw, S(24)), S(6), S(6))
+                p.setFont(fk)
                 p.setPen(QColor("#0B0F18"))
-                p.drawText(QRectF(x, y, kw, S(18)), int(Qt.AlignmentFlag.AlignCenter), k)
-                p.setFont(font(10, QFont.Weight.DemiBold))
+                p.drawText(QRectF(x, y, kw, S(24)), int(Qt.AlignmentFlag.AlignCenter), k)
+                p.setFont(ft)
                 p.setPen(QColor("#FFFFFF"))
-                p.drawText(QRectF(x + kw + S(4), y, tw, S(18)), int(Qt.AlignmentFlag.AlignVCenter), t)
-                x += kw + tw + S(16)
+                p.drawText(QRectF(x + kw + S(6), y, tw, S(24)), int(Qt.AlignmentFlag.AlignVCenter), t)
+                x += kw + tw + S(22)
 
     def _messages(self, p: QPainter) -> None:
         w, h = self.width(), self.height()
@@ -83621,6 +83785,21 @@ HOOPS_RANK_TEAMS = ["Street", "Street or Club", "Club", "Regional", "Regional or
 
 
 PLACEMENT_GAMES = 3
+
+
+def ranked_send(ctx, fn: str, args: dict, done, once: bool = False, tries: int = 0) -> None:
+    """11.11.3: a game's result. If the connection dropped, it is kept and sent again every 5 seconds (for up to 3
+    minutes) until the server has it, so a match played through a drop still counts as played."""
+    def back(ok: bool, d) -> None:
+        if not ok and getattr(ctx.online, "offline", False) and tries < 36:
+            if tries == 0:
+                ctx.toast(tr("Connection lost: your result is sent as soon as you are back online"), "warn")
+            QTimer.singleShot(5000, lambda: ranked_send(ctx, fn, args, done, once, tries + 1))
+            return
+        if ok and tries:
+            ctx.toast(tr("Back online: your result was sent"))
+        done(ok, d)
+    ctx.econ.call(fn, args, back, once=once)
 
 
 def placing(info) -> bool:
@@ -84956,7 +85135,7 @@ class KartRankedLink(KartLink):
                 except RuntimeError:
                     pass
             load_kart_ranked(self.ctx)
-        self.ctx.econ.call("rb_kart_ranked_finish", args, done)
+        ranked_send(self.ctx, "rb_kart_ranked_finish", args, done)
 
     def leave(self) -> None:
         """Leaving a ranked race: an instant loss (the server adds the leave penalty). The race never restarts."""
@@ -85624,8 +85803,8 @@ class HoopsLink(QObject):
                     self.results.set_paid(tr(str(d)))
             except RuntimeError:
                 pass
-        self.ctx.econ.call("rb_hoops_finish", {"gid": self.gid, "me_pts": int(res["score"][0]), "opp_pts": int(res["score"][1]),
-                                               "ot": bool(res.get("ot")), "stats": stats}, paid, once=True)
+        ranked_send(self.ctx, "rb_hoops_finish", {"gid": self.gid, "me_pts": int(res["score"][0]), "opp_pts": int(res["score"][1]),
+                                                  "ot": bool(res.get("ot")), "stats": stats}, paid, once=True)
 
     # what the window and the overlay ask
     def racing(self) -> bool:
@@ -86269,6 +86448,8 @@ KART_BOT_SETUP = {0: {"grip": 110, "top": 150, "accel": 90, "brake": 50},
 KART_BOT_SETUP_FROM = 1500
 # Hoops bots from Professional up: shooters take accuracy, the others speed (they set their player by their role)
 HOOPS_BOT_SETUP = ({"speed": 85, "aim": 115}, {"speed": 115, "aim": 85}, {"speed": 100, "aim": 100})
+HOOPS_BOT_PICKS = ({"speed": 100, "aim": 100}, {"speed": 120, "aim": 80}, {"speed": 80, "aim": 120},
+                   {"speed": 110, "aim": 90}, {"speed": 90, "aim": 110})       # 11.11.3: what the other bots pick
 
 
 def garage_get(ctx, game: str) -> dict:
@@ -86313,10 +86494,11 @@ def garage_sync(ctx) -> None:
 
 
 def garage_fx_text(part: str, v: int) -> str:
-    d = (garage_mult(part, v) - 1.0) * 100
-    if abs(d) < 0.05:
-        return tr("standard")
-    return f"{d:+.1f} %".replace(".", "," if lang() == "fr" else ".")
+    m = garage_mult(part, v)
+    if abs(m - 1.0) < 0.0005:
+        return "×1.00  ·  " + tr("standard")
+    txt = f"×{m:.2f}  ({(m - 1) * 100:+.1f} %)"         # 11.11.3: the multiplier, e.g. ×1.09
+    return txt.replace(".", "," if lang() == "fr" else ".")
 
 
 GARAGE_COL = {"grip": "#35E0A1", "top": "#FF5A6E", "accel": "#F5C04A", "brake": "#4FC3FF",
@@ -86589,7 +86771,8 @@ def build_garage(page, lay) -> None:
         page.open_sub(back_to)
     back.clicked.connect(go_back)
     top.addWidget(back)
-    top.addWidget(Label(tr("Garage") + "  ·  " + (tr("Karting") if game == "kart" else tr("Hoops")), 16, bold=True), 1)
+    top.addWidget(Label(tr("Garage") + "  ·  " + tr("Karting") if game == "kart" else tr("Performance") + "  ·  " + tr("Hoops"),
+                        16, bold=True), 1)
     lay.addLayout(top)
     lay.addWidget(Label(tr("Click a glowing part, then move its bar. Taking from one part frees points for another: "
                            "every part starts at 100 %, goes from 50 % to 150 %, and the small gains always cost a little "
@@ -86645,7 +86828,8 @@ def build_garage(page, lay) -> None:
     lay.addLayout(btns)
     refresh_pool()
     lay.addWidget(Label(tr("The bots from Expert up set up their karts too, for each circuit.") if game == "kart" else
-                        tr("Professional and NBA bots set up their players too, by their role."), 10, TEXT_FAINT, wrap_w=page.W))
+                        tr("Only your own player changes. Your team-mates and the other team pick their own performance."),
+                        10, TEXT_FAINT, wrap_w=page.W))
 
 
 GARAGE_HINT = {
@@ -86662,7 +86846,7 @@ def garage_button(ctx, page, game: str, back: str) -> "Button":
     """A small Garage button for the karting and Hoops pages."""
     s = garage_get(ctx, game)
     tuned = s != garage_default(game)
-    b = Button(tr("Garage") + ("  ·  " + tr("tuned") if tuned else ""), "ghost", 40, icon="cog")
+    b = Button(tr("Garage" if game == "kart" else "Performance") + ("  ·  " + tr("tuned") if tuned else ""), "ghost", 40, icon="cog")
 
     def go() -> None:
         ctx.garage_game, ctx.garage_back = game, back
@@ -87127,6 +87311,8 @@ class TutorOverlay:
         title, how, keys = self.t_steps[min(self.t_i, n - 1)]
         # progress dots, top centre
         top = getattr(self, "t_top", S(30))
+        if getattr(self, "t_low", False):                   # 11.11.3: at the bottom, clear of the lights and countdown
+            top = h - S(122)
         for k in range(n):
             c = QPointF(w / 2 + (k - (n - 1) / 2) * S(26), top)
             p.setPen(QPen(alpha("#FFFFFF", 0.6), S(1.5)))
@@ -87207,8 +87393,9 @@ KART_TUT_STEPS = [
                           "and your wheels spin.", "W on GO"),
     ("Boost", "On a straight, hold Shift to boost. The bar under your speed shows what is left; it refills by itself. "
               "Use a full bar on this straight.", "Shift"),
-    ("Drift for a mini turbo", "Going into the corner, tap Space and keep steering: the kart slides. Hold the slide "
-                               "until the sparks turn blue or orange, then let go for a mini turbo.", "Space + steer"),
+    ("Drift for a mini turbo", "Going into the corner, steer and HOLD Space: the kart drifts round the corner and "
+                               "never spins out. Steer into the corner to turn tighter, away to go wider. When the "
+                               "sparks turn blue (or orange), let go of Space for a mini turbo.", "Hold Space + steer"),
     ("Brake before the corner", "A tight corner is coming at full speed. Brake with S BEFORE it, not in it, then go "
                                 "back on the throttle. Get through without touching the wall.", "S, then W"),
 ]
@@ -87223,7 +87410,8 @@ class KartTutorView(TutorOverlay, KartView):
         KartView.__init__(self, tr0, 3, [{"seat": 0, "slot": tr0.best_slot, "name": tr("You")}], 0,
                           opts={"collide": True, "boost": True, "damage": False})
         self.tut_init(KART_TUT_STEPS)
-        self.t_top = S(182)                  # under the start lights
+        self.t_top = S(182)
+        self.t_low = True                    # 11.11.3: the step line sits at the bottom (the countdown is in the middle)
         self.sim_t = 0.0
         self.race.t = 0.0
         self.last_count = 0
@@ -87252,7 +87440,7 @@ class KartTutorView(TutorOverlay, KartView):
         k.dead = k.ghost = 0.0
         k.boost = 100.0
         k.boost_idle = 99.0
-        k.drifting, k.drift_t, k.turbo = False, 0.0, 0.0
+        k.drifting, k.drift_t, k.turbo, k.ddir = False, 0.0, 0.0, 0
         k.ev.clear()
         k.checks = j * 4 // t.n
         k.lap = 0
@@ -87363,7 +87551,7 @@ class KartTutorView(TutorOverlay, KartView):
             if self.t_phase_t > 9:
                 return self.tut_fail("Hold Shift on the straight")
         if i == 3 and self.t_phase_t > 9:
-            return self.tut_fail("Tap Space in the corner and keep steering, then let go")
+            return self.tut_fail("Steer into the corner, hold Space until the sparks are blue, then let go")
         if i in (0, 4) and self.t_phase_t > 30:
             return self.tut_fail("Keep going: follow the road")
 
@@ -87496,16 +87684,17 @@ class TutorLink(QObject):
 
 
 HOOPS_TUT_STEPS = [
-    ("Dribble", "Hold Space and move with W A S D to dribble. Without Space you can only pivot. Dribble the ball into "
-                "the glowing ring.", "Space + W A S D"),
+    ("Dribble", "Hold Space and move with W A S D to dribble. Without Space you can only pivot. Dribble through the 3 "
+                "glowing rings in order: follow the arrow.", "Space + W A S D"),
     ("Pass", "Point the mouse at a team-mate, hold the left button to charge the pass and let go. The dashed line turns "
              "red when a defender could catch it.", "Mouse + left click"),
     ("Shoot", "Hold Shift to aim at the hoop, then hold the left button: the meter fills. Let go when it is in the "
               "green. Make the basket.", "Shift + left click"),
-    ("Defend", "He is coming at you. Hold Shift to guard him, click when the ball is low on your side to steal it, or "
-               "press Space as he shoots to block it.", "Shift · click · Space"),
-    ("Dunk", "Dribble right up to the rim and press E to take off for a dunk. Hit the letters as they come up for a "
-             "bigger one.", "Space to the rim, then E"),
+    ("Defend", "He walks the ball up and stops to shoot. Stay in front of him with Shift (your hands go up). When he "
+               "jumps to shoot, press Space to jump and block it. Or click when the ball is low on your side to steal.",
+     "Shift · Space · click"),
+    ("Dunk", "Dribble all the way to the rim and press E to take off. Then press the key in each ring as it closes: "
+             "R E R E R. It is slowed down here so you can learn it.", "Space to the rim · E · R E R E R"),
 ]
 
 
@@ -87519,6 +87708,7 @@ class HoopsTutorView(TutorOverlay, HoopsView):
         self.tut_init(HOOPS_TUT_STEPS)
         self.t_top = S(100)                  # under the scoreboard
         self.ring = None
+        self.rings = []                      # 11.11.3: the dribble step: three rings in order
         self.tut_setup(0)
 
     def _give(self, i: int) -> None:
@@ -87542,15 +87732,16 @@ class HoopsTutorView(TutorOverlay, HoopsView):
         g.events.clear()
         g.ctrl[0] = 0
         g.poss_t = -9.0
+        g.lock_team = None
         spots = {0: (hx - 9.0, HOOP_Z + 2.5), 1: (hx - 4.5, HOOP_Z + 4.2), 2: (hx - 4.5, HOOP_Z - 4.2)}
         if i == 1:
             spots = {0: (hx - 8.5, HOOP_Z), 1: (hx - 4.2, HOOP_Z + 4.4), 2: (hx - 4.2, HOOP_Z - 4.4)}
         elif i == 2:
             spots = {0: (hx - 4.4, HOOP_Z + 0.6), 1: (hx - 8.0, HOOP_Z + 5.0), 2: (hx - 8.0, HOOP_Z - 5.0)}
         elif i == 3:
-            spots = {0: (-hx + 5.2, HOOP_Z), 1: (hx - 2.0, HOOP_Z + 6.0), 2: (hx - 2.0, HOOP_Z - 6.0)}
-        elif i == 4:
-            spots = {0: (hx - 3.6, HOOP_Z + 0.4), 1: (hx - 8.0, HOOP_Z + 5.0), 2: (hx - 8.0, HOOP_Z - 5.0)}
+            spots = {0: (-hx + 7.0, HOOP_Z + 4.5), 1: (hx - 2.0, HOOP_Z + 6.0), 2: (hx - 2.0, HOOP_Z - 6.0)}
+        elif i == 4:                                   # 11.11.3: further out: dribble in first
+            spots = {0: (hx - 8.5, HOOP_Z + 0.4), 1: (hx - 9.5, HOOP_Z + 5.5), 2: (hx - 9.5, HOOP_Z - 5.5)}
         for p in g.players:
             p.vx = p.vz = p.h = p.vh = 0.0
             p.stun = p.steal_cd = p.jump_cd = 0.0
@@ -87570,15 +87761,21 @@ class HoopsTutorView(TutorOverlay, HoopsView):
                 else:
                     p.x, p.z = -hx + 9.5, HOOP_Z + 0.5
                     p.fx, p.fz = -1.0, 0.0
-                    if p.i not in g.bots:
-                        g.bots[p.i] = HoopsBot(g, p)
+                    p.level = "Street"                 # 11.11.3: scripted: he waits, walks the ball up slowly,
+                    p.spd_m = 0.5                      # stops and takes a jump shot (never a dunk)
+                    p.no_dunk = True
         for q in list(g.bots):
             if g.players[q].gone or q == 0:
                 g.bots.pop(q, None)
         for p in g.players:
             if p.team == 0 and p.i != 0 and not p.gone and p.i not in g.bots:
                 g.bots[p.i] = HoopsBot(g, p)
-        self.ring = (hx - 3.6, HOOP_Z - 2.2) if i == 0 else None
+        g.locked = {3: "enemy"} if i == 3 else {}
+        g.bots.pop(3, None)
+        self._en_t, self._en_shot = 0.0, -1.0
+        self.rings = [(hx - 6.0, HOOP_Z - 3.0), (hx - 3.0, HOOP_Z + 2.4), (hx - 1.8, HOOP_Z - 1.6)] if i == 0 else []
+        self.ring = self.rings[0] if self.rings else None
+        self._def_rel = None
         self._give(3 if i == 3 else 0)
         self._passed = False
         self.replay = None
@@ -87611,7 +87808,8 @@ class HoopsTutorView(TutorOverlay, HoopsView):
                 self._passed = True
             if i == 1 and kind == "catch" and self._passed and d.get("p") in (1, 2):
                 return self.tut_pass()
-            if i in (1, 0) and kind in ("intercept", "loose", "violation"):
+            if i in (0, 1, 2, 4) and kind in ("intercept", "loose", "violation", "smack", "steal", "out") \
+                    and not (i == 2 and kind == "loose"):
                 return self.tut_fail("You lost the ball")
             if i == 2 and kind == "shot" and d.get("p") == 0 and not d.get("made"):
                 return self.tut_fail("Let go when the meter is in the green")
@@ -87620,17 +87818,58 @@ class HoopsTutorView(TutorOverlay, HoopsView):
             if i == 3 and kind in ("steal", "intercept", "block") and d.get("p") == 0:
                 return self.tut_pass()
             if i == 3 and kind == "score":
-                return self.tut_fail("He scored: guard him with Shift and swipe when the ball is low")
+                return self.tut_fail("He scored: stay in front with Shift, and jump with Space as he shoots")
+            if i == 3 and kind == "shot_start" and d.get("p") == 3:
+                sh = g.players[3]                     # how close you were when he went up
+                self._def_rel = hyp(me.x - sh.x, me.z - sh.z)
+            if i == 3 and kind == "shot" and d.get("p") == 3 and not d.get("made"):
+                if (self._def_rel or 99) < 2.2:
+                    return self.tut_pass()            # you were on him: your defence made him miss
+                return self.tut_fail("He missed by himself: get in front of him this time")
             if i == 4 and kind == "dunk" and d.get("p") == 0:
                 return self.tut_pass()
             if i == 4 and (kind == "dunk_miss" or (kind == "shot" and d.get("p") == 0)):
                 return self.tut_fail("Get right to the rim and press E")
+        if i != 3 and g.ball.mode == "held" and g.ball.owner >= 0 and g.players[g.ball.owner].team == 1:
+            return self.tut_fail("They took the ball")
+        if i == 3 and g.ball.mode == "held" and g.ball.owner >= 0 and g.players[g.ball.owner].team == 0:
+            return self.tut_pass()                    # you got the ball off him
         if i == 0 and g.ball.owner == 0 and self.ring and hyp(me.x - self.ring[0], me.z - self.ring[1]) < 0.9:
-            return self.tut_pass()
+            self.rings.pop(0)                         # 11.11.3: three rings, in order
+            if not self.rings:
+                self.ring = None
+                return self.tut_pass()
+            self.ring = self.rings[0]
+            try:
+                self.audio.play("tick")
+            except Exception:  # noqa: BLE001
+                pass
         if i == 0 and g.ball.owner not in (0, -1) and g.ball.mode == "held":
             return self.tut_fail("Keep the ball: dribble it yourself")
         if self.t_phase_t > (30 if i == 3 else 22):
             return self.tut_fail("Take your time, then try again")
+
+    def _enemy(self, dt) -> "HoopsInput":
+        """11.11.3: the step 4 attacker: 2.5 s still, then he walks the ball up to 5 m from the hoop and goes up for a
+        jump shot (released on the green). Easy to read, easy to block."""
+        g = self.g
+        e = g.players[3]
+        inp = HoopsInput()
+        self._en_t += dt
+        if g.ball.owner != 3 or self._en_t < 2.5:
+            return inp
+        hx = hoop_of(1)
+        tx, tz = hx + (5.0 if hx < 0 else -5.0), HOOP_Z
+        d = hyp(tx - e.x, tz - e.z)
+        if self._en_shot < 0 and d > 0.4 and self._en_t < 7.0:
+            inp.space = True
+            inp.mx, inp.mz = (tx - e.x) / d, (tz - e.z) / d
+            return inp
+        if self._en_shot < 0:
+            self._en_shot = self._en_t
+        inp.shift = True
+        inp.lmb = (self._en_t - self._en_shot) < SHOT_C * SHOT_T + 0.35   # the meter, then let go in the green
+        return inp
 
     def _flow(self, dt) -> None:
         pass                                         # no replays, no kick-offs: the tutorial runs the court
@@ -87648,12 +87887,15 @@ class HoopsTutorView(TutorOverlay, HoopsView):
             self.tut_frame(dt)
             scale = self.tut_scale()
             g = self.g
-            if scale > 0:
+            if self.t_i == 4 and g.players[0].act == "dunk" and self.t_phase == "try":
+                scale *= 0.6                               # 11.11.3: the dunk is slowed down while you learn it
                 self._acc += dt * scale
                 inp = {-1: self._inp()} if (self._has_keys() and self.t_phase == "try") else {-1: HoopsInput()}
                 n = 0
                 while self._acc >= HOOPS_DT and n < 12:
                     self._acc -= HOOPS_DT
+                    if self.t_i == 3:
+                        inp["enemy"] = self._enemy(HOOPS_DT) if self.t_phase == "try" else HoopsInput()
                     self._prev = g.snap()
                     if g.phase == "score":                 # a basket: hold the court still (the step decides)
                         g.phase_t += HOOPS_DT
@@ -87702,6 +87944,31 @@ class HoopsTutorView(TutorOverlay, HoopsView):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(245, 192, 74, int(160 + 90 * pulse)), S(4)))
             p.drawEllipse(c, s * 0.9, s * 0.9 * 0.35)
+            for k_, (rx, rz) in enumerate(self.rings[1:]):                 # 11.11.3: the next rings, dim
+                cc = self.cam.pt(rx, rz, 0.02)
+                ss = self.cam.scale(rz)
+                p.setPen(QPen(QColor(245, 192, 74, 140), S(2.5), Qt.PenStyle.DashLine))
+                p.drawEllipse(cc, ss * 0.9, ss * 0.9 * 0.35)
+            me = self.g.players[0]                                          # an arrow from you to the ring
+            a0 = self.cam.pt(me.x, me.z, 0.02)
+            dx, dy = c.x() - a0.x(), c.y() - a0.y()
+            L = math.hypot(dx, dy)
+            if L > S(70):
+                ux, uy = dx / L, dy / L
+                st = QPointF(a0.x() + ux * S(34), a0.y() + uy * S(34))
+                en = QPointF(c.x() - ux * S(26), c.y() - uy * S(26))
+                pen = QPen(QColor(245, 192, 74, int(170 + 70 * pulse)), S(5), cap=Qt.PenCapStyle.RoundCap)
+                p.setPen(pen)
+                p.drawLine(st, en)
+                head = QPainterPath()
+                head.moveTo(en.x() + ux * S(14), en.y() + uy * S(14))
+                head.lineTo(en.x() - uy * S(10), en.y() + ux * S(10))
+                head.lineTo(en.x() + uy * S(10), en.y() - ux * S(10))
+                head.closeSubpath()
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(245, 192, 74, 235))
+                p.drawPath(head)
+                p.setBrush(Qt.BrushStyle.NoBrush)
         self.tut_paint(p)
 
 
@@ -88245,6 +88512,9 @@ FR.update({   # 11.11: news
     'Trophies for every game: Karting, Hoops, both ranked ladders, Tower, Dice, Rocket, Timing, Minesweeper, Colour Pick, SFX Match, Block Blast, Horse Racing, Scratch cards and Battleships': 'Des trophées pour chaque jeu : Karting, Hoops, les deux classements, Tower, Dés, Rocket, Timing, Démineur, Choix de couleur, SFX Match, Block Blast, Course de chevaux, Tickets à gratter et Bataille navale',
     'Themes show a real preview, Race again and Play again are gone (they left you in a small window), less clutter under the games, and French fixes': 'Les thèmes montrent un vrai aperçu, Rejouer et Recourir ont disparu (ils te laissaient dans une petite fenêtre), moins de texte sous les jeux, et des corrections en français',
 })
+
+FR.update({'Back online: your result was sent': 'De retour en ligne : ton résultat a été envoyé', 'Connection lost: you left online. Rubenium reconnects by itself.': 'Connexion perdue : tu as quitté le mode en ligne. Rubenium se reconnecte tout seul.', 'Connection lost: your result is sent as soon as you are back online': 'Connexion perdue : ton résultat sera envoyé dès que tu seras de retour en ligne', 'Hold Space while turning into a corner. Let go for the turbo.': 'Maintiens Espace en tournant dans un virage. Lâche pour le turbo.', 'No internet connection: check it, then try again': 'Pas de connexion internet : vérifie-la, puis réessaie', 'Only your own player changes. Your team-mates and the other team pick their own performance.': 'Seul ton joueur change. Tes coéquipiers et l’autre équipe choisissent leur propre performance.', 'PASS': 'PASSE', 'Performance': 'Performance', 'Steal: pass to a team-mate first ({n} s)': 'Interception : passe d’abord à un coéquipier ({n} s)', 'You are in offline mode: switch it off in Settings to go online': 'Tu es en mode hors ligne : désactive-le dans Paramètres pour aller en ligne', 'hold Space': 'maintiens Espace', 'drift': 'drift', 'the key in each ring, as it closes': 'la touche de chaque cercle, quand il se referme', 'R / E': 'R / E', 'They took the ball': 'Ils t’ont pris le ballon', 'He scored: stay in front with Shift, and jump with Space as he shoots': 'Il a marqué : reste devant lui avec Maj, et saute avec Espace quand il tire', 'He missed by himself: get in front of him this time': 'Il a raté tout seul : mets-toi devant lui cette fois', 'Steer into the corner, hold Space until the sparks are blue, then let go': 'Tourne dans le virage, maintiens Espace jusqu’aux étincelles bleues, puis lâche', 'Hold Space + steer': 'Maintiens Espace + tourne', 'Going into the corner, steer and HOLD Space: the kart drifts round the corner and never spins out. Steer into the corner to turn tighter, away to go wider. When the sparks turn blue (or orange), let go of Space for a mini turbo.': 'En entrant dans le virage, tourne et MAINTIENS Espace : le kart drifte dans le virage sans jamais partir en tête-à-queue. Tourne vers l’intérieur pour serrer, vers l’extérieur pour élargir. Quand les étincelles deviennent bleues (ou orange), lâche Espace pour un mini turbo.', 'Hold Space and move with W A S D to dribble. Without Space you can only pivot. Dribble through the 3 glowing rings in order: follow the arrow.': 'Maintiens Espace et bouge avec W A S D pour dribbler. Sans Espace, tu peux seulement pivoter. Dribble à travers les 3 cercles lumineux dans l’ordre : suis la flèche.', 'He walks the ball up and stops to shoot. Stay in front of him with Shift (your hands go up). When he jumps to shoot, press Space to jump and block it. Or click when the ball is low on your side to steal.': 'Il remonte le ballon et s’arrête pour tirer. Reste devant lui avec Maj (tes mains se lèvent). Quand il saute pour tirer, appuie sur Espace pour sauter et contrer. Ou clique quand le ballon est bas de ton côté pour l’intercepter.', 'Shift · Space · click': 'Maj · Espace · clic', 'Dribble all the way to the rim and press E to take off. Then press the key in each ring as it closes: R E R E R. It is slowed down here so you can learn it.': 'Dribble jusqu’au cercle et appuie sur E pour décoller. Puis appuie sur la touche de chaque cercle quand il se referme : R E R E R. C’est ralenti ici pour que tu apprennes.', 'Space to the rim · E · R E R E R': 'Espace jusqu’au cercle · E · R E R E R', 'Drift: hold Space while turning into a corner. The kart arcs round under control (it never spins): steer into the corner to turn tighter, away to go wider. Let go of Space for a mini turbo (blue after a short drift, orange after a long one). Hitting a wall ends the drift with no turbo.': 'Drift : maintiens Espace en tournant dans un virage. Le kart enroule le virage sous contrôle (jamais de tête-à-queue) : tourne vers l’intérieur pour serrer, vers l’extérieur pour élargir. Lâche Espace pour un mini turbo (bleu après un court drift, orange après un long). Toucher un mur arrête le drift, sans turbo.', 'After a steal or a turnover, pass to a team-mate before you shoot (or wait 3 seconds): a PASS countdown shows over the ball.': 'Après une interception ou une perte de balle, passe à un coéquipier avant de tirer (ou attends 3 secondes) : un compte à rebours PASSE s’affiche au-dessus du ballon.'})   # 11.11.3
+
 
 if __name__ == "__main__":
     sys.exit(main())

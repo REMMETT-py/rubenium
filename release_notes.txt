@@ -1,3 +1,17 @@
+Rubenium 11.11.3
+
+- Karting: a new drift. Hold Space while turning: the kart drifts round the corner under control and never spins out. Steer into the corner to tighten, away to go wider, and let go for the mini turbo (it comes sooner). Hitting a wall ends the drift
+- Karting tutorial: the step text no longer covers the start countdown
+- Hoops tutorial: dribble through 3 rings with an arrow to follow, the dunk is slowed down while you learn it and starts further out, the defence step is easier to read (he walks up and takes a jump shot), and losing the ball fails the step straight away
+- Hoops: dunks are R E R E R, your hands stay up while you hold Shift on defence, and the bottom controls are bigger and easier to read
+- Hoops: after a steal or a turnover the team must pass first (or wait 3 seconds) before shooting: no more instant shots from under the basket
+- Hoops: a bigger gold YOU marker shows which player you are
+- Hoops Garage is now Performance: it makes a real difference (shown as x1.09 and so on), only changes your own player, and every bot picks its own
+- Karting and Hoops fill the whole screen, centred, on any screen or app size
+- Spectating: no more 'Are you there?' warning or kick, and the watched player is not marked
+- Losing the connection: no more flickering YOU ARE OFFLINE cover. After a few seconds you are taken out of online, but never in the middle of a game; a ranked result is sent once you are back
+- Pressing ONLINE in offline mode: the R jumps up, drops back down and Settings opens
+
 Rubenium 11.11.2
 
 - Ranked quests: Back and Claim work again (the page kept reloading itself, which stopped clicks)
