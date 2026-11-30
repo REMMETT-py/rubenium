@@ -1,56 +1,11 @@
-Rubenium 11.12.1
+Rubenium 11.13
 
-- Fixed: a tutorial could start while a ranked game was running, freezing the game window. Nothing else can start now while a game or a tutorial is open
-- Coinflip is a small tile with the Duels in Play, and bots no longer open Coinflip games of their own (you can still call a bot into yours)
-- R-Extraction: a first look at the next game, coming this week (in the casino, above Jackpot and Horse Racing)
+- R-Extraction is open (in the casino, above Jackpot and Horse Racing). Climb one long mountain in 5 biomes, from the Plains to the Blizzard Summit, loot, and get out alive: extract and you keep everything, die and you lose it all
+- Pick where to drop on the whole map: each biome shows its danger, a golden ? opens a preview, and your loadout gets a verdict (good idea, risky or bad idea)
+- The plane flies up the mountain: watch the other raiders jump, then you jump over your zone
+- Cold decides how high you can go: wear insulation, find a cabin, light a fire (firewood or 30 R$, 30 seconds of warmth), drink tea. Water soaks you and makes it worse. Nights are colder, blizzards worst
+- Bots have to notice you first: a ? fills above them, faster in the open, slower in bushes, crops, buildings and at night
+- Walk into a building and the outside fades away (and you can't see who is out there); walk out and it fades back
+- Fishing, campfires, cover everywhere, a day and night cycle, fog, rain and snowstorms, fog of war on the map
+- R-Dollars: buy weapons, armour, health, shields, warmers and 21 one-raid tokens. The bank turns coins into R-Dollars and back (with a fee and a daily limit)
 
-Rubenium 11.12
-
-- Ranked Hoops is 2 v 2 (you and a bot team-mate) from Rookie up to Challenger 1, then 3 v 3 up to Rubenite. Placement games are 2 v 2
-- Hoops bots play as a team: in 3 v 3 one player always stays out on the perimeter and the job rotates, only one defender helps on the ball, and your team-mates give you room instead of running into you
-- Rank shield: a new rank comes with a blue shield. You can lose 2 games before you drop back down
-- Rank up and rank down: your old badge cracks and shatters, then the new one lands
-- Ranked pages: every player in Playing now and Top players has their rank badge next to their name
-- Karting garage: each part counts for more now (up to +10 %), shown as x1.06 and so on
-
-Rubenium 11.11.4
-
-- Hoops tutorial: you can move again (in 11.11.3 the players stayed frozen)
-
-Rubenium 11.11.3
-
-- Karting: a new drift. Hold Space while turning: the kart drifts round the corner under control and never spins out. Steer into the corner to tighten, away to go wider, and let go for the mini turbo (it comes sooner). Hitting a wall ends the drift
-- Karting tutorial: the step text no longer covers the start countdown
-- Hoops tutorial: dribble through 3 rings with an arrow to follow, the dunk is slowed down while you learn it and starts further out, the defence step is easier to read (he walks up and takes a jump shot), and losing the ball fails the step straight away
-- Hoops: dunks are R E R E R, your hands stay up while you hold Shift on defence, and the bottom controls are bigger and easier to read
-- Hoops: after a steal or a turnover the team must pass first (or wait 3 seconds) before shooting: no more instant shots from under the basket
-- Hoops: a bigger gold YOU marker shows which player you are
-- Hoops Garage is now Performance: it makes a real difference (shown as x1.09 and so on), only changes your own player, and every bot picks its own
-- Karting and Hoops fill the whole screen, centred, on any screen or app size
-- Spectating: no more 'Are you there?' warning or kick, and the watched player is not marked
-- Losing the connection: no more flickering YOU ARE OFFLINE cover. After a few seconds you are taken out of online, but never in the middle of a game; a ranked result is sent once you are back
-- Pressing ONLINE in offline mode: the R jumps up, drops back down and Settings opens
-
-Rubenium 11.11.2
-
-- Ranked quests: Back and Claim work again (the page kept reloading itself, which stopped clicks)
-- The ranked tiles are only in the side menu now (Ranked), not in the Play page
-- Animations can be bought in the Shop again
-- A new player sees UNRANKED until their Hoops rank has loaded, instead of a rank that is not theirs
-- Gold crown cases no longer show a button that lists all 1400 rewards
-
-- Hoops is 3 v 3: a third player on each team, and the bots play as a team (they share out who to guard, spread out in attack, find the open man and help when you are under pressure). In ranked from Challenger up your team-mates play at the opponents' level: no win is free
-- Ranked Hoops has a checkpoint at Master 1: once you reach it you cannot fall below it
-- Garage: tune your kart (grip, top speed, acceleration, brakes) and your Hoops player (speed, shot accuracy). Small gains, always paid for somewhere else. The top bots set themselves up too
-- Karting: Time trial: race a see-through copy of your own best race on each circuit. The karting menu is now four clear choices: Race bots, Time trial, With friends and Best times
-- Karting bots under Expert drive like real players (a natural line, earlier and softer braking, running wide instead of stamping on the brakes) with the same lap times, and the dark racing line on the track is gone
-- Tutorials: Karting and Hoops start with 5 short playable steps the first time (hold Skip for 5 seconds to skip). A miss slows the game down and puts you back to try again
-- Ranked quests: a Quests button on each ranked page with 1 quest an hour, 2 a day and 3 a week, a new mix each time. Karting and Hoops quests left the Quests tab
-- Watch live: an eye next to the players who are playing ranked right now lets you watch their game, smoothly
-- Karting rooms: the host can kick a player before the start and close the padlock so only invited friends can join
-- Customise: your profile, the Reward Badge you show, animations and the app's style are all in one place (Social > Customise, or the new Customise entry on the side panel). The side panel also has Ranked
-- Hoops: no more throwing a turnover straight in from behind the basket, and steals and blocks show over the player who made them
-- Trophies for every game: Karting, Hoops, both ranked ladders, Tower, Dice, Rocket, Timing, Minesweeper, Colour Pick, SFX Match, Block Blast, Horse Racing, Scratch cards and Battleships
-- Themes show a real preview, Race again and Play again are gone (they left you in a small window), less clutter under the games, and French fixes
-
-Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
