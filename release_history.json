@@ -1,4 +1,8 @@
 {
+ "2026.11.30.12": {
+  "name": "2026.11.30.12 - Rubenium 11.15.2",
+  "body": "Rubenium 11.15.2\n\n- R-Extraction: Esc opens a pause menu (language, QWERTY/AZERTY, and sound sliders for master, weapons, footsteps, you and ambience) instead of leaving. ZQSD and the arrows now move you\n- R-Extraction: 3 ammo-only and 3 meds-only bag slots, and utilities (max 3): tokens, maps and clocks\n- R-Extraction: little or no armour now takes more damage; the altitude bar no longer covers the zone panel\n- R-Extraction: the starter case gives a bow with arrows, you cannot drop lighter than it, and the Hunter's Bow is cheaper, weaker and common\n- R-Extraction: Ruben-only admin switches in practice raids (godmode, fly, noclip), saved nowhere\n- Every purchase, sale and bank move now asks you to confirm first\n"
+ },
  "2026.11.30.11": {
   "name": "2026.11.30.11 - Rubenium 11.15.1",
   "body": "Rubenium 11.15.1\n\n- Fixed: the App style page (and Friends) no longer breaks with 'could not open'\n- Fixed: the top players' details in Ranked no longer overlap\n- R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong\n- Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General\n- Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read\n- R-Extraction: coins taken out per day is now 50 000\n"

@@ -49,8 +49,9 @@ begin
             raise exception 'rb_ext_starter';   -- three starter cases a day
         end if;
         loadout := jsonb_build_object('body', null, 'head', 'cap', 'cloak', null, 'feet', 'sneakers', 'starter', true,
-            'hot', jsonb_build_array(jsonb_build_array('knife', 1), jsonb_build_array('basic_kit', 1), jsonb_build_array('bandage', 2)),
-            'inv', jsonb_build_array(jsonb_build_array('warmers', 1)), 'pocket', null);
+            'hot', jsonb_build_array(jsonb_build_array('bow', 1, 1, '[]'::jsonb), jsonb_build_array('knife', 1), jsonb_build_array('basic_kit', 1)),
+            'inv', jsonb_build_array(jsonb_build_array('warmers', 1), null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                                     jsonb_build_array('arrows', 24), null, null, jsonb_build_array('bandage', 2), null, null), 'pocket', null);
         tokens := '[]'::jsonb;
         insert into public.rb_ext_runs (owner, seed, biome, loadout, tokens)
             values (w.owner, floor(random() * 2000000000)::bigint, 0, loadout, '[]'::jsonb) returning * into r;
@@ -98,7 +99,7 @@ begin
         if not found or it.kind = 'token' or cnt is null or cnt <= 0 or cnt > it.stack then raise exception 'rb_bad_choice'; end if;
         need := jsonb_set(need, array[k], to_jsonb(coalesce((need ->> k)::int, 0) + cnt));
     end if;
-    if jsonb_array_length(coalesce(tokens, '[]'::jsonb)) > 2 then raise exception 'rb_bad_choice'; end if;
+    if jsonb_array_length(coalesce(tokens, '[]'::jsonb)) > 3 then raise exception 'rb_bad_choice'; end if;
     for t in select jsonb_array_elements_text(coalesce(tokens, '[]'::jsonb)) loop
         if not exists (select 1 from public.rb_ext_items x where x.item = t and x.kind = 'token') then raise exception 'rb_bad_choice'; end if;
         need := jsonb_set(need, array[t], to_jsonb(coalesce((need ->> t)::int, 0) + 1));
@@ -316,7 +317,7 @@ insert into public.rb_ext_items (item, kind, tier, price, sell, lvl, stack) valu
     ('arrows', 'ammo', 'standard', 3, 1, 0, 40),
     ('bolts', 'ammo', 'standard', 5, 2, 0, 40),
     ('bolts_m', 'ammo', 'rare', 9, 4, 1, 30),
-    ('bow', 'gun', 'standard', 260, 100, 0, 1),
+    ('bow', 'gun', 'standard', 90, 35, 0, 1),
     ('crossbow', 'gun', 'rare', 800, 320, 1, 1),
     ('milbow', 'gun', 'epic', 3600, 1400, 3, 1),
     ('hornet', 'gun', 'rare', 520, 200, 0, 1),

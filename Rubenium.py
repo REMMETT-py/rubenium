@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.15.1"   # the version people see
-BUILD = "2026.11.30.11"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.15.2"   # the version people see
+BUILD = "2026.11.30.12"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13090,6 +13090,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.15.2', [
+        'R-Extraction: Esc opens a pause menu (language, QWERTY/AZERTY, and sound sliders for master, weapons, footsteps, you and ambience) instead of leaving. ZQSD and the arrows now move you',
+        'R-Extraction: 3 ammo-only and 3 meds-only bag slots, and utilities (max 3): tokens, maps and clocks',
+        'R-Extraction: little or no armour now takes more damage; the altitude bar no longer covers the zone panel',
+        "R-Extraction: the starter case gives a bow with arrows, you cannot drop lighter than it, and the Hunter's Bow is cheaper, weaker and common",
+        'R-Extraction: Ruben-only admin switches in practice raids (godmode, fly, noclip), saved nowhere',
+        'Every purchase, sale and bank move now asks you to confirm first',
+    ]),
     ('11.15.1', [
         "Fixed: the App style page (and Friends) no longer breaks with 'could not open'",
         "Fixed: the top players' details in Ranked no longer overlap",
@@ -26987,6 +26995,14 @@ class ShopPage(StylePart, Page):
         cost = case_cost(case, n)
         if cost > ec.coins:
             return ctx.toast(tr("Not enough coins: {n} more needed", n=coins_text(cost - ec.coins)), "warn")
+        if not getattr(self, "_case_ok", False):                 # 11.15.2: every purchase is confirmed first
+            def go() -> None:
+                self._case_ok = True
+                try:
+                    self._buy(case, n)
+                finally:
+                    self._case_ok = False
+            return ctx.window.confirm(tr("Buy {n} for {c}?", n=n, c=coins_text(cost)), go, yes=tr("Buy"))
         self._asking = True
 
         def got(ok: bool, data) -> None:
@@ -43580,7 +43596,7 @@ class DealSheet(QWidget):
             d["bought"] = True                               # 4.7: sold out for you until tomorrow
             ctx.deals_data = None
             self._close()
-        ec.buy(d["item"], bought)
+        ctx.window.confirm(tr("Buy {what} for {c}?", what=item_name(d["item"]), c=coins_text(d["now"])), lambda: ec.buy(d["item"], bought), yes=tr("Buy"))
 
 
 def build_deals(page, lay) -> None:
@@ -89818,6 +89834,9 @@ def open_customise(ctx, tab: str = None) -> None:
 
 
 FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
+FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
+FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
+FR.update({'Buy {what} for {c}?': 'Acheter {what} pour {c} ?', 'Buy {n} for {c}?': 'Acheter {n} pour {c} ?', 'Buy {n} × {w}?': 'Acheter {n} × {w} ?', 'Move {a} {u}?': 'Déplacer {a} {u} ?', 'coins into R$': 'pièces en R$', 'R$ out into coins': 'R$ en pièces', 'Sell {n} × {w} at the shop price?': 'Vendre {n} × {w} au prix boutique ?', 'Confirm': 'Confirmer', 'Sell': 'Vendre', 'Buy': 'Acheter', 'admin · test only · nothing is saved': 'admin · test seulement · rien n’est sauvegardé', 'Godmode': 'Mode dieu', 'Fly (x3)': 'Vol (x3)', 'Noclip': 'Traverser les murs', 'No stamina': 'Sans endurance', '+10 000 R$': '+10 000 R$', 'Full ammo + meds': 'Munitions + soins'})
 FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 1.8% off, up to 50 keys.': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 1,8 %, jusqu’à 50 clés.', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
 
 
@@ -90238,8 +90257,23 @@ RX_EVAC = 900.0                  # from 15 min every pad stays open
 # what your loadout must be worth (shop prices) to drop into each biome: no free runs into the danger zones
 RX_MIN_KIT = [0, 300, 1200, 2800, 5500]
 RX_HOT = 3                       # hotbar slots
-RX_INV = 15                      # 5 rows of 3 (11.15: three more slots)
-RX_MAX_TOKENS = 2
+RX_BAG = 15                      # 5 rows of 3 (11.15: three more slots)
+RX_INV = 21                      # 11.15.2: + 3 ammo-only slots (15-17) and 3 meds-only slots (18-20)
+RX_MAX_TOKENS = 3                # "utilities": tokens, a map, a watch
+RX_UTIL_KEYS = ("tmap", "watch")
+
+
+def rx_is_util(key: str) -> bool:
+    return key in RX_UTIL_KEYS or rx_item(key)["kind"] == "token"
+
+
+def rx_slot_ok(i: int, key: str) -> bool:
+    """11.15.2: the bag's last six slots only take ammo (15-17) or healing items (18-20)."""
+    if i < RX_BAG:
+        return True
+    kind = rx_item(key)["kind"]
+    return kind == "ammo" if i < RX_BAG + 3 else kind == "heal"
+
 
 # terrain kinds
 T_GRASS, T_PATH, T_CROP, T_WATER, T_MUD, T_PINE, T_ROCK, T_SNOW, T_ICE, T_DEEP, T_CLIFF, T_FLOOR = range(12)
@@ -90326,7 +90360,7 @@ _it("arrows", "Arrows", "ammo", "standard", 3, 1, 0, stack=40)
 _it("bolts", "Crossbow Bolts", "ammo", "standard", 5, 2, 0, stack=40)
 _it("bolts_m", "Military Bolts", "ammo", "rare", 9, 4, 1, stack=30)
 # 11.15: eight more weapons: a bow, a crossbow, a military crossbow and five firearms
-_it("bow", "Hunter's Bow", "gun", "standard", 260, 100, 0, dmg=48, rpm=55, mag=1, spread=1.8, recoil=1.0, range=40,
+_it("bow", "Hunter's Bow", "gun", "standard", 90, 35, 0, dmg=34, rpm=55, mag=1, spread=1.8, recoil=1.0, range=40,
     reload=0.9, pellets=1, spd=0.97, auto=False, quiet=0.3, ammo="arrows")
 _it("crossbow", "Crossbow", "gun", "rare", 800, 320, 1, dmg=72, rpm=40, mag=1, spread=1.0, recoil=2.0, range=48,
     reload=1.8, pellets=1, spd=0.96, auto=False, quiet=0.3, ammo="bolts")
@@ -90547,7 +90581,7 @@ RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
      ("fleece", 2, 1, 1), ("hunter", 2, 1, 1), ("crop_suit", 1, 1, 1),
      ("shieldpack", 1, 1, 1), ("frag", 2, 1, 1), ("m_laser", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("carbine", 1, 1, 1), ("trekker", 2, 1, 1), ("tvest", 1, 1, 1), ("winterboots", 1, 1, 1),
-     ("ammo_r", 8, 15, 40), ("bow", 2, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1)],
+     ("ammo_r", 8, 15, 40), ("bow", 7, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1)],
     [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
      ("watch", 4, 1, 1), ("tea", 4, 1, 2), ("frag", 3, 1, 2), ("m_supp", 1, 1, 1), ("m_mag", 1, 1, 1),
@@ -91414,6 +91448,12 @@ class RxActor:
         self.suppress = 0.0
 
     # gear
+    def free_inv(self, key: str):
+        """First empty bag slot that takes this item (None when full)."""
+        order = sorted((i for i in range(len(self.inv)) if self.inv[i] is None and rx_slot_ok(i, key)),
+                       key=lambda i: (i < RX_BAG) if rx_item(key)["kind"] in ("ammo", "heal") else 0)
+        return order[0] if order else None
+
     def gun(self):
         st = self.hot[self.sel]
         return st if st is not None and rx_item(st[0])["kind"] == "gun" else None
@@ -91491,7 +91531,12 @@ class RxActor:
         kind = rx_item(key)["kind"]
         order = (self.hot, self.inv) if kind in ("gun", "heal", "shield", "warm", "rod") else (self.inv, self.hot)
         for bag in order:
-            for i in range(len(bag)):
+            idx = list(range(len(bag)))
+            if bag is self.inv:                                     # 11.15.2: its own slots first, others never
+                idx = [i for i in idx if rx_slot_ok(i, key)]
+                if kind in ("ammo", "heal"):
+                    idx.sort(key=lambda i: i < RX_BAG)
+            for i in idx:
                 if n <= 0:
                     break
                 if bag[i] is None:
@@ -91556,6 +91601,7 @@ class RxGame:
         self.loot_bags: list = []
         self.deepest = biome
         self.done = None              # "extract", "dead", "storm"
+        self.adm: dict = {}           # 11.15.2: admin test switches (practice raids only, never saved)
         self.pad_hold = 0.0
         self.pad_on = None
         self.extract_t = 0.0                 # 11.15: the extraction animation (seconds)
@@ -91779,6 +91825,10 @@ class RxGame:
             return
         self.t += dt
         me = self.me
+        if self.adm.get("god"):
+            me.hp, me.warm, me.wet = 100.0, me.warm_max, 0.0
+        if self.adm.get("stam"):
+            me.stam = 100.0
         me.biome = rx_biome_at(me.y)
         self.deepest = max(self.deepest, me.biome)
         if self.extract_t > 0:
@@ -91885,7 +91935,8 @@ class RxGame:
         a.vx += (tx_ - a.vx) * k
         a.vy += (ty_ - a.vy) * k
         nx, ny = a.x + a.vx * dt, a.y + a.vy * dt
-        nx, ny = w.push_out(nx, ny, a.R)
+        if not (a is self.me and self.adm.get("noclip")):
+            nx, ny = w.push_out(nx, ny, a.R)
         moved = _rxm.hypot(nx - a.x, ny - a.y)
         a.x, a.y = nx, ny
         a.moving = moved / max(dt, 1e-6)
@@ -91938,7 +91989,7 @@ class RxGame:
             sp *= 0.7
         if self.fishing is not None:
             sp = 0.0
-        self._move(me, mx, my, sp * me.speed_mult(), dt)
+        self._move(me, mx, my, sp * me.speed_mult() * (3.0 if self.adm.get("fly") else 1.0), dt)
         me.face = inp.get("aim", me.face)
         me.loud = max(0.0, me.loud - dt)
         me.suppress = max(0.0, me.suppress - dt * 0.7)
@@ -92137,10 +92188,11 @@ class RxGame:
             self._start_reload(a)
 
     def _hurt(self, v: RxActor, dmg: float, by, name: str, raw=False) -> None:
-        if not v.alive:
+        if not v.alive or (v is self.me and self.adm.get("god")):
             return
         if not raw:
-            dmg *= (1.0 - v.prot()) * v.fx.get("armor", 1.0)
+            pr_ = v.prot()
+            dmg *= (1.0 - pr_) * v.fx.get("armor", 1.0) * (1.0 + 0.4 * max(0.0, 1.0 - pr_ / 0.3))   # 11.15.2: bare skin takes up to 40% more
             if v.shield > 0:
                 s = min(v.shield, dmg)
                 v.shield -= s
@@ -94284,6 +94336,10 @@ class RxAudio(QObject):
     FRAMES = 384
     NBUF = 5
     vol = 1.0                                    # the "Raid sounds" slider in Settings, 0..1
+    cats = {"weapons": 1.0, "steps": 1.0, "me": 1.0, "amb": 1.0}   # 11.15.2: the pause menu's sliders, 0..1
+    CAT = {"shot": "weapons", "supp": "weapons", "boom": "weapons", "reload": "weapons", "reload_end": "weapons", "dry": "weapons",
+           "swing": "weapons", "stab": "weapons", "step": "steps", "crack": "steps", "hit": "me", "hit_me": "me", "heal": "me",
+           "pickup": "me", "open": "me", "heart": "me", "beep": "me", "fall": "me", "pin": "me"}
     # name: (reference distance m, farthest m it is heard, distance where it turns into the far version)
     REACH = {"shot": (14.0, 650.0, 75.0), "supp": (6.0, 60.0, 999.0), "boom": (22.0, 900.0, 90.0),
              "step": (3.0, 38.0, 999.0), "crack": (2.0, 10.0, 999.0), "swing": (2.0, 14.0, 999.0), "stab": (3.0, 20.0, 999.0)}
@@ -94378,6 +94434,8 @@ class RxAudio(QObject):
             return
         if max(gl, gr) < 0.008:
             return
+        cv = RxAudio.cats.get(self.CAT.get(kind, "me"), 1.0)
+        gl, gr = gl * cv, gr * cv
         lag = delay + (d / 343.0 if d > 30 else 0.0)
         self.voices.append([data, 0, min(1.5, gl), min(1.5, gr), int(lag * RXA_RATE)])
         if len(self.voices) > 26:
@@ -94390,6 +94448,7 @@ class RxAudio(QObject):
 
     def set_loop(self, name: str, gain: float, pan: float = 0.0) -> None:
         gain *= 0.45                                           # 11.15: wind, rain, fire and hum sit well under shots and steps
+        gain *= RxAudio.cats.get("amb", 1.0)
         if gain <= 0.003 or not sfx.enabled:
             self.loops.pop(name, None)
             return
@@ -95489,6 +95548,7 @@ class RxView(QWidget):
         self.lmb_was = False
         self.crouch = False
         self.inv_open = False
+        self.pause_open, self._pz, self._pz_drag = False, [], None
         self.map_open = False
         self.cont_open = None
         self.searching = None
@@ -95555,7 +95615,7 @@ class RxView(QWidget):
         self.last = now
         if self.phase in ("clouds", "plane", "drop"):
             self._plane(dt)
-        if self.phase in ("plane", "drop", "raid"):
+        if self.phase in ("plane", "drop", "raid") and not self.pause_open:
             self.acc += dt
             n = 0
             while self.acc >= 1 / 60 and n < 5:
@@ -95655,8 +95715,10 @@ class RxView(QWidget):
         me = g.me
         inp = {}
         if self.phase == "raid" and not self.map_open:
-            mx = (1 if Qt.Key.Key_D in self.keys else 0) - (1 if Qt.Key.Key_A in self.keys else 0)
-            my = (1 if Qt.Key.Key_S in self.keys else 0) - (1 if Qt.Key.Key_W in self.keys else 0)
+            K_ = Qt.Key                                           # 11.15.2: AZERTY (Z, Q) and the arrows work as well
+            kk = self.keys
+            mx = (1 if (K_.Key_D in kk or K_.Key_Right in kk) else 0) - (1 if (K_.Key_A in kk or K_.Key_Q in kk or K_.Key_Left in kk) else 0)
+            my = (1 if (K_.Key_S in kk or K_.Key_Down in kk) else 0) - (1 if (K_.Key_W in kk or K_.Key_Z in kk or K_.Key_Up in kk) else 0)
             inp["mx"], inp["my"] = mx, my
             inp["sprint"] = Qt.Key.Key_Shift in self.keys
             inp["crouch"] = self.crouch
@@ -95883,6 +95945,10 @@ class RxView(QWidget):
             return
         self.keys.add(k)
         g, me = self.game, self.game.me
+        if self.pause_open:
+            if k == Qt.Key.Key_Escape:
+                self._set_pause(False)
+            return
         if self.phase == "end":
             if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape, Qt.Key.Key_Space):
                 self.hub.close_raid()
@@ -95931,7 +95997,7 @@ class RxView(QWidget):
             elif self.map_open:
                 self.map_open = False
             else:
-                self.hub.ask_abandon()
+                self._set_pause(True)
 
     def keyReleaseEvent(self, e) -> None:
         if e.isAutoRepeat():
@@ -95954,10 +96020,130 @@ class RxView(QWidget):
             self.drag = None
         self.setCursor(Qt.CursorShape.ArrowCursor if self.inv_open else Qt.CursorShape.BlankCursor)
 
+    # -- 11.15.2: the pause menu (Esc): the game stops; language, keyboard and every sound slider live here
+    PZ_SLIDERS = (("vol", "Master"), ("weapons", "Weapons"), ("steps", "Footsteps"), ("me", "You and pickups"), ("amb", "Wind, rain, fire"))
+
+    def _set_pause(self, on: bool) -> None:
+        self.pause_open = on
+        self._pz_drag = None
+        self.keys.clear()
+        self.lmb = self.rmb = False
+        self.setCursor(Qt.CursorShape.ArrowCursor if (on or self.inv_open) else Qt.CursorShape.BlankCursor)
+
+    def _admin_ok(self) -> bool:
+        """Only the owner's account, only a practice raid (nothing is kept, so nothing can reach anyone else)."""
+        try:
+            ctx = self.hub.link.ctx
+            return bool(self.run.get("practice") and ctx.econ.admin and (ctx.online.username() or "").lower() == "ruben")
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _pz_val(self, key: str) -> float:
+        return RxAudio.vol if key == "vol" else RxAudio.cats.get(key, 1.0)
+
+    def _pz_set(self, key: str, v: float) -> None:
+        v = max(0.0, min(1.0, round(v * 20) / 20.0))
+        cfg = self.hub.link.ctx.cfg
+        if key == "vol":
+            RxAudio.vol = v
+            cfg["vol_rx"] = int(round(v * 100))
+        else:
+            RxAudio.cats[key] = v
+            cfg["rx_cats"] = dict(RxAudio.cats)
+
+    def _pz_click(self, pos) -> None:
+        ctx = self.hub.link.ctx
+        for r, kind, arg in self._pz:
+            if not r.contains(pos):
+                continue
+            if kind == "resume":
+                self._set_pause(False)
+            elif kind == "leave":
+                self._set_pause(False)
+                self.hub.ask_abandon()
+            elif kind == "lang":
+                ctx.cfg["lang"] = arg                  # the menus rebuild when the raid ends (a rebuild now would close it)
+                set_lang(arg)
+            elif kind == "adm" and self._admin_ok():
+                g = self.game
+                if arg == "cash":
+                    g.me.give(["cash", 5000])
+                    g.me.give(["cash", 5000])
+                elif arg == "kit":
+                    for k_, n_ in (("ammo", 120), ("ammo_r", 120), ("shells", 40), ("arrows", 40), ("medkit", 3), ("bandage", 5)):
+                        g.me.give([k_, n_])
+                else:
+                    g.adm[arg] = not g.adm.get(arg)
+            elif kind == "kbd":
+                ctx.cfg["keyboard"] = arg
+                set_keyboard(arg)
+            elif kind == "slide":
+                self._pz_drag = (arg, r)
+                self._pz_set(arg, (pos.x() - r.left()) / max(1.0, r.width()))
+            return
+
+    def _paint_pause(self, p, W, H) -> None:
+        p.fillRect(QRectF(0, 0, W, H), QColor(4, 6, 10, 190))
+        pw, ph = min(W - 20, S(430)), min(H - 20, S(520) + (S(100) if self._admin_ok() else 0))
+        r = QRectF((W - pw) / 2, (H - ph) / 2, pw, ph)
+        rx_panel(p, r, 0.95, S(10))
+        self._pz = []
+        x0, w = r.left() + S(24), r.width() - S(48)
+        y = r.top() + S(18)
+        rx_text(p, tr("PAUSED"), r.center().x(), y, 15, "#FFC94A", True, "c", int(w))
+        y += S(40)
+
+        def btn(rect, text, kind, arg=None, lit=False, col="#E9EDF4") -> None:
+            hov = rect.contains(self.mouse)
+            p.setPen(QPen(QColor("#E8B04A") if lit else QColor(255, 255, 255, 140 if hov else 60), S(1.2)))
+            p.setBrush(QColor(232, 176, 74, 50) if lit else QColor(255, 255, 255, 30 if hov else 14))
+            p.drawRoundedRect(rect, S(4), S(4))
+            rx_text(p, text, rect.center().x(), rect.top(), 10.5, col, True, "c", int(rect.width()), int(rect.height()))
+            self._pz.append((rect, kind, arg))
+        btn(QRectF(x0, y, w, S(40)), tr("RESUME"), "resume", None, True)
+        y += S(54)
+        ctx = self.hub.link.ctx
+        rx_label(p, tr("Language"), x0, y, RX_DIM, 8.5, "l", S(120))
+        for i, (code, nm) in enumerate((("en", "English"), ("fr", "Français"))):
+            btn(QRectF(x0 + w * 0.42 + i * (w * 0.29), y - S(8), w * 0.27, S(30)), nm, "lang", code, lang() == code)
+        y += S(40)
+        rx_label(p, tr("Keyboard"), x0, y, RX_DIM, 8.5, "l", S(120))
+        for i, (code, nm) in enumerate((("qwerty", "QWERTY"), ("azerty", "AZERTY"))):
+            btn(QRectF(x0 + w * 0.42 + i * (w * 0.29), y - S(8), w * 0.27, S(30)), nm, "kbd", code, azerty() == (code == "azerty"))
+        y += S(40)
+        rx_text(p, tr("Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map"), x0, y, 8.5, "#6B7385", False, "l", int(w))
+        y += S(30)
+        for key, nm in self.PZ_SLIDERS:
+            v = self._pz_val(key)
+            rx_label(p, tr(nm), x0, y, RX_DIM, 8.5, "l", S(130))
+            tr_ = QRectF(x0 + w * 0.42, y + S(2), w * 0.46, S(10))
+            rx_bar(p, tr_, v, "#E8B04A")
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawEllipse(QPointF(tr_.left() + tr_.width() * v, tr_.center().y()), S(7), S(7))
+            rx_text(p, f"{int(round(v * 100))}", x0 + w, y - S(2), 9.5, "#E9EDF4", True, "r", S(40))
+            self._pz.append((tr_.adjusted(-S(6), -S(10), S(6), S(10)), "slide", key))
+            y += S(36)
+        if self._admin_ok():
+            rx_label(p, tr("admin · test only · nothing is saved"), x0, y - S(2), "#FF8A8A", 8, "l", int(w))
+            y += S(22)
+            for i, (key, nm) in enumerate((("god", "Godmode"), ("fly", "Fly (x3)"), ("noclip", "Noclip"), ("stam", "No stamina"))):
+                bw_ = (w - S(18)) / 4
+                btn(QRectF(x0 + i * (bw_ + S(6)), y, bw_, S(28)), tr(nm), "adm", key, bool(self.game.adm.get(key)))
+            y += S(34)
+            btn(QRectF(x0, y, w / 2 - S(3), S(28)), tr("+10 000 R$"), "adm", "cash")
+            btn(QRectF(x0 + w / 2 + S(3), y, w / 2 - S(3), S(28)), tr("Full ammo + meds"), "adm", "kit")
+        btn(QRectF(x0, r.bottom() - S(58), w, S(38)), tr("LEAVE THE RAID"), "leave", None, False, "#FF8A8A")
+
     def mouseMoveEvent(self, e) -> None:
         self.mouse = e.position()
+        if self.pause_open and self._pz_drag is not None:
+            key, r = self._pz_drag
+            self._pz_set(key, (e.position().x() - r.left()) / max(1.0, r.width()))
 
     def wheelEvent(self, e) -> None:
+        if self.pause_open:
+            return
         if self.phase != "raid":
             return
         if self.map_open:
@@ -95970,6 +96156,10 @@ class RxView(QWidget):
 
     def mousePressEvent(self, e) -> None:
         self.mouse = e.position()
+        if self.pause_open:
+            if e.button() == Qt.MouseButton.LeftButton:
+                self._pz_click(e.position())
+            return
         if self.phase == "end":
             if self._end_btn().contains(e.position()):
                 self.hub.close_raid()
@@ -96012,6 +96202,9 @@ class RxView(QWidget):
                 me.light_on = not me.light_on
 
     def mouseReleaseEvent(self, e) -> None:
+        if self.pause_open:
+            self._pz_drag = None
+            return
         if e.button() == Qt.MouseButton.RightButton:
             self.rmb = False
             return
@@ -96089,6 +96282,8 @@ class RxView(QWidget):
             return True
         if ref[0] == "gear":
             return rx_item(st[0])["kind"] == ref[1]
+        if ref[0] == "inv":
+            return rx_slot_ok(ref[1], st[0])
         return True
 
     def _mod_gun(self):
@@ -96177,15 +96372,17 @@ class RxView(QWidget):
             if self.game.me.pocket_locked:
                 self.game.say(tr("The safe pocket is locked: its item can't be moved"), "#FFC94A")
                 return
-            if None in self.game.me.inv:
-                self.game.me.inv[self.game.me.inv.index(None)] = st
+            j = self.game.me.free_inv(st[0])
+            if j is not None:
+                self.game.me.inv[j] = st
                 self.game.me.pocket = None
             return
         me = self.game.me
         kind = rx_item(st[0])["kind"]
         if ref[0] == "mod":
-            if None in me.inv:
-                self._move(ref, ("inv", me.inv.index(None)))
+            j = me.free_inv(st[0])
+            if j is not None:
+                self._move(ref, ("inv", j))
             return
         if ref[0] == "cont":
             if kind in ("body", "head", "cloak", "feet") and getattr(me, kind) is None:
@@ -96201,8 +96398,9 @@ class RxView(QWidget):
             self._set(ref, None)
             self.cont_open["items"].append(st)
         elif ref[0] == "gear":
-            if None in me.inv:
-                me.inv[me.inv.index(None)] = st
+            j = me.free_inv(st[0])
+            if j is not None:
+                me.inv[j] = st
                 self._set(ref, None)
         elif kind in ("body", "head", "cloak", "feet"):
             old = getattr(me, kind)
@@ -96230,8 +96428,8 @@ class RxView(QWidget):
     def _panel_rect(self) -> QRectF:
         W, H = self.width(), self.height()
         pw = S(900) if self.cont_open is not None else S(570)
-        ph = S(470)
-        return QRectF((W - pw) / 2, (H - ph) / 2 - S(20), pw, ph)
+        ph = min(S(600), H - S(16))
+        return QRectF((W - pw) / 2, max(S(8), (H - ph) / 2 - S(20)), pw, ph)
 
     def _inv_slots(self):
         r = self._panel_rect()
@@ -96244,13 +96442,17 @@ class RxView(QWidget):
         for i in range(RX_HOT):
             out.append((QRectF(x0 + i * (sz + gap), y1, sz, sz), ("hot", i)))
         out.append((QRectF(x0, y1 + sz + S(34), sz, sz), ("pocket", 0)))
+        for i in range(3):                                   # 11.15.2: ammo-only and meds-only slots
+            ya = y1 + sz + S(34) + sz + S(82)
+            out.append((QRectF(x0 + i * (sz + gap), ya, sz, sz), ("inv", RX_BAG + i)))
+            out.append((QRectF(x0 + i * (sz + gap), ya + sz + S(26), sz, sz), ("inv", RX_BAG + 3 + i)))
         x2 = x0 + 4 * (sz + gap) + S(28)
-        for i in range(RX_INV):
+        for i in range(RX_BAG):
             out.append((QRectF(x2 + (i % 3) * (sz + gap), y0 + (i // 3) * (sz + gap), sz, sz), ("inv", i)))
         gun = self._mod_gun()
         if gun is not None:
             for i in range(rx_mod_slots(gun[0])):
-                out.append((QRectF(x2 + i * (sz + gap), y0 + 4 * (sz + gap) + S(26), sz, sz), ("mod", i)))
+                out.append((QRectF(x2 + i * (sz + gap), y0 + 5 * (sz + gap) + S(26), sz, sz), ("mod", i)))
         if self.cont_open is not None:
             x3 = x2 + 3 * (sz + gap) + S(30)
             n = max(12, len(self.cont_open["items"]) + 1)
@@ -96297,6 +96499,8 @@ class RxView(QWidget):
                     self._paint_map(p, W, H)
                 if self.phase == "end":
                     self._paint_end(p, W, H)
+            if self.pause_open:
+                self._paint_pause(p, W, H)
         p.end()
 
     # flight
@@ -97386,8 +97590,9 @@ class RxView(QWidget):
             rx_label(p, tr("no map"), r.left() + S(10), r.top() + S(3), "#8B95A8", 8)
             rx_text(p, tr("Buy or find a Trail Map"), r.left() + S(10), r.top() + S(18), 9, RX_DIM, False, "l", S(170))
             y += S(46)
-            self._paint_altitude(p, W, H)
         y = self._paint_zone_panel(p, W, y, hm)
+        if not hm:
+            self._paint_altitude(p, W, H, y)               # 11.15.2: under the zone panel, never on top of it
         # crosshair (stops at walls and rocks: you can't shoot through them)
         if not self.inv_open and not self.map_open and self.phase == "raid":
             self._paint_cross(p)
@@ -97684,12 +97889,14 @@ class RxView(QWidget):
         p.drawEllipse(c, 1.8, 1.8)
         p.restore()
 
-    def _paint_altitude(self, p, W, H) -> None:
+    def _paint_altitude(self, p, W, H, ytop: float = 0.0) -> None:
         """11.14: without a map: a bar on the side with a marker that climbs as you do. It goes white and blue as it gets
         colder towards the summit."""
         g, me = self.game, self.game.me
         bw = S(10)
-        top, bot = H * 0.2, H * 0.66
+        top, bot = max(H * 0.2, ytop + S(34)), H - S(130)
+        if bot - top < S(90):
+            return
         x = W - S(30)
         panel = QRectF(x - S(44), top - S(26), S(66), bot - top + S(50))
         rx_panel(p, panel, 0.55)
@@ -98001,10 +98208,16 @@ class RxView(QWidget):
         x0 = slots[0][0].left()
         rx_text(p, tr("WEARING"), x0, slots[0][0].top() - S(18), 9.5, "#8B95A8", True)
         rx_text(p, tr("HOTBAR (1 2 3)"), x0, slots[4][0].top() - S(18), 9.5, "#8B95A8", True)
-        rx_text(p, tr("BAG"), slots[7][0].left(), slots[7][0].top() - S(18), 9.5, "#8B95A8", True)
+        bg0 = [q for q, ref in slots if ref == ("inv", 0)][0]
+        rx_text(p, tr("BAG"), bg0.left(), bg0.top() - S(18), 9.5, "#8B95A8", True)
+        am = [q for q, ref in slots if ref == ("inv", RX_BAG)]
+        md = [q for q, ref in slots if ref == ("inv", RX_BAG + 3)]
+        if am and md:
+            rx_text(p, tr("AMMO ONLY"), am[0].left(), am[0].top() - S(16), 8.5, "#8B95A8", True)
+            rx_text(p, tr("MEDS ONLY"), md[0].left(), md[0].top() - S(16), 8.5, "#8B95A8", True)
         ms = [q for q, ref in slots if ref[0] == "mod"]
         gun = self._mod_gun()
-        bagb = [q for q, ref in slots if ref == ("inv", RX_INV - 1)][0]
+        bagb = [q for q, ref in slots if ref == ("inv", RX_BAG - 1)][0]
         if ms:
             rx_text(p, tr("ATTACHMENTS · {g}").format(g=tr(rx_item(gun[0])["name"]).upper()), ms[0].left(), ms[0].top() - S(18), 9.5,
                     RX_ACC, True, "l", S(300))
@@ -98616,14 +98829,14 @@ class RxHub(QWidget):
             return
         it = rx_item(key)
         k = it["kind"]
-        if pocket and k != "token":
+        if pocket and not rx_is_util(key):
             self.lo["pocket"] = [key, min(n, it["stack"])]
-        elif k == "token":
+        elif rx_is_util(key):                                # 11.15.2: utilities = tokens, a map, a watch (max 3)
             if len(self.lo["tokens"]) >= RX_MAX_TOKENS:
-                self.ctx.toast(tr("At most {n} tokens per raid").format(n=RX_MAX_TOKENS), "warn")
+                self.ctx.toast(tr("At most {n} utilities per raid").format(n=RX_MAX_TOKENS), "warn")
                 return
             if key in self.lo["tokens"]:
-                self.ctx.toast(tr("Only one of each token per raid"), "warn")
+                self.ctx.toast(tr("Only one of each utility per raid"), "warn")
                 return
             self.lo["tokens"].append(key)
         elif k in ("body", "head", "cloak", "feet"):
@@ -98646,7 +98859,12 @@ class RxHub(QWidget):
                         add = min(take, it["stack"] - st[1])
                         st[1] += add
                         take -= add
-                for i in range(len(bag)):
+                idx = list(range(len(bag)))
+                if bag is self.lo["inv"]:                    # 11.15.2: ammo and meds fill their own slots first
+                    idx = [i for i in idx if rx_slot_ok(i, key)]
+                    if k in ("ammo", "heal"):
+                        idx.sort(key=lambda i: i < RX_BAG)
+                for i in idx:
                     if take > 0 and bag[i] is None:
                         bag[i] = [key, take]
                         take = 0
@@ -98664,9 +98882,13 @@ class RxHub(QWidget):
             if rx_item(s[0])["kind"] == "gun":
                 out += [rx_mag(s), list(rx_mods(s))]
             return out
+        inv = [one(s) for s in self.lo["inv"]]
+        for u in self.lo["tokens"]:                          # a map or a watch is carried in the bag (the server only knows tokens)
+            if rx_item(u)["kind"] != "token" and None in inv[:RX_BAG]:
+                inv[inv.index(None)] = [u, 1]
         return {"body": self.lo["body"], "head": self.lo["head"], "cloak": self.lo["cloak"], "feet": self.lo["feet"],
                 "hot": [one(s) for s in self.lo["hot"]],
-                "inv": [one(s) for s in self.lo["inv"]],
+                "inv": inv,
                 "pocket": list(self.lo["pocket"]) if self.lo.get("pocket") else None}
 
     def loadout_value(self) -> int:
@@ -98682,6 +98904,15 @@ class RxHub(QWidget):
     # -- deploy
     def deploy(self) -> None:
         b = self.pick
+        if not self.practice and not self.starter and self._lo_saved is None and not self.busy:
+            try:                                               # 11.15.2: never drop with less than the starter kit: it is fitted for you
+                sk = {k: (list(v) if isinstance(v, list) else v) for k, v in self.RX_STARTER.items()}
+                if rx_kit_value(self.loadout_json()) < rx_kit_value(sk):
+                    self.ctx.toast(tr("Your loadout is lighter than the starter kit: the free starter case is fitted for you"), "warn")
+                    self._toggle_starter()
+                    return
+            except Exception:  # noqa: BLE001
+                pass
         if not self.practice and not self.starter and rx_kit_value(self.loadout_json()) < RX_MIN_KIT[b]:
             self.ctx.toast(tr("Your loadout is too light for this biome"), "warn")
             return
@@ -98692,7 +98923,7 @@ class RxHub(QWidget):
         if self.busy:
             return
         lo = self.loadout_json()
-        toks = list(self.lo["tokens"])
+        toks = [t for t in self.lo["tokens"] if rx_item(t)["kind"] == "token"]
         starter = bool(self.starter)
         if starter:
             b = 0
@@ -98716,6 +98947,12 @@ class RxHub(QWidget):
 
     def _start(self, run) -> None:
         RxAudio.vol = max(0.0, min(1.0, int(getattr(self.ctx, "cfg", {}).get("vol_rx", 25)) / 100.0))
+        try:
+            for _k, _v in dict(getattr(self.ctx, "cfg", {}).get("rx_cats") or {}).items():
+                if _k in RxAudio.cats:
+                    RxAudio.cats[_k] = max(0.0, min(1.0, float(_v)))
+        except Exception:  # noqa: BLE001
+            pass
         self.picking = False
         self.preview = None
         self.view = RxView(self, run)
@@ -99086,7 +99323,7 @@ class RxHub(QWidget):
             if self.lo["hot"][i] and not self.practice:
                 self._hit(r, lambda right, _s, i=i: self._remove("hot", i, right))
         y += sz + S(16)
-        rx_label(p, tr("tokens · max 2"), ra.left() + S(16), y, RX_ACC, 8.5, "l", int(aw))
+        rx_label(p, tr("utilities · max 3"), ra.left() + S(16), y, RX_ACC, 8.5, "l", int(aw))
         y += S(22)
         for i in range(RX_MAX_TOKENS):
             r = QRectF(ra.left() + S(16) + i * (sz + gap), y, sz, sz)
@@ -99094,12 +99331,14 @@ class RxHub(QWidget):
             rx_slot(p, r, [tk, 1] if tk else None, r.contains(self.mouse))
             if tk:
                 self._hit(r, lambda _r, _s, i=i: self._untoken(i))
-        if self.lo["tokens"]:
-            it = rx_item(self.lo["tokens"][-1])
-            rx_text(p, tr(it["desc"]), ra.left() + S(16) + 2 * (sz + gap) + S(4), y + S(8), 9, "#9AA6B8", False, "l", int(aw - 2 * (sz + gap) - S(36)),
-                    sz)
+        hov_u = [q for q in self.lo["tokens"] if False]
+        for i, tk_ in enumerate(self.lo["tokens"][:RX_MAX_TOKENS]):
+            if QRectF(ra.left() + S(16) + i * (sz + gap), y, sz, sz).contains(self.mouse):
+                it = rx_item(tk_)
+                rx_text(p, tr(it.get("desc") or it.get("use_desc") or it["name"]), ra.left() + S(16), y + sz + S(4), 9, "#9AA6B8", False, "l",
+                        int(aw - S(32)), S(30))
         # -- column B: the safe pocket and the bag
-        bw = 3 * sz + 2 * gap + S(32)
+        bw = 6 * sz + 5 * gap + S(46)                         # 11.15.2: the bag, and beside it the ammo-only and meds-only slots
         rb = QRectF(ra.right() + S(12), top, bw, ph)
         rx_panel(p, rb, 0.62, S(12))
         rx_label(p, tr("safe pocket"), rb.left() + S(16), rb.top() + S(12), "#FFC94A", 8.5, "l", int(bw))
@@ -99111,8 +99350,15 @@ class RxHub(QWidget):
             self._hit(pr, lambda _r, _s: self.lo.__setitem__("pocket", None))
         rx_label(p, tr("bag"), rb.left() + S(16), pr.bottom() + S(16), RX_ACC, 8.5, "l", int(bw))
         by = pr.bottom() + S(40)
+        sx_ = rb.left() + S(30) + 3 * (sz + gap)
+        rx_label(p, tr("ammo only"), sx_, by - S(22), RX_ACC, 8.5, "l", int(3 * (sz + gap)))
+        rx_label(p, tr("meds only"), sx_, by + sz + gap + S(16) - S(22) + S(8), RX_ACC, 8.5, "l", int(3 * (sz + gap)))
         for i in range(RX_INV):
-            r = QRectF(rb.left() + S(16) + (i % 3) * (sz + gap), by + (i // 3) * (sz + gap), sz, sz)
+            if i < RX_BAG:
+                r = QRectF(rb.left() + S(16) + (i % 3) * (sz + gap), by + (i // 3) * (sz + gap), sz, sz)
+            else:
+                j = i - RX_BAG
+                r = QRectF(sx_ + (j % 3) * (sz + gap), by + (j // 3) * (sz + gap + S(30)), sz, sz)
             rx_slot(p, r, self.lo["inv"][i], r.contains(self.mouse))
             if self.lo["inv"][i] and not self.practice:
                 self._hit(r, lambda right, _s, i=i: self._remove("inv", i, right))
@@ -99191,7 +99437,8 @@ class RxHub(QWidget):
             self._tip(p, hover_st)
 
     RX_STARTER = {"body": None, "head": "cap", "cloak": None, "feet": "sneakers", "pocket": None,
-                  "hot": [["knife", 1], ["basic_kit", 1], ["bandage", 2]], "inv": [["warmers", 1]], "tokens": []}
+                  "hot": [["bow", 1, 1, []], ["knife", 1], ["basic_kit", 1]],
+                  "inv": [["warmers", 1]] + [None] * 14 + [["arrows", 24], None, None, ["bandage", 2], None, None], "tokens": []}
 
     def _toggle_starter(self) -> None:
         if self.busy:
@@ -99405,7 +99652,9 @@ class RxHub(QWidget):
                 rx_text(p, tr("BUY") if ok else tr("NOT ENOUGH"), pr.left() + S(10), pr.top(), 9, "#C9D1DE" if ok else "#FF7A6A", True, "l",
                         S(120), int(pr.height()))
             if area.contains(r.center()):
-                self._hit(r, lambda _r, s, it=it: self._call("rb_ext_buy", {"item": it["key"], "n": (50 if s else 10) if it["kind"] == "ammo" else (5 if s else 1)}))
+                self._hit(r, lambda _r, s, it=it: self._ask(
+                    tr("Buy {n} × {w}?").format(n=(50 if s else 10) if it["kind"] == "ammo" else (5 if s else 1), w=tr(it["name"])),
+                    lambda: self._call("rb_ext_buy", {"item": it["key"], "n": (50 if s else 10) if it["kind"] == "ammo" else (5 if s else 1)}), tr("Buy")))
         p.restore()
 
     def _set_cat(self, key) -> None:
@@ -99491,8 +99740,16 @@ class RxHub(QWidget):
         if ok:
             self._hit(b, lambda _r, _s: act())
 
+    def _ask(self, text: str, fn, yes: str = "") -> None:
+        """11.15.2: a Confirm step before anything is bought, sold or moved through the bank."""
+        try:
+            self.ctx.window.confirm(text, fn, yes=yes or tr("Confirm"))
+        except Exception:  # noqa: BLE001
+            fn()
+
     def _bank(self, d, a) -> None:
-        self._call("rb_ext_bank", {"dir": d, "amount": a})
+        self._ask(tr("Move {a} {u}?").format(a=f"{a:,}", u=tr("coins into R$") if d == "in" else tr("R$ out into coins")),
+                  lambda: self._call("rb_ext_bank", {"dir": d, "amount": a}), tr("Confirm"))
 
     # -- the Merchant: a pawnbroker. He pays by today's demand, and you can haggle.
     M_LINES = {
@@ -99532,7 +99789,8 @@ class RxHub(QWidget):
         self._call("rb_ext_haggle", {"item": key, "n": n, "ask": None}, got)
 
     def _m_quick(self, key, n) -> None:
-        self._call("rb_ext_sell", {"item": key, "n": n}, lambda _d: setattr(self, "m_sel", None))
+        self._ask(tr("Sell {n} × {w} at the shop price?").format(n=n, w=tr(rx_item(key)["name"])),
+                  lambda: self._call("rb_ext_sell", {"item": key, "n": n}, lambda _d: setattr(self, "m_sel", None)), tr("Sell"))
 
     def _m_send(self, ask) -> None:
         d0 = self.deal
@@ -100023,7 +100281,7 @@ FR.update({   # 11.13: R-Extraction
     'A bite! Click!': 'Ça mord ! Clique !',
     'A raid of yours was left unfinished: it counts as lost when you deploy again.': 'Un de tes raids est resté inachevé : il compte comme perdu quand tu repars.',
     "A sample: every raid's map is new.": 'Un exemple : chaque raid a une nouvelle carte.',
-    'Adrenal Reserve: +40': 'Réserve d’adrénaline : +40', 'At most {n} tokens per raid': '{n} jetons au maximum par raid',
+    'Adrenal Reserve: +40': 'Réserve d’adrénaline : +40', 'At most {n} tokens per raid': '{n} jetons au maximum par raid', 'At most {n} utilities per raid': '{n} utilitaires au maximum par raid', 'Only one of each utility per raid': 'Un seul de chaque utilitaire par raid', 'utilities · max 3': 'utilitaires · max 3', 'ammo only': 'munitions seulement', 'meds only': 'soins seulement', 'AMMO ONLY': 'MUNITIONS SEULEMENT', 'MEDS ONLY': 'SOINS SEULEMENT',
     'Auto jump in {s}   ·   hold Space to fly faster': 'Saut auto dans {s}   ·   maintiens Espace pour voler plus vite',
     'BACKPACK': 'SAC À DOS', 'BAD IDEA': 'MAUVAISE IDÉE', 'BAG': 'SAC', 'BAG  (4 rows of 3)': 'SAC  (4 rangées de 3)',
     'Back': 'Retour', 'Back to the stash': 'Retour à la réserve', 'Bag': 'Sac', 'Bank': 'Banque', 'Body': 'Corps',
