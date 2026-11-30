@@ -1,0 +1,46 @@
+-- 11.11 (1 of 8): the karting bots' reference times. The bots under Expert now drive like real players (a natural
+-- line, earlier and softer braking) and the bots from Expert up set up their karts in the garage, so every level's
+-- best 3 lap time on each circuit was measured again. Ranked karting checks the bots' times against these, and the
+-- World Champion's time is the target. Safe to run twice.
+
+insert into public.rb_kart_bot_ref (elo, track, secs) values
+  (100, 0, 125.03),
+  (100, 1, 134.37),
+  (100, 2, 148.02),
+  (300, 0, 120.68),
+  (300, 1, 128.98),
+  (300, 2, 143.63),
+  (500, 0, 116.59),
+  (500, 1, 122.53),
+  (500, 2, 136.90),
+  (750, 0, 112.80),
+  (750, 1, 118.58),
+  (750, 2, 133.22),
+  (1000, 0, 109.02),
+  (1000, 1, 113.23),
+  (1000, 2, 130.42),
+  (1250, 0, 101.70),
+  (1250, 1, 104.14),
+  (1250, 2, 119.68),
+  (1500, 0, 94.25),
+  (1500, 1, 99.95),
+  (1500, 2, 114.13),
+  (1750, 0, 91.40),
+  (1750, 1, 96.93),
+  (1750, 2, 111.71),
+  (2000, 0, 85.71),
+  (2000, 1, 89.93),
+  (2000, 2, 105.22),
+  (2250, 0, 83.24),
+  (2250, 1, 86.33),
+  (2250, 2, 101.70),
+  (2500, 0, 81.78),
+  (2500, 1, 84.12),
+  (2500, 2, 98.88),
+  (2750, 0, 77.94),
+  (2750, 1, 80.51),
+  (2750, 2, 95.30),
+  (3000, 0, 71.12),
+  (3000, 1, 72.08),
+  (3000, 2, 87.97)
+on conflict (elo, track) do update set secs = excluded.secs;

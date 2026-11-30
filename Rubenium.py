@@ -75984,8 +75984,22 @@ def build_kart(page, lay) -> None:
     data = data or {}
     o = kart_opts(ctx)
     best = data.get("best") or {}
-    hl.addWidget(Label(tr("3 circuits, 3 laps, up to 4 karts: you, other players and bots. After the race everyone gets a score out of 100%."),
+    # 11.11: four clear ways in, one at a time, each with one line saying what it is
+    modes = [("bots", "Race bots"), ("trial", "Time trial"), ("friends", "With friends"), ("times", "Best times")]
+    mode = getattr(ctx, "kart_mode", "bots")
+    if mode not in dict(modes):
+        mode = "bots"
+    seg = Segmented([tr(n) for _k, n in modes], [k for k, _n in modes].index(mode))
+    seg.changed.connect(lambda i: (setattr(ctx, "kart_mode", modes[i][0]), ctx.reload_page("games")))
+    hl.addWidget(seg)
+    hl.addWidget(Label(tr({"bots": "You against up to 3 bots, from Rookie to World Champion. Pick a circuit and the bots, then start.",
+                           "trial": "Alone on the circuit against a see-through copy of your best race. Beat it to set a new one.",
+                           "friends": "Open a room for up to 4 karts: friends and bots. Close the padlock to keep it to the friends you invite.",
+                           "times": "The fastest races on each circuit, with the bots' times between them. Race any of them as a ghost."}[mode]),
                        10.5, TEXT_DIM, wrap_w=page.W))
+    if mode == "times":
+        _kart_times_panel(page, hl, o)
+        return
     # the circuit
     hl.addWidget(heading(tr("Circuit")))
     row = hbox(spacing=8)
@@ -75996,8 +76010,14 @@ def build_kart(page, lay) -> None:
         row.addWidget(card)
     hl.addLayout(row)
     o["laps"] = 3                                  # 11.0: every race is 3 laps (so every time compares)
+    if mode == "trial":
+        return _kart_trial_panel(page, hl, o)
     # the lobby: four places
     slots = o["slots"]
+    if mode == "bots":                             # 11.11: no seats for players here (that is With friends)
+        for i, v in enumerate(slots):
+            if v == "p":
+                slots[i] = None
     hl.addWidget(heading(tr("Your race") + f"  ·  {1 + sum(1 for v in slots if v)}/4"))
 
     def set_slot(i: int, v) -> None:
@@ -76041,13 +76061,14 @@ def build_kart(page, lay) -> None:
             rl.addWidget(rb)
         else:
             rl.addWidget(Label("○", 16, TEXT_FAINT).fit())
-            rl.addWidget(Label(tr("Empty"), 12, TEXT_FAINT), 1)
+            rl.addWidget(Label(tr("Empty"), 12, TEXT_FAINT), 1)   # 11.11
             ab = Button("+ " + tr("Bot"), "ghost", 28)
             ab.clicked.connect(lambda _c=False: set_slot(i, int(o["elo"])))
             rl.addWidget(ab)
-            ap = Button("+ " + tr("Player"), "ghost", 28)
-            ap.clicked.connect(lambda _c=False: set_slot(i, "p"))
-            rl.addWidget(ap)
+            if mode == "friends":
+                ap = Button("+ " + tr("Player"), "ghost", 28)
+                ap.clicked.connect(lambda _c=False: set_slot(i, "p"))
+                rl.addWidget(ap)
         if i >= 0 and v:
             x = Button("✕", "ghost", 28)
             x.setFixedWidth(S(34))
@@ -76122,21 +76143,24 @@ def build_kart(page, lay) -> None:
             KartLink.open(ctx, d)
             ctx.reload_page("games")
         ctx.econ.call("rb_kart_create", dict(args, bot_elos=bots), done)
-    go.clicked.connect(create)
-    how = Button(tr("How to play"), "ghost", 46)            # 9.5: the animated guide (shown by itself the first time)
-    how.clicked.connect(lambda: open_guide(ctx, "kart", force=True))
+    go.clicked.connect(lambda: tut_gate(ctx, "kart", create))
+    how = Button(tr("Tutorial"), "ghost", 46, icon="flag")    # 11.11: the playable tutorial (was the animated guide)
+    how.clicked.connect(lambda: TutorLink.open(ctx, "kart"))
     prow = hbox(spacing=8)
     prow.addWidget(how)
     prow.addWidget(garage_button(ctx, page, "kart", "kart"))   # 11.11
     prow.addWidget(go, 1)
     hl.addLayout(prow)
-    QTimer.singleShot(450, lambda: open_guide(ctx, "kart"))
+    if tut_done(ctx, "kart"):                                # 11.11: the tutorial replaces the first-time guide
+        QTimer.singleShot(450, lambda: open_guide(ctx, "kart"))
     if data.get("nocap"):                                    # 9.2.1: Casino Legend
         hl.addWidget(Label(tr("Prizes today: {a} (no daily limit)", a=coins_text(int(data.get("today") or 0))),
                            10.5, TEXT_DIM))
     elif data.get("cap"):
         hl.addWidget(Label(tr("Prizes today: {a} of {b}", a=coins_text(int(data.get("today") or 0)),
                               b=coins_text(int(data.get("cap") or 0))), 10.5, TEXT_DIM))
+    if mode != "friends":
+        return
     # open rooms
     rooms = list(data.get("rooms") or [])
     hl.addWidget(heading(tr("Open rooms") + f"  ·  {len(rooms)}"))
@@ -76144,7 +76168,8 @@ def build_kart(page, lay) -> None:
         hl.addWidget(Label(tr("Nobody is waiting. Open a room and players can join it."), 11, TEXT_FAINT, wrap_w=page.W))
     for rm in rooms[:10]:
         r3 = hbox(spacing=8)
-        r3.addWidget(Label(("★ " if rm.get("friend") else "") + str(rm.get("host", "?")), 12, TEXT, bold=True), 1)
+        r3.addWidget(Label(("🔒 " if rm.get("locked") else "") + ("★ " if rm.get("friend") else "") + str(rm.get("host", "?")),
+                           12, TEXT, bold=True), 1)
         nb_ = len(rm.get("bot_elos") or []) or (1 if rm.get("bot") else 0)
         r3.addWidget(Label(tr(kart_track(int(rm.get("track") or 0)).name) + "  ·  " +
                            tr("{n} laps", n=int(rm.get("laps") or 3)) + "  ·  " + tr("{n} bot(s)", n=nb_),
@@ -76164,24 +76189,23 @@ def build_kart(page, lay) -> None:
                 KartLink.open(ctx, d)
                 ctx.reload_page("games")
             ctx.econ.call("rb_kart_join", {"rid": rid}, done)
-        join.clicked.connect(do_join)
+        join.clicked.connect(lambda _c=False, f=do_join: tut_gate(ctx, "kart", f))
         r3.addWidget(join)
         hl.addLayout(r3)
-    # 9.4: the time boards: the 10 fastest 3 lap races of each circuit; race any of them as a ghost
-    _kart_times_panel(page, hl, o)
 
 
 # 9.5: each bot level's best clean 3 lap race on each circuit (measured with the bot driving alone), shown on the
 # time boards beside the players' times
 # 11.0: measured again (3 laps, alone on the circuit, the race code itself), with the World Champion
 # 11.10: measured again for every level (World Champion 3000, six new levels); the 100 to 2500 rows moved a little
+# 11.11: measured again: the levels under Expert drive naturally, Expert and up use their garage setups
 KART_BOT_TIMES = {
-    0: {100: 125.52, 300: 120.83, 500: 116.22, 750: 111.26, 1000: 109.22, 1250: 101.37, 1500: 96.25, 1750: 93.83,
-        2000: 87.74, 2250: 85.13, 2500: 82.84, 2750: 79.87, 3000: 72.54},
-    1: {100: 136.06, 300: 131.22, 500: 124.44, 750: 120.73, 1000: 116.07, 1250: 104.83, 1500: 99.6, 1750: 97.17,
-        2000: 90.35, 2250: 87.11, 2500: 84.58, 2750: 81.13, 3000: 72.52},
-    2: {100: 145.12, 300: 141.5, 500: 135.78, 750: 131.39, 1000: 128.99, 1250: 119.36, 1500: 115.78, 1750: 112.62,
-        2000: 106.93, 2250: 103.31, 2500: 100.74, 2750: 95.53, 3000: 89.87}}
+    0: {100: 125.03, 300: 120.68, 500: 116.59, 750: 112.8, 1000: 109.02, 1250: 101.7, 1500: 94.25,
+        1750: 91.4, 2000: 85.71, 2250: 83.24, 2500: 81.78, 2750: 77.94, 3000: 71.12},
+    1: {100: 134.37, 300: 128.98, 500: 122.53, 750: 118.58, 1000: 113.23, 1250: 104.14, 1500: 99.95,
+        1750: 96.93, 2000: 89.93, 2250: 86.33, 2500: 84.12, 2750: 80.51, 3000: 72.08},
+    2: {100: 148.02, 300: 143.63, 500: 136.9, 750: 133.22, 1000: 130.42, 1250: 119.68, 1500: 114.13,
+        1750: 111.71, 2000: 105.22, 2250: 101.7, 2500: 98.88, 2750: 95.3, 3000: 87.97}}
 
 
 def _kart_times_panel(page, hl, o) -> None:
@@ -77476,6 +77500,7 @@ class KartLink(QObject):
         kart_save_opts(self.ctx)
         k = self.view.kart
         k.ghost = 1e9                       # over the line: nobody can hit you any more
+        kart_pb_note(self.ctx, self.view, self.view.tr.index)         # 11.11: your best for Time trial
         laps = kart_ms_laps(k.laps, k.finish_t)
 
         def done(ok: bool, d) -> None:
@@ -83264,7 +83289,7 @@ def build_hoops(page, lay) -> None:
     top.addWidget(Label(tr("Hoops"), 16, bold=True), 1)
     o = hoops_opts(ctx)
     free = Button(tr("Free play"), "ghost", 30, icon="play")
-    free.clicked.connect(lambda: HoopsFreeLink.start(ctx, int(o.get("court", 0))))
+    free.clicked.connect(lambda: tut_gate(ctx, "hoops", lambda: HoopsFreeLink.start(ctx, int(o.get("court", 0)))))
     top.addWidget(free)
     top.addWidget(HelpButton(ctx, "hoops"))
     lay.addLayout(top)
@@ -83303,8 +83328,14 @@ def build_hoops(page, lay) -> None:
     hl.addWidget(court)
     hl.addWidget(Label(tr("A tie at the buzzer goes to overtime: the next basket wins."), 10, TEXT_FAINT, wrap_w=page.W))
     go = Button(tr("Play"), "primary", 44, icon="play")
-    go.clicked.connect(lambda: HoopsLink.start(ctx, o["level"], 3, 0))
-    hl.addWidget(go)
+    go.clicked.connect(lambda: tut_gate(ctx, "hoops", lambda: HoopsLink.start(ctx, o["level"], 3, 0)))
+    prow = hbox(spacing=8)                                   # 11.11: the tutorial and the garage beside Play
+    tb = Button(tr("Tutorial"), "ghost", 44, icon="flag")
+    tb.clicked.connect(lambda: TutorLink.open(ctx, "hoops"))
+    prow.addWidget(tb)
+    prow.addWidget(garage_button(ctx, page, "hoops", "hoops"))
+    prow.addWidget(go, 1)
+    hl.addLayout(prow)
     if not data:
         pass                                          # the prizes line comes once the server answered
     elif data.get("off"):
@@ -83992,7 +84023,7 @@ def build_ranked(page, lay) -> None:
     def abort() -> None:
         reset_ui()
         status.set_text("")
-    play.clicked.connect(go)
+    play.clicked.connect(lambda: tut_gate(ctx, "hoops", go))
     cancel.clicked.connect(abort)
     lay.addWidget(heading(tr("Your rating")))                        # 11.8: every game, then the days
     lay.addWidget(RankGraph(getattr(ctx, "hoops_hist", None) or [], page.W))
@@ -84607,6 +84638,7 @@ class KartRankedLink(KartLink):
         k = self.view.kart if self.view is not None else None
         if k is not None:
             k.ghost = 1e9                       # over the line: nobody can hit you any more
+            kart_pb_note(self.ctx, self.view, self.view.tr.index)     # 11.11: your best for Time trial
         self.me_done_at = self.me_done_at or time.monotonic()
 
     def _disqualified(self) -> None:
@@ -84763,7 +84795,7 @@ def build_kart_ranked(page, lay) -> None:
         endb.clicked.connect(end_it)
         lay.addWidget(endb)
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
-    play.clicked.connect(lambda: kart_ranked_play(ctx))
+    play.clicked.connect(lambda: tut_gate(ctx, "kart", lambda: kart_ranked_play(ctx)))
     lay.addWidget(play)
     tools = hbox(spacing=8)                                  # 11.11: the garage and the ranked quests
     tools.addWidget(garage_button(ctx, page, "kart", "kart_ranked"), 1)
@@ -86541,6 +86573,872 @@ def quests_button(ctx, page, game: str) -> "Button":
         page.open_sub("rquests")
     b.clicked.connect(go)
     return b
+
+
+
+# ================================================================================================== 11.11: time trial
+# Your best 3 lap race on each circuit is kept on this PC (any race you finish: alone, against bots, online or ranked).
+# Time trial is a race alone against it: a see-through kart that drives exactly as you did.
+KART_PB_PATH = DATA_DIR / "kart_ghosts.json"
+
+
+def _kart_pb_all() -> dict:
+    try:
+        d = json.loads(KART_PB_PATH.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def kart_pb(track: int) -> dict:
+    """{"t": seconds, "at": date, "data": packed frames} or None."""
+    d = _kart_pb_all().get(str(int(track)))
+    return d if isinstance(d, dict) and d.get("data") and float(d.get("t") or 0) > 0 else None
+
+
+def kart_pb_frames(track: int) -> list:
+    import base64
+    import zlib
+    d = kart_pb(track)
+    if not d:
+        return []
+    try:
+        fr = json.loads(zlib.decompress(base64.b64decode(d["data"])).decode())
+        return fr if isinstance(fr, list) else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def kart_pb_offer(ctx, view, track: int) -> bool:
+    """After a finished 3 lap race: keep it if it beats the best on this circuit. True when it is a new best."""
+    try:
+        k = view.kart
+        if not k.done or len(view.rec) < 20 or len(k.laps) < 3 or getattr(view, "dq", False):
+            return False
+        t = float(k.finish_t)
+        old = kart_pb(track)
+        if old and float(old.get("t") or 1e9) <= t:
+            return False
+        d = _kart_pb_all()
+        d[str(int(track))] = {"t": round(t, 3), "at": time.strftime("%Y-%m-%d"), "data": view.recording()}
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = KART_PB_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d), encoding="utf-8")
+        tmp.replace(KART_PB_PATH)
+        return True
+    except Exception:  # noqa: BLE001
+        log.exception("kart pb")
+        return False
+
+
+def kart_pb_note(ctx, view, track: int) -> None:
+    if kart_pb_offer(ctx, view, track):
+        try:
+            view.say(tr("NEW BEST"), "#B07CFF", 3.0, True)
+        except Exception:  # noqa: BLE001
+            pass
+        ctx.toast(tr("New best on {c}: {t}. Race it in Time trial", c=tr(kart_track(track).name), t=kart_time(view.kart.finish_t)))
+
+
+def kart_trial_start(ctx, track: int) -> None:
+    """A race alone on the circuit against your best (or, with no best yet, alone to set one)."""
+    frames = kart_pb_frames(track)
+    if frames:
+        ctx.kart_ghost_next = {"track": int(track), "name": tr("Your best"), "frames": frames, "mine": True}
+    else:
+        ctx.kart_ghost_next = None
+    o = kart_opts(ctx)
+    args = {"size": 1, "track": int(track), "laps": 3, "bot_elo": int(o["elo"]), "bot": False,
+            "collide": o["collide"], "boost": True, "damage": o["damage"]}
+    ctx.econ.call("rb_kart_create", args,
+                  lambda ok, d: (KartLink.open(ctx, d), ctx.reload_page("games")) if ok else ctx.toast(tr(str(d)), "warn"))
+
+
+class TrialCard(QWidget):
+    """Your best on the chosen circuit: the time, each lap, and the gap to the bots around it."""
+
+    def __init__(self, track: int, width: int) -> None:
+        super().__init__()
+        self.track = track
+        self.pb = kart_pb(track)
+        self.setFixedSize(width, S(118))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        g = QLinearGradient(r.topLeft(), r.bottomRight())
+        g.setColorAt(0, QColor(30, 22, 52))
+        g.setColorAt(1, QColor(12, 14, 22))
+        p.setPen(QPen(alpha("#B07CFF", 0.45), 1.2))
+        p.setBrush(g)
+        p.drawRoundedRect(r, S(16), S(16))
+        # a ghost kart, see-through
+        k = Kart(0, 0.0, 0.0, 0.0)
+        p.save()
+        p.setOpacity(0.55)
+        p.translate(r.right() - S(70), r.center().y())
+        p.scale(S(2.1), S(2.1))
+        kart_paint(p, k, QColor("#B07CFF"), time.monotonic())
+        p.restore()
+        x = r.left() + S(18)
+        p.setPen(QColor("#CDB6FF"))
+        p.setFont(font(10, QFont.Weight.Black, 1.4))
+        p.drawText(QPointF(x, r.top() + S(26)), tr("YOUR BEST ON {c}", c=tr(kart_track(self.track).name).upper()))
+        if not self.pb:
+            p.setPen(QColor(TEXT))
+            p.setFont(font(15, QFont.Weight.Bold))
+            p.drawText(QPointF(x, r.top() + S(60)), tr("No time yet"))
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(10.5))
+            p.drawText(QPointF(x, r.top() + S(86)), tr("Finish a race here and your ghost appears."))
+            return
+        t = float(self.pb.get("t") or 0)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(26, QFont.Weight.Black))
+        p.drawText(QPointF(x, r.top() + S(64)), kart_time(t))
+        # where it sits among the bots
+        times = KART_BOT_TIMES.get(self.track, {})
+        faster = [e for e, bt in times.items() if bt > t]
+        beat = max(faster) if faster else None
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_DIM))
+        line = (tr("Faster than {b}", b=tr(bot_level_name(beat))) if beat else tr("Every bot is still faster")) + \
+            "  ·  " + str(self.pb.get("at") or "")
+        p.drawText(QPointF(x, r.top() + S(92)), line)
+
+
+def _kart_trial_panel(page, hl, o) -> None:
+    ctx = page.ctx
+    track = int(o["track"])
+    hl.addWidget(TrialCard(track, page.W))
+    hl.addWidget(Label(tr("Your best race on each circuit is kept on this PC, from any race you finish."), 10, TEXT_FAINT,
+                       wrap_w=page.W))
+    row = hbox(spacing=8)
+    how = Button(tr("Tutorial"), "ghost", 46, icon="flag")
+    how.clicked.connect(lambda: TutorLink.open(ctx, "kart"))
+    row.addWidget(how)
+    row.addWidget(garage_button(ctx, page, "kart", "kart"))
+    go = Button(tr("Race your ghost") if kart_pb(track) else tr("Set a time"), "primary", 46, icon="play")
+    go.clicked.connect(lambda: tut_gate(ctx, "kart", lambda: (go.setEnabled(False), kart_trial_start(ctx, track))))
+    row.addWidget(go, 1)
+    hl.addLayout(row)
+
+
+
+# ================================================================================================== 11.11: game tutorials
+# Before the first race (or match), everyone plays a short tutorial once: 5 steps, the 5 things that matter. Each step
+# freezes the game, says what to do and how, then GO lets you try it. A miss slows the game right down for a moment,
+# then puts you back where the step started (smoothly) to try again. Hold Skip (top right) for 5 seconds to skip it.
+TUT_SKIP_HOLD = 5.0
+
+
+def tut_done(ctx, game: str) -> bool:
+    try:
+        return bool((ctx.cfg.get("tutorials") or {}).get(game))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def tut_mark(ctx, game: str) -> None:
+    try:
+        d = dict(ctx.cfg.get("tutorials") or {})
+        d[game] = True
+        ctx.cfg["tutorials"] = d
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def tut_gate(ctx, game: str, then) -> None:
+    """Run `then` if this game's tutorial is done; otherwise the tutorial first (then the player starts again)."""
+    if tut_done(ctx, game) or getattr(ctx, "tut_link", None) is not None:
+        return then()
+    ctx.toast(tr("First, a quick tutorial: 5 short steps"))
+    TutorLink.open(ctx, game)
+
+
+class TutorOverlay:
+    """The step card, the slow-motion "again" banner and the hold-to-skip button, painted over a game view."""
+
+    def tut_init(self, steps: list) -> None:
+        self.t_steps = steps                 # [(title, how, keys)]
+        self.t_i = 0
+        self.t_phase = "brief"               # brief (frozen, the card), try, fail (slow), back (fading back), pass, done
+        self.t_phase_t = 0.0
+        self.t_skip = 0.0                    # how long Skip has been held
+        self.t_skip_down = False
+        self.t_fade = 0.0
+        self.t_msg = ""
+        self.t_tries = 0
+
+    def tut_scale(self) -> float:
+        return {"brief": 0.0, "try": 1.0, "fail": 0.22, "back": 0.0, "pass": 0.35, "done": 0.0}.get(self.t_phase, 1.0)
+
+    def _go_rect(self) -> QRectF:
+        w, h = self.width(), self.height()
+        cw, ch = min(S(520), w - S(40)), S(230)
+        card = QRectF((w - cw) / 2, h * 0.5 - ch / 2, cw, ch)
+        return QRectF(card.center().x() - S(90), card.bottom() - S(62), S(180), S(44))
+
+    def _skip_rect(self) -> QRectF:
+        return QRectF(self.width() - S(196), S(14), S(180), S(38))
+
+    def tut_mouse(self, pos, down: bool) -> bool:
+        """True when the click was the tutorial's (GO or Skip)."""
+        if self._skip_rect().contains(pos):
+            self.t_skip_down = down
+            return True
+        if not down:
+            self.t_skip_down = False
+        if down and self.t_phase == "brief" and self._go_rect().contains(pos):
+            self.tut_go()
+            return True
+        return False
+
+    def tut_key(self, key) -> bool:
+        if self.t_phase == "brief" and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.tut_go()
+            return True
+        return False
+
+    def tut_frame(self, dt: float) -> None:
+        self.t_phase_t += dt
+        if self.t_skip_down:
+            self.t_skip += dt
+            if self.t_skip >= TUT_SKIP_HOLD:
+                self.t_skip_down = False
+                self.tut_finish(skipped=True)
+        else:
+            self.t_skip = max(0.0, self.t_skip - dt * 3)
+        if self.t_phase == "fail" and self.t_phase_t > 1.1:
+            self.t_phase, self.t_phase_t = "back", 0.0
+        elif self.t_phase == "back":
+            self.t_fade = min(1.0, self.t_phase_t / 0.25) if self.t_phase_t < 0.25 else max(0.0, 1 - (self.t_phase_t - 0.25) / 0.35)
+            if self.t_phase_t >= 0.25 and not getattr(self, "_t_restored", False):
+                self._t_restored = True
+                self.tut_restore()
+            if self.t_phase_t >= 0.9:
+                self._t_restored = False
+                self.t_phase, self.t_phase_t = "try", 0.0
+                self.tut_resume()
+        elif self.t_phase == "pass" and self.t_phase_t > 1.3:
+            self.t_i += 1
+            if self.t_i >= len(self.t_steps):
+                self.tut_finish(skipped=False)
+            else:
+                self.t_phase, self.t_phase_t = "brief", 0.0
+                self.tut_setup(self.t_i)
+
+    def tut_go(self) -> None:
+        self.t_phase, self.t_phase_t = "try", 0.0
+        self.t_tries = 0
+        self.tut_save()
+        self.tut_resume()
+        try:
+            self.audio.play("go")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def tut_fail(self, why: str) -> None:
+        if self.t_phase != "try":
+            return
+        self.t_phase, self.t_phase_t = "fail", 0.0
+        self.t_msg = why
+        self.t_tries += 1
+
+    def tut_pass(self) -> None:
+        if self.t_phase != "try":
+            return
+        self.t_phase, self.t_phase_t = "pass", 0.0
+        try:
+            self.audio.play("finish")
+        except Exception:  # noqa: BLE001
+            pass
+
+    # what a game fills in: tut_setup(i), tut_save(), tut_restore(), tut_resume(), tut_finish(skipped)
+
+    def tut_paint(self, p: QPainter) -> None:
+        w, h = self.width(), self.height()
+        n = len(self.t_steps)
+        title, how, keys = self.t_steps[min(self.t_i, n - 1)]
+        # progress dots, top centre
+        top = getattr(self, "t_top", S(30))
+        for k in range(n):
+            c = QPointF(w / 2 + (k - (n - 1) / 2) * S(26), top)
+            p.setPen(QPen(alpha("#FFFFFF", 0.6), S(1.5)))
+            p.setBrush(QColor("#35E0A1") if k < self.t_i or (k == self.t_i and self.t_phase == "pass")
+                       else (QColor("#F5C04A") if k == self.t_i else alpha("#000000", 0.4)))
+            p.drawEllipse(c, S(8), S(8))
+        # the step, small, while trying
+        if self.t_phase in ("try", "fail", "back", "pass"):
+            p.setFont(font(12, QFont.Weight.Bold))
+            text = f"{self.t_i + 1}/{n}  ·  " + tr(title) + "  ·  " + tr(keys)
+            tw = p.fontMetrics().horizontalAdvance(text) + S(28)
+            box = QRectF((w - tw) / 2, top + S(18), tw, S(32))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#000000", 0.62))
+            p.drawRoundedRect(box, S(16), S(16))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), text)
+        if self.t_phase == "fail":
+            p.fillRect(QRectF(0, 0, w, h), QColor(255, 40, 60, int(40 * min(1.0, self.t_phase_t * 4))))
+            p.setFont(font(30, QFont.Weight.Black, 2))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(0, h * 0.30, w, S(46)), int(Qt.AlignmentFlag.AlignCenter), tr("NOT QUITE"))
+            p.setFont(font(14, QFont.Weight.Bold))
+            p.drawText(QRectF(0, h * 0.30 + S(48), w, S(26)), int(Qt.AlignmentFlag.AlignCenter), tr(self.t_msg))
+        if self.t_phase == "pass":
+            p.setFont(font(34, QFont.Weight.Black, 2))
+            p.setPen(QColor("#35E0A1"))
+            p.drawText(QRectF(0, h * 0.30, w, S(50)), int(Qt.AlignmentFlag.AlignCenter), tr("NICE!"))
+        if self.t_phase == "back" and self.t_fade > 0:
+            p.fillRect(QRectF(0, 0, w, h), QColor(8, 10, 14, int(235 * self.t_fade)))
+        if self.t_phase == "brief":
+            p.fillRect(QRectF(0, 0, w, h), QColor(4, 6, 10, 150))
+            cw, ch = min(S(520), w - S(40)), S(230)
+            card = QRectF((w - cw) / 2, h * 0.5 - ch / 2, cw, ch)
+            paint_surface(p, card, S(20), 0.10, edge=alpha("#F5C04A", 0.6))
+            p.setPen(QColor(GOLD))
+            p.setFont(font(10.5, QFont.Weight.Black, 1.6))
+            p.drawText(QRectF(card.left() + S(24), card.top() + S(18), cw, S(18)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("STEP {a} OF {b}", a=self.t_i + 1, b=n))
+            p.setPen(QColor(TEXT))
+            p.setFont(font(20, QFont.Weight.Black))
+            p.drawText(QRectF(card.left() + S(24), card.top() + S(40), cw - S(48), S(30)), int(Qt.AlignmentFlag.AlignVCenter), tr(title))
+            p.setFont(font(12.5))
+            p.setPen(QColor(TEXT_DIM))
+            p.drawText(QRectF(card.left() + S(24), card.top() + S(78), cw - S(48), S(70)),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), tr(how))
+            g = self._go_rect()
+            c1, c2 = cta_colors()
+            grad = QLinearGradient(g.topLeft(), g.bottomRight())
+            grad.setColorAt(0, c1)
+            grad.setColorAt(1, c2)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(grad)
+            p.drawRoundedRect(g, S(22), S(22))
+            p.setPen(ink_on(mix(c1, c2, 0.5)))
+            p.setFont(font(15, QFont.Weight.Black, 2))
+            p.drawText(g, int(Qt.AlignmentFlag.AlignCenter), tr("GO"))
+        # hold to skip
+        r = self._skip_rect()
+        p.setPen(QPen(alpha("#FFFFFF", 0.25), 1))
+        p.setBrush(alpha("#000000", 0.55))
+        p.drawRoundedRect(r, S(19), S(19))
+        if self.t_skip > 0:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#FF5A6E", 0.75))
+            p.drawRoundedRect(QRectF(r.left(), r.top(), r.width() * min(1.0, self.t_skip / TUT_SKIP_HOLD), r.height()), S(19), S(19))
+        p.setPen(QColor("#FFFFFF"))
+        p.setFont(font(10.5, QFont.Weight.Bold))
+        left = max(0, int(math.ceil(TUT_SKIP_HOLD - self.t_skip)))
+        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter),
+                   tr("Hold to skip  ·  {n} s", n=left) if self.t_skip > 0 else tr("Hold to skip the tutorial"))
+
+
+KART_TUT_STEPS = [
+    ("Drive", "Hold W to go and steer with A and D (or the arrows). Stay on the tarmac: the grass slows you down. "
+              "Get through the first corner without hitting the wall.", "W  ·  A D"),
+    ("The perfect start", "When the 5 red lights go out, press W at that exact moment for a turbo start. Too early "
+                          "and your wheels spin.", "W on GO"),
+    ("Boost", "On a straight, hold Shift to boost. The bar under your speed shows what is left; it refills by itself. "
+              "Use a full bar on this straight.", "Shift"),
+    ("Drift for a mini turbo", "Going into the corner, tap Space and keep steering: the kart slides. Hold the slide "
+                               "until the sparks turn blue or orange, then let go for a mini turbo.", "Space + steer"),
+    ("Brake before the corner", "A tight corner is coming at full speed. Brake with S BEFORE it, not in it, then go "
+                                "back on the throttle. Get through without touching the wall.", "S, then W"),
+]
+
+
+class KartTutorView(TutorOverlay, KartView):
+    """11.11: the karting tutorial: alone on Sunset Bay, the race clock run by the tutorial."""
+
+    def __init__(self, link) -> None:
+        self.link = link
+        tr0 = KartTrack(0)
+        KartView.__init__(self, tr0, 3, [{"seat": 0, "slot": tr0.best_slot, "name": tr("You")}], 0,
+                          opts={"collide": True, "boost": True, "damage": False})
+        self.tut_init(KART_TUT_STEPS)
+        self.t_top = S(182)                  # under the start lights
+        self.sim_t = 0.0
+        self.race.t = 0.0
+        self.last_count = 0
+        # the places used by the steps
+        t = self.tr
+        n = t.n
+        probe = KartBot(Kart(9, 0, 0, 0), t, 1500)
+        boost = sorted(probe.boost_plan) or [n // 3]
+        self.p_boost = boost[0]
+        drifts = probe.drift_plan or [(n // 2, n // 2 + 20)]
+        self.p_drift = drifts[0]
+        slow = min(range(n), key=lambda i: t.vprof[i])
+        self.p_brake = slow
+        self.tut_setup(0)
+
+    # -- placing the kart
+    def _put(self, i: int, back: float, speed: float) -> None:
+        t, k = self.tr, self.kart
+        j = (i - int(back / t.STEP)) % t.n
+        k.x = t.cx[j] + t.line_off[j] * 0.6 * t.nx[j]
+        k.y = t.cy[j] + t.line_off[j] * 0.6 * t.ny[j]
+        k.h = t.ang[j]
+        k.vx, k.vy, k.w = math.cos(k.h) * speed, math.sin(k.h) * speed, 0.0
+        k.idx = j
+        k.hp = KART_HP
+        k.dead = k.ghost = 0.0
+        k.boost = 100.0
+        k.boost_idle = 99.0
+        k.drifting, k.drift_t, k.turbo = False, 0.0, 0.0
+        k.ev.clear()
+        k.checks = j * 4 // t.n
+        k.lap = 0
+        k.done = False
+        self.cam = [k.x + math.cos(k.h) * 120, k.y + math.sin(k.h) * 120]
+
+    def tut_setup(self, i: int) -> None:
+        k, t = self.kart, self.tr
+        self.t_start_idx = None
+        if i == 0:
+            x, y, h = t.grid[t.best_slot]
+            k.x, k.y, k.h = x, y, h
+            k.vx = k.vy = k.w = 0.0
+            k.idx = t.locate(x, y)[0]
+            self.race.t = self.sim_t = 0.0
+            self.t_goal = (t.apex + 40) % t.n
+        elif i == 1:
+            x, y, h = t.grid[t.best_slot]
+            k.x, k.y, k.h = x, y, h
+            k.vx = k.vy = k.w = 0.0
+            k.idx = t.locate(x, y)[0]
+            k.start_bonus = 0.0
+            k.start_pen = 0.0
+            self.race.t = self.sim_t = -3.2
+            self.last_count = 4
+        elif i == 2:
+            self._put(self.p_boost, 60, 300)
+            self.race.t = self.sim_t = max(self.race.t, 1.0)
+            self.t_boost0 = k.boost_used
+        elif i == 3:
+            self._put(self.p_drift[0], 260, 380)
+            self.race.t = self.sim_t = max(self.race.t, 1.0)
+        elif i == 4:
+            self._put(self.p_brake, 520, V_MAX * 0.98)
+            self.race.t = self.sim_t = max(self.race.t, 1.0)
+            self.t_goal = (self.p_brake + 30) % t.n
+        self.t_start_idx = k.idx
+
+    def tut_save(self) -> None:
+        k = self.kart
+        self.t_snap = ({a: (list(getattr(k, a)) if isinstance(getattr(k, a), list) else getattr(k, a)) for a in Kart.__slots__},
+                       self.race.t)
+        self.t_left_track = 0.0
+        self.t_hit = False
+        if self.t_i == 2:
+            self.t_boost0 = k.boost_used
+
+    def tut_restore(self) -> None:
+        snap, rt = self.t_snap
+        k = self.kart
+        for a, v in snap.items():
+            setattr(k, a, list(v) if isinstance(v, list) else v)
+        k.ev.clear()
+        self.race.t = self.sim_t = rt
+        self.fx.clear() if hasattr(self.fx, "clear") else None
+        self.keys.clear()
+        self.cam = [k.x, k.y]
+        self.t_left_track = 0.0
+        self.t_hit = False
+        if self.t_i == 1:
+            self.last_count = 4
+        if self.t_i == 2:
+            self.t_boost0 = k.boost_used
+
+    def tut_resume(self) -> None:
+        self._frame = time.monotonic()
+
+    def tut_finish(self, skipped: bool) -> None:
+        self.t_phase = "done"
+        self.link.finish(skipped)
+
+    # -- the checks
+    def _ahead(self, a: int, b: int) -> int:
+        """How many samples b is past a, round the lap."""
+        n = self.tr.n
+        return (b - a) % n
+
+    def _check(self, dt: float) -> None:
+        if self.t_phase != "try":
+            return
+        k, t, i = self.kart, self.tr, self.t_i
+        for ev in list(k.ev):
+            if ev[0] == "wall" and ev[1] > WALL_SAFE * (1.0 if i != 0 else 1.2):
+                self.t_hit = True
+            if i == 1 and ev[0] == "launch":
+                if ev[1] > 0:
+                    return self.tut_pass()
+                return self.tut_fail("Too early: wait for the lights to go out")
+            if i == 3 and ev[0] == "turbo":
+                return self.tut_pass()
+        if k.off:
+            self.t_left_track += dt
+        else:
+            self.t_left_track = max(0.0, self.t_left_track - dt)
+        if i in (0, 4) and self.t_hit:
+            return self.tut_fail("You hit the wall: brake earlier and steer smoothly" if i == 4 else "You hit the wall")
+        if i in (0, 4) and self.t_left_track > 1.6:
+            return self.tut_fail("Stay on the tarmac")
+        if i in (0, 4):
+            if self._ahead(self.t_start_idx, k.idx) >= self._ahead(self.t_start_idx, self.t_goal) and \
+                    self._ahead(self.t_start_idx, k.idx) < t.n * 0.6:
+                return self.tut_pass()
+        if i == 1 and self.race.t > 0.6 and k.start_bonus == 2.0:
+            return self.tut_fail("A little late: press W the moment the lights go out")
+        if i == 2:
+            if k.boost_used - self.t_boost0 >= 60:
+                return self.tut_pass()
+            if self.t_phase_t > 9:
+                return self.tut_fail("Hold Shift on the straight")
+        if i == 3 and self.t_phase_t > 9:
+            return self.tut_fail("Tap Space in the corner and keep steering, then let go")
+        if i in (0, 4) and self.t_phase_t > 30:
+            return self.tut_fail("Keep going: follow the road")
+
+    # -- the clock: the tutorial's own (frozen, slowed or normal)
+    def _tick(self) -> None:
+        try:
+            now = time.monotonic()
+            frame_dt = min(0.05, now - self._frame)
+            self._frame = now
+            GamePerf.alive()
+            self.tut_frame(frame_dt)
+            scale = self.tut_scale()
+            self.sim_t += frame_dt * scale
+            live = self.t_phase in ("try", "fail", "pass")
+            inp = self._inp() if (live and self._has_keys() and self.t_phase == "try") else KartInput()
+            steps = 0
+            while self.race.t + KART_DT <= self.sim_t and steps < 24:
+                self.race.step({self.me: inp})
+                steps += 1
+                self._check(KART_DT)
+                self._events()
+            if steps >= 24:
+                self.race.t = self.sim_t
+            self.fx.step(frame_dt * max(0.2, scale))
+            self._effects(frame_dt * max(0.2, scale))
+            self._camera(frame_dt)
+            if self.t_i == 1:
+                self._countdown()
+            self.audio.engine(self.kart, [], live)
+            self.update()
+        except RuntimeError:
+            self.timer.stop()
+
+    def _countdown(self) -> None:
+        t = self.race.t
+        if t < 0:
+            c = int(math.ceil(-t))
+            if c != self.last_count:
+                self.last_count = c
+                self.audio.play("count")
+        elif self.last_count > 0:
+            self.last_count = 0
+            self.audio.play("go")
+
+    def keyPressEvent(self, e) -> None:
+        if not e.isAutoRepeat() and self.tut_key(e.key()):
+            return
+        if e.key() == Qt.Key.Key_Tab:
+            return
+        KartView.keyPressEvent(self, e)
+
+    def mousePressEvent(self, e) -> None:
+        if e is not None and self.tut_mouse(e.position(), True):
+            return
+        KartView.mousePressEvent(self, e)
+
+    def mouseReleaseEvent(self, e) -> None:
+        self.tut_mouse(e.position(), False)
+
+    def paintEvent(self, e) -> None:
+        KartView.paintEvent(self, e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.tut_paint(p)
+
+
+class TutorLink(QObject):
+    """11.11: opens a tutorial in the game window (the same stage as a race or a match) and marks it done."""
+    _cur = None
+
+    @classmethod
+    def open(cls, ctx, game: str) -> None:
+        if getattr(ctx, "tut_link", None) is not None:
+            try:
+                ctx.tut_link.win.focus()
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        ctx.tut_link = TutorLink(ctx, game)
+
+    def __init__(self, ctx, game: str) -> None:
+        super().__init__()
+        self.ctx, self.game = ctx, game
+        self.closed = False
+        self.rid = None
+        self.ranked = False
+        self.win = (KartStage if game == "kart" else HoopsStage)(self)
+        self.win.open()
+        self.view = KartTutorView(self) if game == "kart" else HoopsTutorView(self)
+        self.win.set_view(self.view)
+        self.win.title.set_text(tr("Tutorial") + "  ·  " + (tr("Karting") if game == "kart" else tr("Hoops")))
+
+    def racing(self) -> bool:
+        return not self.closed
+
+    def alive(self) -> bool:
+        return not self.closed
+
+    def leave(self) -> None:
+        self.close()
+
+    def again(self) -> None:
+        self.close()
+
+    def finish(self, skipped: bool) -> None:
+        tut_mark(self.ctx, self.game)
+        self.ctx.toast(tr("Tutorial skipped. It is in How to play if you want it later") if skipped
+                       else tr("Tutorial done. Have fun!"))
+        if not skipped:
+            sfx.play("levelup")
+        QTimer.singleShot(400, self.close)
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        if self.win is not None:
+            w, self.win = self.win, None
+            w.close_stage()
+
+    def window_closed(self, w) -> None:
+        self.closed = True
+        self.win = None
+        if getattr(self.ctx, "tut_link", None) is self:
+            self.ctx.tut_link = None
+        try:
+            self.ctx.reload_page("games")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+HOOPS_TUT_STEPS = [
+    ("Dribble", "Hold Space and move with W A S D to dribble. Without Space you can only pivot. Dribble the ball into "
+                "the glowing ring.", "Space + W A S D"),
+    ("Pass", "Point the mouse at a team-mate, hold the left button to charge the pass and let go. The dashed line turns "
+             "red when a defender could catch it.", "Mouse + left click"),
+    ("Shoot", "Hold Shift to aim at the hoop, then hold the left button: the meter fills. Let go when it is in the "
+              "green. Make the basket.", "Shift + left click"),
+    ("Defend", "He is coming at you. Hold Shift to guard him, click when the ball is low on your side to steal it, or "
+               "press Space as he shoots to block it.", "Shift · click · Space"),
+    ("Dunk", "Dribble right up to the rim and press E to take off for a dunk. Hit the letters as they come up for a "
+             "bigger one.", "Space to the rim, then E"),
+]
+
+
+class HoopsTutorView(TutorOverlay, HoopsView):
+    """11.11: the Hoops tutorial: your team alone on the court (a defender comes on for step 4)."""
+
+    def __init__(self, link) -> None:
+        self.link = link
+        HoopsView.__init__(self, "Club", 99.0, 0, "", 0, free=True)
+        self.no_restart = True
+        self.tut_init(HOOPS_TUT_STEPS)
+        self.t_top = S(100)                  # under the scoreboard
+        self.ring = None
+        self.tut_setup(0)
+
+    def _give(self, i: int) -> None:
+        g = self.g
+        p = g.players[i]
+        b = g.ball
+        b.owner, b.mode, b.f = i, "held", None
+        b.from_shot = False
+        g.poss = p.team
+        g.pass_pick.clear()
+        p.act, p.act_t = "hold", 0.0
+        p.zx, p.zz = p.x, p.z
+        b.x, b.z, b.h = p.x + p.fx * 0.32, p.z + p.fz * 0.32, p.h + 1.15
+
+    def tut_setup(self, i: int) -> None:
+        g = self.g
+        hx = hoop_of(0)
+        g.phase, g.phase_t = "play", 0.0
+        g.clock, g.shot_clock = 9999.0, 999.0
+        g.press, g.hold_idle = False, 0.0
+        g.events.clear()
+        g.ctrl[0] = 0
+        g.poss_t = -9.0
+        spots = {0: (hx - 9.0, HOOP_Z + 2.5), 1: (hx - 4.5, HOOP_Z + 4.2), 2: (hx - 4.5, HOOP_Z - 4.2)}
+        if i == 1:
+            spots = {0: (hx - 8.5, HOOP_Z), 1: (hx - 4.2, HOOP_Z + 4.4), 2: (hx - 4.2, HOOP_Z - 4.4)}
+        elif i == 2:
+            spots = {0: (hx - 4.4, HOOP_Z + 0.6), 1: (hx - 8.0, HOOP_Z + 5.0), 2: (hx - 8.0, HOOP_Z - 5.0)}
+        elif i == 3:
+            spots = {0: (-hx + 5.2, HOOP_Z), 1: (hx - 2.0, HOOP_Z + 6.0), 2: (hx - 2.0, HOOP_Z - 6.0)}
+        elif i == 4:
+            spots = {0: (hx - 3.6, HOOP_Z + 0.4), 1: (hx - 8.0, HOOP_Z + 5.0), 2: (hx - 8.0, HOOP_Z - 5.0)}
+        for p in g.players:
+            p.vx = p.vz = p.h = p.vh = 0.0
+            p.stun = p.steal_cd = p.jump_cd = 0.0
+            p.act, p.act_t = "free", 0.0
+            p.dk, p.hang = None, 0.0
+            if p.team == 0:
+                p.gone, p.exit = (i == 3 and p.i != 0), 0.0
+                p.x, p.z = spots.get(p.i, (hx - 6, HOOP_Z))
+                p.fx, p.fz = (1.0, 0.0)
+                if p.gone:
+                    p.x, p.z = 60.0 + p.i, 0.0
+            else:
+                p.gone = not (i == 3 and p.i == 3)
+                p.exit = 0.0
+                if p.gone:
+                    p.x, p.z = 60.0 + p.i, 0.0
+                else:
+                    p.x, p.z = -hx + 9.5, HOOP_Z + 0.5
+                    p.fx, p.fz = -1.0, 0.0
+                    if p.i not in g.bots:
+                        g.bots[p.i] = HoopsBot(g, p)
+        for q in list(g.bots):
+            if g.players[q].gone or q == 0:
+                g.bots.pop(q, None)
+        for p in g.players:
+            if p.team == 0 and p.i != 0 and not p.gone and p.i not in g.bots:
+                g.bots[p.i] = HoopsBot(g, p)
+        self.ring = (hx - 3.6, HOOP_Z - 2.2) if i == 0 else None
+        self._give(3 if i == 3 else 0)
+        self._passed = False
+        self.replay = None
+        self.wipe_then = None
+        self.wipe = 0.0
+
+    def tut_save(self) -> None:
+        pass
+
+    def tut_restore(self) -> None:
+        self.tut_setup(self.t_i)
+        self.keys.clear()
+        self.lmb = self.rmb = False
+
+    def tut_resume(self) -> None:
+        self._frame = time.monotonic()
+        self._acc = 0.0
+
+    def tut_finish(self, skipped: bool) -> None:
+        self.t_phase = "done"
+        self.link.finish(skipped)
+
+    def _check(self) -> None:
+        if self.t_phase != "try":
+            return
+        g, i = self.g, self.t_i
+        me = g.players[0]
+        for kind, d in g.events:
+            if i == 1 and kind == "pass" and d.get("p") == 0:
+                self._passed = True
+            if i == 1 and kind == "catch" and self._passed and d.get("p") in (1, 2):
+                return self.tut_pass()
+            if i in (1, 0) and kind in ("intercept", "loose", "violation"):
+                return self.tut_fail("You lost the ball")
+            if i == 2 and kind == "shot" and d.get("p") == 0 and not d.get("made"):
+                return self.tut_fail("Let go when the meter is in the green")
+            if i == 2 and kind == "score" and d.get("by") == 0:
+                return self.tut_pass()
+            if i == 3 and kind in ("steal", "intercept", "block") and d.get("p") == 0:
+                return self.tut_pass()
+            if i == 3 and kind == "score":
+                return self.tut_fail("He scored: guard him with Shift and swipe when the ball is low")
+            if i == 4 and kind == "dunk" and d.get("p") == 0:
+                return self.tut_pass()
+            if i == 4 and (kind == "dunk_miss" or (kind == "shot" and d.get("p") == 0)):
+                return self.tut_fail("Get right to the rim and press E")
+        if i == 0 and g.ball.owner == 0 and self.ring and hyp(me.x - self.ring[0], me.z - self.ring[1]) < 0.9:
+            return self.tut_pass()
+        if i == 0 and g.ball.owner not in (0, -1) and g.ball.mode == "held":
+            return self.tut_fail("Keep the ball: dribble it yourself")
+        if self.t_phase_t > (30 if i == 3 else 22):
+            return self.tut_fail("Take your time, then try again")
+
+    def _flow(self, dt) -> None:
+        pass                                         # no replays, no kick-offs: the tutorial runs the court
+
+    def _afk(self) -> None:
+        pass
+
+    def _tick(self) -> None:
+        try:
+            now = time.monotonic()
+            dt = min(0.05, now - self._frame)
+            self._frame = now
+            self.T += dt
+            GamePerf.alive()
+            self.tut_frame(dt)
+            scale = self.tut_scale()
+            g = self.g
+            if scale > 0:
+                self._acc += dt * scale
+                inp = {-1: self._inp()} if (self._has_keys() and self.t_phase == "try") else {-1: HoopsInput()}
+                n = 0
+                while self._acc >= HOOPS_DT and n < 12:
+                    self._acc -= HOOPS_DT
+                    self._prev = g.snap()
+                    if g.phase == "score":                 # a basket: hold the court still (the step decides)
+                        g.phase_t += HOOPS_DT
+                    else:
+                        g.step(inp)
+                    n += 1
+                    self._check()
+                    self._events()
+                if n >= 12:
+                    self._acc = 0.0
+                self.fx.step(dt * max(0.25, scale))
+            self._camera(dt)
+            self.flash = max(0.0, self.flash - dt * 2.2)
+            self.shake = max(0.0, self.shake - dt * 2.5)
+            self.net_kick = [max(0.0, v - dt * 1.6) for v in self.net_kick]
+            self.update()
+        except RuntimeError:
+            self.timer.stop()
+
+    def keyPressEvent(self, e) -> None:
+        if not e.isAutoRepeat() and self.tut_key(e.key()):
+            return
+        if e.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Tab):
+            return
+        HoopsView.keyPressEvent(self, e)
+
+    def mousePressEvent(self, e) -> None:
+        if self.tut_mouse(e.position(), True):
+            return
+        if self.t_phase != "try":
+            return
+        HoopsView.mousePressEvent(self, e)
+
+    def mouseReleaseEvent(self, e) -> None:
+        self.tut_mouse(e.position(), False)
+        HoopsView.mouseReleaseEvent(self, e)
+
+    def paintEvent(self, e) -> None:
+        HoopsView.paintEvent(self, e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.ring and self.t_phase in ("try", "brief", "fail"):
+            c = self.cam.pt(self.ring[0], self.ring[1], 0.02)
+            s = self.cam.scale(self.ring[1])
+            pulse = 0.5 + 0.5 * math.sin(self.T * 5)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(245, 192, 74, int(160 + 90 * pulse)), S(4)))
+            p.drawEllipse(c, s * 0.9, s * 0.9 * 0.35)
+        self.tut_paint(p)
 
 
 if __name__ == "__main__":
