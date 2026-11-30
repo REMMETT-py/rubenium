@@ -40624,8 +40624,7 @@ class GamesPage(Page):
         if getattr(self.ctx, "casino_door_auto", False):       # 9.5: from the Casino tile on Home: the doors open
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
-        lay.addWidget(RankedHub(self.ctx, lambda: open_games_part(self.ctx, "ranked", back="games"),       # 11.7
-                                lambda: open_games_part(self.ctx, "kart_ranked", back="games")))           # 11.10
+        # 11.11.2: the ranked tiles live in the side rail only (Ranked), not in the Play menu
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
@@ -86691,15 +86690,17 @@ RQ_KIND = {"hour": "This hour", "day": "Today", "week": "This week"}
 
 def load_rquests(ctx, game: str, done=None) -> None:
     def got(ok: bool, d) -> None:
+        changed = False
         if ok and isinstance(d, list):
             cache = getattr(ctx, "rq_cache", None)
             if not isinstance(cache, dict):
                 cache = ctx.rq_cache = {}
+            changed = cache.get(game) != d          # 11.11.2: rebuild the page only when a quest really changed
             cache[game] = d
             ctx.rq_missing = False
         elif not ok and ("rb_ranked_quests" in str(d) or "schema cache" in str(d).lower()):
             ctx.rq_missing = True
-        if done:
+        if done and (changed or not ok):
             done()
     try:
         ctx.online.ask("rb_ranked_quests", {"game": game}, got)
@@ -86784,7 +86785,11 @@ def build_rquests(page, lay) -> None:
     back_to = "kart_ranked" if game == "kart" else "ranked"
     top = hbox(spacing=8)
     back = IconButton("back", 32, tip=tr("Back"))
-    back.clicked.connect(lambda: page.open_sub(back_to))
+    def go_back() -> None:                    # 11.11.2: straight back (never held up by a game-state check)
+        sfx.play("pick")
+        ctx.games_sub = back_to
+        ctx.reload_page()
+    back.clicked.connect(go_back)
     top.addWidget(back)
     top.addWidget(Label(tr("Ranked quests") + "  ·  " + (tr("Karting") if game == "kart" else tr("Hoops")), 16, bold=True), 1)
     lay.addLayout(top)
