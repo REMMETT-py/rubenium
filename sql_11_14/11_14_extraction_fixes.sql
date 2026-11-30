@@ -43,7 +43,10 @@ begin
     if coalesce(starter, false) then
         if biome <> 0 then raise exception 'rb_ext_starter'; end if;
         select max(x.started) into last_starter from public.rb_ext_runs x where x.owner = w.owner and x.loadout ? 'starter';
-        if last_starter is not null and last_starter > now() - interval '5 minutes' then raise exception 'rb_ext_starter'; end if;
+        if last_starter is not null and last_starter > now() - interval '10 minutes' then raise exception 'rb_ext_starter'; end if;
+        if (select count(*) from public.rb_ext_runs x where x.owner = w.owner and x.loadout ? 'starter' and x.started > now() - interval '24 hours') >= 3 then
+            raise exception 'rb_ext_starter';   -- three starter cases a day
+        end if;
         loadout := jsonb_build_object('body', null, 'head', 'cap', 'cloak', null, 'feet', 'sneakers', 'starter', true,
             'hot', jsonb_build_array(jsonb_build_array('knife', 1), jsonb_build_array('basic_kit', 1), jsonb_build_array('bandage', 2)),
             'inv', jsonb_build_array(jsonb_build_array('warmers', 1)), 'pocket', null);
@@ -204,6 +207,15 @@ begin
             cnt := (e #>> '{}')::int - coalesce((brought ->> k)::int, 0);
             if cnt > 0 then have := jsonb_set(have, array[k], to_jsonb(cnt)); else have := have - k; end if;
         end loop;
+        -- and a starter raid can bring home at most 500 R$ worth, so it is a way in, not a way to farm
+        slots := 0;
+        for k, e in select * from jsonb_each(have) loop
+            cnt := (e #>> '{}')::int;
+            select * into it from public.rb_ext_items x where x.item = k;
+            if k = 'cash' then reach := cnt; elsif found then reach := it.sell * cnt; else reach := 100000; end if;
+            if slots + reach > 500 then have := have - k; else slots := slots + reach; end if;
+        end loop;
+        slots := 0;
     end if;
     -- pay: cash to the wallet, the rest to the stash
     for k, e in select * from jsonb_each(have) loop

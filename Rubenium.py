@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.14"   # the version people see
-BUILD = "2026.11.30.9"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.15"   # the version people see
+BUILD = "2026.11.30.10"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2175,11 +2175,12 @@ def reset_sound(ctx) -> str:
     """11.14: put every sound setting back to how it ships, inside Rubenium and in Windows: the interface and game
     volumes, the sounds switch, this program's slider in the Windows mixer, mute, and the speakers if they are muted."""
     cfg = ctx.cfg
-    for key, dflt in (("sounds", True), ("vol_ui", 100), ("vol_fx", 40), ("vol_amb", 60), ("vol_rx", 100)):
+    for key, dflt in (("sounds", True), ("vol_ui", 20), ("vol_fx", 20), ("vol_amb", 15), ("vol_rx", 25)):
         cfg[key] = dflt
-    RxAudio.vol = 1.0
+    RxAudio.vol = 0.25
+    KartAudio.levels(cfg)
     sfx.enabled = True
-    sfx.set_volume(100)
+    sfx.set_volume(20)
     try:
         KartAudio.levels(cfg)
     except Exception:  # noqa: BLE001
@@ -2238,6 +2239,7 @@ CROSSHAIR = {"style": "cross", "color": "#FFFFFF", "opacity": 100, "size": 100, 
 DEFAULTS: dict = {
     "schema": 3,
     "lang": "",
+    "keyboard": "",                       # 11.15: "" = follow the language, "qwerty" or "azerty"
     "scale": 100,
     "opacity": 100,
     "ball_size": 100,
@@ -2270,7 +2272,8 @@ DEFAULTS: dict = {
     "news_tab": False,
     "welcome": True,
     "sounds": True,
-    "vol_rx": 100,
+    "vol_rx": 25,                         # 11.15: quieter by default (was 100)
+    "snd_ver": 0,                         # 11.15: 2 = every volume has been reset to the quiet defaults once
     "accent2": "#B56BFF",
     "accent2_on": False,
     "splash": True,
@@ -2289,9 +2292,9 @@ DEFAULTS: dict = {
     "recent_games": [],                  # 9.0: the casino games played last (Home's "Jump back in")
     "kart": {"track": 0, "laps": 3, "elo": 1000, "size": 1, "bot": True, "collide": True, "boost": True, "damage": True},
     "hoops": {"level": "Regional", "mins": 3, "replays": 1},
-    "vol_ui": 100,                       # 9.5: interface sounds, 0-100
-    "vol_fx": 40,                        # 9.5: Karting and Hoops: hits, whistles, turbos... (they were too loud)
-    "vol_amb": 60,                       # 9.5: Karting's engines and Hoops' crowd (the background)
+    "vol_ui": 20,                        # 9.5: interface sounds, 0-100 (11.15: 20, was 100)
+    "vol_fx": 20,                        # 9.5 (11.15: 20): Karting and Hoops: hits, whistles, turbos... (they were too loud)
+    "vol_amb": 15,                       # 9.5 (11.15: 15): Karting's engines and Hoops' crowd (the background)
     "guides_seen": [],                   # 9.5: the "how to play" guides already shown once
     "casino_bet": 50,                    # 9.0: the last bet, kept between sessions
     "hilo_help": False,
@@ -2414,6 +2417,10 @@ class Config(QObject):
             raw = self._migrate_legacy()
         self.d = _merge(DEFAULTS, raw if isinstance(raw, dict) else {})
         d = self.d
+        if int(d.get("snd_ver") or 0) < 2:               # 11.15: everyone's volume bars go back to the quiet defaults, once
+            for k_ in ("vol_ui", "vol_fx", "vol_amb", "vol_rx"):
+                d[k_] = DEFAULTS[k_]
+            d["snd_ver"] = 2
         d["scale"] = int(min(150, max(70, round(d["scale"] / 10) * 10)))
         d["opacity"] = 100
         if not d["v53_fresh"]:                           # 5.3: a true fresh start: every setting back to its default
@@ -2530,6 +2537,19 @@ def set_lang(code: str) -> None:
 
 def lang() -> str:
     return _lang
+
+
+_kbd = ""
+
+
+def set_keyboard(v: str) -> None:
+    global _kbd
+    _kbd = v if v in ("qwerty", "azerty") else ""
+
+
+def azerty() -> bool:
+    """11.15: show ZQSD instead of WASD. The General setting wins; otherwise French means AZERTY."""
+    return _kbd == "azerty" or (_kbd == "" and _lang == "fr")
 
 
 # 8.0: "1 key", not "1 keys": the singular of a count, used by tr() when n is 1
@@ -13069,6 +13089,18 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.15', [
+        'Case Explosives (Rewards, under the Key Forge): open every case you own at once with no keys. The price depends on your cases, and keys you throw in make it cheaper. You read a notice first, then see everything you won, grouped by case with the best items first',
+        'Keys: the free hourly keys are gone, the Key Forge is much cheaper, and the Spin Wheel and Scratch Cards give more keys. The Golden Wheel now always pays what it shows',
+        'R-Extraction: deploy by plane over a real ocean and clouds, with a much better flight; a clock instead of the night timer; no spawning at night; the dawn flicker is fixed',
+        'R-Extraction: one extraction point in the middle of each biome (30 seconds, just stand in the circle, with a fade-out), and the storm now closes from the top (snow) and the bottom (flood) at once, with smoke where they meet. A zone panel tells you where the safe ground is',
+        'R-Extraction: 8 new weapons (bow, crossbow, military crossbow, Hornet, Hammer, Eagle, Reaper, Whisper), five kinds of ammunition sold in the Shop, 3 more inventory slots, chests open with one E, hold F to light a fire',
+        'R-Extraction: smarter enemies (they lose you when you break away, flashlights only for the better equipped, a bigger ? and a flashing ! when they attack), natural spawning, more info when you hit or kill, and the starter case can no longer be farmed',
+        "Sound: the sound bars work in game, everyone's sound is reset to a quiet 10 to 25%, ambient sounds are far quieter, and the plane, wind and rain no longer crackle or repeat",
+        'Ranked: a win in a placement game is worth double, your rating updates the instant a game ends, and the Ranked tab lists the top Hoops and Karting players with their rank badge (click one for their rating and last matches). Performance and Garage sit side by side',
+        'Hoops: right click a team-mate to become him, a flashing red curve shows where to stand to block a shooter, the team with the ball glows on the scoreboard, weaker bots spread out and miss dunks more, and the tutorial no longer stalls when you pass in the shooting step',
+        'Settings: UPDATE is now RUBENIUM, and General has a QWERTY / AZERTY switch. Many French translations were added or fixed, and the tutorial cards no longer overlap the court',
+    ]),
     ('11.14', [
         'R-Extraction: every gun, suit and item now has its own icon and its own card, with bars for damage, protection and warmth',
         'R-Extraction: 19 new items (revolver, coach gun, carbine, Volt SMG, Falcon rifle, work gear, Trekker, Ridge coat, helmets, boots) and a knife you can swing. Nobody has to be rich or broke any more',
@@ -25710,7 +25742,7 @@ class SettingsPage(StylePart, Page):
         if sec not in shown:
             sec = ctx.settings_tab = 0
         tiles = NavTiles([(tr("General"), "cog"), (tr("Style"), "spark"), (tr("Sounds"), "volume"), (tr("Account"), "users"),
-                          (tr("Backup"), "folder"), (tr("UPDATE"), "refresh")], shown.index(sec), per_row=3,
+                          (tr("Backup"), "folder"), (tr("RUBENIUM"), "refresh")], shown.index(sec), per_row=3,
                          badges={5: 1} if ctx.updater.latest else None, glow={5})
 
         def pick(i: int) -> None:
@@ -25733,6 +25765,15 @@ class SettingsPage(StylePart, Page):
             seg.setFixedWidth(S(170))
             seg.changed.connect(lambda i: ctx.set_language("fr" if i else "en"))
             lay.addWidget(row(tr("Language"), seg))
+            kb = Segmented(["QWERTY", "AZERTY"], 1 if azerty() else 0)         # 11.15: which letters the game shows for moving
+            kb.setFixedWidth(S(170))
+
+            def pick_kb(i: int) -> None:
+                cfg["keyboard"] = "azerty" if i else "qwerty"
+                set_keyboard(cfg["keyboard"])
+            kb.changed.connect(pick_kb)
+            lay.addWidget(row(tr("Keyboard"), kb))
+            note(tr("Shows ZQSD or WASD in the games. Both always work."))
             lay.addWidget(heading(tr("Opening")))           # 4.7: hold to open and the keys live in the game mode window
             gm_btn = Button(tr("Open"), "ghost", 30, icon="pad")
             pass
@@ -25789,19 +25830,19 @@ class SettingsPage(StylePart, Page):
                 cfg["vol_ui"] = int(v)
                 sfx.set_volume(v)
 
-            r_ui = SliderRow(tr("Interface"), 0, 100, cfg["vol_ui"], 10, 100, pct, label_w=120)
+            r_ui = SliderRow(tr("Interface"), 0, 100, cfg["vol_ui"], 10, 20, pct, label_w=120)
             r_ui.changed.connect(set_ui)
             r_ui.released.connect(lambda _v: sfx.play("on"))
             lay.addWidget(r_ui)
             lay.addWidget(heading(tr("Karting and Hoops")))
-            for key, label, dflt in (("vol_fx", tr("Game effects"), 40), ("vol_amb", tr("Crowd and engines"), 60)):
+            for key, label, dflt in (("vol_fx", tr("Game effects"), 20), ("vol_amb", tr("Crowd and engines"), 15)):
                 rr = SliderRow(label, 0, 100, cfg[key], 5, dflt, pct, label_w=120)
                 rr.changed.connect(lambda v, key=key: (cfg.__setitem__(key, int(v)), KartAudio.levels(cfg)))
                 lay.addWidget(rr)
             lay.addWidget(Label(tr("All the way left turns it off. You can change these during a race or a match too."),
                                 10, TEXT_FAINT, wrap_w=self.W))
             lay.addWidget(heading(tr("R-Extraction")))
-            r_rx = SliderRow(tr("Raid sounds"), 0, 100, cfg.get("vol_rx", 100), 5, 100, pct, label_w=120)
+            r_rx = SliderRow(tr("Raid sounds"), 0, 100, cfg.get("vol_rx", 25), 5, 25, pct, label_w=120)
             r_rx.changed.connect(lambda v: (cfg.__setitem__("vol_rx", int(v)), setattr(RxAudio, "vol", int(v) / 100.0)))
             lay.addWidget(r_rx)
             settings_section(ctx, lay)
@@ -52587,6 +52628,9 @@ class GoldWheelPanel(QWidget):
         if self.prize is None:
             return
         self.ctx.econ.absorb(self.prize)
+        for _k in ("coins", "keys"):                               # 11.15: the wheel has landed: always take what the server paid
+            if (self.prize or {}).get(_k) is not None:
+                setattr(self.ctx.econ, _k, int(self.prize[_k]))
         try:
             self.ctx.econ.refresh()
             self.ctx.econ.changed.emit()
@@ -54466,10 +54510,484 @@ class RewardsPage(Page):
         ], 2))
         if getattr(ec, "tier", None):                 # a 9.0 server
             lay.addWidget(KeyForge(ctx))
-            if "hourly" in (getattr(ec, "forge", None) or {}):      # 9.4: free keys every hour
-                lay.addWidget(HourlyKeys(ctx))
+            lay.addWidget(ExplosiveCard(ctx))                       # 11.15: the free hourly keys are gone; Case Explosives here
+
         advent_card(_AdventHost(self), lay)                         # 11.4: the Advent Calendar lives here, under the Key Forge
         lay.addStretch(1)
+
+
+# ================================================================ 11.15: Case Explosives
+class ExplosiveWindow(FloatWindow):
+    """11.15: Case Explosives. One painted screen with four stages: the notice (you have to read it: the button unlocks
+    after a few seconds), the price (with keys you can donate to lower it), the blast, and the loot, grouped by case with the
+    best items first. Everything is drawn by hand with hit boxes, so nothing can overlap or flash."""
+    W, H = 470, 590
+    READ_FIRST, READ_AFTER = 9.0, 3.0
+
+    def __init__(self, ctx) -> None:
+        super().__init__(ctx, self.W)
+        self.setFixedHeight(S(self.H))
+        self.setMouseTracking(True)
+        self.stage = "notice"
+        self.t0 = time.monotonic()
+        first = not getattr(ctx, "explosive_read", False)
+        self.read_for = self.READ_FIRST if first else self.READ_AFTER
+        self.q: Optional[dict] = None
+        self.donate = 0
+        self.res: Optional[dict] = None
+        self.busy = False
+        self.boom_at = 0.0
+        self.err = ""
+        self.scroll = 0.0
+        self.scroll_to = 0.0
+        self.hits: list = []
+        self.hover = None
+        self._rows: list = []
+        self._rows_h = 0.0
+        self._tick = QTimer(self)
+        self._tick.setInterval(16)
+        self._tick.timeout.connect(self._step)
+        self._tick.start()
+        ctx.online.ask("rb_explosive_quote", {"donate": 0}, self._quoted)
+        self.centre()
+
+    # ---------------------------------------------------------------- data
+    def _quoted(self, ok: bool, data) -> None:
+        try:
+            self.isVisible()
+        except RuntimeError:
+            return
+        if ok and isinstance(data, dict):
+            self.q = data
+        else:
+            self.err = tr(str(data)) if data else tr("The server is not answering. Try again in a moment.")
+        self.update()
+
+    def _price(self) -> int:
+        q = self.q or {}
+        full = int(q.get("full", 0) or 0)
+        return 0 if not full else max(200, int(round(full * (1 - 0.05 * self.donate) / 10)) * 10)
+
+    def _max_donate(self) -> int:
+        q = self.q or {}
+        return max(0, min(14, int(q.get("max_donate", 0) or 0), int(self.ctx.econ.keys)))
+
+    def _read_left(self) -> float:
+        return max(0.0, self.read_for - (time.monotonic() - self.t0))
+
+    def _detonate(self) -> None:
+        if self.busy or not self.q or self._price() > self.ctx.econ.coins or int(self.q.get("cases", 0)) < 1:
+            return
+        self.busy = True
+        self.stage = "boom"
+        self.boom_at = time.monotonic()
+        sfx.play("on")
+        d = self.donate
+
+        def got(ok: bool, data) -> None:
+            self.busy = False
+            try:
+                self.isVisible()
+            except RuntimeError:
+                return
+            if ok and isinstance(data, dict):
+                self.res = data
+                self._build_rows()
+                self.ctx.wallet.changed.emit()
+                self.ctx.econ.refresh()
+            else:
+                self.err = tr("No cases were opened and nothing was charged.") + " " + tr(str(data))
+                self.stage = "buy"
+            self.update()
+        self.ctx.econ.call("rb_explosive_use", {"donate": d}, got, once=True)
+
+    def _build_rows(self) -> None:
+        rows, y = [], 0.0
+        for g in (self.res or {}).get("groups", []):
+            items = list(g.get("items") or [])
+            rows.append(("head", g, y, S(34)))
+            y += S(34)
+            if int(g.get("coins", 0) or 0) > 0:
+                rows.append(("coins", g, y, S(30)))
+                y += S(30)
+            for it in items:
+                rows.append(("item", it, y, S(40)))
+                y += S(40)
+            y += S(8)
+        self._rows, self._rows_h = rows, y
+
+    # ---------------------------------------------------------------- input
+    def _step(self) -> None:
+        if self.stage == "boom" and not self.busy and self.res is not None and time.monotonic() - self.boom_at > 1.5:
+            self.stage = "loot"
+            self.t0 = time.monotonic()
+            self.scroll = self.scroll_to = 0.0
+        self.scroll += (self.scroll_to - self.scroll) * 0.25
+        if self.stage == "notice" and self._read_left() <= 0 and not getattr(self.ctx, "explosive_read", False):
+            self.ctx.explosive_read = True
+        self.update()
+
+    def wheelEvent(self, e) -> None:
+        if self.stage == "loot":
+            top = S(176)
+            room = S(self.H) - top - S(76)
+            self.scroll_to = max(0.0, min(max(0.0, self._rows_h - room), self.scroll_to - e.angleDelta().y() * 0.6))
+
+    def mouseMoveEvent(self, e) -> None:
+        h = None
+        for r, key in self.hits:
+            if r.contains(e.position()):
+                h = key
+        if h != self.hover:
+            self.hover = h
+            self.setCursor(Qt.CursorShape.PointingHandCursor if h else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def mousePressEvent(self, e) -> None:
+        for r, key in self.hits:
+            if r.contains(e.position()):
+                return self._click(key)
+
+    def _click(self, key: str) -> None:
+        if key == "close":
+            self.close()
+        elif key == "ok" and self._read_left() <= 0:
+            self.stage = "buy"
+            sfx.play("on")
+        elif key == "minus" and self.donate > 0:
+            self.donate -= 1
+            sfx.play("on")
+        elif key == "plus" and self.donate < self._max_donate():
+            self.donate += 1
+            sfx.play("on")
+        elif key == "max":
+            self.donate = self._max_donate()
+        elif key == "go":
+            self._detonate()
+        self.update()
+
+    # ---------------------------------------------------------------- painting
+    def _btn(self, p, r: QRectF, text: str, key: str, on: bool = True, kind: str = "primary") -> None:
+        hov = self.hover == key and on
+        base = QColor(ui.accent) if kind == "primary" else QColor("#FFFFFF")
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha(base, (0.95 if hov else 0.82) if on and kind == "primary" else (0.16 if on else 0.07)))
+        p.drawRoundedRect(r, S(12), S(12))
+        p.setPen(QColor("#0B0F10") if on and kind == "primary" else (QColor(TEXT) if on else QColor("#7D8696")))
+        p.setFont(font(13, QFont.Weight.Bold))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
+        if on:
+            self.hits.append((r, key))
+
+    def _wrap(self, p, text: str, x: float, y: float, w: float, px: float, col, bold=False) -> float:
+        p.setPen(QColor(col))
+        p.setFont(font(px, QFont.Weight.DemiBold if bold else QFont.Weight.Normal))
+        rr = p.boundingRect(QRectF(x, y, w, S(400)), int(Qt.TextFlag.TextWordWrap), text)
+        p.drawText(QRectF(x, y, w, rr.height() + S(2)), int(Qt.TextFlag.TextWordWrap), text)
+        return rr.height()
+
+    def paintEvent(self, ev) -> None:
+        super().paintEvent(ev)
+        self.hits = []
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        W, H, pad = float(self.width()), float(self.height()), float(S(22))
+        gold = QColor(GOLD_TEXT)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(17, QFont.Weight.ExtraBold))
+        p.drawText(QRectF(pad, S(16), W - 2 * pad - S(40), S(30)), Qt.AlignmentFlag.AlignVCenter, tr("Case Explosives"))
+        xr = QRectF(W - pad - S(28), S(18), S(28), S(28))
+        p.setPen(QPen(QColor("#B3B3B3" if self.hover != "close" else "#FFFFFF"), S(2), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(xr.topLeft() + QPointF(S(8), S(8)), xr.bottomRight() - QPointF(S(8), S(8)))
+        p.drawLine(xr.topRight() + QPointF(-S(8), S(8)), xr.bottomLeft() + QPointF(S(8), -S(8)))
+        self.hits.append((xr, "close"))
+        {"notice": self._p_notice, "buy": self._p_buy, "boom": self._p_boom, "loot": self._p_loot}[self.stage](p, W, H, pad, gold)
+        p.end()
+
+    def _p_notice(self, p, W, H, pad, gold) -> None:
+        y = S(62)
+        p.setPen(gold)
+        p.setFont(font(12, QFont.Weight.Bold, 1.0))
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), tr("READ THIS FIRST").upper())
+        y += S(30)
+        steps = [(tr("What it does"), tr("It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, "
+                                        "exactly like opening the cases one by one.")),
+                 (tr("What it costs"), tr("A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. "
+                                         "The more cases you have, the more it costs, and the more keys it saves you.")),
+                 (tr("Cheaper with keys"), tr("On the next screen you can throw keys into the blast. Each key takes 5% off, up to 14 keys.")),
+                 (tr("What you see after"), tr("A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.")),
+                 (tr("Good to know"), tr("It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases."))]
+        for i, (h, t) in enumerate(steps):
+            p.setBrush(alpha(gold, 0.18))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawEllipse(QRectF(pad, y + S(1), S(24), S(24)))
+            p.setPen(gold)
+            p.setFont(font(12, QFont.Weight.ExtraBold))
+            p.drawText(QRectF(pad, y + S(1), S(24), S(24)), Qt.AlignmentFlag.AlignCenter, str(i + 1))
+            p.setPen(QColor(TEXT))
+            p.setFont(font(13, QFont.Weight.Bold))
+            p.drawText(QRectF(pad + S(36), y, W - 2 * pad - S(36), S(20)), h)
+            hh = self._wrap(p, t, pad + S(36), y + S(21), W - 2 * pad - S(36), 11.5, TEXT_DIM)
+            y += S(21) + hh + S(14)
+        left = self._read_left()
+        r = QRectF(pad, H - S(70), W - 2 * pad, S(48))
+        if left > 0:
+            self._btn(p, r, tr("Keep reading… {n}", n=int(left) + 1), "ok", False, "ghost")
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha(gold, 0.5))
+            frac = 1 - left / max(0.1, self.read_for)
+            p.drawRoundedRect(QRectF(r.left() + S(10), r.bottom() - S(5), (r.width() - S(20)) * frac, S(3)), S(1.5), S(1.5))
+        else:
+            self._btn(p, r, tr("I understand"), "ok")
+
+    def _p_buy(self, p, W, H, pad, gold) -> None:
+        q = self.q
+        y = S(64)
+        if q is None:
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(13))
+            p.drawText(QRectF(pad, H / 2 - S(20), W - 2 * pad, S(40)), Qt.AlignmentFlag.AlignCenter,
+                       self.err or tr("Counting your cases…"))
+            return
+        n = int(q.get("cases", 0) or 0)
+        if n < 1:
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(13))
+            self._wrap(p, tr("You have no cases to open. Buy or win some cases first, then come back."), pad, H / 2 - S(30), W - 2 * pad, 13, TEXT_DIM)
+            return
+        card = QRectF(pad, y, W - 2 * pad, S(112))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.05))
+        p.drawRoundedRect(card, S(14), S(14))
+        for i, (big, small) in enumerate(((str(n), tr("cases")), (str(int(q.get("kinds", 0))), tr("kinds")),
+                                          (str(int(q.get("keys_saved", 0))), tr("keys saved")))):
+            cx = card.left() + card.width() * (i + 0.5) / 3
+            p.setPen(QColor(TEXT))
+            p.setFont(font(26, QFont.Weight.ExtraBold))
+            p.drawText(QRectF(cx - S(60), card.top() + S(14), S(120), S(40)), Qt.AlignmentFlag.AlignCenter, big)
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(11.5))
+            p.drawText(QRectF(cx - S(60), card.top() + S(54), S(120), S(20)), Qt.AlignmentFlag.AlignCenter, small)
+        p.setPen(QColor(TEXT_DIM))
+        p.setFont(font(11))
+        p.drawText(QRectF(card.left(), card.bottom() - S(34), card.width(), S(24)), Qt.AlignmentFlag.AlignCenter,
+                   tr("Opening them one by one would cost {n} keys.", n=int(q.get("keys_saved", 0))))
+        y = card.bottom() + S(22)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(13, QFont.Weight.Bold))
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(22)), tr("Throw keys in to pay less"))
+        y += S(30)
+        mx = self._max_donate()
+        mr, pr = QRectF(pad, y, S(44), S(44)), QRectF(pad + S(150), y, S(44), S(44))
+        for rr, lab, key, on in ((mr, "−", "minus", self.donate > 0), (pr, "+", "plus", self.donate < mx)):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#FFFFFF", (0.16 if self.hover == key and on else 0.09) if on else 0.04))
+            p.drawRoundedRect(rr, S(12), S(12))
+            p.setPen(QColor(TEXT if on else "#5A6270"))
+            p.setFont(font(20, QFont.Weight.Bold))
+            p.drawText(rr, Qt.AlignmentFlag.AlignCenter, lab)
+            if on:
+                self.hits.append((rr, key))
+        p.setPen(QColor(TEXT))
+        p.setFont(font(20, QFont.Weight.ExtraBold))
+        p.drawText(QRectF(pad + S(46), y, S(104), S(44)), Qt.AlignmentFlag.AlignCenter, f"{self.donate}")
+        p.setPen(QColor(TEXT_DIM))
+        p.setFont(font(11.5))
+        have = int(self.ctx.econ.keys)
+        side = tr("of your {n} keys", n=have) if have else tr("You have no keys to throw in")
+        p.drawText(QRectF(pr.right() + S(12), y, W - pad - pr.right() - S(12), S(44)), Qt.AlignmentFlag.AlignVCenter, side)
+        if mx > 0:
+            self._btn(p, QRectF(W - pad - S(84), y, S(84), S(44)), tr("Max"), "max", self.donate < mx, "ghost")
+        y += S(62)
+        full, price = int(q.get("full", 0)), self._price()
+        p.setPen(QColor(TEXT_DIM))
+        p.setFont(font(12))
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Price without keys"))
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, coins_text(full))
+        y += S(24)
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Keys thrown in") + f"  ({self.donate} × 5%)")
+        p.setPen(QColor("#5BD47A"))
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "− " + coins_text(max(0, full - price)))
+        y += S(32)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(15, QFont.Weight.Bold))
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(30)), Qt.AlignmentFlag.AlignVCenter, tr("You pay"))
+        p.setPen(gold)
+        p.setFont(font(22, QFont.Weight.ExtraBold))
+        p.drawText(QRectF(pad, y - S(4), W - 2 * pad, S(36)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, coins_text(price))
+        rich = price <= int(self.ctx.econ.coins)
+        if self.err:
+            p.setPen(QColor("#FF6A6A"))
+            p.setFont(font(11))
+            p.drawText(QRectF(pad, H - S(104), W - 2 * pad, S(30)), Qt.AlignmentFlag.AlignCenter, self.err)
+        self._btn(p, QRectF(pad, H - S(70), W - 2 * pad, S(48)),
+                  tr("Blow them all open") if rich else tr("Not enough coins"), "go", rich)
+
+    def _p_boom(self, p, W, H, pad, gold) -> None:
+        t = time.monotonic() - self.boom_at
+        c = QPointF(W / 2, H / 2)
+        k = min(1.0, t / 1.5)
+        rnd = random.Random(7)
+        shake = (1 - k) * S(4) * math.sin(t * 60) if k < 0.35 else 0.0
+        # the fuse: a spark runs round a ring, then a flash and sparks fly out
+        p.setPen(QPen(alpha(gold, 0.25), S(5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(c, S(54) + shake, S(54))
+        if k < 0.5:
+            p.setPen(QPen(gold, S(5), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawArc(QRectF(c.x() - S(54), c.y() - S(54), S(108), S(108)), 90 * 16, -int(360 * 16 * k * 2))
+        else:
+            f = (k - 0.5) * 2
+            p.setPen(QPen(alpha("#FFFFFF", 1 - f), S(4)))
+            p.drawEllipse(c, S(54) + S(150) * f, S(54) + S(150) * f)
+            p.setPen(Qt.PenStyle.NoPen)
+            for _ in range(34):
+                a = rnd.uniform(0, 6.283)
+                sp = rnd.uniform(60, 190)
+                p.setBrush(alpha(rnd.choice(["#FFD36A", "#FF8A3D", "#FFFFFF"]), 1 - f))
+                p.drawEllipse(c + QPointF(math.cos(a), math.sin(a)) * S(sp) * f, S(3.2) * (1 - f * 0.6), S(3.2) * (1 - f * 0.6))
+        p.setPen(QColor(TEXT))
+        p.setFont(font(15, QFont.Weight.Bold))
+        p.drawText(QRectF(pad, c.y() + S(110), W - 2 * pad, S(28)), Qt.AlignmentFlag.AlignCenter,
+                   tr("Opening your cases…") if k < 0.5 else tr("Counting the loot…"))
+
+    def _p_loot(self, p, W, H, pad, gold) -> None:
+        r = self.res or {}
+        fade = min(1.0, (time.monotonic() - self.t0) / 0.45)
+        p.setOpacity(fade)
+        y = S(60)
+        n_items = sum(int(i.get("n", 1)) for g in r.get("groups", []) for i in g.get("items", []))
+        worth = sum(int(g.get("worth", 0) or 0) + int(g.get("coins", 0) or 0) for g in r.get("groups", []))
+        card = QRectF(pad, y, W - 2 * pad, S(78))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha(gold, 0.10))
+        p.drawRoundedRect(card, S(14), S(14))
+        for i, (big, small) in enumerate(((str(int(r.get("opened", 0))), tr("cases opened")), (str(n_items), tr("items won")),
+                                          (coins_text(int(r.get("coins_won", 0) or 0)), tr("coins won")))):
+            cx = card.left() + card.width() * (i + 0.5) / 3
+            p.setPen(QColor(TEXT))
+            p.setFont(font(19, QFont.Weight.ExtraBold))
+            p.drawText(QRectF(cx - S(70), card.top() + S(12), S(140), S(30)), Qt.AlignmentFlag.AlignCenter, big)
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(11))
+            p.drawText(QRectF(cx - S(70), card.top() + S(44), S(140), S(20)), Qt.AlignmentFlag.AlignCenter, small)
+        y = card.bottom() + S(8)
+        p.setPen(QColor(TEXT_DIM))
+        p.setFont(font(10.5))
+        extra = int(r.get("left", 0) or 0)
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(18)), Qt.AlignmentFlag.AlignCenter,
+                   tr("Paid {c} coins · {n} keys thrown in", c=coins_text(int(r.get("paid", 0))), n=int(r.get("donated", 0)))
+                   + ((" · " + tr("{n} cases still left: use it again", n=extra)) if extra else ""))
+        top = S(176)
+        area = QRectF(pad, top, W - 2 * pad, H - top - S(76))
+        p.save()
+        p.setClipRect(area)
+        off = self.scroll
+        for kind, d, ry, rh in self._rows:
+            yy = area.top() + ry - off
+            if yy + rh < area.top() or yy > area.bottom():
+                continue
+            row = QRectF(area.left(), yy, area.width() - S(6), rh)
+            if kind == "head":
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(alpha("#FFFFFF", 0.07))
+                p.drawRoundedRect(row.adjusted(0, S(2), 0, -S(2)), S(9), S(9))
+                p.setPen(QColor(TEXT))
+                p.setFont(font(12.5, QFont.Weight.Bold))
+                p.drawText(row.adjusted(S(12), 0, 0, 0), Qt.AlignmentFlag.AlignVCenter,
+                           tr(CASE_NAMES.get(d["case"], d["case"])) + f"  ×{int(d.get('n', 1))}")
+                p.setPen(gold)
+                p.setFont(font(11.5, QFont.Weight.DemiBold))
+                p.drawText(row.adjusted(0, 0, -S(12), 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                           coins_text(int(d.get("worth", 0) or 0) + int(d.get("coins", 0) or 0)))
+            elif kind == "coins":
+                p.setPen(QColor(TEXT_DIM))
+                p.setFont(font(12))
+                p.drawText(row.adjusted(S(12), 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, tr("Coins from this case"))
+                p.setPen(gold)
+                p.drawText(row.adjusted(0, 0, -S(12), 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                           "+" + coins_text(int(d.get("coins", 0))))
+            else:
+                item = d.get("item", "")
+                ic = QRectF(row.left() + S(8), row.top() + S(4), S(32), S(32))
+                try:
+                    paint_item(p, item, ic, time.monotonic(), False)
+                except Exception:
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(alpha(RARITY_COLOURS.get(self.ctx.econ.rarity(item), "#9AA4AD"), 0.8))
+                    p.drawEllipse(ic.adjusted(S(4), S(4), -S(4), -S(4)))
+                p.setPen(QColor(RARITY_COLOURS.get(self.ctx.econ.rarity(item), TEXT)))
+                p.setFont(font(12, QFont.Weight.DemiBold))
+                nm = QFontMetrics(p.font()).elidedText(item_name(item), Qt.TextElideMode.ElideRight, int(row.width() - S(170)))
+                p.drawText(QRectF(row.left() + S(48), row.top(), row.width() - S(170), rh), Qt.AlignmentFlag.AlignVCenter, nm)
+                p.setPen(QColor(TEXT_DIM))
+                p.drawText(QRectF(row.right() - S(122), row.top(), S(40), rh), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                           f"×{int(d.get('n', 1))}")
+                p.setPen(gold)
+                p.drawText(QRectF(row.right() - S(76), row.top(), S(70), rh), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                           coins_text(int(d.get("worth", 0) or 0) * int(d.get("n", 1))))
+        p.restore()
+        if not self._rows:
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(12))
+            p.drawText(area, Qt.AlignmentFlag.AlignCenter, tr("Nothing to show."))
+        elif self._rows_h > area.height():                       # a thin scroll bar
+            f = area.height() / self._rows_h
+            span = area.height() - S(8)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#FFFFFF", 0.25))
+            p.drawRoundedRect(QRectF(area.right() + S(2), area.top() + S(4) + span * (off / self._rows_h), S(3), span * f), S(1.5), S(1.5))
+        p.setOpacity(1.0)
+        self._btn(p, QRectF(pad, H - S(64), W - 2 * pad, S(46)), tr("Done"), "close")
+
+    def closeEvent(self, e) -> None:
+        self._tick.stop()
+        super().closeEvent(e)
+
+
+class ExplosiveCard(QWidget):
+    """11.15: the Case Explosives card under the Key Forge."""
+
+    def __init__(self, ctx) -> None:
+        super().__init__()
+        self.ctx = ctx
+        self.setFixedHeight(S(92))
+        lay = hbox(self, 10, (S(118), S(12), S(14), S(12)))
+        col = vbox(spacing=3)
+        top = hbox(spacing=6)
+        top.addWidget(Label(tr("Case Explosives"), 15, weight=QFont.Weight.ExtraBold).fit())
+        top.addWidget(HelpDot(tr("Opens every case you own in one go, with no keys. The price depends on your cases, and "
+                                 "keys you throw in make it cheaper."), tr("Case Explosives")))
+        top.addStretch(1)
+        col.addLayout(top)
+        col.addWidget(Label(tr("All your cases at once. No keys needed."), 11, TEXT_DIM))
+        col.addStretch(1)
+        lay.addLayout(col, 1)
+        self.btn = Button(tr("Open"), "primary", 40, icon="key")
+        self.btn.setFixedWidth(S(130))
+        self.btn.clicked.connect(lambda: ExplosiveWindow(ctx))
+        lay.addWidget(self.btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._beat = QTimer(self)
+        self._beat.setInterval(70)
+        self._beat.timeout.connect(lambda: self.isVisible() and self.update())
+        self._beat.start()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        gold = QColor("#FF8A3D")
+        paint_surface(p, r, S(16), 0.04, 0.0, tint=gold, tint_a=0.10)
+        c = QPointF(S(60), self.height() / 2)
+        t = time.monotonic()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#2B2F36", 1.0))
+        p.drawEllipse(QPointF(c.x(), c.y() + S(6)), S(17), S(17))
+        p.setPen(QPen(QColor("#B48A50"), S(3), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(c.x() + S(8), c.y() - S(8)), QPointF(c.x() + S(16), c.y() - S(18)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFD36A", 0.6 + 0.4 * math.sin(t * 9)))
+        p.drawEllipse(QPointF(c.x() + S(17), c.y() - S(19)), S(3.4), S(3.4))
 
 
 def forge_left_at(ctx) -> float:
@@ -71055,6 +71573,7 @@ class App(QObject):
         self.cfg["card_open"] = False
         self._news = False
         set_lang(self.cfg["lang"] or ("fr" if QLocale.system().language() == QLocale.Language.French else "en"))
+        set_keyboard(self.cfg["keyboard"])
         apply_look(self.cfg)
         sfx.enabled = bool(self.cfg["sounds"])
         sfx.set_volume(self.cfg["vol_ui"])                  # 9.5: the volume sliders
@@ -75080,7 +75599,7 @@ def kart_time(t: float) -> str:
 def kart_keys() -> dict:
     """The driving keys shown in the HUD: ZQSD in French (AZERTY), WASD otherwise. Both sets always work, as do the
     arrows (none of them clash: Z and Q mean nothing on WASD, W and A nothing on ZQSD)."""
-    if lang() == "fr":
+    if azerty():
         return {"up": "Z", "left": "Q", "down": "S", "right": "D"}
     return {"up": "W", "left": "A", "down": "S", "right": "D"}
 
@@ -76133,7 +76652,7 @@ class KartAudio:
         self.vol = 0.8
 
     # 9.5: two levels from the settings (0-1): the effects on top and the background (engines / crowd)
-    fx_l, amb_l = 0.40, 0.60
+    fx_l, amb_l = 0.20, 0.15
 
     @staticmethod
     def levels(cfg) -> None:
@@ -78560,8 +79079,8 @@ DUNK_SLAM = 1.8
 DUNK_PEAK = 1.05                       # metres off the floor at the slam (hands above the rim)
 DUNK_G = 2 * DUNK_PEAK / (DUNK_SLAM - DUNK_LOAD) ** 2        # floatier than a jump: the hang time
 DUNK_V = DUNK_G * (DUNK_SLAM - DUNK_LOAD)
-DUNK_SKILL = {"Street": 0.45, "Club": 0.55, "Regional": 0.70, "National": 0.86, "Professional": 1.0, "NBA": 1.0}   # a bot's chance per key
-DUNK_WANT = {"Street": 0.15, "Club": 0.25, "Regional": 0.45, "National": 0.7, "Professional": 1.0, "NBA": 1.0}     # ... and how keen it is
+DUNK_SKILL = {"Street": 0.38, "Club": 0.48, "Regional": 0.60, "National": 0.76, "Professional": 1.0, "NBA": 1.0}   # a bot's chance per key
+DUNK_WANT = {"Street": 0.10, "Club": 0.18, "Regional": 0.33, "National": 0.55, "Professional": 1.0, "NBA": 1.0}     # ... and how keen it is
 DUNK_R_NBA = 3.3                       # 11.0: NBA bots take off from further out
 REF_SIGMA = 0.05                       # the release spread the shown % assumes (a good, not perfect, shooter)
 
@@ -79266,6 +79785,23 @@ class HoopsGame:
             self.ctrl[team] = others[0]
             self.bots.setdefault(cur, HoopsBot(self, self.players[cur]))
             self.ev("switch", to=others[0])
+
+    def switch_to(self, team, idx) -> bool:
+        """11.15: right click ON a team-mate (without the ball): you become that player."""
+        if team not in self.ctrl or self.locked or idx == self.ctrl[team]:
+            return False
+        q = self.players[idx]
+        if q.team != team or q.gone or q.exit > 0:
+            return False
+        c = self.carrier()
+        if c is not None and c.team == team:
+            return False
+        cur = self.ctrl[team]
+        self.ctrl[team] = idx
+        self.bots.pop(idx, None)
+        self.bots.setdefault(cur, HoopsBot(self, self.players[cur]))
+        self.ev("switch", to=idx)
+        return True
 
     def toggle_mate(self):
         """Free play (Tab): the team-mate walks off the court, or comes back. Returns "off", "on" or "ball" (he has it)."""
@@ -80876,7 +81412,7 @@ class HoopsBot:
                 if q.ctrl:                                    # 11.12: give the human a lot of room (never crowd them)
                     v -= max(0.0, 4.5 - hyp(sx - q.x, sz - q.z)) * 1.6
                     continue
-                v -= max(0.0, 3.2 - hyp(sx - qs[0], sz - qs[1])) * (0.5 + 0.9 * k["space"])
+                v -= max(0.0, 4.6 - hyp(sx - qs[0], sz - qs[1])) * (1.0 + 0.7 * k["space"])      # 11.15: even the weaker bots spread out
             if v > bestv:
                 best, bestv = (sx, sz), v
         # a back-door cut: my defender is watching the ball and is between me and the hoop... go behind them
@@ -81131,7 +81667,7 @@ def hoops_lv(level: str) -> str:
 
 def hoops_keys() -> dict:
     """ZQSD in French (AZERTY), WASD otherwise. Both sets always work, as do the arrows."""
-    if lang() == "fr":
+    if azerty():
         return {"up": "Z", "left": "Q", "down": "S", "right": "D"}
     return {"up": "W", "left": "A", "down": "S", "right": "D"}
 
@@ -82321,7 +82857,33 @@ class HoopsView(QWidget):
         if e.button() == Qt.MouseButton.LeftButton:
             self.lmb = True
         elif e.button() == Qt.MouseButton.RightButton:
+            if self._click_switch(e.position()):                 # 11.15: right click a team-mate to become him
+                return
             self.rmb = True
+
+    def _click_switch(self, pos) -> bool:
+        g = self.g
+        if getattr(self, "mode", "") == "vs" or not g.players or g.phase not in ("play", "count"):
+            return False
+        me_i = g.ctrl.get(0, 0)
+        if g.ball.owner == me_i:
+            return False
+        best, bd = None, S(64)
+        for q in g.team(0):
+            if q.i == me_i or q.gone:
+                continue
+            c = self.cam.pt(q.x, q.z, 1.0)
+            d = math.hypot(c.x() - pos.x(), c.y() - pos.y())
+            if d < bd:
+                best, bd = q, d
+        if best is None or not g.switch_to(0, best.i):
+            return False
+        self.rmb = False
+        try:
+            self.audio.play("tick")
+        except Exception:  # noqa: BLE001
+            pass
+        return True
 
     def mouseReleaseEvent(self, e) -> None:
         if e.button() == Qt.MouseButton.LeftButton:
@@ -82865,6 +83427,31 @@ class HoopsView(QWidget):
         elif self._paint_ms < 5.0:
             self.lowfx = False
 
+    def _block_curve(self, p: QPainter, players) -> None:
+        """11.15: a flashing red curve in front of a shooter who is going up: stand on it with your hands up (Space) to block."""
+        g, cam = self.g, self.cam
+        for i, q in enumerate(g.players):
+            if q.team == 0 or q.gone or q.act != "shoot" or i >= len(players):
+                continue
+            x, z = players[i][0], players[i][1]
+            fx, fz = q.fx, q.fz
+            n = math.hypot(fx, fz) or 1.0
+            fx, fz = fx / n, fz / n
+            pts = []
+            for k in range(17):
+                a = math.radians(-70 + 140 * k / 16)
+                dx = fx * math.cos(a) - fz * math.sin(a)
+                dz = fx * math.sin(a) + fz * math.cos(a)
+                pts.append(cam.pt(x + dx * 1.45, z + dz * 1.45, 0.02))
+            fl = 0.5 + 0.5 * math.sin(self.T * 13)
+            for wdt, al in ((S(9), 0.16 + 0.12 * fl), (S(4), 0.55 + 0.4 * fl)):
+                p.setPen(QPen(QColor(255, 60, 70, int(255 * al)), wdt, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                path = QPainterPath(pts[0])
+                for pt in pts[1:]:
+                    path.lineTo(pt)
+                p.drawPath(path)
+
     def _paint(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -82895,6 +83482,8 @@ class HoopsView(QWidget):
         self._lights(p)
         # floor marks under everyone: the zone, the shadows, my ring
         self._under(p, players, ball)
+        if self.replay is None:
+            self._block_curve(p, players)
         # reflections (faint, flipped under the floor)
         if not getattr(self, "lowfx", False):
             p.save()
@@ -83741,13 +84330,31 @@ class HoopsView(QWidget):
         p.setPen(QPen(QColor(255, 255, 255, 30), 1))
         p.setBrush(QColor(8, 10, 18, 225))
         p.drawRoundedRect(r, S(16), S(16))
+        now_ = time.monotonic()                                  # 11.15: the team with the ball shines, the other dims
+        dt_ = min(0.1, now_ - getattr(self, "_pl_t", now_))
+        self._pl_t = now_
+        pl = getattr(self, "_pl", None)
+        if pl is None:
+            pl = self._pl = [0.5, 0.5]
+        for team in (0, 1):
+            tgt = 1.0 if (g.poss == team and g.phase in ("play", "count", "dead")) else 0.0
+            pl[team] += (tgt - pl[team]) * min(1.0, dt_ * 7.0)
         for team in (0, 1):
             T = HOOPS_TEAM[team]
             side = QRectF(r.left() + (0 if team == 0 else bw - S(150)), r.top(), S(150), bh)
+            lit = pl[team]
+            if lit > 0.03:                                       # the glow round the lit half
+                for k_, a_ in ((6, 0.10), (4, 0.16), (2, 0.26)):
+                    gc = QColor(T["main"])
+                    gc.setAlphaF(a_ * lit)
+                    p.setPen(QPen(gc, S(k_)))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawRoundedRect(r.adjusted(-S(k_) / 2, -S(k_) / 2, S(k_) / 2, S(k_) / 2), S(16), S(16))
             g2 = QLinearGradient(side.topLeft(), side.topRight())
             c0, c1 = QColor(T["main"]), QColor(T["main"])
-            c0.setAlpha(150 if team == 0 else 0)
-            c1.setAlpha(0 if team == 0 else 150)
+            lvl = int(70 + 185 * lit)
+            c0.setAlpha(lvl if team == 0 else 0)
+            c1.setAlpha(0 if team == 0 else lvl)
             g2.setColorAt(0, c0)
             g2.setColorAt(1, c1)
             p.setPen(Qt.PenStyle.NoPen)
@@ -85731,6 +86338,12 @@ class KartRankedLink(KartLink):
             self.result = d if ok else None
             if ok and isinstance(d, dict):
                 sfx.play("levelup" if int(d.get("place") or 3) == 1 else "coin")
+                if d.get("mmr") is not None:                              # 11.15: the rating moves at once
+                    old = dict(getattr(self.ctx, "kart_rank", None) or {})
+                    old.update({"mmr": d["mmr"], "placements": d.get("placements", old.get("placements")),
+                                "checkpoint": d.get("checkpoint", old.get("checkpoint"))})
+                    self.ctx.kart_rank = old
+                    rank_change_check(self.ctx, "kart", old)
             if self.win is not None and not self.closed:
                 try:
                     self.win.show_results(KartRankedResult(self, d if ok else tr(str(d)), min(S(680), self.win.width() - S(80))))
@@ -86402,6 +87015,14 @@ class HoopsLink(QObject):
                 return
             try:
                 if ok and isinstance(d, dict):
+                    if d.get("ranked") and d.get("mmr") is not None:      # 11.15: the rating moves at once, no waiting for a reload
+                        old = dict(getattr(self.ctx, "hoops_rank", None) or {})
+                        old.update({"mmr": d["mmr"], "placements": d.get("placements", old.get("placements")),
+                                    "wins": int(old.get("wins") or 0) + (1 if d.get("won") else 0),
+                                    "losses": int(old.get("losses") or 0) + (0 if d.get("won") else 1)})
+                        self.ctx.hoops_rank = old
+                        rank_change_check(self.ctx, "hoops", old)
+                        load_ranked(self.ctx)
                     self.results.set_paid(d)
                     self.ctx.hoops_lobby = None
                 else:
@@ -87862,9 +88483,29 @@ class TutorOverlay:
     def tut_scale(self) -> float:
         return {"brief": 0.0, "try": 1.0, "fail": 0.22, "back": 0.0, "pass": 0.35, "done": 0.0}.get(self.t_phase, 1.0)
 
+    def _how_text(self) -> str:
+        """The step's text in the player's language, with the keys of their keyboard (11.15: AZERTY shows Z Q S D)."""
+        how = tr(self.t_steps[min(self.t_i, len(self.t_steps) - 1)][1])
+        if azerty():
+            how = how.replace("W A S D", "Z Q S D")
+            if lang() == "en":
+                how = how.replace("A and D", "Q and D").replace("A D", "Q D")
+                how = re.sub(r"\bW\b", "Z", how)
+        else:
+            how = how.replace("Z Q S D", "W A S D")
+        return how
+
+    def _card_h(self) -> int:
+        """11.15: the card grows with its text, so a long French sentence never runs under the GO button."""
+        w = self.width()
+        cw = min(S(520), w - S(40))
+        tr_ = QFontMetrics(font(12.5)).boundingRect(0, 0, int(cw - S(48)), 10000,
+                                                    int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self._how_text())
+        return max(S(230), int(S(78) + tr_.height() + S(86)))
+
     def _go_rect(self) -> QRectF:
         w, h = self.width(), self.height()
-        cw, ch = min(S(520), w - S(40)), S(230)
+        cw, ch = min(S(520), w - S(40)), self._card_h()
         card = QRectF((w - cw) / 2, h * 0.5 - ch / 2, cw, ch)
         return QRectF(card.center().x() - S(90), card.bottom() - S(62), S(180), S(44))
 
@@ -87984,9 +88625,12 @@ class TutorOverlay:
         if self.t_phase == "back" and self.t_fade > 0:
             p.fillRect(QRectF(0, 0, w, h), QColor(8, 10, 14, int(235 * self.t_fade)))
         if self.t_phase == "brief":
-            p.fillRect(QRectF(0, 0, w, h), QColor(4, 6, 10, 150))
-            cw, ch = min(S(520), w - S(40)), S(230)
+            p.fillRect(QRectF(0, 0, w, h), QColor(4, 6, 10, 170))
+            cw, ch = min(S(520), w - S(40)), self._card_h()
             card = QRectF((w - cw) / 2, h * 0.5 - ch / 2, cw, ch)
+            p.setPen(Qt.PenStyle.NoPen)                          # 11.15: a solid backing, so nothing shows through the text
+            p.setBrush(QColor(10, 13, 20, 250))
+            p.drawRoundedRect(card, S(20), S(20))
             paint_surface(p, card, S(20), 0.10, edge=alpha("#F5C04A", 0.6))
             p.setPen(QColor(GOLD))
             p.setFont(font(10.5, QFont.Weight.Black, 1.6))
@@ -87997,8 +88641,8 @@ class TutorOverlay:
             p.drawText(QRectF(card.left() + S(24), card.top() + S(40), cw - S(48), S(30)), int(Qt.AlignmentFlag.AlignVCenter), tr(title))
             p.setFont(font(12.5))
             p.setPen(QColor(TEXT_DIM))
-            p.drawText(QRectF(card.left() + S(24), card.top() + S(78), cw - S(48), S(70)),
-                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), tr(how))
+            p.drawText(QRectF(card.left() + S(24), card.top() + S(78), cw - S(48), ch - S(150)),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self._how_text())
             g = self._go_rect()
             c1, c2 = cta_colors()
             grad = QLinearGradient(g.topLeft(), g.bottomRight())
@@ -88453,6 +89097,8 @@ class HoopsTutorView(TutorOverlay, HoopsView):
             if i in (0, 1, 2, 4) and kind in ("intercept", "loose", "violation", "smack", "steal", "out") \
                     and not (i == 2 and kind == "loose"):
                 return self.tut_fail("You lost the ball")
+            if i in (2, 4) and kind == "pass" and d.get("p") == 0:      # 11.15: passing away in the shoot / dunk step stalled the lesson
+                return self.tut_fail("Keep the ball: " + ("shoot it yourself" if i == 2 else "take it to the rim yourself"))
             if i == 2 and kind == "shot" and d.get("p") == 0 and not d.get("made"):
                 return self.tut_fail("Let go when the meter is in the green")
             if i == 2 and kind == "score" and d.get("by") == 0:
@@ -88486,7 +89132,7 @@ class HoopsTutorView(TutorOverlay, HoopsView):
                 self.audio.play("tick")
             except Exception:  # noqa: BLE001
                 pass
-        if i == 0 and g.ball.owner not in (0, -1) and g.ball.mode == "held":
+        if i in (0, 2, 4) and g.ball.owner not in (0, -1) and g.ball.mode == "held":
             return self.tut_fail("Keep the ball: dribble it yourself")
         if self.t_phase_t > (30 if i == 3 else 22):
             return self.tut_fail("Take your time, then try again")
@@ -89139,32 +89785,6 @@ def top_players_panel(page, lay, game: str, rows: list) -> None:
         eye.clicked.connect(lambda _c=False, n=str(r.get("name")): SpecLink.open(ctx, n, game))
         line.addWidget(eye)
         lay.addLayout(line)
-    lay.addSpacing(S(10))
-    lay.addWidget(heading(tr("Top players")))
-    if not rows:
-        lay.addWidget(Label(tr("Nobody has played ranked yet. Be the first."), 10.5, TEXT_FAINT, wrap_w=page.W))
-        return
-    for n, row in enumerate(rows[:10], 1):
-        line = hbox(spacing=8)
-        name = str(row.get("name", "?"))
-        line.addWidget(Label(f"{n}.", 11, TEXT_DIM).fit())
-        line.addWidget(RankMini(game, float(row.get("mmr") or 0)))        # 11.12: their rank badge by the name
-        line.addWidget(Label(name, 11, GOLD_TEXT if name.lower() == me else TEXT), 1)
-        if game == "kart":
-            rr = kart_rank_info(float(row.get("mmr") or 0))
-            val = mmr_text(row.get("mmr") or 0)
-        else:
-            rr = rank_info(int(row.get("mmr") or 0))
-            val = coins_text(int(row.get("mmr") or 0))
-        line.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]))
-        line.addWidget(Label(val, 10.5, TEXT_DIM))
-        if row.get("live") and name.lower() != me:
-            eye = IconButton("eye", 28, tip=tr("Watch {name} live", name=name))
-            eye.clicked.connect(lambda _c=False, nm=name: SpecLink.open(ctx, nm, game))
-            line.addWidget(eye)
-        lay.addLayout(line)
-
-
 
 
 # ================================================================================================== 11.11: shortcuts
@@ -89179,19 +89799,171 @@ def open_customise(ctx, tab: str = None) -> None:
         ctx.window.goto("friends")
 
 
+FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 5% off, up to 14 keys.': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 5 %, jusqu’à 14 clés.', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
+
+
+FR.update({'Click to buy 10 · Shift+click to buy 50':'Clic pour en acheter 10 · Maj+clic pour en acheter 50'})
+
+
+FR.update({'Case Explosives (Rewards, under the Key Forge): open every case you own at once with no keys. The price depends on your cases, and keys you throw in make it cheaper. You read a notice first, then see everything you won, grouped by case with the best items first': 'Explosifs à caisses (Récompenses, sous la Forge à clés) : ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent. Tu lis d’abord une notice, puis tu vois tout ce que tu as gagné, groupé par caisse, les meilleurs objets en premier', 'Keys: the free hourly keys are gone, the Key Forge is much cheaper, and the Spin Wheel and Scratch Cards give more keys. The Golden Wheel now always pays what it shows': 'Clés : les clés gratuites de chaque heure n’existent plus, la Forge à clés est bien moins chère, et la Roue et les Tickets à gratter donnent plus de clés. La Roue dorée paie toujours ce qu’elle affiche', 'R-Extraction: deploy by plane over a real ocean and clouds, with a much better flight; a clock instead of the night timer; no spawning at night; the dawn flicker is fixed': 'R-Extraction : largage en avion au-dessus d’un vrai océan et de vrais nuages, avec un vol bien meilleur ; une horloge à la place du minuteur de nuit ; plus d’apparitions la nuit ; le clignotement de l’aube est corrigé', 'R-Extraction: one extraction point in the middle of each biome (30 seconds, just stand in the circle, with a fade-out), and the storm now closes from the top (snow) and the bottom (flood) at once, with smoke where they meet. A zone panel tells you where the safe ground is': 'R-Extraction : un point d’extraction au centre de chaque biome (30 secondes, reste simplement dans le cercle, avec un fondu), et la tempête se ferme maintenant par le haut (neige) et par le bas (crue) en même temps, avec de la fumée là où elles se rejoignent. Un panneau de zone indique où est le terrain sûr', 'R-Extraction: 8 new weapons (bow, crossbow, military crossbow, Hornet, Hammer, Eagle, Reaper, Whisper), five kinds of ammunition sold in the Shop, 3 more inventory slots, chests open with one E, hold F to light a fire': 'R-Extraction : 8 nouvelles armes (arc, arbalète, arbalète militaire, Hornet, Hammer, Eagle, Reaper, Whisper), cinq types de munitions en Boutique, 3 emplacements d’inventaire de plus, les coffres s’ouvrent avec un seul E, maintiens F pour allumer un feu', 'R-Extraction: smarter enemies (they lose you when you break away, flashlights only for the better equipped, a bigger ? and a flashing ! when they attack), natural spawning, more info when you hit or kill, and the starter case can no longer be farmed': 'R-Extraction : des ennemis plus malins (ils te perdent si tu t’échappes, des lampes seulement pour les mieux équipés, un ? plus grand et un ! clignotant quand ils attaquent), des apparitions naturelles, plus d’infos quand tu touches ou tues, et la caisse de départ ne peut plus être farmée', "Sound: the sound bars work in game, everyone's sound is reset to a quiet 10 to 25%, ambient sounds are far quieter, and the plane, wind and rain no longer crackle or repeat": 'Son : les barres de son marchent en jeu, le son de tout le monde est remis à un calme 10 à 25 %, les sons d’ambiance sont bien plus faibles, et l’avion, le vent et la pluie ne grésillent plus et ne se répètent plus', 'Ranked: a win in a placement game is worth double, your rating updates the instant a game ends, and the Ranked tab lists the top Hoops and Karting players with their rank badge (click one for their rating and last matches). Performance and Garage sit side by side': 'Classé : une victoire en partie de placement compte double, ton classement se met à jour dès la fin d’une partie, et l’onglet Classé liste les meilleurs joueurs de Hoops et de Karting avec leur badge (clique pour voir leur classement et leurs derniers matchs). Performance et Garage sont côte à côte', 'Hoops: right click a team-mate to become him, a flashing red curve shows where to stand to block a shooter, the team with the ball glows on the scoreboard, weaker bots spread out and miss dunks more, and the tutorial no longer stalls when you pass in the shooting step': 'Hoops : clic droit sur un coéquipier pour devenir lui, une courbe rouge clignotante montre où te placer pour contrer un tireur, l’équipe qui a le ballon brille sur le tableau, les bots faibles s’écartent et ratent plus de dunks, et le tutoriel ne se bloque plus quand tu passes pendant l’étape de tir', 'Settings: UPDATE is now RUBENIUM, and General has a QWERTY / AZERTY switch. Many French translations were added or fixed, and the tutorial cards no longer overlap the court': 'Réglages : MISE À JOUR devient RUBENIUM, et Général a un interrupteur QWERTY / AZERTY. De nombreuses traductions françaises ont été ajoutées ou corrigées, et les cartes du tutoriel ne recouvrent plus le terrain'})
+
+
+class TopRow(QWidget):
+    """11.15: one line of a top list (rank, badge, name, rank name, rating). Click for their ranked details."""
+
+    def __init__(self, game: str, n: int, row: dict, me: str, on_click) -> None:
+        super().__init__()
+        self.on_click, self._hov = on_click, False
+        self.setFixedHeight(S(34))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        name = str(row.get("name", "?"))
+        mmr = float(row.get("mmr") or 0)
+        lay = hbox(self, 8, (S(8), 0, S(10), 0))
+        lay.addWidget(Label(f"{n}.", 11, TEXT_DIM).fit())
+        lay.addWidget(RankMini(game, mmr))
+        lay.addWidget(Label(name, 11.5, GOLD_TEXT if name.lower() == me else TEXT, bold=True), 1)
+        rr = kart_rank_info(mmr) if game == "kart" else rank_info(int(mmr))
+        lay.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]).fit())
+        lay.addWidget(Label(mmr_text(mmr) if game == "kart" else coins_text(int(mmr)), 10.5, TEXT_DIM).fit())
+        for c in self.findChildren(QWidget):
+            c.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+    def enterEvent(self, _e) -> None:
+        self._hov = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hov = False
+        self.update()
+
+    def mousePressEvent(self, _e) -> None:
+        sfx.play("on")
+        self.on_click()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.09 if self._hov else 0.035))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0, 1, 0, -1), S(9), S(9))
+
+
+class PlayerRankWindow(FloatWindow):
+    """11.15: a top player's ranked details: rating, best, record, and their last matches."""
+
+    def __init__(self, ctx, game: str, name: str) -> None:
+        super().__init__(ctx, 430)
+        self.game, self.pname = game, name
+        self.lay = vbox(self, 8, (16, 14, 16, 16))
+        top = hbox(spacing=6)
+        top.addWidget(Label(name, 16, bold=True), 1)
+        close = IconButton("close", 26, tip=tr("Close"))
+        close.clicked.connect(self.close)
+        top.addWidget(close)
+        self.lay.addLayout(top)
+        self.body = Label(tr("Loading…"), 11.5, TEXT_DIM)
+        self.lay.addWidget(self.body)
+        self.centre()
+        ctx.online.ask("rb_ranked_player", {"game": game, "name": name}, self._got)
+
+    def _got(self, ok: bool, d) -> None:
+        try:
+            self.isVisible()
+        except RuntimeError:
+            return
+        if not ok or not isinstance(d, dict):
+            self.body.set_text(tr("Could not load this player."))
+            return
+        self.body.hide()
+        game = self.game
+        mmr = float(d.get("mmr") or 0)
+        rk = kart_rank_info(mmr) if game == "kart" else rank_info(int(mmr))
+        head = hbox(spacing=10)
+        head.addWidget(RankMini(game, mmr))
+        col = vbox(spacing=2)
+        col.addWidget(Label(tr(rk["label"]), 14, rk["colour"], bold=True))
+        col.addWidget(Label((tr("Rating") + " " + (mmr_text(mmr) if game == "kart" else coins_text(int(mmr)))
+                             + "  ·  " + tr("Best") + " " + (mmr_text(d.get("best")) if game == "kart" else coins_text(int(d.get("best") or 0)))),
+                            11, TEXT_DIM))
+        head.addLayout(col, 1)
+        self.lay.addLayout(head)
+        w, l = int(d.get("wins") or 0), int(d.get("losses") or 0)
+        self.lay.addWidget(Label(tr("{w} wins · {l} losses", w=w, l=l) + (("  ·  " + tr("{n} in a row", n=int(d["streak"]))) if int(d.get("streak") or 0) > 1 else ""),
+                                 11.5, TEXT))
+        self.lay.addWidget(heading(tr("Last matches")))
+        games = [g for g in (d.get("games") or []) if isinstance(g, dict)][:12]
+        if not games:
+            self.lay.addWidget(Label(tr("No matches yet."), 11, TEXT_FAINT))
+        for g in games:
+            delta = float(g.get("delta") or 0)
+            won = bool(g.get("won"))
+            if game == "kart":
+                place = int(g.get("place") or 0)
+                trk = int(g.get("track") or 0)
+                tn = KART_TRACKS[trk]["name"] if 0 <= trk < len(KART_TRACKS) else "?"
+                what = tr("{p} place", p={1: "1st", 2: "2nd", 3: "3rd"}.get(place, str(place))) + "  ·  " + tr(str(tn))
+                dtxt = (f"+{delta:.1f}" if delta >= 0 else f"{delta:.1f}")
+            else:
+                what = (tr("Left the game") if g.get("state") == "left" else f"{int(g.get('me') or 0)} - {int(g.get('opp') or 0)}"
+                        + ("  " + tr("in overtime") if g.get("ot") else "")) + "  ·  " + tr("vs {lv}", lv=hoops_lv(str(g.get("level") or "Club")))
+                dtxt = (f"+{int(delta)}" if delta >= 0 else f"{int(delta)}")
+            line = hbox(spacing=8)
+            line.addWidget(Label("W" if won else "L", 11, "#3DDC84" if won else "#FF6B78", bold=True).fit())
+            line.addWidget(Label(what, 11, TEXT), 1)
+            line.addWidget(Label(dtxt, 11, "#3DDC84" if delta >= 0 else "#FF6B78", bold=True).fit())
+            self.lay.addLayout(line)
+        self.adjustSize()
+        self.centre()
+
+
+def load_ranked_tops(ctx) -> None:
+    """11.15: the two top lists of the Ranked tab (the page reloads when they change)."""
+    def make(key: str):
+        def got(ok: bool, d) -> None:
+            if ok and isinstance(d, list):
+                old = getattr(ctx, key, None)
+                setattr(ctx, key, d)
+                try:
+                    if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked_home":
+                        ctx.reload_page("games")
+                except (RuntimeError, AttributeError):
+                    pass
+        return got
+    ctx.online.ask("rb_hoops_ranked_top", {}, make("hoops_top"))
+    ctx.online.ask("rb_kart_ranked_top", {}, make("kart_top"))
+
+
 def build_ranked_home(page, lay) -> None:
-    """The Ranked rail entry: both ranked games, with their quests and garages one click away."""
+    """The Ranked rail entry: both ranked games, their quests, Performance and Garage side by side, and the top players."""
     ctx = page.ctx
     lay.addWidget(Label(tr("Ranked"), 16, bold=True))
     lay.addWidget(RankedHub(ctx, lambda: open_games_part(ctx, "ranked", back="games"),
                             lambda: open_games_part(ctx, "kart_ranked", back="games")))
-    for game, title in (("hoops", "Hoops"), ("kart", "Karting")):
-        row = hbox(spacing=8)
-        row.addWidget(Label(tr(title), 12, TEXT, bold=True).fit())
-        row.addStretch(1)
-        row.addWidget(quests_button(ctx, page, game))
-        row.addWidget(garage_button(ctx, page, game, "ranked_home"))
-        lay.addLayout(row)
+    qrow = hbox(spacing=8)                                   # 11.15: Quests under each game, Performance and Garage next to each other
+    qrow.addWidget(quests_button(ctx, page, "hoops"))
+    qrow.addWidget(quests_button(ctx, page, "kart"))
+    lay.addLayout(qrow)
+    grow = hbox(spacing=8)
+    grow.addWidget(garage_button(ctx, page, "hoops", "ranked_home"))
+    grow.addWidget(garage_button(ctx, page, "kart", "ranked_home"))
+    lay.addLayout(grow)
+    lay.addSpacing(S(6))
+    me = (ctx.online.username() or "").lower()
+    cols = hbox(spacing=14)
+    for game, title, key in (("hoops", "Hoops", "hoops_top"), ("kart", "Karting", "kart_top")):
+        col = vbox(spacing=4)
+        col.addWidget(Label(tr("TOP PLAYERS") + "  ·  " + tr(title), 11, GOLD_TEXT, bold=True))
+        rows = [r for r in (getattr(ctx, key, None) or []) if isinstance(r, dict)]
+        if not rows:
+            col.addWidget(Label(tr("Nobody has played ranked yet. Be the first.") if getattr(ctx, key, None) is not None else tr("Loading…"),
+                                10.5, TEXT_FAINT, wrap_w=int(page.W / 2 - S(10))))
+        for n, row in enumerate(rows[:10], 1):
+            col.addWidget(TopRow(game, n, row, me, lambda g=game, nm=str(row.get("name", "?")): PlayerRankWindow(ctx, g, nm)))
+        col.addStretch(1)
+        cols.addLayout(col, 1)
+    lay.addLayout(cols)
+    load_ranked_tops(ctx)
 
 
 FR.update({   # 11.11: garage, ranked quests, time trial, tutorials, spectating, rooms, Customise; and a few silly translations put right
@@ -89425,12 +90197,14 @@ RX_MIN_RUN = 180.0               # extraction never opens before 3 min
 RX_MAX_RUN = 1260.0              # 21 min: by then the storm covers the whole mountain
 RX_STORM_START = 360.0           # 6 min: the storm forms on the peak...
 RX_STORM_END = 1200.0            # ...and has rolled down to the very bottom at 20 min
-RX_STORM_SPEED = RX_BH * 5 / (RX_STORM_END - RX_STORM_START)
+RX_STORM_SPEED = (RX_BH * 5 / 2) / (RX_STORM_END - RX_STORM_START)   # 11.15: each front covers half the mountain
+RX_EXTRACT_T = 30.0              # 11.15: stand in the circle for 30 s (no key to hold)
+RX_PAD_NEED = [0, 300, 900, 2000, 4000]     # 11.15: R$ of loot and gear you must carry to use each biome's exit
 RX_EVAC = 900.0                  # from 15 min every pad stays open
 # what your loadout must be worth (shop prices) to drop into each biome: no free runs into the danger zones
 RX_MIN_KIT = [0, 300, 1200, 2800, 5500]
 RX_HOT = 3                       # hotbar slots
-RX_INV = 12                      # 4 rows of 3
+RX_INV = 15                      # 5 rows of 3 (11.15: three more slots)
 RX_MAX_TOKENS = 2
 
 # terrain kinds
@@ -89442,25 +90216,25 @@ RX_FIRM = (T_GRASS, T_PATH, T_FLOOR, T_PINE, T_ROCK)
 RX_BIOMES = [
     {"key": "plains", "name": "Plains", "danger": 1, "cold": 0.0, "col": "#6FBF5A",
      "about": "Open grass and gentle hills. Few bots, small loot, no cold.",
-     "dangers": ["Open ground: little cover", "Light rain now and then"], "bots": 6, "loot": 1.0, "houses": 6},
+     "dangers": ["Open ground: little cover", "Light rain now and then"], "bots": 4, "loot": 1.0, "houses": 6},
     {"key": "farm", "name": "Farmlands", "danger": 2, "cold": 0.05, "col": "#C9B04A",
      "about": "Crops to hide in, flooded fields and streams that slow you and soak you.",
      "dangers": ["Mud everywhere: mud or rubber boots", "Water slows you and makes you wet (wet = colder)",
-                 "Bots hide in the crops too", "Rain"], "bots": 8,
+                 "Bots hide in the crops too", "Rain"], "bots": 9,
      "loot": 1.7, "houses": 8},
     {"key": "hills", "name": "Misty Foothills", "danger": 3, "cold": 0.35, "col": "#5E8F7A",
      "about": "Pine forest, rocky paths and fog that cuts how far anyone sees.",
-     "dangers": ["Fog: short sight for you and for bots", "Cold starts here", "Better armed bots"], "bots": 8,
+     "dangers": ["Fog: short sight for you and for bots", "Cold starts here", "Better armed bots"], "bots": 13,
      "loot": 2.8, "houses": 6},
     {"key": "ridge", "name": "Frozen Ridge", "danger": 4, "cold": 0.75, "col": "#9FC3D9",
      "about": "Snow, rocks, icy patches you slide on, and old mountain cabins.",
      "dangers": ["Real cold: dress warm or freeze", "Ice: you slide without crampons", "Snow: snow boots",
-                 "Well armed bots"], "bots": 9,
+                 "Well armed bots"], "bots": 7,
      "loot": 4.4, "houses": 6},
     {"key": "summit", "name": "Blizzard Summit", "danger": 5, "cold": 1.3, "col": "#E8F1FA",
      "about": "Snowstorms, deep snow and fortified radar stations with the best loot.",
      "dangers": ["Blizzards: almost no sight and freezing cold", "Deep snow: snow or expedition boots",
-                 "The storm starts here at 6:00", "The best armed bots", "Radar vaults"], "bots": 9, "loot": 7.0, "houses": 5},
+                 "The storm starts here at 6:00", "The best armed bots", "Radar vaults"], "bots": 4, "loot": 7.0, "houses": 5},
 ]
 
 # rarity: the same five tiers as the rest of Rubenium (Common, Rare, Epic, Legendary, Mythic)
@@ -89510,7 +90284,30 @@ _it("falcon", "Falcon Battle Rifle", "gun", "epic", 4900, 1900, 3, dmg=36, rpm=4
     reload=2.7, pellets=1, spd=0.94, auto=True)
 # melee: a left click swings it at whatever is right in front of you. Quiet, but you have to be close.
 _it("knife", "Combat Knife", "melee", "standard", 40, 12, 0, dmg=30, reach=1.9, rate=0.55)
-_it("ammo", "Ammo", "ammo", "standard", 2, 1, 0, stack=150)
+_it("ammo", "Pistol Ammo", "ammo", "standard", 2, 1, 0, stack=150)
+# 11.15: every gun family has its own ammunition
+_it("ammo_r", "Rifle Ammo", "ammo", "standard", 3, 1, 0, stack=120)
+_it("shells", "Shotgun Shells", "ammo", "standard", 4, 2, 0, stack=48)
+_it("arrows", "Arrows", "ammo", "standard", 3, 1, 0, stack=40)
+_it("bolts", "Crossbow Bolts", "ammo", "standard", 5, 2, 0, stack=40)
+_it("bolts_m", "Military Bolts", "ammo", "rare", 9, 4, 1, stack=30)
+# 11.15: eight more weapons: a bow, a crossbow, a military crossbow and five firearms
+_it("bow", "Hunter's Bow", "gun", "standard", 260, 100, 0, dmg=48, rpm=55, mag=1, spread=1.8, recoil=1.0, range=40,
+    reload=0.9, pellets=1, spd=0.97, auto=False, quiet=0.3, ammo="arrows")
+_it("crossbow", "Crossbow", "gun", "rare", 800, 320, 1, dmg=72, rpm=40, mag=1, spread=1.0, recoil=2.0, range=48,
+    reload=1.8, pellets=1, spd=0.96, auto=False, quiet=0.3, ammo="bolts")
+_it("milbow", "Military Crossbow", "gun", "epic", 3600, 1400, 3, dmg=95, rpm=70, mag=3, spread=0.8, recoil=2.5, range=62,
+    reload=2.4, pellets=1, spd=0.95, auto=False, quiet=0.25, ammo="bolts_m")
+_it("hornet", "Hornet Machine Pistol", "gun", "rare", 520, 200, 0, dmg=9, rpm=950, mag=22, spread=6.5, recoil=1.6, range=18,
+    reload=1.5, pellets=1, spd=1.0, auto=True)
+_it("hammer", "Hammer Pump Shotgun", "gun", "special", 1900, 760, 2, dmg=12, rpm=70, mag=8, spread=8.5, recoil=7.5, range=14,
+    reload=3.0, pellets=9, spd=0.97, auto=False, ammo="shells")
+_it("eagle", "Eagle Sniper", "gun", "epic", 5400, 2100, 3, dmg=98, rpm=45, mag=5, spread=0.4, recoil=9.0, range=95,
+    reload=3.2, pellets=1, spd=0.92, auto=False, ammo="ammo_r")
+_it("reaper", "Reaper Auto-12", "gun", "exotic", 7600, 3000, 4, dmg=9, rpm=190, mag=10, spread=9.0, recoil=6.0, range=15,
+    reload=3.4, pellets=8, spd=0.95, auto=True, ammo="shells")
+_it("whisper", "Whisper PDW", "gun", "special", 2100, 820, 2, dmg=14, rpm=700, mag=25, spread=4.2, recoil=1.4, range=26,
+    reload=1.6, pellets=1, spd=1.0, auto=True, quiet=0.35)
 # 11.13: tools. Without a map you have no map and no minimap: you go by the compass, the sun and your ears.
 _it("tmap", "Trail Map", "tool", "rare", 350, 110, 0, use_desc="Map (M) and minimap while it is in your bags")
 _it("torch", "Torch", "light", "standard", 140, 45, 0, cone=62, reach=20.0,
@@ -89627,7 +90424,16 @@ RX_TOKENS = [
     ("tk_second", "Second Wind", "exotic", "Once: a killing hit leaves you on 1 health", {"second": 1}),
     ("tk_fortune", "Fortune's Favour", "exotic", "Sell value of this raid's haul +15%", {"fortune": 1.15}),
 ]
-RX_SMALL_GUNS = ("p9", "scout", "revolver", "coach")
+for _k, _a in (("breacher", "shells"), ("coach", "shells"), ("ranger", "ammo_r"), ("longbow", "ammo_r"), ("warden", "ammo_r"),
+               ("carbine", "ammo_r"), ("falcon", "ammo_r")):
+    RX_ITEMS[_k]["ammo"] = _a
+RX_SMALL_GUNS = ("p9", "scout", "revolver", "coach", "bow", "hornet", "whisper")
+
+
+def rx_ammo_of(g) -> str:
+    """Which ammunition a gun (a stack or a key) uses."""
+    key = g if isinstance(g, str) else g[0]
+    return rx_item(key).get("ammo", "ammo")
 
 
 def rx_mod_slots(key: str) -> int:
@@ -89669,6 +90475,8 @@ def rx_mag(st) -> int:
 
 def rx_gun_fx(st, field: str, default=1.0) -> float:
     v = default
+    if field == "quiet" and st:
+        v *= float(rx_item(st[0]).get("quiet", 1.0))
     for m in rx_mods(st):
         x = rx_item(m).get(field)
         if isinstance(x, (int, float)) and not isinstance(x, bool):
@@ -89693,7 +90501,7 @@ for _k, _n, _t, _d, _fx in RX_TOKENS:
     _it(_k, _n, "token", _t, RX_TOKEN_PRICE[_t], 0, 99, desc=_d, fx=_fx)
 
 # loot tables per biome: (item, weight, min, max). Rarer things only higher up (lvl in the catalogue).
-RX_LOOT_COMMON = [("ammo", 30, 20, 60), ("bandage", 14, 1, 2), ("sneakers", 2, 1, 1), ("rubber", 2, 1, 1), ("cash", 22, 10, 40), ("scrap", 18, 1, 2),
+RX_LOOT_COMMON = [("ammo", 16, 20, 60), ("shells", 7, 8, 24), ("arrows", 5, 8, 20), ("bandage", 14, 1, 2), ("sneakers", 2, 1, 1), ("rubber", 2, 1, 1), ("cash", 22, 10, 40), ("scrap", 18, 1, 2),
                   ("wire", 12, 1, 1), ("wood", 10, 1, 2), ("warmers", 7, 1, 2), ("medkit", 5, 1, 1),
                   ("cell", 5, 1, 1), ("p9", 3, 1, 1), ("beanie", 3, 1, 1), ("vest_f", 2, 1, 1), ("sweater", 2, 1, 1),
                   ("rod", 1, 1, 1), ("torch", 3, 1, 1), ("tmap", 2, 1, 1), ("m_light", 1, 1, 1),
@@ -89704,15 +90512,18 @@ RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
     [("scout", 2, 1, 1), ("mudboots", 2, 1, 1), ("hiking", 1, 1, 1), ("watch", 6, 1, 1), ("lens", 4, 1, 1), ("tea", 4, 1, 1), ("breacher", 2, 1, 1), ("ranger", 1, 1, 1),
      ("fleece", 2, 1, 1), ("hunter", 2, 1, 1), ("crop_suit", 1, 1, 1),
      ("shieldpack", 1, 1, 1), ("frag", 2, 1, 1), ("m_laser", 1, 1, 1), ("m_mag", 1, 1, 1),
-     ("carbine", 1, 1, 1), ("trekker", 2, 1, 1), ("tvest", 1, 1, 1), ("winterboots", 1, 1, 1)],
+     ("carbine", 1, 1, 1), ("trekker", 2, 1, 1), ("tvest", 1, 1, 1), ("winterboots", 1, 1, 1),
+     ("ammo_r", 8, 15, 40), ("bow", 2, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1)],
     [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
      ("watch", 4, 1, 1), ("tea", 4, 1, 2), ("frag", 3, 1, 2), ("m_supp", 1, 1, 1), ("m_mag", 1, 1, 1),
-     ("volt", 1, 1, 1), ("composite", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("tachelm", 1, 1, 1), ("carbine", 1, 1, 1)],
+     ("volt", 1, 1, 1), ("composite", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("tachelm", 1, 1, 1), ("carbine", 1, 1, 1),
+     ("ammo_r", 10, 20, 50), ("crossbow", 2, 1, 1), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1), ("bolts", 5, 8, 20), ("bolts_m", 3, 5, 14)],
     [("expboots", 1, 1, 1), ("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
      ("expedition", 1, 1, 1), ("arctic", 1, 1, 1), ("jugger", 1, 1, 1), ("summit_hood", 1, 1, 1),
      ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160), ("frag", 3, 1, 2),
-     ("m_supp", 1, 1, 1), ("falcon", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("volt", 1, 1, 1)],
+     ("m_supp", 1, 1, 1), ("falcon", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("volt", 1, 1, 1),
+     ("ammo_r", 12, 20, 60), ("eagle", 1, 1, 1), ("milbow", 1, 1, 1), ("bolts_m", 5, 6, 16), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1)],
     [("treads", 1, 1, 1), ("chip", 7, 1, 2), ("idol", 5, 1, 1), ("relic", 1, 1, 1), ("warden", 2, 1, 1), ("longbow", 3, 1, 1),
      ("exo", 1, 1, 1), ("arctic", 2, 1, 1), ("expedition", 2, 1, 1), ("summit_hood", 2, 1, 1), ("trauma", 5, 1, 1),
      ("shieldpack", 4, 1, 1), ("tea", 8, 1, 2), ("cash", 14, 120, 300), ("falcon", 2, 1, 1)],
@@ -89891,6 +90702,7 @@ class RxWorld:
         self.bld: list = []
         self.cont: list = []
         self.pads: list = []
+        self.storm_fn = None               # set by the game: is this y inside a storm front?
         self.fires: list = []
         self.holes: list = []
         self.hash: dict = {}
@@ -90208,12 +91020,12 @@ class RxWorld:
         return out
 
     def _pads(self) -> None:
-        """Extraction is at the bottom of the mountain: one pad in each bottom corner and one near the bottom middle.
-        Whoever climbs high has to come all the way back down, ahead of the storm."""
+        """11.15: one exit in the middle of every biome. Each one asks for a minimum of loot and gear (RX_PAD_NEED) and
+        closes when a storm front reaches it."""
         rnd = self.rnd
-        spots = [("A", 22, 55, RX_H - 60, RX_H - 18), ("B", RX_W - 55, RX_W - 22, RX_H - 60, RX_H - 18),
-                 ("C", RX_W / 2 - 30, RX_W / 2 + 30, RX_H - 130, RX_H - 80)]
-        for name, x0, x1, y0, y1 in spots:
+        for b in range(RX_NB):
+            t0 = rx_biome_top(b)
+            x0, x1, y0, y1 = RX_W / 2 - 24, RX_W / 2 + 24, t0 + RX_BH / 2 - 22, t0 + RX_BH / 2 + 22
             pos = None
             for k in range(300):
                 x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
@@ -90231,17 +91043,8 @@ class RxWorld:
                         if 0 <= ii < RX_GW and 0 <= jj < RX_GH and self.grid[jj * RX_GW + ii] in (T_WATER, T_CLIFF):
                             self.grid[jj * RX_GW + ii] = T_GRASS
                 pos = (x, y)
-            first = rnd.uniform(RX_MIN_RUN, 300.0)
-            sched = []
-            t = first
-            while t < RX_MAX_RUN + 60:
-                if t >= RX_EVAC:
-                    sched.append((t, RX_MAX_RUN + 600))
-                    break
-                on = rnd.uniform(75, 120)
-                sched.append((t, t + on))
-                t += on + rnd.uniform(40, 75)
-            self.pads.append({"x": pos[0], "y": pos[1], "b": 0, "sched": sched, "name": name})
+            self.pads.append({"x": pos[0], "y": pos[1], "b": b, "sched": [(RX_MIN_RUN, RX_MAX_RUN + 600)],
+                              "name": RX_BIOMES[b]["name"], "need": RX_PAD_NEED[b]})
 
     def _free_pad(self, x, y) -> bool:
         for o in self.near(x, y, 7):
@@ -90251,7 +91054,9 @@ class RxWorld:
         return all(not (bd.x - 8 < x < bd.x + bd.w + 8 and bd.y - 8 < y < bd.y + bd.h + 8) for bd in self.bld)
 
     def pad_open(self, pad, t) -> tuple:
-        """(open now, seconds until it changes)."""
+        """(open now, seconds until it changes). A pad that a storm front has reached is closed for good."""
+        if self.storm_fn is not None and self.storm_fn(pad["y"]):
+            return False, 9999.0
         for a, z in pad["sched"]:
             if t < a:
                 return False, a - t
@@ -90309,7 +91114,7 @@ class RxWorld:
                 for _try in range(20):
                     x, y = rnd.uniform(15, RX_W - 15), t0 + rnd.uniform(10, RX_BH - 10)
                     if self.g(x, y) not in (T_WATER, T_CLIFF) and not self.solid_at(x, y, 0.6) and self.building_at(x, y) is None:
-                        junk = [["ammo", rnd.randint(3, 14)], ["bandage", 1], ["scrap", 1], ["wire", 1], ["cash", rnd.randint(2, 12)]]
+                        junk = [[rnd.choice(["ammo", "ammo", "shells", "arrows"]), rnd.randint(3, 14)], ["bandage", 1], ["scrap", 1], ["wire", 1], ["cash", rnd.randint(2, 12)]]
                         items = [list(rnd.choice(junk))] if rnd.random() < 0.55 else []
                         self.cont.append({"kind": "body", "x": x, "y": y, "b": b, "bld": -1, "items": items, "open": False,
                                           "search": 1.4, "id": len(self.cont), "name": tr("A climber"), "old": True})
@@ -90326,7 +91131,7 @@ class RxWorld:
         """A small find: one piece of gear lying on the ground, an ammo or med crate, or a locked case."""
         rnd = self.rnd
         if kind == "ammo_box":
-            items = [["ammo", rnd.randint(25, 60 + 15 * b)]]
+            items = [[rnd.choice(["ammo", "ammo", "shells", "ammo_r", "arrows", "bolts"][: 3 + min(b, 3)]), rnd.randint(15, 45 + 12 * b)]]
         elif kind == "med_box":
             pool = [("bandage", 1, 3), ("medkit", 1, 2), ("cell", 1, 1)] + ([("trauma", 1, 1), ("shieldpack", 1, 1)] if b >= 2 else []) \
                 + ([("tea", 1, 1), ("warmers", 1, 2)] if b >= 2 else [])
@@ -90342,7 +91147,7 @@ class RxWorld:
             k = rnd.choices(gear, weights=weights)[0]
             items = [[k, 1]]
         return {"kind": kind, "x": x, "y": y, "b": b, "bld": -1, "items": items, "open": False,
-                "search": {"ground": 0.6, "ammo_box": 1.0, "med_box": 1.0, "case": 2.6}[kind], "id": len(self.cont)}
+                "search": {"ground": 0.3, "ammo_box": 0.3, "med_box": 0.3, "case": 0.8}[kind], "id": len(self.cont)}
 
     def _container(self, kind, x, y, b, bld) -> dict:
         rnd = self.rnd
@@ -90351,7 +91156,7 @@ class RxWorld:
         bb = b + (1 if kind == "vault" and b < RX_NB - 1 else 0)
         items = rx_roll_loot(rnd, min(RX_NB - 1, bb), n, 1.25 if kind == "vault" else 1.0)
         return {"kind": kind, "x": x, "y": y, "b": b, "bld": bld, "items": items, "open": False,
-                "search": {"crate": 1.2, "cabinet": 1.6, "bag": 0.9, "vault": 4.0}[kind], "id": len(self.cont)}
+                "search": {"crate": 0.25, "cabinet": 0.25, "bag": 0.2, "vault": 1.2}[kind], "id": len(self.cont)}
 
     # -- collision and sight
     def solid_at(self, x, y, r) -> bool:
@@ -90686,7 +91491,7 @@ BOT_NAMES = ["Vex", "Kova", "Bruno", "Mira", "Ash", "Tarek", "Ilse", "Juno", "Sv
              "Rook", "Sasha", "Teo", "Una", "Wren", "Yuri", "Zane", "Lio", "Fenn", "Greta", "Hugo", "Ines", "Kai",
              "Lena", "Mats", "Noor", "Otto", "Remy", "Saar", "Tove", "Vida", "Wim", "Xavi", "Yara",
              "Abel", "Bea", "Cato", "Dina", "Elio", "Frey", "Gus", "Hana", "Ivo", "Jory", "Kira", "Lars"]
-BOT_GUNS = [["p9", "revolver", "scout", "coach"], ["scout", "breacher", "revolver", "carbine"], ["scout", "breacher", "ranger", "carbine", "volt"],
+BOT_GUNS = [["p9", "revolver", "scout", "coach", "bow", "hornet"], ["scout", "breacher", "revolver", "carbine"], ["scout", "breacher", "ranger", "carbine", "volt"],
             ["ranger", "volt", "longbow", "falcon"], ["ranger", "longbow", "warden", "falcon"]]
 BOT_BODY = [["vest_f", "sweater", "poncho", "workjacket", None], ["vest_f", "hunter", "fleece", "tvest", "trekker"],
             ["hunter", "fleece", "alpine", "parka", "composite", "trekker"],
@@ -90706,9 +91511,10 @@ class RxGame:
         self.seed = seed
         self.rnd = _rxr.Random(seed * 31 + 7)
         self.world = RxWorld(seed)
+        self.world.storm_fn = self.in_storm
         self.biome0 = biome
         self.t = 0.0
-        self.tod0 = self.rnd.uniform(0, RX_DAY + RX_NIGHT)
+        self.tod0 = self.rnd.uniform(0, RX_DAY - 180.0)   # 11.15: every raid starts in daylight, with 3 minutes of it at least
         self.practice = practice
         self.shots: list = []
         self.events: list = []        # (text, colour, time)
@@ -90718,6 +91524,9 @@ class RxGame:
         self.done = None              # "extract", "dead", "storm"
         self.pad_hold = 0.0
         self.pad_on = None
+        self.extract_t = 0.0                 # 11.15: the extraction animation (seconds)
+        self.reinf_t = 60.0
+        self.pad_msg = ""
         self.fire_fx = []
         self.fishing = None
         self.kills = 0
@@ -90750,6 +91559,7 @@ class RxGame:
                 s[2] = rx_mag(s)                          # every gun starts the raid with a full magazine
         self.loadout_stacks = rx_flat(me.all_stacks())
         self.sfx: list = []           # (name, x, y, volume): sounds for the view to play (3D)
+        self.hitmarks: list = []      # 11.15: [x, y, damage, time, killed]: floating numbers over what you hit
         self.stabs: list = []         # knife slashes for the view: [x, y, angle, time left]
         self.nades: list = []
         self.booms: list = []         # explosions being drawn: [x, y, age]
@@ -90798,43 +91608,73 @@ class RxGame:
                     x, y = rnd.uniform(20, RX_W - 20), t0 + rnd.uniform(20, RX_BH - 20)
                     if self.world.g(x, y) not in (T_WATER, T_CLIFF) and not self.world.solid_at(x, y, 0.6):
                         break
-                bt = RxActor(names[k % len(names)], x, y, True)
+                self._new_bot(names[k % len(names)], b, x, y)
                 k += 1
-                bt.biome = bt.home_b = b
-                bt.skill = 0.25 + 0.15 * b + rnd.uniform(-0.1, 0.1)
-                roll = rnd.random()
-                bt.role = "hunter" if roll < 0.28 + 0.04 * b else "camper" if roll < 0.40 + 0.04 * b else "looter"
-                g = rnd.choice(BOT_GUNS[b])
-                bt.hot[0] = [g, 1, rx_item(g)["mag"], []]
-                # attachments: more and better higher up (lights matter at night: you see them coming)
-                for m, ch in (("m_light", 0.35 + 0.1 * b), ("m_laser", 0.08 * b), ("m_mag", 0.07 * b), ("m_supp", 0.05 * (b - 1))):
-                    if rnd.random() < ch:
-                        rx_attach(bt.hot[0], m)
-                bt.hot[0][2] = rx_mag(bt.hot[0])
-                bt.hot[1] = ["medkit" if b >= 2 else "bandage", rnd.randint(1, 2)]
-                if b >= 3:
-                    bt.hot[2] = ["tea", 1]
-                elif b >= 1 and rnd.random() < 0.25 + 0.1 * b:
-                    bt.hot[2] = ["frag", 1]
-                if b >= 3 and rnd.random() < 0.35:
-                    bt.inv[1] = ["frag", 1]
-                bt.inv[0] = ["ammo", 90]
-                body = rnd.choice(BOT_BODY[b])
-                head = rnd.choice(BOT_HEAD[b])
-                bt.body = [body, 1] if body else None
-                bt.head = [head, 1] if head else None
-                feet = rnd.choice(BOT_FEET[b])
-                bt.feet = [feet, 1] if feet else None
-                if b >= 3 and rnd.random() < 0.3:
-                    bt.cloak = ["snow_cloak", 1]
-                if b == 1 and rnd.random() < 0.3:
-                    bt.cloak = ["crop_suit", 1]
-                for st in rx_roll_loot(rnd, b, rnd.randint(0, 2)):
-                    bt.give(st)
-                bt.drop_at = rnd.uniform(0.0, 1.0)          # when it jumps (share of its biome's flight)
-                bt.dropping = 0.0
-                bt.state = "loot"
-                self.bots.append(bt)
+
+    def _new_bot(self, name: str, b: int, x: float, y: float):
+        """One bot of biome `b` at (x, y): gear, role, loot. Used at the start and for the ones that arrive later."""
+        rnd = self.rnd
+        bt = RxActor(name, x, y, True)
+        bt.biome = bt.home_b = b
+        bt.skill = 0.25 + 0.15 * b + rnd.uniform(-0.1, 0.1)
+        roll = rnd.random()
+        bt.role = "hunter" if roll < 0.28 + 0.04 * b else "camper" if roll < 0.40 + 0.04 * b else "looter"
+        g = rnd.choice(BOT_GUNS[b])
+        bt.hot[0] = [g, 1, rx_item(g)["mag"], []]
+        # attachments: more and better higher up (lights matter at night: you see them coming)
+        for m, ch in (("m_light", (0.05, 0.12, 0.28, 0.48, 0.7)[b]), ("m_laser", 0.08 * b), ("m_mag", 0.07 * b), ("m_supp", 0.05 * (b - 1))):
+            if rnd.random() < ch:
+                rx_attach(bt.hot[0], m)
+        bt.hot[0][2] = rx_mag(bt.hot[0])
+        bt.hot[1] = ["medkit" if b >= 2 else "bandage", rnd.randint(1, 2)]
+        if b >= 3:
+            bt.hot[2] = ["tea", 1]
+        elif b >= 1 and rnd.random() < 0.25 + 0.1 * b:
+            bt.hot[2] = ["frag", 1]
+        if b >= 3 and rnd.random() < 0.35:
+            bt.inv[1] = ["frag", 1]
+        bt.inv[0] = [rx_ammo_of(g), 90]
+        body = rnd.choice(BOT_BODY[b])
+        head = rnd.choice(BOT_HEAD[b])
+        bt.body = [body, 1] if body else None
+        bt.head = [head, 1] if head else None
+        feet = rnd.choice(BOT_FEET[b])
+        bt.feet = [feet, 1] if feet else None
+        if b >= 3 and rnd.random() < 0.3:
+            bt.cloak = ["snow_cloak", 1]
+        if b == 1 and rnd.random() < 0.3:
+            bt.cloak = ["crop_suit", 1]
+        for st in rx_roll_loot(rnd, b, rnd.randint(0, 2)):
+            bt.give(st)
+        bt.drop_at = rnd.uniform(0.0, 1.0)          # when it jumps (share of its biome's flight)
+        bt.dropping = 0.0
+        bt.in_plane = False
+        bt.state = "loot"
+        self.bots.append(bt)
+        return bt
+
+    def _reinforce(self, dt: float) -> None:
+        """11.15: as the raid goes on, new bots turn up far from you, mostly around the middle of the mountain, so it never goes dead."""
+        self.reinf_t -= dt
+        if self.reinf_t > 0 or self.t < 90 or self.t > RX_STORM_END - 150:
+            return
+        self.reinf_t = self.rnd.uniform(26, 44)
+        alive = [b for b in self.bots if b.alive and not b.extracted]
+        if len(alive) >= 24:
+            return
+        rnd, me = self.rnd, self.me
+        sy, fl = self.zone()
+        for _try in range(30):
+            b = rnd.choices(range(RX_NB), weights=(2, 4, 6, 3, 1))[0]
+            x, y = rnd.uniform(20, RX_W - 20), rx_biome_top(b) + rnd.uniform(20, RX_BH - 20)
+            if _rxm.hypot(x - me.x, y - me.y) < 140 or y < sy + 40 or y > fl - 40:
+                continue
+            if self.world.g(x, y) in (T_WATER, T_CLIFF) or self.world.solid_at(x, y, 0.6):
+                continue
+            names = list(BOT_NAMES)
+            bt = self._new_bot(rnd.choice(names), b, x, y)
+            bt.fade = 0.0
+            return
 
     def place_me(self, x, y) -> None:
         self.me.x, self.me.y = x, y
@@ -90849,7 +91689,7 @@ class RxGame:
         """0 = full day, 1 = full night (30 s of dusk and dawn)."""
         t = self.tod()
         if t < RX_DAY - 30:
-            return max(0.0, 1.0 - t / 30.0) if t < 30 else 0.0
+            return 0.0                              # 11.15: it used to jump back to night here at the wrap, then fade (the dawn flicker)
         if t < RX_DAY:
             return (t - (RX_DAY - 30)) / 30.0
         return 1.0 if t < RX_DAY + RX_NIGHT - 30 else (RX_DAY + RX_NIGHT - t) / 30.0
@@ -90872,10 +91712,21 @@ class RxGame:
         """Everything above this line (towards the peak) is inside the storm. -1 = not formed yet."""
         if self.t < RX_STORM_START:
             return -1.0
-        return min(RX_H + 10, (self.t - RX_STORM_START) * RX_STORM_SPEED)
+        return min(RX_H / 2, (self.t - RX_STORM_START) * RX_STORM_SPEED)
+
+    def flood_y(self) -> float:
+        """11.15: the second front, rising from the bottom of the map. Everything below this line is flooded."""
+        if self.t < RX_STORM_START:
+            return RX_H + 999.0
+        return max(RX_H / 2, RX_H - (self.t - RX_STORM_START) * RX_STORM_SPEED)
 
     def in_storm(self, y: float) -> bool:
-        return y < self.storm_y()
+        sy = self.storm_y()
+        return sy >= 0 and (y < sy or y > self.flood_y())
+
+    def zone(self) -> tuple:
+        """(top front, bottom front): the safe ground is between them; they meet in the middle at 20:00."""
+        return max(0.0, self.storm_y()), min(float(RX_H), self.flood_y())
 
     def storm_tick(self) -> float:
         """Seconds between two storm hits: the damage never grows, it comes faster and faster."""
@@ -90896,6 +91747,8 @@ class RxGame:
         me = self.me
         me.biome = rx_biome_at(me.y)
         self.deepest = max(self.deepest, me.biome)
+        if self.extract_t > 0:
+            inp = {"aim": me.face, "aim_d": 30.0}               # 11.15: you stand still while the lift takes you
         self._me(dt, inp)
         for bt in self.bots:
             if not bt.alive:
@@ -90912,6 +91765,7 @@ class RxGame:
         self.shots = [s for s in self.shots if s.t > 0]
         self._nades(dt)
         self._skirmish(dt)
+        self._reinforce(dt)
         for bm in self.booms:
             bm[2] += dt
         self.booms = [bm for bm in self.booms if bm[2] < 1.2]
@@ -91091,19 +91945,28 @@ class RxGame:
                 self.fishing = None
             if L > 0 and self.fishing is not None:
                 self.fishing = None
-        # extraction
+        # extraction: stand in the circle (11.15: 30 s, no key). Each exit asks for a minimum of loot and gear.
+        if self.extract_t > 0:
+            self.extract_t += dt
+            if self.extract_t >= 3.0:
+                self.done = "extract"
+                self.say(tr("Extracted"), "#4ADE80")
+            return
         pad = self.pad_near(me.x, me.y)
-        if pad is not None and self.world.pad_open(pad, self.t)[0] and inp.get("interact"):
+        carried = sum(rx_value(st) for st in me.all_stacks())
+        self.pad_msg = ""
+        if pad is not None and self.world.pad_open(pad, self.t)[0] and carried >= pad["need"]:
             self.pad_on = pad
             self.pad_hold += dt
             if self.rnd.random() < dt * 1.5:
                 self.sounds.append((pad["x"], pad["y"], 60.0, self.t))
-            if self.pad_hold >= 12.0:
-                self.done = "extract"
-                self.say(tr("Extracted"), "#4ADE80")
+            if self.pad_hold >= RX_EXTRACT_T:
+                self.extract_t = 0.01
+                self.sfx.append(("open", me.x, me.y, 1.0))
         else:
-            self.pad_hold = max(0.0, self.pad_hold - dt * 3) if pad is not None and inp.get("interact") is False and \
-                self.pad_hold > 0 and self.world.pad_open(pad, self.t)[0] else 0.0
+            self.pad_hold = max(0.0, self.pad_hold - dt * 2.0)
+            if pad is not None and carried < pad["need"]:
+                self.pad_msg = tr("This exit needs {n} R$ of loot and gear on you (you carry {c})").format(n=f"{pad['need']:,}", c=f"{carried:,}")
             if pad is None or not self.world.pad_open(pad, self.t)[0]:
                 self.pad_on = None
 
@@ -91124,7 +91987,7 @@ class RxGame:
                 g = a.gun()
                 if g is not None:
                     need = rx_mag(g) - g[2]
-                    got = a.take("ammo", need) if not a.bot else need
+                    got = a.take(rx_ammo_of(g), need) if not a.bot else need
                     g[2] += got
                     if a is self.me or (a.x - self.me.x) ** 2 + (a.y - self.me.y) ** 2 < 900:
                         self.sfx.append(("reload_end", a.x, a.y, 0.5 if a is self.me else 0.7))
@@ -91133,9 +91996,9 @@ class RxGame:
         g = a.gun()
         if g is None or a.reload > 0 or g[2] >= rx_mag(g):
             return
-        if not a.bot and a.count("ammo") <= 0:
+        if not a.bot and a.count(rx_ammo_of(g)) <= 0:
             if a is self.me:
-                self.say(tr("No ammo"), "#FF5A5F")
+                self.say(tr("No {a}").format(a=tr(rx_item(rx_ammo_of(g))["name"]).lower()), "#FF5A5F")
                 self.sfx.append(("dry", a.x, a.y, 0.5))
             return
         a.reload = rx_item(g[0])["reload"] * a.fx.get("reload", 1.0) * rx_gun_fx(g, "reload")
@@ -91262,7 +92125,18 @@ class RxGame:
                     v.state = "fight"
                     if v.target is None or not v.target.alive or v.target is not self.me or by is self.me:
                         v.target = by
+        before = v.hp
         v.hp -= dmg
+        dealt = max(0.0, min(before, dmg))
+        if by is self.me and v is not self.me and dealt > 0:
+            self.hitmarks.append([v.x, v.y, int(round(dealt)), self.t, v.hp <= 0])
+            if len(self.hitmarks) > 24:
+                del self.hitmarks[0]
+        elif v is self.me and by is not None and by is not self.me and dealt > 0 and self.t - getattr(self, "_say_hit", -9) > 0.6:
+            self._say_hit = self.t
+            gg = by.gun()
+            self.say(tr("{n} hit you: -{d}  ({w}, {m} m)").format(n=by.name, d=int(round(dealt)), w=tr(rx_item(gg[0])["name"]) if gg else tr("melee"),
+                                                               m=int(_rxm.hypot(by.x - v.x, by.y - v.y))), "#FF7A6A")
         if v is self.me and v.hp < 25 and v.fx.get("adren") and not self.adren_used and v.hp > 0:
             self.adren_used = True
             v.hp += 40
@@ -91276,7 +92150,10 @@ class RxGame:
             self._die(v, name, "dead", by)
             if by is self.me:
                 self.kills += 1
-                self.say(tr("{n} down").format(n=v.name), "#FFC94A")
+                gg = by.gun() if by is not None else None
+                dd = int(_rxm.hypot(v.x - self.me.x, v.y - self.me.y))
+                self.say(tr("{n} down  ·  {w}  ·  {m} m  ·  kill {k}").format(n=v.name, w=tr(rx_item(gg[0])["name"]) if gg else tr("knife"), m=dd, k=self.kills),
+                         "#FFC94A")
 
     def _die(self, v: RxActor, name: str, why: str, by=None) -> None:
         v.alive = False
@@ -91306,7 +92183,7 @@ class RxGame:
                 if killer.give(list(st)) is None:
                     continue
             if self.rnd.random() < 0.35 and rx_value(st) <= 60:
-                if st[0] == "ammo":
+                if rx_item(st[0])["kind"] == "ammo":
                     st[1] = min(st[1], self.rnd.randint(4, 18))
                 left.append(st)
         return left[:2]
@@ -91518,8 +92395,10 @@ class RxGame:
         sy = self.storm_y()
         w = self.world
         # late in the raid, or with the storm close: head down to a pad and leave like a player would
-        if self.t > 560 + bt.home_b * 45 or (sy > 0 and bt.y < sy + 120):
-            pad = min(w.pads, key=lambda q: abs(q["x"] - bt.x) + abs(q["y"] - bt.y))
+        if self.t > 560 + bt.home_b * 45 or (sy > 0 and (bt.y < sy + 120 or bt.y > self.flood_y() - 120)):
+            pad = min((q for q in w.pads if w.pad_open(q, self.t)[0]), key=lambda q: abs(q["x"] - bt.x) + abs(q["y"] - bt.y), default=None)
+            if pad is None:
+                return
             dx, dy = pad["x"] - bt.x, pad["y"] - bt.y
             d = _rxm.hypot(dx, dy) or 1.0
             if d < 4.0:
@@ -91698,7 +92577,7 @@ class RxGame:
             bt.target = None
         # lights at night: on when searching or fighting, and the careless ones keep them on
         if bt.light() is not None:
-            want = self.night() > 0.35 and (bt.state in ("check", "fight") or bt.skill < 0.55)
+            want = self.night() > 0.35 and (bt.state in ("check", "fight") or bt.skill < 0.32)
             if want != bt.light_on:
                 bt.light_on = want
         for sx, sy, sr, st_ in self.sounds:
@@ -91707,6 +92586,16 @@ class RxGame:
                 bt.sus = max(bt.sus, 0.6 if d2 > 400 else 0.95)
                 bt.lx, bt.ly = sx, sy
                 bt.state = "check"
+        if bt.state == "fight" and tgt is me and bt.seen_t > 4.0:       # 11.15: out of their sight and off your screen: they give up
+            if _rxm.hypot(bt.x - me.x, bt.y - me.y) > 34.0:
+                bt.__dict__["lost_t"] = bt.__dict__.get("lost_t", 0.0) + dt
+                if bt.__dict__["lost_t"] > 5.0 + 5.0 * bt.skill:
+                    bt.state = "check"
+                    bt.sus = 0.45
+                    bt.target = None
+                    bt.__dict__["lost_t"] = 0.0
+            else:
+                bt.__dict__["lost_t"] = 0.0
         if bt.state == "fight" and bt.seen_t > 7.0:
             bt.state = "check"
             bt.sus = 0.7
@@ -91731,11 +92620,13 @@ class RxGame:
         speed = RX_WALK * bt.speed_mult()
         tx_, ty_ = None, None
         sy = self.storm_y()
-        fleeing = sy > 0 and bt.y < sy + 70 and not (bt.state == "fight" and bt.seen_t < 1.0)
+        fl_ = self.flood_y()
+        fleeing = sy > 0 and (bt.y < sy + 70 or bt.y > fl_ - 70) and not (bt.state == "fight" and bt.seen_t < 1.0)
         if fleeing:
-            tx_, ty_ = max(20, min(RX_W - 20, bt.x + _rxm.sin(bt.skill * 40) * 10)), min(RX_H - 30, max(bt.y, sy) + 60)
+            mid_ = (sy + fl_) / 2
+            tx_, ty_ = max(20, min(RX_W - 20, bt.x + _rxm.sin(bt.skill * 40) * 10)), max(sy + 60, min(fl_ - 60, mid_ if sy + 60 > fl_ - 60 else bt.y))
             bt.face = _rxm.atan2(ty_ - bt.y, tx_ - bt.x)
-            speed = RX_SPRINT * bt.speed_mult() if bt.y < sy + 20 else speed
+            speed = RX_SPRINT * bt.speed_mult() if (bt.y < sy + 20 or bt.y > fl_ - 20) else speed
         elif bt.state == "fight":
             tg = bt.target if bt.target is not None else me
             d = _rxm.hypot(tg.x - bt.x, tg.y - bt.y)
@@ -93223,7 +94114,11 @@ def rx_synth(name: str) -> list:
                 "longbow": (2.0, 1900, 0.08, 75, 1.0, 0.5), "warden": (1.5, 2000, 0.06, 85, 0.85, 0.3),
                 "revolver": (1.9, 2100, 0.07, 88, 0.95, 0.34), "coach": (1.0, 1400, 0.11, 62, 1.25, 0.42),
                 "carbine": (1.7, 2100, 0.05, 92, 0.8, 0.3), "volt": (1.1, 3200, 0.025, 128, 0.3, 0.14),
-                "falcon": (1.7, 2000, 0.06, 84, 0.9, 0.32)}.get(k, (1.4, 2400, 0.04, 100, 0.6, 0.2))
+                "falcon": (1.7, 2000, 0.06, 84, 0.9, 0.32),
+                "hornet": (1.2, 2800, 0.03, 118, 0.4, 0.17), "hammer": (1.0, 1500, 0.09, 66, 1.2, 0.4),
+                "eagle": (2.1, 1800, 0.08, 72, 1.1, 0.55), "reaper": (1.1, 1450, 0.1, 64, 1.2, 0.38),
+                "whisper": (0.5, 3400, 0.02, 140, 0.2, 0.1), "bow": (0.35, 900, 0.015, 150, 0.3, 0.12),
+                "crossbow": (0.5, 1100, 0.02, 120, 0.35, 0.14), "milbow": (0.6, 1000, 0.025, 110, 0.4, 0.16)}.get(k, (1.4, 2400, 0.04, 100, 0.6, 0.2))
         buf = gun(*spec)
     elif base == "swing":
         buf = _rxs_norm(env(_rxs_bp(noise(0.16), 1700, 1.2), 0.03, 0.05), 0.35)
@@ -93304,21 +94199,26 @@ def rx_synth(name: str) -> list:
     elif base == "beep":
         buf = _rxs_norm(tone(1320, 1320, 0.12, 0.05), 0.3)
     elif base in ("wind", "rain", "fire", "storm", "hum"):
-        sec = 4.0
+        sec = 8.0                                              # 11.15: longer loops, so the repeat is not noticeable
         n = int(sec * R)
         if base in ("wind", "storm"):
-            src = _rxs_lp(noise(sec), 520 if base == "wind" else 900)
-            buf = [x * (0.55 + 0.45 * _rxm.sin(2 * _rxm.pi * i / n * (2 if base == "wind" else 3) + 1.3)) for i, x in enumerate(src)]
+            # a soft rumble (three low passes, no hiss) that swells and fades on several unrelated slow cycles
+            src = _rxs_lp(_rxs_lp(_rxs_lp(noise(sec), 420 if base == "wind" else 700), 420 if base == "wind" else 700), 300)
+            cyc = (2, 3, 5) if base == "wind" else (3, 5, 7)
+            buf = [x * (0.5 + 0.2 * _rxm.sin(2 * _rxm.pi * i / n * cyc[0] + 1.3) + 0.18 * _rxm.sin(2 * _rxm.pi * i / n * cyc[1] + 0.4)
+                        + 0.12 * _rxm.sin(2 * _rxm.pi * i / n * cyc[2] + 2.2)) for i, x in enumerate(src)]
             if base == "storm":
-                hs = _rxs_hp(noise(sec), 2500)
-                buf = [a_ + 0.18 * b_ for a_, b_ in zip(buf, hs)]
+                hs = _rxs_lp(_rxs_hp(noise(sec), 2500), 5200)
+                buf = [a_ + 0.05 * b_ for a_, b_ in zip(buf, hs)]
         elif base == "rain":
-            buf = [x * 0.5 for x in _rxs_hp(noise(sec), 1500)]
-            for _ in range(140):
+            # soft patter: filtered, not raw white noise, plus many quiet drops at random pitches
+            buf = [x * 0.5 for x in _rxs_lp(_rxs_hp(noise(sec), 1800), 5500)]
+            for _ in range(420):
                 o = rnd.randint(0, n - 300)
-                d = env(_rxs_bp(noise(0.012), rnd.uniform(2000, 6000), 4), 0.0003, 0.003)
+                d = env(_rxs_bp(noise(0.012), rnd.uniform(1800, 5200), 3), 0.0004, 0.004)
+                g = rnd.uniform(0.25, 0.8)
                 for i, x in enumerate(d):
-                    buf[o + i] += x * 0.8
+                    buf[o + i] += x * g
         elif base == "fire":
             buf = [x * 0.35 for x in _rxs_lp(noise(sec), 600)]
             for _ in range(70):
@@ -93368,7 +94268,6 @@ class RxAudio(QObject):
         self.voices: list = []
         self.loops: dict = {}                       # name: [pos, gain_l, gain_r]
         self.lx = self.ly = 0.0
-        self.master = 0.85 * max(0.0, min(1.0, RxAudio.vol))
         self.out = None
         self.closed = False
         self.sink = None                            # tests: a list that collects mixed blocks
@@ -93451,14 +94350,19 @@ class RxAudio(QObject):
             self.voices.sort(key=lambda v: -(v[2] + v[3]))
             del self.voices[26:]
 
+    @property
+    def master(self) -> float:
+        return 0.85 * max(0.0, min(1.0, RxAudio.vol))          # 11.15: read live, so the slider works during a raid
+
     def set_loop(self, name: str, gain: float, pan: float = 0.0) -> None:
+        gain *= 0.45                                           # 11.15: wind, rain, fire and hum sit well under shots and steps
         if gain <= 0.003 or not sfx.enabled:
             self.loops.pop(name, None)
             return
         a = (pan + 1) * _rxm.pi / 4
         lp = self.loops.setdefault(name, [0, 0.0, 0.0])
-        lp[1] += (gain * _rxm.cos(a) * 1.41 - lp[1]) * 0.2
-        lp[2] += (gain * _rxm.sin(a) * 1.41 - lp[2]) * 0.2
+        lp[1] += (gain * _rxm.cos(a) * 1.41 - lp[1]) * 0.06
+        lp[2] += (gain * _rxm.sin(a) * 1.41 - lp[2]) * 0.06
 
     def stop_loops(self) -> None:
         self.loops.clear()
@@ -93690,6 +94594,69 @@ def _ic_gun(p, key, col):
         p.setBrush(B)
         _ic_rr(p, -0.1, -0.21, 0.2, 0.05, 0.01)
         _ic_rr(p, -0.2, 0.0, 0.07, 0.14, 0.01)
+    elif key in ("bow", "crossbow", "milbow"):        # bows: limbs, string, bolt
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(W if key == "bow" else D, 0.06))
+        if key == "bow":
+            p.drawArc(QRectF(-0.3, -0.42, 0.5, 0.84), -90 * 16, 180 * 16)
+            p.setPen(QPen(QColor("#DDDDDD"), 0.012))
+            p.drawLine(QPointF(-0.05, -0.42), QPointF(-0.05, 0.42))
+            p.setPen(QPen(QColor("#B48A50"), 0.03))
+            p.drawLine(QPointF(-0.35, 0.0), QPointF(0.45, 0.0))
+        else:
+            span = 0.46 if key == "milbow" else 0.38
+            p.drawArc(QRectF(0.02, -span, 0.4, span * 2), -90 * 16, 180 * 16)
+            p.setPen(QPen(QColor("#DDDDDD"), 0.012))
+            p.drawLine(QPointF(0.22, -span), QPointF(-0.05, 0.0))
+            p.drawLine(QPointF(0.22, span), QPointF(-0.05, 0.0))
+            p.setPen(pen)
+            p.setBrush(W if key == "crossbow" else B)
+            _ic_rr(p, -0.45, -0.05, 0.75, 0.1, 0.02)
+            p.setBrush(M)
+            _ic_rr(p, 0.0, -0.09, 0.3, 0.04, 0.01)
+            if key == "milbow":
+                p.setBrush(col)
+                _ic_rr(p, -0.2, -0.14, 0.2, 0.06, 0.02)
+                _ic_rr(p, -0.38, 0.05, 0.06, 0.2, 0.01)
+    elif key == "hornet":                             # machine pistol: short body, long stick magazine
+        p.setBrush(M)
+        _ic_rr(p, -0.28, -0.15, 0.7, 0.13, 0.02)
+        p.setBrush(D)
+        _ic_poly(p, [(-0.26, -0.03), (-0.1, -0.03), (-0.08, 0.28), (-0.24, 0.28)])
+        _ic_rr(p, 0.08, -0.03, 0.08, 0.34, 0.01)
+        p.setBrush(B)
+        _ic_rr(p, 0.34, -0.12, 0.16, 0.07, 0.01)
+    elif key in ("hammer", "reaper"):                 # pump / auto shotguns
+        p.setBrush(M)
+        _ic_rr(p, -0.05, -0.14, 0.55, 0.06, 0.012)
+        p.setBrush(D)
+        _ic_poly(p, [(-0.5, -0.04), (-0.32, -0.16), (0.0, -0.15), (0.0, -0.04), (-0.3, 0.0), (-0.42, 0.14), (-0.5, 0.12)])
+        p.setBrush(B)
+        if key == "hammer":
+            _ic_rr(p, 0.1, -0.07, 0.2, 0.08, 0.02)
+        else:
+            _ic_rr(p, 0.0, 0.0, 0.14, 0.26, 0.02)
+            p.setBrush(col)
+            _ic_rr(p, 0.2, -0.07, 0.16, 0.05, 0.01)
+    elif key == "eagle":                              # heavy sniper with a big scope
+        p.setBrush(M)
+        _ic_rr(p, -0.05, -0.12, 0.55, 0.035, 0.01)
+        p.setBrush(D)
+        _ic_poly(p, [(-0.5, -0.03), (-0.34, -0.15), (0.0, -0.14), (0.0, -0.05), (-0.3, 0.0), (-0.42, 0.14), (-0.5, 0.12)])
+        p.setBrush(B)
+        _ic_rr(p, -0.18, -0.3, 0.36, 0.1, 0.05)
+        p.setBrush(col)
+        _ic_rr(p, -0.1, -0.265, 0.05, 0.02, 0.005)
+        p.setBrush(D)
+        _ic_rr(p, 0.0, -0.02, 0.08, 0.14, 0.01)
+    elif key == "whisper":                            # suppressed PDW
+        p.setBrush(M)
+        _ic_rr(p, -0.3, -0.15, 0.52, 0.13, 0.02)
+        p.setBrush(B)
+        _ic_rr(p, 0.2, -0.14, 0.3, 0.1, 0.04)
+        p.setBrush(D)
+        _ic_poly(p, [(-0.2, -0.03), (-0.06, -0.03), (-0.04, 0.26), (-0.18, 0.26)])
+        _ic_rr(p, 0.04, -0.03, 0.07, 0.2, 0.01)
     elif key == "falcon":                             # battle rifle: scope and a straight 20 round magazine
         p.setBrush(M)
         _ic_rr(p, -0.2, -0.14, 0.52, 0.14, 0.02)
@@ -94273,12 +95240,32 @@ def rx_item_icon(p, key, r: QRectF):
         _ic_fish(p, key, col)
     elif k == "token":
         _ic_token(p, key, col)
+    elif k == "ammo" and key in ("arrows", "bolts", "bolts_m"):
+        for t in range(3):
+            y0 = -0.2 + t * 0.2
+            p.setPen(QPen(QColor("#B48A50"), 0.03))
+            p.drawLine(QPointF(-0.34, y0), QPointF(0.3, y0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#9AA3AE") if key != "bolts_m" else QColor("#C9A64E"))
+            _ic_poly(p, [(0.3, y0 - 0.06), (0.46, y0), (0.3, y0 + 0.06)])
+            p.setBrush(QColor("#D95F5F") if key == "arrows" else QColor("#6C7A8A"))
+            _ic_poly(p, [(-0.34, y0), (-0.42, y0 - 0.06), (-0.28, y0 - 0.02)])
+            _ic_poly(p, [(-0.34, y0), (-0.42, y0 + 0.06), (-0.28, y0 + 0.02)])
+    elif k == "ammo" and key == "shells":
+        for t in range(3):
+            p.setBrush(QColor("#C0392B"))
+            _ic_rr(p, -0.28 + t * 0.2, -0.12, 0.16, 0.3, 0.025)
+            p.setBrush(QColor("#D9B44A"))
+            _ic_rr(p, -0.28 + t * 0.2, 0.1, 0.16, 0.08, 0.02)
     elif k == "ammo":
         for t in range(3):
             p.setBrush(QColor("#C9A64E"))
             _ic_rr(p, -0.26 + t * 0.19, -0.14, 0.14, 0.34, 0.02)
             p.setBrush(QColor("#E0B15A") if t != 1 else QColor("#B8864A"))
-            _ic_poly(p, [(-0.26 + t * 0.19, -0.14), (-0.12 + t * 0.19, -0.14), (-0.19 + t * 0.19, -0.28)])
+            if key == "ammo_r":
+                p.setBrush(QColor("#AEB6C2"))
+                _ic_rr(p, -0.26 + t * 0.19, -0.3, 0.14, 0.16, 0.02)
+            _ic_poly(p, [(-0.26 + t * 0.19, -0.14 if key != "ammo_r" else -0.3), (-0.12 + t * 0.19, -0.14 if key != "ammo_r" else -0.3), (-0.19 + t * 0.19, -0.28 if key != "ammo_r" else -0.44)])
     elif k == "rod":
         p.setPen(QPen(QColor("#B48A50"), 0.035))
         p.drawLine(QPointF(-0.3, 0.3), QPointF(0.3, -0.3))
@@ -94471,6 +95458,7 @@ class RxView(QWidget):
         self.map_open = False
         self.cont_open = None
         self.searching = None
+        self.fire_hold = 0.0
         self.drag = None
         self.cam = [lx, ly]
         self.zoom = 1.0
@@ -94557,17 +95545,19 @@ class RxView(QWidget):
         if self.phase != "raid":
             au.stop_loops()
             if self.phase in ("clouds", "plane"):
-                au.set_loop("wind", 0.35)
+                au.set_loop("wind", 0.22)
             return
         b = rx_biome_at(me.y)
         wv = g.weather(b)
         ins = 0.45 if me.inside is not None else 1.0
-        au.set_loop("wind", (0.06 + 0.1 * b + (0.25 * wv if b >= 3 else 0.0)) * ins)
+        bf = max(0.0, min(RX_NB - 1.0, me.y / RX_H * RX_NB))      # 11.15: a smooth altitude, so the wind never jumps at a biome edge
+        self._bw = getattr(self, "_bw", bf) + (bf - getattr(self, "_bw", bf)) * 0.03
+        au.set_loop("wind", (0.06 + 0.1 * self._bw + (0.25 * wv * max(0.0, min(1.0, self._bw - 2.0)) if b >= 2 else 0.0)) * ins)
         au.set_loop("rain", (0.32 * wv if b <= 1 and wv > 0.15 else 0.0) * ins)
         sy = g.storm_y()
         st = 0.0
         if sy > 0:
-            st = 0.75 if g.in_storm(me.y) else max(0.0, 1.0 - (me.y - sy) / 160.0) * 0.5
+            st = 0.75 if g.in_storm(me.y) else max(0.0, 1.0 - min(me.y - sy, g.flood_y() - me.y) / 160.0) * 0.5
         au.set_loop("storm", st)
         fire = min(((f["x"] - me.x) ** 2 + (f["y"] - me.y) ** 2, f) for f in g.world.fires if f["until"] > g.t) \
             if any(f["until"] > g.t for f in g.world.fires) else None
@@ -94588,13 +95578,13 @@ class RxView(QWidget):
     def _plane(self, dt: float) -> None:
         g = self.game
         self.ph_t += dt
-        fast = 3.0 if Qt.Key.Key_Space in self.keys else 1.0
+        fast = 1.0                                          # 11.15: no skipping and no speeding up the flight
         if self.phase == "clouds":
             if self.ph_t > 2.6:
                 self.phase, self.ph_t = "plane", 0.0
             return
         # 15 s over the lowlands to the bottom of the map, then fast up the mountain
-        sp = (40.0 if self.plane_y > RX_H else 80.0) * fast
+        sp = (self.FLY_SEA if self.plane_y > RX_H else self.FLY_LAND) * fast
         self.plane_y -= sp * dt
         for bt in g.bots:
             if getattr(bt, "in_plane", False):
@@ -94657,6 +95647,15 @@ class RxView(QWidget):
         if self.e_press:
             self.e_press = False
             self._interact()
+        if self.fire_hold > 0:
+            f_ = g.fire_near(me.x, me.y)
+            if f_ is None or f_["until"] > g.t or Qt.Key.Key_F not in self.keys or me.moving > 2.5:
+                self.fire_hold = 0.0
+            else:
+                self.fire_hold += dt
+                if self.fire_hold >= 2.0:
+                    self.fire_hold = 0.0
+                    g.light_fire(f_)
         if self.searching is not None:
             c, t = self.searching
             if _rxm.hypot(c["x"] - me.x, c["y"] - me.y) > 2.6 or me.moving > 2.5:
@@ -94685,10 +95684,6 @@ class RxView(QWidget):
 
     def _interact(self) -> None:
         g, me = self.game, self.game.me
-        f = g.fire_near(me.x, me.y)
-        if f is not None and f["until"] <= g.t:
-            g.light_fire(f)
-            return
         c = g.cont_near(me.x, me.y)
         if c is not None:
             if c["open"]:
@@ -94724,7 +95719,7 @@ class RxView(QWidget):
                     self.ins_bld = None
             for bt in g.bots:
                 vis = self._bot_visible(bt)
-                bt.fade += ((1.0 if vis else 0.0) - bt.fade) * min(1.0, dt * (6.0 if vis else 3.5))
+                bt.fade += (float(vis) - bt.fade) * min(1.0, dt * (2.6 if vis else 1.5))     # 11.15: slower, they ease in and out
             # crowns and bushes clear when you stand under them or aim into them
             wx, wy = self.s2w(self.mouse.x(), self.mouse.y())
             w = g.world
@@ -94842,7 +95837,7 @@ class RxView(QWidget):
                 if f["until"] > g.t and (f["x"] - bt.x) ** 2 + (f["y"] - bt.y) ** 2 < 81:
                     return d < rng * 1.5
             return False
-        return d <= rng
+        return max(0.0, min(1.0, (rng - d) / 10.0))          # 11.15: they thin out over the last 10 m of your sight, no more popping
 
     # -- input
     def focusNextPrevChild(self, _next) -> bool:
@@ -94858,7 +95853,17 @@ class RxView(QWidget):
             if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape, Qt.Key.Key_Space):
                 self.hub.close_raid()
             return
-        if k == Qt.Key.Key_E:
+        if k in (Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight, Qt.Key.Key_Minus, Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            up = k in (Qt.Key.Key_BracketRight, Qt.Key.Key_Plus, Qt.Key.Key_Equal)     # 11.15: [ ] (or - +) change the raid volume
+            v = int(round(RxAudio.vol * 100 / 5.0) * 5) + (5 if up else -5)
+            v = max(0, min(100, v))
+            RxAudio.vol = v / 100.0
+            try:
+                self.hub.link.ctx.cfg["vol_rx"] = v
+            except Exception:  # noqa: BLE001
+                pass
+            g.say(tr("Raid volume {v}%  ([ ] to change)").format(v=v), "#9FB2D0")
+        elif k == Qt.Key.Key_E:
             self.e_down = True
             self.e_press = True
         elif k == Qt.Key.Key_Tab:
@@ -94878,7 +95883,10 @@ class RxView(QWidget):
         elif k == Qt.Key.Key_R:
             g._start_reload(me)
         elif k == Qt.Key.Key_F:
-            if me.light() is not None:
+            f_ = g.fire_near(me.x, me.y)
+            if f_ is not None and f_["until"] <= g.t:
+                self.fire_hold = 0.001                        # 11.15: hold F next to an unlit campfire to light it
+            elif me.light() is not None:
                 me.light_on = not me.light_on
                 g.sfx.append(("dry", me.x, me.y, 0.25))
             else:
@@ -94897,6 +95905,8 @@ class RxView(QWidget):
         self.keys.discard(e.key())
         if e.key() == Qt.Key.Key_E:
             self.e_down = False
+        if e.key() == Qt.Key.Key_F:
+            self.fire_hold = 0.0
 
     def focusOutEvent(self, _e) -> None:
         self.keys.clear()
@@ -95069,7 +96079,7 @@ class RxView(QWidget):
                 rx_mods(gun).remove(a[0])
                 self._set(dst, [a[0], 1])
                 if gun[2] > rx_mag(gun):
-                    me.give(["ammo", gun[2] - rx_mag(gun)])
+                    me.give([rx_ammo_of(gun), gun[2] - rx_mag(gun)])
                     gun[2] = rx_mag(gun)
                 g.sfx.append(("reload_end", me.x, me.y, 0.35))
             elif b is not None and rx_item(b[0])["kind"] == "gun" and dst[0] in ("hot", "inv") and rx_can_mod(b, a[0]):
@@ -95235,9 +96245,20 @@ class RxView(QWidget):
             if self.phase == "drop":
                 self._paint_drop(p, W, H)
             else:
-                self._paint_hud(p, W, H)
-                if self.inv_open:
-                    self._paint_inv(p, W, H)
+                for part in (self._paint_hud, self._paint_extract_fx if self.game.extract_t > 0 else None,
+                             self._paint_inv if self.inv_open else None):
+                    if part is None:
+                        continue
+                    try:                                                 # 11.15: one broken part never hides the rest of the screen
+                        part(p, W, H)
+                    except Exception:  # noqa: BLE001
+                        if not getattr(self, "_paint_warned", False):
+                            self._paint_warned = True
+                            log.exception("R-Extraction paint failed in %s", getattr(part, "__name__", "?"))
+                        try:
+                            p.restore()
+                        except Exception:  # noqa: BLE001
+                            pass
                 if self.map_open:
                     self._paint_map(p, W, H)
                 if self.phase == "end":
@@ -95245,94 +96266,309 @@ class RxView(QWidget):
         p.end()
 
     # flight
+    FLY_SEA = 40.0            # m/s over the open water
+    FLY_LAND = 70.0           # m/s along the island
+
+    def _flight_assets(self) -> dict:
+        """11.15: painted once: a seamless ocean tile and a set of soft cloud sprites (and their shadows)."""
+        fa = getattr(self, "_fa", None)
+        if fa is not None:
+            return fa
+        rnd = _rxr.Random(77)
+        TS = 384
+        oc = QPixmap(TS, TS)
+        oc.fill(QColor("#1B5A88"))
+        q = QPainter(oc)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setPen(Qt.PenStyle.NoPen)
+        for _ in range(90):                                   # big slow patches of lighter and darker water
+            x, y, r = rnd.uniform(0, TS), rnd.uniform(0, TS), rnd.uniform(30, 90)
+            col = QColor("#2C86B4") if rnd.random() < 0.5 else QColor("#124A78")
+            for dx in (-TS, 0, TS):
+                for dy in (-TS, 0, TS):
+                    g = QRadialGradient(QPointF(x + dx, y + dy), r)
+                    c0 = QColor(col)
+                    c0.setAlpha(46)
+                    c1 = QColor(col)
+                    c1.setAlpha(0)
+                    g.setColorAt(0, c0)
+                    g.setColorAt(1, c1)
+                    q.setBrush(g)
+                    q.drawEllipse(QPointF(x + dx, y + dy), r, r)
+        for _ in range(150):                                  # wave crests: short bright dashes, some foam
+            x, y, ln = rnd.uniform(0, TS), rnd.uniform(0, TS), rnd.uniform(8, 26)
+            a = rnd.randint(18, 55)
+            q.setPen(QPen(QColor(200, 235, 255, a), rnd.uniform(1.0, 2.2), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            for dx in (-TS, 0, TS):
+                for dy in (-TS, 0, TS):
+                    path = QPainterPath(QPointF(x + dx, y + dy))
+                    path.quadTo(QPointF(x + dx + ln / 2, y + dy - 3.5), QPointF(x + dx + ln, y + dy))
+                    q.setBrush(Qt.BrushStyle.NoBrush)
+                    q.drawPath(path)
+        q.end()
+        clouds = []
+        for n in range(7):
+            w_, h_ = 420, 240
+            sp = QPixmap(w_, h_)
+            sp.fill(Qt.GlobalColor.transparent)
+            sh = QPixmap(w_, h_)
+            sh.fill(Qt.GlobalColor.transparent)
+            for pm, base in ((sp, QColor(255, 255, 255)), (sh, QColor(10, 25, 45))):
+                qq = QPainter(pm)
+                qq.setRenderHint(QPainter.RenderHint.Antialiasing)
+                qq.setPen(Qt.PenStyle.NoPen)
+                r2 = _rxr.Random(500 + n)
+                puffs = [(w_ / 2 + r2.uniform(-120, 120) * (1 - abs(i - 6) / 9), h_ / 2 + r2.uniform(-40, 40), r2.uniform(34, 70))
+                         for i in range(13)]
+                for x, y, r in puffs:
+                    g = QRadialGradient(QPointF(x, y - r * 0.15), r)
+                    c0 = QColor(base)
+                    c0.setAlpha(210 if base.red() > 200 else 120)
+                    c1 = QColor(base)
+                    c1.setAlpha(0)
+                    g.setColorAt(0, c0)
+                    g.setColorAt(0.65, QColor(base.red(), base.green(), base.blue(), 90 if base.red() > 200 else 50))
+                    g.setColorAt(1, c1)
+                    qq.setBrush(g)
+                    qq.drawEllipse(QPointF(x, y), r, r * 0.8)
+                qq.end()
+            clouds.append((sp, sh))
+        self._fa = {"ocean": oc, "clouds": clouds, "ts": TS}
+        return self._fa
+
+    def _draw_plane(self, p, cx, cy, sc, t, roll=0.0, shadow=False) -> None:
+        """A small twin-prop transport seen from above, nose up. `sc` 1.0 is about 120 px long."""
+        p.save()
+        p.translate(cx, cy)
+        p.rotate(roll)
+        p.scale(sc, sc)
+        p.setPen(Qt.PenStyle.NoPen)
+        if shadow:
+            p.setBrush(QColor(0, 15, 35, 70))
+        def body(col, dark, glass):
+            p.setBrush(col)
+            wing = QPolygonF([QPointF(-S(64), S(10)), QPointF(-S(58), S(20)), QPointF(-S(8), S(16)), QPointF(-S(8), -S(8)),
+                              QPointF(S(8), -S(8)), QPointF(S(8), S(16)), QPointF(S(58), S(20)), QPointF(S(64), S(10)),
+                              QPointF(S(8), -S(14)), QPointF(-S(8), -S(14))])
+            p.drawPolygon(wing)
+            tail = QPolygonF([QPointF(-S(24), S(56)), QPointF(-S(22), S(64)), QPointF(-S(3), S(54)), QPointF(S(3), S(54)),
+                              QPointF(S(22), S(64)), QPointF(S(24), S(56)), QPointF(S(4), S(44)), QPointF(-S(4), S(44))])
+            p.drawPolygon(tail)
+            fus = QPainterPath()
+            fus.moveTo(0, -S(66))
+            fus.cubicTo(S(12), -S(56), S(11), -S(30), S(8), S(0))
+            fus.lineTo(S(5), S(60))
+            fus.lineTo(-S(5), S(60))
+            fus.lineTo(-S(8), S(0))
+            fus.cubicTo(-S(11), -S(30), -S(12), -S(56), 0, -S(66))
+            p.drawPath(fus)
+            if dark is not None:
+                p.setBrush(dark)
+                for sx in (-1, 1):
+                    p.drawRoundedRect(QRectF(sx * S(30) - S(5), -S(12), S(10), S(30)), S(5), S(5))      # engines
+                p.drawRect(QRectF(-S(1), -S(10), S(2), S(64)))
+                p.setBrush(glass)
+                p.drawRoundedRect(QRectF(-S(5), -S(52), S(10), S(14)), S(4), S(4))                      # the cockpit
+        if shadow:
+            body(QColor(0, 15, 35, 70), None, QColor(0, 0, 0, 0))
+        else:
+            body(QColor("#E9EDF4"), QColor("#8E99AA"), QColor("#3A5A80"))
+            p.setBrush(QColor("#E8B04A"))
+            p.drawRect(QRectF(-S(56), S(11), S(12), S(3)))
+            p.drawRect(QRectF(S(44), S(11), S(12), S(3)))
+            for sx in (-1, 1):                                    # the propellers: a spinning blur
+                p.setBrush(QColor(255, 255, 255, 70))
+                p.drawEllipse(QPointF(sx * S(30), -S(13)), S(14), S(14))
+                p.setPen(QPen(QColor(40, 45, 55, 190), S(2.2), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                a = t * 40 + sx
+                p.drawLine(QPointF(sx * S(30) + _rxm.cos(a) * S(13), -S(13) + _rxm.sin(a) * S(13)),
+                           QPointF(sx * S(30) - _rxm.cos(a) * S(13), -S(13) - _rxm.sin(a) * S(13)))
+                p.setPen(Qt.PenStyle.NoPen)
+        p.restore()
+
     def _paint_flight(self, p, W, H) -> None:
-        k = self.ppm()
-        ox, oy = W / 2 - self.cam[0] * k, H / 2 - self.cam[1] * k
-        p.fillRect(self.rect(), QColor("#4E7E46"))
-        grd = QLinearGradient(0, oy + RX_H * k, 0, oy + RX_H * k + 600 * k)
-        grd.setColorAt(0, QColor("#5E9A50"))
-        grd.setColorAt(1, QColor("#3B6F8C"))
-        p.fillRect(QRectF(0, oy + RX_H * k, W, 600 * k + 4), grd)
-        p.fillRect(QRectF(0, oy + RX_H * k + 600 * k, W, H), QColor("#2E5C7A"))
-        p.fillRect(QRectF(0, 0, ox, H), QColor("#3D4149"))
-        p.fillRect(QRectF(ox + RX_W * k, 0, W, H), QColor("#3D4149"))
+        fa = self._flight_assets()
+        t = time.perf_counter()
+        k = H / 250.0                                          # pixels per metre: about 250 m of the island on screen
+        pyx, pyy = W / 2, H * 0.60                             # where the plane is on the screen
+        px_w, py_w = self.plane_x, self.plane_y
+
+        def sx(x):
+            return pyx + (x - px_w) * k
+
+        def sy(y):
+            return pyy + (y - py_w) * k
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        p.drawPixmap(QRectF(ox, oy, RX_W * k, RX_H * k), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
+        # 1. the open sea: two layers of the tile drifting at different speeds
+        TS = fa["ts"]
+        for sc_, al, drift in ((100.0, 1.0, 0.0), (63.0, 0.38, 1.6)):
+            size = sc_ * k
+            offx = (-(px_w * k) + t * drift * k * 0.5) % size
+            offy = (-(py_w * k) + t * drift * k * 0.3) % size
+            p.setOpacity(al)
+            y = -size + offy
+            while y < H:
+                x = -size + offx
+                while x < W:
+                    p.drawPixmap(QRectF(x, y, size + 1, size + 1), fa["ocean"], QRectF(0, 0, TS, TS))
+                    x += size
+                y += size
+            p.setOpacity(1.0)
+        # 2. the island: shallows, foam, sand, then the real map inside
+        R = 16.0
+        def rr(m):
+            return QRectF(sx(-m), sy(-m), (RX_W + 2 * m) * k, (RX_H + 2 * m) * k)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for m, a in ((34, 26), (26, 40), (19, 58), (13, 80), (8, 105), (4.5, 130)):
+            p.setPen(QPen(QColor(70, 200, 205, a), 7.0 * k))
+            p.drawRoundedRect(rr(m), (R + m) * k, (R + m) * k)
+        for i in range(2):                                     # foam: two lines that breathe in and out
+            m = 2.6 + 1.4 * _rxm.sin(t * 1.3 + i * 2.1)
+            p.setPen(QPen(QColor(255, 255, 255, 150 - i * 40), 1.3 * k))
+            p.drawRoundedRect(rr(m), (R + m) * k, (R + m) * k)
+        p.setPen(QPen(QColor("#D8C690"), 2.2 * k))
+        p.drawRoundedRect(rr(1.0), (R + 1) * k, (R + 1) * k)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(sx(0), sy(0), RX_W * k, RX_H * k), R * k, R * k)
+        p.save()
+        p.setClipPath(clip)
+        p.fillRect(QRectF(sx(0), sy(0), RX_W * k, RX_H * k), QColor("#4E7E46"))
+        CH = RxChunks.CH
+        kb = self.base_ppm()
+        y0, y1 = py_w - pyy / k - CH, py_w + (H - pyy) / k + CH
+        for cj in range(max(-1, int(_rxm.floor(y0 / CH))), int(_rxm.floor(y1 / CH)) + 1):
+            for ci in range(-1, int(RX_W // CH) + 2):
+                if cj * CH > RX_H + CH:
+                    continue
+                pm = self.chunks.get(ci, cj, kb)
+                r = QRectF(sx(ci * CH), sy(cj * CH), CH * k + 1, CH * k + 1)
+                if pm is not None:
+                    p.drawPixmap(r, pm, QRectF(0, 0, pm.width(), pm.height()))
+                else:
+                    p.drawPixmap(r, self.over_pm, QRectF(ci * CH / RX_CELL, cj * CH / RX_CELL, CH / RX_CELL, CH / RX_CELL))
+        # the biome seams and names, painted over the ground
         for b in range(RX_NB):
-            y = oy + rx_biome_top(b) * k
-            rx_text(p, tr(RX_BIOMES[b]["name"]).upper(), ox + RX_W * k + S(14), y + RX_BH * k / 2 - S(10), 12,
-                    RX_BIOMES[b]["col"], True)
+            top = rx_biome_top(b)
+            yy = sy(top)
+            if -S(40) < yy < H + S(40):
+                p.setPen(QPen(QColor(255, 255, 255, 70), 1, Qt.PenStyle.DashLine))
+                p.drawLine(QPointF(sx(0), yy), QPointF(sx(RX_W), yy))
             if b == self.run["biome"]:
                 p.setPen(QPen(QColor("#FFC94A"), S(2), Qt.PenStyle.DashLine))
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawRect(QRectF(ox, y, RX_W * k, RX_BH * k))
-        lx, ly = ox + self.land[0] * k, oy + self.land[1] * k
-        p.setPen(QPen(QColor("#FFC94A"), S(2)))
-        p.drawEllipse(QPointF(lx, ly), S(7), S(7))
+                p.setBrush(QColor(255, 201, 74, 18))
+                p.drawRect(QRectF(sx(0), sy(top), RX_W * k, RX_BH * k))
+        p.restore()
+        for b in range(RX_NB):
+            yy = sy(rx_biome_top(b) + RX_BH / 2)
+            if -S(40) < yy < H + S(40):
+                rx_text(p, tr(RX_BIOMES[b]["name"]).upper(), sx(RX_W) + 40 * k, yy - S(10), 12, RX_BIOMES[b]["col"], True, "l", S(220))
+        # 3. the drop zone and the bots jumping out
+        lx, ly = sx(self.land[0]), sy(self.land[1])
+        pulse = 0.5 + 0.5 * _rxm.sin(t * 4)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 201, 74, int(150 + 90 * pulse)), S(2.4)))
+        p.drawEllipse(QPointF(lx, ly), S(14) + pulse * S(5), S(14) + pulse * S(5))
+        p.setPen(QPen(QColor(255, 201, 74, 120), S(1.5)))
+        p.drawEllipse(QPointF(lx, ly), S(30), S(30))
+        if ly > -S(30):
+            rx_text(p, tr("DROP ZONE"), lx, ly - S(52), 10, "#FFC94A", True, "c", S(120))
         for j in self.jumpers:
             bt = j["bt"]
             f = min(1.0, j["t"] / 3.0)
             x = j["x0"] + (bt.x - j["x0"]) * f
             y = j["y0"] + (bt.y - j["y0"]) * f
             p.setOpacity(max(0.0, 1.0 - f))
-            rx_draw_chute(p, ox + x * k, oy + y * k, S(3), 1 - f, "#FF6B5A")
+            rx_draw_chute(p, sx(x), sy(y), S(3), 1 - f, "#FF6B5A")
             p.setOpacity(1.0)
-        # clouds drift by under the plane
-        t = time.perf_counter()
+        # 4. a cloud layer far below: it slides at ground speed, with its shadow on the water
+        def cloud_layer(idx0, count, par, alpha_, shadow):
+            for i in range(count):
+                seed_ = _hash2(idx0 + i, 9)
+                sp, sh = fa["clouds"][(i + idx0) % len(fa["clouds"])]
+                span_x = W + 900
+                span_y = H + 700
+                wx = (seed_ * 3571.0 + i * 947.0 + t * (6 + 5 * par)) % span_x
+                wy = (_hash2(idx0 + i, 17) * 2917.0 + i * 613.0 - py_w * k * par) % span_y
+                cx_, cy_ = wx - 450, wy - 350
+                w_ = S(260 + 160 * _hash2(i, idx0 + 3)) * (0.9 + 0.5 * par)
+                h_ = w_ * 240 / 420
+                if shadow:
+                    p.setOpacity(0.30 * alpha_)
+                    p.drawPixmap(QRectF(cx_ + S(70), cy_ + S(90), w_, h_), sh, QRectF(0, 0, 420, 240))
+                else:
+                    p.setOpacity(alpha_)
+                    p.drawPixmap(QRectF(cx_, cy_, w_, h_), sp, QRectF(0, 0, 420, 240))
+            p.setOpacity(1.0)
+        cloud_layer(0, 9, 0.55, 0.0, True)
+        cloud_layer(0, 9, 0.55, 0.85, False)
+        # 5. the plane, its shadow and the two trails behind the engines
+        for e in (-30, 30):
+            for i in range(44):
+                yy = pyy + S(66) + i * S(7)
+                a = int(120 * (1 - i / 44.0))
+                xx = pyx + e * k * 0.42 * 0.0 + (e / 30.0) * S(30) + _rxm.sin(t * 3 + i * 0.35) * S(1.4 + i * 0.05)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255, 255, 255, a))
+                p.drawEllipse(QPointF(xx, yy), S(2.0 + i * 0.16), S(2.0 + i * 0.16))
+        roll = _rxm.sin(t * 0.9) * 2.0
+        self._draw_plane(p, pyx + S(36), pyy + S(46), 0.9, t, roll, True)
+        self._draw_plane(p, pyx, pyy, 1.0, t, roll)
+        cloud_layer(40, 6, 1.5, 0.55, False)                   # a few thin high clouds drift across the plane
+        # 6. the screen: where we are, how far, and a route strip down the left side
+        left_m = max(0.0, self.plane_y - self.land[1])
+        left_s = left_m / (self.FLY_SEA if self.plane_y > RX_H else self.FLY_LAND)
+        if self.plane_y > RX_H:
+            left_s = (self.plane_y - RX_H) / self.FLY_SEA + (RX_H - self.land[1]) / self.FLY_LAND
+        rx_panel(p, QRectF(W / 2 - S(230), S(16), S(460), S(68)))
+        rx_text(p, tr("Dropping into {b}").format(b=tr(RX_BIOMES[self.run["biome"]]["name"])), W / 2, S(22), 15,
+                "#FFC94A", True, "c", S(430))
+        over = tr("Over the open sea") if self.plane_y > RX_H + 20 else tr("Flying up the island")
+        rx_text(p, tr("{o}   ·   jump in {s}").format(o=over, s=rx_fmt_time(left_s)), W / 2, S(50), 11.5, "#C9D1DE", False, "c", S(430))
+        strip = QRectF(S(26), H * 0.18, S(10), H * 0.58)
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+        p.setBrush(QColor(0, 0, 0, 90))
+        p.drawRoundedRect(strip.adjusted(-S(10), -S(18), S(52), S(18)), S(10), S(10))
+        total = RX_H + 600.0
+        for b in range(RX_NB):                                  # y = 0 is the summit (top of the strip), RX_H + 600 the open sea
+            r = QRectF(strip.left(), strip.top() + strip.height() * rx_biome_top(b) / total, strip.width(), strip.height() * RX_BH / total)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(RX_BIOMES[b]["col"]))
+            p.drawRect(r)
+        sea = QRectF(strip.left(), strip.top() + strip.height() * RX_H / total, strip.width(), strip.height() * 600.0 / total)
+        p.setBrush(QColor("#2C86B4"))
+        p.drawRect(sea)
+        ty = strip.top() + strip.height() * ((self.land[1] + 0.0) / total)
+        p.setPen(QPen(QColor("#FFC94A"), S(2)))
+        p.drawLine(QPointF(strip.left() - S(7), ty), QPointF(strip.right() + S(7), ty))
+        my = strip.top() + strip.height() * (self.plane_y / total)
         p.setPen(Qt.PenStyle.NoPen)
-        for i in range(14):
-            cx = (i * 211 + t * 30) % (W + 400) - 200
-            cy = ((i * 137 - self.plane_y * k * 0.6) % (H + 300)) - 150
-            p.setBrush(QColor(255, 255, 255, 60))
-            p.drawEllipse(QPointF(cx, cy), S(90), S(40))
-        # the plane
-        px, py = W / 2, H / 2
-        p.save()
-        p.translate(px, py)
-        p.setBrush(QColor(0, 0, 0, 60))
-        p.drawEllipse(QPointF(S(30), S(40)), S(26), S(10))
-        p.setBrush(QColor("#E9EDF4"))
-        p.drawRoundedRect(QRectF(-S(7), -S(40), S(14), S(80)), S(7), S(7))
-        p.drawPolygon(QPolygonF([QPointF(-S(52), S(4)), QPointF(S(52), S(4)), QPointF(S(6), -S(10)), QPointF(-S(6), -S(10))]))
-        p.drawPolygon(QPolygonF([QPointF(-S(18), S(36)), QPointF(S(18), S(36)), QPointF(S(3), S(28)), QPointF(-S(3), S(28))]))
-        p.setBrush(QColor("#5A6578"))
-        p.drawRoundedRect(QRectF(-S(4), -S(34), S(8), S(10)), S(3), S(3))
-        p.restore()
-        # header
-        left = max(0.0, (self.plane_y - self.land[1]) / (40.0 if self.plane_y > RX_H else 80.0))
-        rx_panel(p, QRectF(W / 2 - S(220), S(16), S(440), S(64)))
-        rx_text(p, tr("Dropping into {b}").format(b=tr(RX_BIOMES[self.run["biome"]]["name"])), W / 2, S(20), 15,
-                "#FFC94A", True, "c", S(420))
-        rx_text(p, tr("Auto jump in {s}   ·   hold Space to fly faster").format(s=rx_fmt_time(left)), W / 2, S(46),
-                11.5, "#C9D1DE", False, "c", S(420))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawPolygon(QPolygonF([QPointF(strip.right() + S(8), my), QPointF(strip.right() + S(20), my - S(7)),
+                                 QPointF(strip.right() + S(20), my + S(7))]))
+        # 7. leaving the clouds: the screen starts white and the clouds part
         if self.phase == "clouds":
-            f = self.ph_t / 2.6
-            p.setOpacity(max(0.0, 1.0 - f * 1.1))
+            f = min(1.0, self.ph_t / 2.6)
+            p.setOpacity(max(0.0, 1.0 - f * 1.05))
             p.fillRect(self.rect(), QColor("#EEF3F8"))
             p.setOpacity(1.0)
-            for i in range(26):
-                a = (i * 0.9 + f * 2.0)
-                cx = W / 2 + _rxm.cos(a * 3.1 + i) * W * (0.2 + f * 0.9)
-                cy = H / 2 + _rxm.sin(a * 2.3 + i * 1.7) * H * (0.2 + f * 0.9)
-                p.setBrush(QColor(255, 255, 255, int(220 * (1 - f))))
-                p.drawEllipse(QPointF(cx, cy), S(160), S(90))
+            for i in range(18):
+                sp, _sh = fa["clouds"][i % len(fa["clouds"])]
+                a = i * 0.93 + 1.0
+                ww = S(700 + 260 * (i % 3))
+                cx_ = W / 2 + _rxm.cos(a) * W * (0.05 + f * 0.85)
+                cy_ = H / 2 + _rxm.sin(a * 1.3) * H * (0.05 + f * 0.85)
+                p.setOpacity(max(0.0, 1.0 - f * 1.1))
+                p.drawPixmap(QRectF(cx_ - ww / 2, cy_ - ww * 0.286, ww, ww * 0.571), sp, QRectF(0, 0, 420, 240))
+            p.setOpacity(1.0)
 
     def _paint_drop(self, p, W, H) -> None:
         me = self.game.me
         f = max(0.0, 1.0 - self.ph_t / 3.0)
         # the plane carries on up the mountain and fades away
         px, py = self.w2s(self.plane_x, self.plane_y)
-        sc = max(0.25, self.zoom * 1.2) * 0.6
-        p.save()
         p.setOpacity(max(0.0, f))
-        p.translate(px, py)
-        p.scale(sc, sc)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#E9EDF4"))
-        p.drawRoundedRect(QRectF(-S(7), -S(40), S(14), S(80)), S(7), S(7))
-        p.drawPolygon(QPolygonF([QPointF(-S(52), S(4)), QPointF(S(52), S(4)), QPointF(S(6), -S(10)), QPointF(-S(6), -S(10))]))
-        p.drawPolygon(QPolygonF([QPointF(-S(18), S(36)), QPointF(S(18), S(36)), QPointF(S(3), S(28)), QPointF(-S(3), S(28))]))
-        p.restore()
+        self._draw_plane(p, px, py, max(0.3, self.zoom * 0.9) * 0.7, time.perf_counter())
+        p.setOpacity(1.0)
         sx, sy = self.w2s(me.x, me.y)
         rx_draw_chute(p, sx, sy - S(10) * f, self.ppm() * (0.8 + f * 1.5), f, "#38D6E8")
         rx_text(p, tr("Landing in {b}").format(b=tr(RX_BIOMES[self.run["biome"]]["name"])), W / 2, S(30), 18,
@@ -95506,6 +96742,14 @@ class RxView(QWidget):
             gg = bt.gun()
             if gg is not None and "m_laser" in rx_mods(gg) and bt.state == "fight" and al > 0.3:
                 self._laser(p, bt.x, bt.y, bt.face, 28.0, al * 0.8)
+        g.hitmarks = [h for h in g.hitmarks if g.t - h[3] < 1.2]            # 11.15: damage numbers float up from what you hit
+        for h in g.hitmarks:
+            age = g.t - h[3]
+            hx, hy = self.w2s(h[0], h[1])
+            p.setOpacity(max(0.0, 1.0 - age / 1.2))
+            rx_text(p, ("−" if not h[4] else "☠ −") + str(h[2]), hx, hy - S(26) - age * S(36), 13 if not h[4] else 16,
+                    "#FFC94A" if h[4] else "#FFFFFF", True, "c", S(90), S(24))
+            p.setOpacity(1.0)
         for bt in g.bots:
             if bt.alive and 0 < bt.dropping < 3.0 and not getattr(bt, "in_plane", False):
                 d = _rxm.hypot(bt.x - me.x, bt.y - me.y)
@@ -95579,6 +96823,7 @@ class RxView(QWidget):
                 img = self._overlay(key, W, H, [(0, alpha(fc, 0.15)), (0.4, alpha(fc, 0.55)), (1, alpha(fc, 0.95))])
                 self._draw_overlay(p, img, fog * 1.1, W, H)
         self._paint_storm(p, W, H)
+        self._paint_flood(p, W, H)
         for q in self.particles:
             if q[4] == "rain":
                 p.setPen(QPen(QColor(200, 220, 255, 110), 1))
@@ -95828,7 +97073,7 @@ class RxView(QWidget):
             # the storm forming on the peak: a warning glow on the top edge when you are close
             return
         _, fy = self.w2s(0, sy)
-        if fy <= 0 and not g.in_storm(me.y):
+        if fy <= 0 and not me.y < sy:
             return
         t = g.t
         k = self.ppm()
@@ -95869,7 +97114,7 @@ class RxView(QWidget):
         p.restore()
         # ice shards blown down the mountain
         shards = self.__dict__.setdefault("_shards", [])
-        inside = g.in_storm(me.y)
+        inside = me.y < sy
         want = 140 if inside else 70
         rnd = self.prnd
         while len(shards) < want:
@@ -95916,8 +97161,8 @@ class RxView(QWidget):
         if g.pad_on is pad and g.pad_hold > 0:
             p.setPen(QPen(QColor("#4ADE80"), max(3.0, k * 0.35), cap=Qt.PenCapStyle.RoundCap))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawArc(QRectF(sx - k * 3, sy - k * 3, k * 6, k * 6), 90 * 16, -int(360 * 16 * g.pad_hold / 12.0))
-        rx_text(p, tr("PAD {n}").format(n=pad["name"]) + ("  " + tr("OPEN") if on else "  " + rx_fmt_time(left)),
+            p.drawArc(QRectF(sx - k * 3, sy - k * 3, k * 6, k * 6), 90 * 16, -int(360 * 16 * min(1.0, g.pad_hold / RX_EXTRACT_T)))
+        rx_text(p, tr("EXIT · {n}").format(n=tr(pad["name"]).upper()) + ("  " + tr("OPEN") if on else "  " + tr("CLOSED")),
                 sx, sy + k * 3.2, 10, col.name(), True, "c", S(200))
 
     def _paint_fire(self, p, f, k) -> None:
@@ -96041,10 +97286,10 @@ class RxView(QWidget):
             sx, sy = self.w2s(bt.x, bt.y)
             sy -= k * 1.3
             if bt.state == "fight" and bt.seen_t < 2.5 and bt.target is me:
-                if int(g.t * 6) % 2 == 0:
-                    rx_text(p, "!", sx, sy - S(20), 20, "#FF4A4A", True, "c", S(30))
+                if int(g.t * 6) % 2 == 0:                                   # 11.15: a flashing ! while they are attacking you
+                    rx_text(p, "!", sx, sy - S(24), 17, "#FF4A4A", True, "c", S(26), S(30))
             elif bt.sus > 0.03 and bt.state != "fight":
-                r = QRectF(sx - S(8), sy - S(20), S(16), S(20))
+                r = QRectF(sx - S(12), sy - S(30), S(24), S(30))
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(0, 0, 0, 140))
                 p.drawRoundedRect(r, S(3), S(3))
@@ -96053,7 +97298,7 @@ class RxView(QWidget):
                 p.setBrush(QColor(RX_ACC) if bt.sus < 0.7 else QColor("#FF7A3A"))
                 p.drawRoundedRect(r, S(3), S(3))
                 p.restore()
-                rx_text(p, "?", sx, sy - S(20), 12, "#FFFFFF", True, "c", S(20), S(20))
+                rx_text(p, "?", sx, sy - S(29), 19, "#FFFFFF", True, "c", S(28), S(28))
         # where hits came from: red marks around you
         sx0, sy0 = self.w2s(me.x, me.y)
         for ang, t0 in self.hurt_dirs:
@@ -96108,24 +97353,147 @@ class RxView(QWidget):
             rx_text(p, tr("Buy or find a Trail Map"), r.left() + S(10), r.top() + S(18), 9, RX_DIM, False, "l", S(170))
             y += S(46)
             self._paint_altitude(p, W, H)
-        for pad in g.world.pads:
-            on, lft = g.world.pad_open(pad, g.t)
-            rr_ = QRectF(W - S(194), y, S(180), S(22))
-            rx_panel(p, rr_, 0.7)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#4ADE80") if on else QColor("#5A6270"))
-            p.drawRect(QRectF(rr_.left(), rr_.top(), S(3), rr_.height()))
-            label = tr("PAD {n}").format(n=pad["name"]) + " · " + {"A": tr("bottom left"), "B": tr("bottom right"),
-                                                                    "C": tr("bottom")}.get(pad["name"], "")
-            rx_text(p, label, rr_.left() + S(10), y + S(1), 9, "#C9D1DE", True, "l", S(120))
-            right = (tr("OPEN") if on else rx_fmt_time(lft))
-            if hm:
-                right += "  " + f"{int(_rxm.hypot(pad['x'] - me.x, pad['y'] - me.y))} m"
-            rx_text(p, right, rr_.right() - S(8), y + S(1), 9, "#4ADE80" if on else "#8B95A8", True, "r", S(110))
-            y += S(25)
+        y = self._paint_zone_panel(p, W, y, hm)
         # crosshair (stops at walls and rocks: you can't shoot through them)
         if not self.inv_open and not self.map_open and self.phase == "raid":
             self._paint_cross(p)
+
+    def _paint_zone_panel(self, p, W, y, hm) -> float:
+        """11.15: the zone in numbers: both storm fronts, how long until they meet, and every exit with what it asks for."""
+        g, me = self.game, self.game.me
+        x0, w0 = W - S(194), S(180)
+        sy, fl = g.zone()
+        carried = sum(rx_value(st) for st in me.all_stacks())
+        pads = g.world.pads
+        h0 = S(84) + len(pads) * S(33)
+        r = QRectF(x0, y, w0, h0)
+        rx_panel(p, r, 0.72)
+        rx_label(p, tr("zone"), x0 + S(10), y + S(5), "#8B95A8", 8, "l", S(60))
+        if g.t < RX_STORM_START:
+            rx_text(p, tr("storms form in {t}").format(t=rx_fmt_time(RX_STORM_START - g.t)), x0 + S(10), y + S(20), 9.5, "#C9D1DE", True, "l", S(165))
+            rx_text(p, tr("one from the peak, one from the sea"), x0 + S(10), y + S(36), 8, RX_DIM, False, "l", S(165))
+        else:
+            up = me.y - sy
+            dn = fl - me.y
+            gap = max(0.0, fl - sy)
+            colu = "#FF7A6A" if up < 60 else "#E0C888" if up < 160 else "#9FB2D0"
+            cold = "#FF7A6A" if dn < 60 else "#E0C888" if dn < 160 else "#7FD4FF"
+            rx_text(p, tr("snow storm {m} m above").format(m=max(0, int(up))), x0 + S(10), y + S(19), 9, colu, True, "l", S(165))
+            rx_text(p, tr("flood {m} m below").format(m=max(0, int(dn))), x0 + S(10), y + S(34), 9, cold, True, "l", S(165))
+            rx_text(p, tr("safe ground {m} m  ·  closed in {t}").format(m=int(gap), t=rx_fmt_time(max(0.0, RX_STORM_END - g.t))), x0 + S(10), y + S(49),
+                    8, "#8B95A8", False, "l", S(168))
+        rx_label(p, tr("exits"), x0 + S(10), y + S(62), "#8B95A8", 8, "l", S(60))
+        yy = y + S(77)
+        for pad in pads:
+            on, _l = g.world.pad_open(pad, g.t)
+            enough = carried >= pad["need"]
+            col = "#4ADE80" if on and enough else "#E0C888" if on else "#5A6270"
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(col))
+            p.drawRect(QRectF(x0 + S(3), yy + S(2), S(3), S(26)))
+            rx_text(p, tr(pad["name"]), x0 + S(12), yy, 9, "#C9D1DE", True, "l", S(100))
+            right = tr("OPEN") if on else tr("CLOSED")
+            if hm and on:
+                right += f"  {int(_rxm.hypot(pad['x'] - me.x, pad['y'] - me.y))} m"
+            rx_text(p, right, x0 + w0 - S(8), yy, 9, col, True, "r", S(90))
+            need = tr("free") if pad["need"] <= 0 else tr("needs {n} R$").format(n=f"{pad['need']:,}")
+            rx_text(p, need, x0 + S(12), yy + S(14), 8, "#4ADE80" if enough else "#FF7A6A", False, "l", S(165))
+            yy += S(33)
+        return y + h0 + S(6)
+
+    def _paint_flood(self, p, W, H) -> None:
+        """11.15: the second front: water rising from the south, flowing up the mountain, and the smoke where the two meet."""
+        g, me = self.game, self.game.me
+        if g.t < RX_STORM_START:
+            return
+        t = g.t
+        k = self.ppm()
+        sy, fl = g.zone()
+        _, fy = self.w2s(0, fl)
+        if fy < H:
+            top = max(-S(40), fy)
+            path = QPainterPath()
+            path.moveTo(0, H + S(10))
+            for i in range(0, 65):
+                x = W * i / 64.0
+                path.lineTo(x, fy + _rxm.sin(x * 0.018 + t * 1.6) * S(5) + _rxm.sin(x * 0.047 - t * 2.3) * S(2.5))
+            path.lineTo(W, H + S(10))
+            path.closeSubpath()
+            g1 = QLinearGradient(0, fy, 0, fy + S(500))
+            g1.setColorAt(0, QColor(70, 160, 215, 175))
+            g1.setColorAt(1, QColor(20, 70, 140, 215))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(g1)
+            p.drawPath(path)
+            p.setPen(QPen(QColor(235, 248, 255, 190), S(2.2)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            edge = QPainterPath()
+            for i in range(0, 65):
+                x = W * i / 64.0
+                yy = fy + _rxm.sin(x * 0.018 + t * 1.6) * S(5) + _rxm.sin(x * 0.047 - t * 2.3) * S(2.5)
+                edge.moveTo(x, yy) if i == 0 else edge.lineTo(x, yy)
+            p.drawPath(edge)
+            for i in range(26):                              # current: streaks that flow up the mountain
+                sx_ = (i * 211.0 + _hash2(i, 5) * 400) % W
+                f = ((t * (0.22 + 0.1 * _hash2(i, 9)) + _hash2(i, 3)) % 1.0)
+                yy = H - (H - fy) * f
+                if yy < fy + S(6):
+                    continue
+                p.setPen(QPen(QColor(220, 240, 255, int(120 * (1 - f))), S(1.8), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawLine(QPointF(sx_, yy), QPointF(sx_ + S(2), yy - S(22 + 16 * _hash2(i, 7))))
+        inside = me.y > fl
+        if inside:
+            p.fillRect(self.rect(), QColor(30, 100, 170, 70))
+            if g.storm_hit > 0:
+                p.fillRect(self.rect(), QColor(90, 170, 255, int(80 * g.storm_hit / 0.12)))
+        # where the two fronts meet: a soft smoke that grows as the safe ground disappears (no hard seam)
+        gap = fl - sy
+        if gap < 180:
+            a = max(0.0, min(1.0, 1.0 - gap / 180.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            for i in range(18):
+                cx = (i * 173.0 + _hash2(i, 2) * 500 + t * (14 + 6 * _hash2(i, 4))) % (W + 300) - 150
+                cy = (_hash2(i, 6) * H * 1.2 + _rxm.sin(t * 0.5 + i) * S(30)) % (H + 200) - 100
+                r = S(150 + 120 * _hash2(i, 8))
+                gr = QRadialGradient(QPointF(cx, cy), r)
+                gr.setColorAt(0, QColor(176, 188, 205, int(150 * a)))
+                gr.setColorAt(1, QColor(176, 188, 205, 0))
+                p.setBrush(gr)
+                p.drawEllipse(QPointF(cx, cy), r, r)
+            p.fillRect(self.rect(), QColor(150, 165, 185, int(95 * a * a)))
+            if gap <= 0 and (me.alive):
+                p.fillRect(self.rect(), QColor(120, 135, 155, 60))
+
+    def _paint_extract_fx(self, p, W, H) -> None:
+        """11.15: the lift: a beam of light, rings, and the whole screen fades to white."""
+        g, me = self.game, self.game.me
+        f = max(0.0, min(1.0, g.extract_t / 3.0))
+        sx, sy = self.w2s(me.x, me.y)
+        k = self.ppm()
+        bw = k * (1.2 + 4.0 * f)
+        gr = QLinearGradient(0, sy, 0, -S(40))
+        gr.setColorAt(0, QColor(255, 255, 255, int(230 * min(1.0, f * 3))))
+        gr.setColorAt(1, QColor(180, 255, 210, 0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(gr)
+        p.drawRect(QRectF(sx - bw / 2, -S(40), bw, sy + S(40)))
+        for i in range(3):
+            ff = (f * 1.6 + i / 3.0) % 1.0
+            p.setPen(QPen(QColor(200, 255, 220, int(190 * (1 - ff))), S(2.4)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(sx, sy), k * (1.0 + 4.0 * ff), k * (0.5 + 2.0 * ff))
+        for i in range(28):
+            a = i * 2.399
+            rr_ = k * (0.5 + 2.8 * _hash2(i, 3))
+            yy = sy - ((f * 2.0 + _hash2(i, 5)) % 1.0) * H * 0.7
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(220, 255, 235, int(200 * (1 - f * 0.5))))
+            p.drawEllipse(QPointF(sx + _rxm.cos(a) * rr_, yy), S(2.2), S(2.2))
+        fade = max(0.0, min(1.0, (f - 0.45) / 0.55))
+        p.fillRect(self.rect(), QColor(255, 255, 255, int(255 * fade)))
+        p.setOpacity(1.0 - fade)
+        rx_text(p, tr("EXTRACTING…"), W / 2, H * 0.3, 24, "#FFFFFF", True, "c", S(500))
+        p.setOpacity(1.0)
 
     def _paint_prompt(self, p, W, H) -> None:
         g, me = self.game, self.game.me
@@ -96141,17 +97509,26 @@ class RxView(QWidget):
             p.drawArc(QRectF(sx - S(24), sy - S(24), S(48), S(48)), 90 * 16, -int(360 * 16 * t / tot))
         elif pad is not None:
             on, left = g.world.pad_open(pad, g.t)
-            if on:
-                hint = tr("Hold E to extract  {s}").format(s=f"{max(0.0, 12 - g.pad_hold):.1f} s") if g.pad_hold > 0 else \
-                    tr("Hold E for 12 s to extract (bots will hear it)")
+            if g.pad_msg:
+                hint = g.pad_msg
+            elif on:
+                hint = tr("Extracting… stay in the circle  {s} s").format(s=f"{max(0.0, RX_EXTRACT_T - g.pad_hold):.0f}") if g.pad_hold > 0 else \
+                    tr("Stay in the circle for 30 s to extract (bots will hear it)")
             else:
-                hint = tr("Pad closed: opens in {t}").format(t=rx_fmt_time(left))
+                hint = tr("This exit is closed: a storm reached it") if g.t >= RX_MIN_RUN else tr("Opens in {t}").format(t=rx_fmt_time(left))
         else:
             f = g.fire_near(me.x, me.y)
             c = g.cont_near(me.x, me.y)
             if f is not None:
-                hint = tr("E  Light the fire (firewood or 30 R$)") if f["until"] <= g.t else \
-                    tr("Fire: {s} s of warmth left").format(s=int(f["until"] - g.t))
+                if f["until"] <= g.t:
+                    hint = tr("Hold F to light the fire (firewood or 30 R$)")
+                    if self.fire_hold > 0:
+                        sx_, sy_ = self.w2s(me.x, me.y)
+                        p.setPen(QPen(QColor("#FFA726"), S(3.5), cap=Qt.PenCapStyle.FlatCap))
+                        p.setBrush(Qt.BrushStyle.NoBrush)
+                        p.drawArc(QRectF(sx_ - S(24), sy_ - S(24), S(48), S(48)), 90 * 16, -int(360 * 16 * min(1.0, self.fire_hold / 2.0)))
+                else:
+                    hint = tr("Fire: {s} s of warmth left").format(s=int(f["until"] - g.t))
             elif c is not None:
                 names = {"crate": tr("crate"), "cabinet": tr("cabinet"), "bag": tr("bag"), "vault": tr("vault"),
                          "body": c.get("name", tr("body")), "drop": tr("dropped items"), "ammo_box": tr("ammo crate"),
@@ -96223,18 +97600,55 @@ class RxView(QWidget):
         if sy < 0:
             st_txt, st_col = tr("storm forms in {t}").format(t=rx_fmt_time(RX_STORM_START - g.t)), "#8B95A8"
         elif g.in_storm(me.y):
-            st_txt, st_col = tr("IN THE STORM: GO DOWN"), "#7FD4FF"
+            if g.flood_y() <= g.storm_y() + 1:
+                st_txt, st_col = tr("THE ZONE IS CLOSED"), "#FF7A6A"
+            elif me.y < sy:
+                st_txt, st_col = tr("IN THE SNOW STORM: GO DOWN"), "#7FD4FF"
+            else:
+                st_txt, st_col = tr("IN THE FLOOD: GO UP"), "#4DA3FF"
         else:
-            gap = me.y - sy
-            st_txt = tr("storm {m} m above you").format(m=int(gap))
+            gap = min(me.y - sy, g.flood_y() - me.y)
+            st_txt = tr("zone edge {m} m").format(m=int(gap))
             st_col = "#FF7A6A" if gap < 60 else RX_ACC if gap < 160 else "#8B95A8"
         y = r.bottom() + S(4)
         rx_label(p, tr(RX_BIOMES[b]["name"]), r.left(), y, RX_BIOMES[b]["col"], 8, "l", S(160))
         rx_text(p, rx_fmt_time(g.t), r.center().x(), y - S(2), 11, "#FFFFFF", True, "c", S(80))
-        rx_text(p, light, r.center().x() - S(46), y - S(1), 8.5, "#9FB2D0" if g.night() > 0.5 else "#E0C888", False, "r", S(120))
+        self._paint_clock(p, QPointF(r.center().x() - S(64), y + S(8)), S(11), tod)
+        rx_text(p, light, r.center().x() - S(82), y - S(1), 8.5, "#9FB2D0" if g.night() > 0.5 else "#E0C888", False, "r", S(110))
         rx_text(p, st_txt, r.right(), y - S(1), 8.5, st_col, True, "r", S(170))
         if g.in_storm(me.y) and int(g.t * 3) % 2 == 0:
-            rx_text(p, tr("THE STORM IS ON YOU: HEAD DOWN THE MOUNTAIN"), W / 2, S(66), 13, "#FFFFFF", True, "c", S(600))
+            rx_text(p, tr("THE ZONE IS CLOSED: NOWHERE LEFT TO RUN") if g.flood_y() <= g.storm_y() + 1 else
+                    (tr("THE SNOW STORM IS ON YOU: HEAD DOWN") if me.y < sy else tr("THE FLOOD IS ON YOU: HEAD UP")),
+                    W / 2, S(66), 13, "#FFFFFF", True, "c", S(600))
+
+    def _paint_clock(self, p, c, rad, tod) -> None:
+        """11.15: a round clock for the day: the bright part is daylight, the dark part is night, and the hand turns once per day."""
+        full = RX_DAY + RX_NIGHT
+        box = QRectF(c.x() - rad, c.y() - rad, rad * 2, rad * 2)
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # 12 o'clock = dawn. Qt angles: 0 = 3 o'clock, counter-clockwise, in 1/16 degrees
+        day_deg = 360.0 * RX_DAY / full
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#F2C75A"))
+        p.drawPie(box, 90 * 16, int(-day_deg * 16))
+        p.setBrush(QColor("#1B2440"))
+        p.drawPie(box, int((90 - day_deg) * 16), int(-(360 - day_deg) * 16))
+        p.setPen(QPen(QColor(255, 255, 255, 150), 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(box)
+        for k in range(12):
+            a = _rxm.radians(k * 30)
+            p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            p.drawLine(QPointF(c.x() + _rxm.sin(a) * rad * 0.82, c.y() - _rxm.cos(a) * rad * 0.82),
+                       QPointF(c.x() + _rxm.sin(a) * rad * 0.97, c.y() - _rxm.cos(a) * rad * 0.97))
+        a = _rxm.radians(360.0 * tod / full)
+        p.setPen(QPen(QColor("#FFFFFF"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(c, QPointF(c.x() + _rxm.sin(a) * rad * 0.86, c.y() - _rxm.cos(a) * rad * 0.86))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(c, 1.8, 1.8)
+        p.restore()
 
     def _paint_altitude(self, p, W, H) -> None:
         """11.14: without a map: a bar on the side with a marker that climbs as you do. It goes white and blue as it gets
@@ -96273,6 +97687,11 @@ class RxView(QWidget):
             p.drawRect(QRectF(x - S(2), bar.top(), bw + S(4), max(0.0, yy - bar.top())))
             p.setBrush(QColor("#FF7A6A"))
             p.drawRect(QRectF(x - S(4), yy - S(1), bw + S(8), S(2)))
+            fy2 = bar.bottom() - bar.height() * (1.0 - max(0.0, min(1.0, g.flood_y() / RX_H)))
+            p.setBrush(QColor(70, 150, 220, 170))
+            p.drawRect(QRectF(x - S(2), fy2, bw + S(4), max(0.0, bar.bottom() - fy2)))
+            p.setBrush(QColor("#4DA3FF"))
+            p.drawRect(QRectF(x - S(4), fy2 - S(1), bw + S(8), S(2)))
         # you
         f = 1.0 - max(0.0, min(1.0, me.y / RX_H))
         my = bar.bottom() - bar.height() * f
@@ -96365,7 +97784,7 @@ class RxView(QWidget):
         if kind == "gun":
             col = "#FF5A5F" if st[2] <= rx_mag(st) * 0.25 else "#FFFFFF"
             rx_text(p, f"{st[2]}", r.left() + S(12), r.top() + S(22), 24, col, True, "l", S(90), S(40))
-            rx_text(p, f"/ {me.count('ammo')}", r.left() + S(76), r.top() + S(36), 11, "#8B95A8", True, "l", S(100))
+            rx_text(p, f"/ {me.count(rx_ammo_of(st))}  " + tr(rx_item(rx_ammo_of(st))["name"]), r.left() + S(76), r.top() + S(36), 11, "#8B95A8", True, "l", S(150))
             rx_label(p, tr("auto") if it["auto"] else tr("semi"), r.right() - S(12), r.top() + S(6), RX_DIM, 7.5, "r", S(60))
             for i, m in enumerate(rx_mods(st)):
                 q = QRectF(r.right() - S(12) - (i + 1) * S(30), r.bottom() - S(30), S(26), S(22))
@@ -96527,6 +97946,11 @@ class RxView(QWidget):
         p.fillRect(r, QColor(200, 225, 245, 150))
         p.setPen(QPen(QColor("#7FD4FF"), S(2)))
         p.drawLine(QPointF(ox, oy + sy * sc), QPointF(ox + RX_W * sc, oy + sy * sc))
+        fl = self.game.flood_y()
+        if fl < RX_H:                                               # 11.15: the flood from the south
+            p.fillRect(QRectF(ox, oy + fl * sc, RX_W * sc, (RX_H - fl) * sc), QColor(60, 140, 210, 150))
+            p.setPen(QPen(QColor("#4DA3FF"), S(2)))
+            p.drawLine(QPointF(ox, oy + fl * sc), QPointF(ox + RX_W * sc, oy + fl * sc))
         p.restore()
 
     def _paint_inv(self, p, W, H) -> None:
@@ -96801,7 +98225,7 @@ def rx_advice(lo: dict, b: int):
     guns = [rx_item(s[0]) for s in stacks if rx_item(s[0])["kind"] == "gun"]
     heals = sum(s[1] for s in stacks if rx_item(s[0])["kind"] in ("heal", "shield"))
     warm = sum(s[1] for s in stacks if rx_item(s[0])["kind"] == "warm")
-    ammo = sum(s[1] for s in stacks if s[0] == "ammo")
+    ammo = sum(s[1] for s in stacks if s and rx_item(s[0])["kind"] == "ammo")
     out, lvl = [], 0
     cold = RX_BIOMES[b]["cold"]
     if cold > 0.1:
@@ -96866,7 +98290,7 @@ def rx_practice_kit(b: int) -> dict:
     body, head, feet, gun = kits[b]
     return {"body": body, "head": head, "cloak": None, "feet": feet,
             "hot": [[gun, 1], ["medkit", 3], ["tea", 2] if b >= 2 else ["bandage", 4]],
-            "inv": [["ammo", 150], ["cell", 2], ["torch", 1]] + [None] * (RX_INV - 3), "tokens": []}
+            "inv": [[rx_ammo_of(gun), min(150, rx_item(rx_ammo_of(gun))["stack"])], ["cell", 2], ["torch", 1]] + [None] * (RX_INV - 3), "tokens": []}
 
 
 def rx_draw_merchant(p, r: QRectF, mood: int, t: float) -> None:
@@ -97048,7 +98472,7 @@ class RxHub(QWidget):
                 self.msg = tr("R-Extraction is locked by the admins right now: practice raids only (free kit, no rewards).") \
                     if self.locked else tr("The server isn't ready for R-Extraction yet: practice raids only (free kit, no rewards).")
                 self.lo = {"body": "hunter", "head": "beanie", "cloak": None, "feet": "hiking",
-                           "hot": [["ranger", 1], ["medkit", 2], ["warmers", 2]], "inv": [["ammo", 120]] + [None] * 11,
+                           "hot": [["ranger", 1], ["medkit", 2], ["warmers", 2]], "inv": [["ammo_r", 120]] + [None] * (RX_INV - 1),
                            "tokens": []}
             self.update()
         try:
@@ -97254,7 +98678,7 @@ class RxHub(QWidget):
         self._call("rb_ext_deploy", args, go)
 
     def _start(self, run) -> None:
-        RxAudio.vol = max(0.0, min(1.0, int(getattr(self.ctx, "cfg", {}).get("vol_rx", 100)) / 100.0))
+        RxAudio.vol = max(0.0, min(1.0, int(getattr(self.ctx, "cfg", {}).get("vol_rx", 25)) / 100.0))
         self.picking = False
         self.preview = None
         self.view = RxView(self, run)
@@ -97573,6 +98997,8 @@ class RxHub(QWidget):
             rx_text(p, tr("empty"), x + sz + S(12), y + S(20), 10, "#566071", False, "l", int(w))
 
     def _paint_raid(self, p, W, H, top) -> None:
+        if len(self.lo["inv"]) < RX_INV:                       # 11.15: an older loadout had fewer slots
+            self.lo["inv"] = list(self.lo["inv"]) + [None] * (RX_INV - len(self.lo["inv"]))
         sz, gap = S(58), S(7)
         CW = min(W - S(40), S(1240))
         x0 = (W - CW) / 2
@@ -97785,7 +99211,7 @@ class RxHub(QWidget):
             self.pick = 0
 
     SHOP_CATS = [("gun", "Weapons"), ("mod", "Attachments"), ("body", "Armour"), ("head", "Headgear"), ("feet", "Boots"),
-                 ("cloak", "Cloaks"), ("heal", "Health & shields"), ("warm", "Warmth"), ("rod", "Tools & ammo"),
+                 ("cloak", "Cloaks"), ("heal", "Health & shields"), ("warm", "Warmth"), ("ammo", "Ammo"), ("rod", "Tools"),
                  ("token", "Tokens")]
 
     def taxed(self, price: int) -> int:
@@ -97856,11 +99282,12 @@ class RxHub(QWidget):
             rx_text(p, tr(nm), r.center().x(), r.top(), 10.5, RX_ACC if on else "#C9D1DE", True, "c", int(w), int(r.height()))
             self._hit(r, lambda _r, _s, key=key: self._set_cat(key))
             x += w + S(6)
-        cats = {"heal": ("heal", "shield"), "rod": ("rod", "ammo", "tool", "light", "throw", "melee"), "gun": ("gun", "melee")}.get(self.cat, (self.cat,))
+        cats = {"heal": ("heal", "shield"), "rod": ("rod", "tool", "light", "throw", "melee"), "gun": ("gun", "melee")}.get(self.cat, (self.cat,))
         items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
         items.sort(key=lambda it: (it["price"], RX_TIERS.index(it["tier"])))
         tax = float((self.data or {}).get("tax") or 0)
-        note = (tr("Click to buy one · Shift+click to buy five") if self.cat != "token" else
+        note = ((tr("Click to buy 10 · Shift+click to buy 50") if self.cat == "ammo" else tr("Click to buy one · Shift+click to buy five"))
+                if self.cat != "token" else
                 tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")) + \
             ("   ·   " + tr("Prices include the {t}% shop tax").format(t=int(round(tax * 100))) if tax else "")
         rx_text(p, note, W / 2, top + S(36), 9.5, "#7D8696", False, "c", int(W))
@@ -97914,7 +99341,7 @@ class RxHub(QWidget):
                 rx_text(p, tr("BUY") if ok else tr("NOT ENOUGH"), pr.left() + S(10), pr.top(), 9, "#C9D1DE" if ok else "#FF7A6A", True, "l",
                         S(120), int(pr.height()))
             if area.contains(r.center()):
-                self._hit(r, lambda _r, s, it=it: self._call("rb_ext_buy", {"item": it["key"], "n": 5 if s else 1}))
+                self._hit(r, lambda _r, s, it=it: self._call("rb_ext_buy", {"item": it["key"], "n": (50 if s else 10) if it["kind"] == "ammo" else (5 if s else 1)}))
         p.restore()
 
     def _set_cat(self, key) -> None:
@@ -98361,7 +99788,7 @@ class RxHub(QWidget):
         gy = r.top() + S(92)
         gw = (rw - S(52)) / 2
         for k_, (lab, v, mx, col) in enumerate(((tr("loot"), bm["loot"], 7.0, "#E8B04A"), (tr("danger"), bm["danger"], 5, "#FF5A5F"),
-                                                (tr("cold"), bm["cold"], 1.3, "#7FD4FF"), (tr("bots"), bm["bots"], 10, "#FF8A5A"))):
+                                                (tr("cold"), bm["cold"], 1.3, "#7FD4FF"), (tr("bots"), bm["bots"], 13, "#FF8A5A"))):
             gx_ = r.left() + S(20) + (k_ % 2) * (gw + S(12))
             gy_ = gy + (k_ // 2) * S(34)
             rx_label(p, lab, gx_, gy_, RX_DIM, 7.5, "l", int(gw))
