@@ -14,7 +14,7 @@ try:
 except Exception:
     pass
 hidden += ["winrt.windows.media.control", "winrt.windows.storage.streams", "winrt.windows.foundation",
-           "winrt.windows.foundation.collections", "winrt.windows.media", "psutil"]
+           "winrt.windows.foundation.collections", "winrt.windows.media", "psutil", "audioop"]
 
 EXCLUDES = ["tkinter", "unittest", "pydoc", "doctest", "test", "lib2to3", "sqlite3", "numpy", "PIL",
             "PyQt6.QtNetwork", "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtSql", "PyQt6.QtSvg", "PyQt6.QtTest",

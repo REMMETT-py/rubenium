@@ -1,4 +1,4 @@
--- Rubenium 11.13: R-Extraction.
+-- Rubenium 11.13: R-Extraction (with the Merchant, shop tax and weapon attachments).
 -- R-Dollars (a wallet of their own), the stash, the shop, the bank between coins and R-Dollars, and raids the
 -- server opens and closes. The server owns every R-Dollar: a raid's haul is checked against what the run could
 -- possibly hold before anything is paid. Bank limits (rates, fee, daily cap) are rb_config keys, live-editable.
@@ -11,7 +11,9 @@ insert into public.rb_config (key, value) values
     ('ext_out_fee', 0.04),         -- share of the coins kept as a fee when you sell R$
     ('ext_out_cap', 2500),         -- coins you can take out per rolling 24 hours
     ('ext_max_dollars', 250000),
-    ('ext_stash_slots', 80)
+    ('ext_stash_slots', 80),
+    ('ext_shop_tax', 0.08),        -- added to every shop purchase
+    ('ext_merchant_cap', 30000)    -- R$ the Merchant pays one player per rolling 24 hours
 on conflict (key) do nothing;
 
 create table if not exists public.rb_ext_items (
@@ -28,6 +30,13 @@ insert into public.rb_ext_items (item, kind, tier, price, sell, lvl, stack) valu
     ('longbow', 'gun', 'epic', 3300, 1300, 2, 1),
     ('warden', 'gun', 'exotic', 6800, 2700, 3, 1),
     ('ammo', 'ammo', 'standard', 2, 1, 0, 150),
+    ('tmap', 'tool', 'rare', 350, 110, 0, 1),
+    ('torch', 'light', 'standard', 140, 45, 0, 1),
+    ('frag', 'throw', 'special', 380, 120, 1, 3),
+    ('m_light', 'mod', 'rare', 380, 120, 0, 1),
+    ('m_laser', 'mod', 'rare', 560, 180, 1, 1),
+    ('m_mag', 'mod', 'special', 900, 300, 1, 1),
+    ('m_supp', 'mod', 'special', 1150, 380, 2, 1),
     ('rod', 'rod', 'standard', 120, 45, 0, 1),
     ('bandage', 'heal', 'standard', 45, 15, 0, 5),
     ('medkit', 'heal', 'rare', 170, 60, 0, 3),
@@ -137,6 +146,21 @@ create table if not exists public.rb_ext_bank (
 alter table public.rb_ext_bank enable row level security;
 create index if not exists rb_ext_bank_owner on public.rb_ext_bank (owner, at desc);
 
+-- the Merchant: one deal at a time per player; a walk-out means a short wait
+create table if not exists public.rb_ext_haggle (
+    owner uuid primary key references public.profiles(id) on delete cascade,
+    item text, n integer, base integer, top integer, offer integer, tries integer not null default 0,
+    mood integer not null default 3, created timestamptz not null default now(), cool_until timestamptz
+);
+alter table public.rb_ext_haggle enable row level security;
+create table if not exists public.rb_ext_merchant_log (
+    id bigserial primary key,
+    owner uuid not null references public.profiles(id) on delete cascade,
+    item text not null, n integer not null, paid integer not null, at timestamptz not null default now()
+);
+alter table public.rb_ext_merchant_log enable row level security;
+create index if not exists rb_ext_merchant_log_owner on public.rb_ext_merchant_log (owner, at desc);
+
 -- helpers ---------------------------------------------------------------------------------------------------------
 create or replace function public.rb_ext_me() returns public.rb_ext_wallet
 language plpgsql security definer set search_path = '' as $$
@@ -191,6 +215,17 @@ begin
 end $$;
 revoke all on function public.rb_ext_expire(uuid) from public, anon, authenticated;
 
+-- what the Merchant thinks an item is worth today (0.85 to 1.35 of the shop's price; the same for everyone, all day)
+create or replace function public.rb_ext_demand(it text) returns numeric
+language sql stable security definer set search_path = '' as $$
+    select 0.85 + 0.5 * ((abs(hashtext(it || to_char(now() at time zone 'utc', 'YYYY-MM-DD'))) % 1000) / 1000.0) $$;
+revoke all on function public.rb_ext_demand(text) from public, anon, authenticated;
+
+create or replace function public.rb_ext_m_used(who uuid) returns integer
+language sql stable security definer set search_path = '' as $$
+    select coalesce(sum(paid), 0)::int from public.rb_ext_merchant_log where owner = who and at > now() - interval '24 hours' $$;
+revoke all on function public.rb_ext_m_used(uuid) from public, anon, authenticated;
+
 create or replace function public.rb_ext_view(who uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
     select jsonb_build_object(
@@ -202,6 +237,9 @@ language sql stable security definer set search_path = '' as $$
         'in_rate', public.rb_cfg('ext_in_rate'), 'out_rate', public.rb_cfg('ext_out_rate'),
         'out_fee', public.rb_cfg('ext_out_fee'), 'out_cap', public.rb_cfg('ext_out_cap'),
         'out_used', public.rb_ext_out_used(who), 'slots', public.rb_cfg('ext_stash_slots'),
+        'tax', public.rb_cfg('ext_shop_tax'), 'm_used', public.rb_ext_m_used(who), 'm_cap', public.rb_cfg('ext_merchant_cap'),
+        'demand', (select jsonb_object_agg(x.item, round(public.rb_ext_demand(x.item), 2)) from public.rb_ext_items x
+                    where x.sell > 0 and x.kind <> 'token'),
         'live', (select jsonb_build_object('id', id, 'biome', biome, 'started', started) from public.rb_ext_runs
                   where owner = who and state = 'live' order by started desc limit 1)) $$;
 revoke all on function public.rb_ext_view(uuid) from public, anon, authenticated;
@@ -259,10 +297,10 @@ begin
     select * into it from public.rb_ext_items x where x.item = rb_ext_buy.item;
     if not found or it.price <= 0 then raise exception 'rb_bad_choice'; end if;
     if n is null or n <= 0 or n > 500 then raise exception 'rb_bad_amount'; end if;
-    cost := it.price * n;
+    cost := ceil(it.price * n * (1 + coalesce(public.rb_cfg('ext_shop_tax'), 0)));
     if w.dollars < cost then raise exception 'rb_not_enough'; end if;
-    if (select count(*) from public.rb_ext_stash where owner = w.owner and item <> it.item) >= public.rb_cfg('ext_stash_slots')
-       and not exists (select 1 from public.rb_ext_stash where owner = w.owner and item = it.item) then
+    if (select count(*) from public.rb_ext_stash s where s.owner = w.owner and s.item <> it.item) >= public.rb_cfg('ext_stash_slots')
+       and not exists (select 1 from public.rb_ext_stash s where s.owner = w.owner and s.item = it.item) then
         raise exception 'rb_ext_stash_full';
     end if;
     update public.rb_ext_wallet set dollars = dollars - cost where owner = w.owner;
@@ -314,6 +352,18 @@ begin
         if not found or cnt is null or cnt <= 0 or cnt > it.stack then raise exception 'rb_bad_choice'; end if;
         slots := slots + 1;
         need := jsonb_set(need, array[k], to_jsonb(coalesce((need ->> k)::int, 0) + cnt));
+        -- attachments on a gun: main guns take 2, the pistol and the SMG 1, never two of a kind
+        if jsonb_typeof(e -> 3) = 'array' and jsonb_array_length(e -> 3) > 0 then
+            if it.kind <> 'gun' or jsonb_array_length(e -> 3) > (case when k in ('p9', 'scout') then 1 else 2 end)
+               or (select count(distinct v) from jsonb_array_elements_text(e -> 3) v) <> jsonb_array_length(e -> 3)
+               or exists (select 1 from jsonb_array_elements_text(e -> 3) v
+                          where not exists (select 1 from public.rb_ext_items x where x.item = v and x.kind = 'mod')) then
+                raise exception 'rb_bad_choice';
+            end if;
+            for t in select jsonb_array_elements_text(e -> 3) loop
+                need := jsonb_set(need, array[t], to_jsonb(coalesce((need ->> t)::int, 0) + 1));
+            end loop;
+        end if;
     end loop;
     if slots > 15 then raise exception 'rb_bad_choice'; end if;
     -- the higher biomes need a real loadout (shop prices; tokens and the safe pocket don't count)
@@ -396,6 +446,11 @@ begin
                                                  || case when jsonb_typeof(r.loadout -> 'pocket') = 'array' then jsonb_build_array(r.loadout -> 'pocket') else '[]'::jsonb end) loop
         if e is null or jsonb_typeof(e) = 'null' then continue; end if;
         brought := jsonb_set(brought, array[e ->> 0], to_jsonb(coalesce((brought ->> (e ->> 0))::int, 0) + (e ->> 1)::int));
+        if jsonb_typeof(e -> 3) = 'array' then
+            for k in select jsonb_array_elements_text(e -> 3) loop
+                brought := jsonb_set(brought, array[k], to_jsonb(coalesce((brought ->> k)::int, 0) + 1));
+            end loop;
+        end if;
     end loop;
     -- what goes out
     for e in select * from jsonb_array_elements(coalesce(haul, '[]'::jsonb)) loop
@@ -442,9 +497,75 @@ begin
     return public.rb_ext_view(w.owner) || jsonb_build_object('paid', cash + bonus, 'gained', gained, 'bonus', bonus);
 end $$;
 
+-- the Merchant. ask null: open a deal (his first offer). ask > 0: your counter. ask 0: take his offer. ask -1: walk away.
+-- He pays up to a hidden top (a little above today's value); push past it and he loses patience; four tries at most.
+create or replace function public.rb_ext_haggle(item text, n integer, ask integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare w public.rb_ext_wallet%rowtype; it public.rb_ext_items%rowtype; h public.rb_ext_haggle%rowtype; have integer;
+        pay integer := null; line text; base integer;
+begin
+    perform public.rb_need_feature('extraction');
+    w := public.rb_ext_me();
+    perform public.rb_rate(w.owner, 'ext_haggle', 40);
+    select * into h from public.rb_ext_haggle x where x.owner = w.owner for update;
+    if ask is null then
+        if found and h.cool_until is not null and h.cool_until > now() then raise exception 'rb_ext_cool'; end if;
+        select * into it from public.rb_ext_items x where x.item = rb_ext_haggle.item;
+        if not found or it.sell <= 0 or it.kind = 'token' then raise exception 'rb_bad_choice'; end if;
+        select s.n into have from public.rb_ext_stash s where s.owner = w.owner and s.item = it.item;
+        if n is null or n <= 0 or have is null or n > have then raise exception 'rb_bad_amount'; end if;
+        base := greatest(1, round(it.sell * n * public.rb_ext_demand(it.item)));
+        insert into public.rb_ext_haggle (owner, item, n, base, top, offer, tries, mood, created, cool_until)
+            values (w.owner, it.item, n, base, round(base * (1.04 + random() * 0.18)), round(base * (0.78 + random() * 0.08)),
+                    0, 3, now(), null)
+            on conflict (owner) do update set item = excluded.item, n = excluded.n, base = excluded.base, top = excluded.top,
+                offer = excluded.offer, tries = 0, mood = 3, created = now(), cool_until = null
+            returning * into h;
+        return public.rb_ext_view(w.owner) || jsonb_build_object('deal', jsonb_build_object('item', h.item, 'n', h.n,
+            'offer', h.offer, 'mood', h.mood, 'tries', 0, 'line', 'open'));
+    end if;
+    if not found or h.item is null or h.item <> rb_ext_haggle.item or h.n <> rb_ext_haggle.n
+       or h.created < now() - interval '3 minutes' then
+        raise exception 'rb_ext_deal_gone';
+    end if;
+    if ask = -1 then
+        update public.rb_ext_haggle set item = null where owner = w.owner;
+        return public.rb_ext_view(w.owner) || jsonb_build_object('deal', jsonb_build_object('line', 'bye', 'done', true));
+    elsif ask = 0 then
+        pay := h.offer; line := 'deal';
+    elsif ask > 0 then
+        h.tries := h.tries + 1;
+        if ask <= h.offer then
+            pay := h.offer; line := 'deal';
+        elsif ask <= h.top then
+            pay := ask; line := 'fine';
+        else
+            h.mood := h.mood - case when ask > h.top * 1.4 then 2 else 1 end;
+            if h.mood <= 0 or h.tries >= 4 then
+                update public.rb_ext_haggle set item = null, cool_until = now() + interval '90 seconds' where owner = w.owner;
+                return public.rb_ext_view(w.owner) || jsonb_build_object('deal', jsonb_build_object('line', 'walk', 'done', true));
+            end if;
+            h.offer := h.offer + ceil((h.top - h.offer) * 0.45);
+            update public.rb_ext_haggle set offer = h.offer, tries = h.tries, mood = h.mood where owner = w.owner;
+            return public.rb_ext_view(w.owner) || jsonb_build_object('deal', jsonb_build_object('item', h.item, 'n', h.n,
+                'offer', h.offer, 'mood', h.mood, 'tries', h.tries, 'line', case when ask > h.top * 1.4 then 'insult' else 'counter' end));
+        end if;
+    else
+        raise exception 'rb_bad_amount';
+    end if;
+    -- the deal is done
+    if public.rb_ext_m_used(w.owner) + pay > public.rb_cfg('ext_merchant_cap') then raise exception 'rb_ext_merchant_cap'; end if;
+    perform public.rb_ext_stash_take(w.owner, h.item, h.n);
+    update public.rb_ext_wallet set dollars = least(public.rb_cfg('ext_max_dollars')::bigint, dollars + pay) where owner = w.owner;
+    insert into public.rb_ext_merchant_log (owner, item, n, paid) values (w.owner, h.item, h.n, pay);
+    update public.rb_ext_haggle set item = null where owner = w.owner;
+    return public.rb_ext_view(w.owner) || jsonb_build_object('deal', jsonb_build_object('line', line, 'done', true, 'paid', pay,
+        'item', h.item, 'n', h.n));
+end $$;
+
 revoke all on function public.rb_ext_state(), public.rb_ext_bank(text, integer), public.rb_ext_buy(text, integer),
     public.rb_ext_sell(text, integer), public.rb_ext_deploy(integer, jsonb, jsonb),
-    public.rb_ext_finish(uuid, text, jsonb, integer, integer) from public, anon;
+    public.rb_ext_finish(uuid, text, jsonb, integer, integer), public.rb_ext_haggle(text, integer, integer) from public, anon;
 grant execute on function public.rb_ext_state(), public.rb_ext_bank(text, integer), public.rb_ext_buy(text, integer),
     public.rb_ext_sell(text, integer), public.rb_ext_deploy(integer, jsonb, jsonb),
-    public.rb_ext_finish(uuid, text, jsonb, integer, integer) to authenticated;
+    public.rb_ext_finish(uuid, text, jsonb, integer, integer), public.rb_ext_haggle(text, integer, integer) to authenticated;

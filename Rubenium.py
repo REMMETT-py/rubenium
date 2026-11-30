@@ -12977,6 +12977,17 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.13', [
+        'R-Extraction is open (in the casino): climb one long mountain in 5 biomes, loot, and get out before the storm. Extract and you keep everything, die and you lose it all',
+        'A whole new look: grass, mud, crops, snow and ice that blend into each other, new trees, rocks, roofs and people, and a closer camera',
+        'Nights are really dark: carry a torch or fit a weapon light (F). Bots see your beam, and you see theirs',
+        'Weapon attachments: weapon light, laser sight (it reaches your crosshair and cuts recoil), extended mag and suppressor. 2 on main guns, 1 on the pistol and the SMG',
+        'Frag grenades. Bots throw them too, fight each other, and leave picked-clean bodies behind. You hear fights far away',
+        "3D sound: gunshots, grenades and footsteps come from where they happen, far ones muffled and late. Your steps are quiet, everyone else's depend on the ground",
+        'No free map any more: buy a Trail Map for the map and the minimap. The map is detailed, with a grid, a legend and a scale',
+        'The Merchant: sell him your loot and haggle, his prices change every day. Shop purchases have an 8% tax',
+        'The storm forms on the peak at 6:00 and rolls down, the pads are at the bottom. Boots for mud, snow and ice, a golden safe pocket you lock in, and a minimum loadout for the high biomes',
+    ]),
     ('11.11', [
         "Hoops is 3 v 3: a third player on each team, and the bots play as a team (they share out who to guard, spread out in attack, find the open man and help when you are under pressure). In ranked from Challenger up your team-mates play at the opponents' level: no win is free",
         'Ranked Hoops has a checkpoint at Master 1: once you reach it you cannot fall below it',
@@ -47081,7 +47092,8 @@ class AdminPage(Page):
                 "cases": ("Cases", "Buying and opening"), "shop": ("Shop", "Buying in the shop and Bon Plan"),
                 "chat": ("Chat", "Messages and reactions"), "giveaways": ("Giveaways", "Joining"),
                 "quests": ("Quests", "Claiming rewards"), "coupons": ("XP coupons", "Using coupons"),
-                "gifts": ("Gifts", "Sending items to friends")}
+                "gifts": ("Gifts", "Sending items to friends"),
+                "extraction": ("R-Extraction", "Raids, shop, Merchant and bank (raids already running can still finish)")}
 
     def _locks(self, lay) -> None:
         d = self.fetch("rb_admin_features", {})
@@ -71116,6 +71128,26 @@ class App(QObject):
                     log.info("SELFTEST sound file: %s", sfx._files.get("on"))
                 except Exception as exc:  # noqa: BLE001
                     errors.append(exc)
+            try:                                    # 11.13: R-Extraction's world, ground painter and 3D sound
+                rxw = RxWorld(12345)
+                rxc = RxChunks(rxw)
+                rxc.paint_now(2, 30, 20.0)
+                rxc.close()
+                rxa = RxAudio()
+                rxa.th.join(20)
+                rxa.listener(0, 0)
+                rxa.play("shot_ranger", 5, 0)
+                rxa.play("far_boom", 300, 0)
+                for _ in range(10):
+                    rxa.pump()
+                log.info("SELFTEST R-Extraction: %d sounds, wave out %s, mixer %s", len(rxa.snd),
+                         "open" if rxa.out is not None else "none", "audioop" if _rxa is not None else "python")
+                rxa.close()
+                if len(rxa.snd) < 40:
+                    errors.append(RuntimeError("R-Extraction sounds missing"))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+                log.exception("SELFTEST R-Extraction failed")
             log.info("SELFTEST %s (%d problems)", "OK" if not errors else "FAILED", len(errors))
             self.shutdown()
             self.qapp.exit(1 if errors else 0)
@@ -89146,25 +89178,25 @@ RX_FIRM = (T_GRASS, T_PATH, T_FLOOR, T_PINE, T_ROCK)
 RX_BIOMES = [
     {"key": "plains", "name": "Plains", "danger": 1, "cold": 0.0, "col": "#6FBF5A",
      "about": "Open grass and gentle hills. Few bots, small loot, no cold.",
-     "dangers": ["Open ground: little cover", "Light rain now and then"], "bots": 5, "loot": 1.0, "houses": 6},
+     "dangers": ["Open ground: little cover", "Light rain now and then"], "bots": 6, "loot": 1.0, "houses": 6},
     {"key": "farm", "name": "Farmlands", "danger": 2, "cold": 0.05, "col": "#C9B04A",
      "about": "Crops to hide in, flooded fields and streams that slow you and soak you.",
      "dangers": ["Mud everywhere: mud or rubber boots", "Water slows you and makes you wet (wet = colder)",
-                 "Bots hide in the crops too", "Rain"], "bots": 6,
+                 "Bots hide in the crops too", "Rain"], "bots": 8,
      "loot": 1.7, "houses": 8},
     {"key": "hills", "name": "Misty Foothills", "danger": 3, "cold": 0.35, "col": "#5E8F7A",
      "about": "Pine forest, rocky paths and fog that cuts how far anyone sees.",
-     "dangers": ["Fog: short sight for you and for bots", "Cold starts here", "Better armed bots"], "bots": 7,
+     "dangers": ["Fog: short sight for you and for bots", "Cold starts here", "Better armed bots"], "bots": 8,
      "loot": 2.8, "houses": 6},
     {"key": "ridge", "name": "Frozen Ridge", "danger": 4, "cold": 0.75, "col": "#9FC3D9",
      "about": "Snow, rocks, icy patches you slide on, and old mountain cabins.",
      "dangers": ["Real cold: dress warm or freeze", "Ice: you slide without crampons", "Snow: snow boots",
-                 "Well armed bots"], "bots": 7,
+                 "Well armed bots"], "bots": 9,
      "loot": 4.4, "houses": 6},
     {"key": "summit", "name": "Blizzard Summit", "danger": 5, "cold": 1.3, "col": "#E8F1FA",
      "about": "Snowstorms, deep snow and fortified radar stations with the best loot.",
      "dangers": ["Blizzards: almost no sight and freezing cold", "Deep snow: snow or expedition boots",
-                 "The storm starts here at 6:00", "The best armed bots", "Radar vaults"], "bots": 8, "loot": 7.0, "houses": 5},
+                 "The storm starts here at 6:00", "The best armed bots", "Radar vaults"], "bots": 9, "loot": 7.0, "houses": 5},
 ]
 
 # rarity: the same five tiers as the rest of Rubenium (Common, Rare, Epic, Legendary, Mythic)
@@ -89180,7 +89212,7 @@ def rx_tier_name(tier: str) -> str:
 
 
 # --- the catalogue. price = shop price in R$ (0 = not sold), sell = what the shop pays, lvl = lowest biome it drops in
-# kinds: gun, heal, shield, warm, ammo, body, head, cloak, rod, wood, cash, valuable, fish, token
+# kinds: gun, heal, shield, warm, ammo, body, head, cloak, rod, wood, cash, valuable, fish, token, tool, light, throw, mod
 RX_ITEMS: dict = {}
 
 
@@ -89202,6 +89234,22 @@ _it("longbow", "Longbow Marksman", "gun", "epic", 3300, 1300, 2, dmg=64, rpm=110
 _it("warden", "Warden LMG", "gun", "exotic", 6800, 2700, 3, dmg=22, rpm=640, mag=80, spread=3.8, recoil=2.2, range=44,
     reload=5.2, pellets=1, spd=0.88, auto=True)
 _it("ammo", "Ammo", "ammo", "standard", 2, 1, 0, stack=150)
+# 11.13: tools. Without a map you have no map and no minimap: you go by the compass, the sun and your ears.
+_it("tmap", "Trail Map", "tool", "rare", 350, 110, 0, use_desc="Map (M) and minimap while it is in your bags")
+_it("torch", "Torch", "light", "standard", 140, 45, 0, cone=62, reach=20.0,
+    use_desc="Hold it and press F: a wide beam. Bots see the beam too")
+# grenades: thrown with a left click towards the crosshair, 2 s fuse, stopped by walls
+_it("frag", "Frag Grenade", "throw", "special", 380, 120, 1, stack=3, dmg=90, radius=6.5, throw=20.0, fuse=2.0)
+# weapon attachments: drag one onto a gun (backpack or loadout), drag it off to remove it.
+# Main guns take 2, small guns (pistol, SMG) take 1. Never two of the same kind on one gun.
+_it("m_light", "Weapon Light", "mod", "rare", 380, 120, 0, cone=48, reach=26.0,
+    use_desc="A beam along the barrel (F). Bots see it too")
+_it("m_laser", "Laser Sight", "mod", "rare", 560, 180, 1, recoil=0.85, spread=0.9,
+    use_desc="A laser to your crosshair: recoil -15%, hip spread -10%")
+_it("m_mag", "Extended Mag", "mod", "special", 900, 300, 1, mag=1.5, reload=1.1,
+    use_desc="Magazine +50%, reload 10% slower")
+_it("m_supp", "Suppressor", "mod", "special", 1150, 380, 2, quiet=0.45, dmg=0.92,
+    use_desc="Heard less than half as far away, damage -8%")
 _it("rod", "Fishing Rod", "rod", "standard", 120, 45, 0)
 # healing and shields: amount, time to use (s)
 _it("bandage", "Bandage", "heal", "standard", 45, 15, 0, stack=5, amount=20, use=2.5)
@@ -89289,6 +89337,67 @@ RX_TOKENS = [
     ("tk_second", "Second Wind", "exotic", "Once: a killing hit leaves you on 1 health", {"second": 1}),
     ("tk_fortune", "Fortune's Favour", "exotic", "Sell value of this raid's haul +15%", {"fortune": 1.15}),
 ]
+RX_SMALL_GUNS = ("p9", "scout")
+
+
+def rx_mod_slots(key: str) -> int:
+    return 1 if key in RX_SMALL_GUNS else 2
+
+
+def rx_mods(st) -> list:
+    """The attachments on a gun stack [key, 1, ammo, [mods]]."""
+    if st and len(st) > 3 and isinstance(st[3], list):
+        return st[3]
+    return []
+
+
+def rx_can_mod(st, mod: str) -> bool:
+    if not st or rx_item(st[0])["kind"] != "gun" or rx_item(mod)["kind"] != "mod":
+        return False
+    m = rx_mods(st)
+    return mod not in m and len(m) < rx_mod_slots(st[0])
+
+
+def rx_attach(st, mod: str) -> bool:
+    if not rx_can_mod(st, mod):
+        return False
+    while len(st) < 3:
+        st.append(rx_item(st[0]).get("mag", 0) if len(st) == 2 else 0)
+    if len(st) < 4 or not isinstance(st[3], list):
+        st[3:] = [[]]
+    st[3].append(mod)
+    return True
+
+
+def rx_mag(st) -> int:
+    it = rx_item(st[0])
+    m = it.get("mag", 0)
+    if "m_mag" in rx_mods(st):
+        m = int(round(m * 1.5))
+    return m
+
+
+def rx_gun_fx(st, field: str, default=1.0) -> float:
+    v = default
+    for m in rx_mods(st):
+        x = rx_item(m).get(field)
+        if isinstance(x, (int, float)) and not isinstance(x, bool):
+            v *= x
+    return v
+
+
+def rx_flat(stacks) -> list:
+    """Stacks as the server counts them: a gun's attachments become stacks of their own."""
+    out = []
+    for s in stacks:
+        if not s:
+            continue
+        out.append([s[0], int(s[1])])
+        for m in rx_mods(s):
+            out.append([m, 1])
+    return out
+
+
 RX_TOKEN_PRICE = {"standard": 300, "rare": 700, "special": 1500, "epic": 3200, "exotic": 6500}
 for _k, _n, _t, _d, _fx in RX_TOKENS:
     _it(_k, _n, "token", _t, RX_TOKEN_PRICE[_t], 0, 99, desc=_d, fx=_fx)
@@ -89297,18 +89406,19 @@ for _k, _n, _t, _d, _fx in RX_TOKENS:
 RX_LOOT_COMMON = [("ammo", 30, 20, 60), ("bandage", 14, 1, 2), ("sneakers", 2, 1, 1), ("rubber", 2, 1, 1), ("cash", 22, 10, 40), ("scrap", 18, 1, 2),
                   ("wire", 12, 1, 1), ("wood", 10, 1, 2), ("warmers", 7, 1, 2), ("medkit", 5, 1, 1),
                   ("cell", 5, 1, 1), ("p9", 3, 1, 1), ("beanie", 3, 1, 1), ("vest_f", 2, 1, 1), ("sweater", 2, 1, 1),
-                  ("rod", 1, 1, 1)]
+                  ("rod", 1, 1, 1), ("torch", 3, 1, 1), ("tmap", 2, 1, 1), ("m_light", 1, 1, 1)]
 RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
     [],
     [("scout", 2, 1, 1), ("mudboots", 2, 1, 1), ("hiking", 1, 1, 1), ("watch", 6, 1, 1), ("lens", 4, 1, 1), ("tea", 4, 1, 1), ("breacher", 2, 1, 1), ("ranger", 1, 1, 1),
      ("fleece", 2, 1, 1), ("hunter", 2, 1, 1), ("crop_suit", 1, 1, 1),
-     ("shieldpack", 1, 1, 1)],
+     ("shieldpack", 1, 1, 1), ("frag", 2, 1, 1), ("m_laser", 1, 1, 1), ("m_mag", 1, 1, 1)],
     [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
-     ("watch", 4, 1, 1), ("tea", 4, 1, 2)],
+     ("watch", 4, 1, 1), ("tea", 4, 1, 2), ("frag", 3, 1, 2), ("m_supp", 1, 1, 1), ("m_mag", 1, 1, 1)],
     [("expboots", 1, 1, 1), ("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
      ("expedition", 1, 1, 1), ("arctic", 1, 1, 1), ("jugger", 1, 1, 1), ("summit_hood", 1, 1, 1),
-     ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160)],
+     ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160), ("frag", 3, 1, 2),
+     ("m_supp", 1, 1, 1)],
     [("treads", 1, 1, 1), ("chip", 7, 1, 2), ("idol", 5, 1, 1), ("relic", 1, 1, 1), ("warden", 2, 1, 1), ("longbow", 3, 1, 1),
      ("exo", 1, 1, 1), ("arctic", 2, 1, 1), ("expedition", 2, 1, 1), ("summit_hood", 2, 1, 1), ("trauma", 5, 1, 1),
      ("shieldpack", 4, 1, 1), ("tea", 8, 1, 2), ("cash", 14, 120, 300)],
@@ -89323,11 +89433,11 @@ def rx_item(key: str) -> dict:
 
 
 def rx_value(stack) -> int:
-    """What the shop pays for this stack ([key, count])."""
+    """What the shop pays for this stack ([key, count]), attachments included."""
     if not stack:
         return 0
     it = rx_item(stack[0])
-    return int(it["sell"] * stack[1])
+    return int(it["sell"] * stack[1]) + sum(rx_item(m)["sell"] for m in rx_mods(stack))
 
 
 def rx_roll_loot(rnd, biome: int, n: int, luck: float = 1.0) -> list:
@@ -89390,6 +89500,7 @@ def rx_kit_value(lo: dict) -> int:
     for st in (lo.get("hot") or []) + (lo.get("inv") or []):
         if st:
             v += rx_item(st[0])["price"] * int(st[1])
+            v += sum(rx_item(m)["price"] for m in rx_mods(st))
     return v
 
 
@@ -89466,6 +89577,7 @@ class RxWorld:
         self.n2 = _Noise(seed + 101)
         self.grid = bytearray(RX_GW * RX_GH)
         self.shade = bytearray(RX_GW * RX_GH)
+        self.bio = bytearray(RX_GW * RX_GH)          # the biome of each cell (its border wanders)
         self.objs: list = []
         self.bld: list = []
         self.cont: list = []
@@ -89537,12 +89649,16 @@ class RxWorld:
                 else:
                     t = T_DEEP if n < 0.55 else (T_SNOW if n < 0.75 else T_ROCK if s < 0.5 else T_ICE)
                 self.grid[j * RX_GW + i] = t
-                self.shade[j * RX_GW + i] = int(s * 255)
+                self.shade[j * RX_GW + i] = int(max(0.0, min(1.0, 0.55 * s + 0.45 * n)) * 255)
+                self.bio[j * RX_GW + i] = b
         for fx, fy, fw, fh, kind in fields:
             for j in range(int(fy / RX_CELL), int((fy + fh) / RX_CELL)):
                 for i in range(int(fx / RX_CELL), int((fx + fw) / RX_CELL)):
                     if rx_biome_at(j * RX_CELL) == 1:
-                        self._set(i, j, (T_WATER if (i + j) % 7 else T_MUD) if kind == "flood" else T_CROP)
+                        if kind == "flood":
+                            self._set(i, j, T_MUD if nz.at(i / 2.3 + 40, j / 2.3) > 0.74 else T_WATER)
+                        else:
+                            self._set(i, j, T_CROP)
         for y0, amp, ph, wd in rivers:
             for i in range(RX_GW):
                 x = (i + 0.5) * RX_CELL
@@ -89877,6 +89993,18 @@ class RxWorld:
                                 and self.building_at(x, y) is None:
                             self.cont.append(self._small(kind, x, y, b))
                             break
+        # those who didn't make it: bodies picked clean long ago (a little ammo, a bandage, often nothing at all)
+        for b in range(RX_NB):
+            t0 = rx_biome_top(b)
+            for _ in range(2 + b // 2):
+                for _try in range(20):
+                    x, y = rnd.uniform(15, RX_W - 15), t0 + rnd.uniform(10, RX_BH - 10)
+                    if self.g(x, y) not in (T_WATER, T_CLIFF) and not self.solid_at(x, y, 0.6) and self.building_at(x, y) is None:
+                        junk = [["ammo", rnd.randint(3, 14)], ["bandage", 1], ["scrap", 1], ["wire", 1], ["cash", rnd.randint(2, 12)]]
+                        items = [list(rnd.choice(junk))] if rnd.random() < 0.55 else []
+                        self.cont.append({"kind": "body", "x": x, "y": y, "b": b, "bld": -1, "items": items, "open": False,
+                                          "search": 1.4, "id": len(self.cont), "name": tr("A climber"), "old": True})
+                        break
         # firewood: almost every cabin has some
         for bd in self.bld:
             if bd.kind == "cabin" and rnd.random() < 0.7:
@@ -90125,6 +90253,12 @@ class RxActor:
         self.home_b = 0
         self.dead_t = 0.0
         self.extracted = False
+        self.light_on = False                               # torch or weapon light (F)
+        self.target = None                                  # who a bot is fighting (you or another bot)
+        self.scan_t = 0.0
+        self.step_d = 0.0
+        self.nade_t = 0.0
+        self.suppress = 0.0
 
     # gear
     def gun(self):
@@ -90152,6 +90286,22 @@ class RxActor:
         if g is not None:
             m *= rx_item(g[0]).get("spd", 1.0)
         return m * self.fx.get("speed", 1.0)
+
+    def light(self):
+        """(cone in degrees, reach in metres) of the light this actor holds, or None."""
+        st = self.hot[self.sel]
+        if st is None:
+            return None
+        it = rx_item(st[0])
+        if it["kind"] == "light":
+            return it["cone"], it["reach"]
+        if it["kind"] == "gun" and "m_light" in rx_mods(st):
+            m = rx_item("m_light")
+            return m["cone"], m["reach"]
+        return None
+
+    def lit(self) -> bool:
+        return self.light_on and self.alive and self.light() is not None
 
     def sight_bonus(self) -> float:
         return 1.0 + (rx_item(self.head[0]).get("sight", 0) / 100.0 if self.head is not None else 0.0)
@@ -90196,6 +90346,8 @@ class RxActor:
                     bag[i] = [key, k] + ([rx_item(key).get("mag", 0)] if kind == "gun" else [])
                     if kind == "gun" and len(st) > 2:
                         bag[i][2] = st[2]
+                    if kind == "gun" and len(st) > 3 and isinstance(st[3], list):
+                        bag[i].append(list(st[3]))
                     n -= k
         if n > 0:
             return [key, n] + list(st[2:])
@@ -90218,7 +90370,8 @@ class RxShot:
 
 BOT_NAMES = ["Vex", "Kova", "Bruno", "Mira", "Ash", "Tarek", "Ilse", "Juno", "Sven", "Dario", "Nika", "Oleg", "Pia",
              "Rook", "Sasha", "Teo", "Una", "Wren", "Yuri", "Zane", "Lio", "Fenn", "Greta", "Hugo", "Ines", "Kai",
-             "Lena", "Mats", "Noor", "Otto", "Remy", "Saar", "Tove", "Vida", "Wim", "Xavi", "Yara"]
+             "Lena", "Mats", "Noor", "Otto", "Remy", "Saar", "Tove", "Vida", "Wim", "Xavi", "Yara",
+             "Abel", "Bea", "Cato", "Dina", "Elio", "Frey", "Gus", "Hana", "Ivo", "Jory", "Kira", "Lars"]
 BOT_GUNS = [["p9", "p9", "scout"], ["p9", "scout", "breacher"], ["scout", "breacher", "ranger"],
             ["ranger", "breacher", "longbow"], ["ranger", "longbow", "warden"]]
 BOT_BODY = [["vest_f", "sweater", None], ["vest_f", "hunter", "fleece"], ["hunter", "fleece", "alpine", "parka"],
@@ -90275,10 +90428,19 @@ class RxGame:
             me.pocket = list(loadout["pocket"])
             if rx_item(me.pocket[0])["kind"] == "gun" and len(me.pocket) < 3:
                 me.pocket.append(rx_item(me.pocket[0])["mag"])
-        for s in me.hot:
-            if s is not None and rx_item(s[0])["kind"] == "gun" and len(s) < 3:
-                s.append(rx_item(s[0])["mag"])
-        self.loadout_stacks = [list(s[:2]) for s in me.all_stacks()]
+        for s in me.hot + me.inv:
+            if s is not None and rx_item(s[0])["kind"] == "gun":
+                if len(s) < 3:
+                    s.append(0)
+                s[2] = rx_mag(s)                          # every gun starts the raid with a full magazine
+        self.loadout_stacks = rx_flat(me.all_stacks())
+        self.sfx: list = []           # (name, x, y, volume): sounds for the view to play (3D)
+        self.nades: list = []
+        self.booms: list = []         # explosions being drawn: [x, y, age]
+        self.prints: list = []        # footprints in snow and mud: [x, y, angle, time, left]
+        self.flashes: list = []       # muzzle flashes (they light up the night): [x, y, time]
+        self.skirm = None             # a fight between two bots far away (you only hear it)
+        self.skirm_t = self.rnd.uniform(40, 80)
         self.adren_used = False
         self.storm_hit = 0.0
         self.second_used = False
@@ -90325,10 +90487,19 @@ class RxGame:
                 bt.biome = bt.home_b = b
                 bt.skill = 0.25 + 0.15 * b + rnd.uniform(-0.1, 0.1)
                 g = rnd.choice(BOT_GUNS[b])
-                bt.hot[0] = [g, 1, rx_item(g)["mag"]]
+                bt.hot[0] = [g, 1, rx_item(g)["mag"], []]
+                # attachments: more and better higher up (lights matter at night: you see them coming)
+                for m, ch in (("m_light", 0.35 + 0.1 * b), ("m_laser", 0.08 * b), ("m_mag", 0.07 * b), ("m_supp", 0.05 * (b - 1))):
+                    if rnd.random() < ch:
+                        rx_attach(bt.hot[0], m)
+                bt.hot[0][2] = rx_mag(bt.hot[0])
                 bt.hot[1] = ["medkit" if b >= 2 else "bandage", rnd.randint(1, 2)]
                 if b >= 3:
                     bt.hot[2] = ["tea", 1]
+                elif b >= 1 and rnd.random() < 0.25 + 0.1 * b:
+                    bt.hot[2] = ["frag", 1]
+                if b >= 3 and rnd.random() < 0.35:
+                    bt.inv[1] = ["frag", 1]
                 bt.inv[0] = ["ammo", 90]
                 body = rnd.choice(BOT_BODY[b])
                 head = rnd.choice(BOT_HEAD[b])
@@ -90397,7 +90568,7 @@ class RxGame:
         """How far anyone sees here, as a share of a clear day."""
         w = self.weather(b)
         s = [1.0 - 0.1 * w, 1.0 - 0.15 * w, 1.0 - 0.6 * w, 1.0 - 0.3 * w, 1.0 - 0.62 * w][b]
-        return s * (1.0 - 0.4 * self.night())
+        return s * (1.0 - 0.55 * self.night())
 
     # -- the clock tick
     def step(self, dt: float, inp: dict) -> None:
@@ -90421,6 +90592,18 @@ class RxGame:
         for s in self.shots:
             s.t -= dt
         self.shots = [s for s in self.shots if s.t > 0]
+        self._nades(dt)
+        self._skirmish(dt)
+        for bm in self.booms:
+            bm[2] += dt
+        self.booms = [bm for bm in self.booms if bm[2] < 1.2]
+        self.flashes = [f for f in self.flashes if self.t - f[2] < 0.08]
+        if len(self.prints) > 500:
+            del self.prints[:100]
+        if self.prints and self.t - self.prints[0][3] > 60:
+            self.prints = [q for q in self.prints if self.t - q[3] < 60]
+        if len(self.sfx) > 80:
+            del self.sfx[:-80]
         self.sounds = [s for s in self.sounds if self.t - s[3] < 0.4]
         self.events = [e for e in self.events if self.t - e[2] < 4.0]
         i, j = int(me.x / 10), int(me.y / 10)
@@ -90497,10 +90680,29 @@ class RxGame:
         moved = _rxm.hypot(nx - a.x, ny - a.y)
         a.x, a.y = nx, ny
         a.moving = moved / max(dt, 1e-6)
+        a.step_d += moved
+        stride = 1.05 if a.sprint else 0.62 if a.crouch else 0.82
+        if a.step_d >= stride:
+            a.step_d = 0.0
+            self._step_sound(a, t)
         if t == T_WATER:
             a.wet = max(a.wet, 30.0 * (1.0 - a.boot("dry") * 0.8))
         bd = w.building_at(a.x, a.y)
         a.inside = bd.idx if bd is not None else None
+
+    def _step_sound(self, a: RxActor, t: int) -> None:
+        """A footstep: what you walk on decides the sound; yours are quiet, everyone else's carry."""
+        me = self.me
+        if a is not me and (a.x - me.x) ** 2 + (a.y - me.y) ** 2 > 55 * 55:
+            return
+        surf = "wood" if a.inside is not None else {T_MUD: "mud", T_WATER: "water", T_SNOW: "snow", T_DEEP: "snow",
+                                                    T_ICE: "ice", T_ROCK: "rock", T_CLIFF: "rock", T_PATH: "dirt",
+                                                    T_FLOOR: "wood"}.get(t, "grass")
+        vol = (0.16 if a is me else 0.9) * (1.5 if a.sprint else 0.4 if a.crouch else 1.0)
+        self.sfx.append(("step_" + surf, a.x, a.y, vol))
+        if surf in ("snow", "mud") and a.inside is None:
+            a.foot = not getattr(a, "foot", False)
+            self.prints.append([a.x, a.y, _rxm.atan2(a.vy, a.vx), self.t, a.foot, a is me])
 
     # -- you
     def _me(self, dt: float, inp: dict) -> None:
@@ -90530,6 +90732,7 @@ class RxGame:
         self._move(me, mx, my, sp * me.speed_mult(), dt)
         me.face = inp.get("aim", me.face)
         me.loud = max(0.0, me.loud - dt)
+        me.suppress = max(0.0, me.suppress - dt * 0.7)
         if me.sprint and self.rnd.random() < dt * 2:
             self.sounds.append((me.x, me.y, 9.0, self.t))
         self._cold(me, dt)
@@ -90599,19 +90802,24 @@ class RxGame:
             if a.reload <= 0:
                 g = a.gun()
                 if g is not None:
-                    need = rx_item(g[0])["mag"] - g[2]
+                    need = rx_mag(g) - g[2]
                     got = a.take("ammo", need) if not a.bot else need
                     g[2] += got
+                    if a is self.me or (a.x - self.me.x) ** 2 + (a.y - self.me.y) ** 2 < 900:
+                        self.sfx.append(("reload_end", a.x, a.y, 0.5 if a is self.me else 0.7))
 
     def _start_reload(self, a: RxActor) -> None:
         g = a.gun()
-        if g is None or a.reload > 0 or g[2] >= rx_item(g[0])["mag"]:
+        if g is None or a.reload > 0 or g[2] >= rx_mag(g):
             return
         if not a.bot and a.count("ammo") <= 0:
             if a is self.me:
                 self.say(tr("No ammo"), "#FF5A5F")
+                self.sfx.append(("dry", a.x, a.y, 0.5))
             return
-        a.reload = rx_item(g[0])["reload"] * a.fx.get("reload", 1.0)
+        a.reload = rx_item(g[0])["reload"] * a.fx.get("reload", 1.0) * rx_gun_fx(g, "reload")
+        if a is self.me or (a.x - self.me.x) ** 2 + (a.y - self.me.y) ** 2 < 900:
+            self.sfx.append(("reload", a.x, a.y, 0.5 if a is self.me else 0.7))
 
     def use_selected(self, a: RxActor) -> None:
         st = a.hot[a.sel]
@@ -90624,6 +90832,8 @@ class RxGame:
             if it["kind"] == "shield" and a.shield >= 100:
                 return
             a.using = (st, it["use"], it["use"])
+            if a is self.me or (a.x - self.me.x) ** 2 + (a.y - self.me.y) ** 2 < 400:
+                self.sfx.append(("heal", a.x, a.y, 0.5))
         elif it["kind"] == "rod" and a is self.me:
             self.fish()
 
@@ -90653,7 +90863,7 @@ class RxGame:
             s *= 0.8
         if focus:
             s *= 0.7
-        return s * a.fx.get("spread", 1.0)
+        return s * a.fx.get("spread", 1.0) * rx_gun_fx(g, "spread")
 
     def _fire(self, a: RxActor, g, aim: float, focus: bool, aim_d: float = 99.0, extra_err: float = 0.0) -> None:
         it = rx_item(g[0])
@@ -90686,11 +90896,25 @@ class RxGame:
             self.shots.append(RxShot(mx, my, hx, hy, a.bot))
             if hit is not None:
                 dist = ht * rng
-                dmg = it["dmg"] * (1.0 if dist < rng * 0.6 else 0.75)
+                dmg = it["dmg"] * (1.0 if dist < rng * 0.6 else 0.75) * rx_gun_fx(g, "dmg")
                 self._hurt(hit, dmg, a, a.name)
-        a.bloom = min(14.0, a.bloom + it["recoil"] * a.fx.get("recoil", 1.0))
-        self.sounds.append((a.x, a.y, 48.0 if it["key"] != "p9" else 38.0, self.t))
-        a.loud = 0.6
+            elif a is not self.me and self.me.alive:
+                # a near miss: you hear the crack go past
+                me = self.me
+                dx, dy = hx - mx, hy - my
+                L2 = dx * dx + dy * dy
+                if L2 > 1e-6:
+                    u = max(0.0, min(1.0, ((me.x - mx) * dx + (me.y - my) * dy) / L2))
+                    cx, cy = mx + dx * u, my + dy * u
+                    if (cx - me.x) ** 2 + (cy - me.y) ** 2 < 2.4 ** 2:
+                        self.sfx.append(("crack", cx, cy, 0.9))
+                        me.suppress = min(1.0, me.suppress + 0.35)
+        a.bloom = min(14.0, a.bloom + it["recoil"] * a.fx.get("recoil", 1.0) * rx_gun_fx(g, "recoil"))
+        quiet = rx_gun_fx(g, "quiet")
+        self.sounds.append((a.x, a.y, (48.0 if it["key"] != "p9" else 38.0) * quiet, self.t))
+        self.sfx.append(("supp" if quiet < 1 else "shot_" + it["key"], a.x, a.y, 1.0))
+        self.flashes.append((mx, my, self.t, quiet < 1))
+        a.loud = 0.6 if quiet >= 1 else 0.25
         if g[2] <= 0:
             self._start_reload(a)
 
@@ -90704,6 +90928,8 @@ class RxGame:
                 v.shield -= s
                 dmg -= s
             v.hit_flash = 0.25
+            if v is self.me or (v.x - self.me.x) ** 2 + (v.y - self.me.y) ** 2 < 1600:
+                self.sfx.append(("hit_me" if v is self.me else "hit", v.x, v.y, 1.0))
             if by is not None:
                 v.last_hit_from = (by.x, by.y, self.t)
                 if v.bot:
@@ -90713,6 +90939,8 @@ class RxGame:
                     if v.state not in ("fight",):
                         v.react = 0.25
                     v.state = "fight"
+                    if v.target is None or not v.target.alive or v.target is not self.me or by is self.me:
+                        v.target = by
         v.hp -= dmg
         if v is self.me and v.hp < 25 and v.fx.get("adren") and not self.adren_used and v.hp > 0:
             self.adren_used = True
@@ -90724,12 +90952,12 @@ class RxGame:
                 v.hp = 1.0
                 self.say(tr("Second Wind"), "#FFC94A")
                 return
-            self._die(v, name, "dead")
+            self._die(v, name, "dead", by)
             if by is self.me:
                 self.kills += 1
                 self.say(tr("{n} down").format(n=v.name), "#FFC94A")
 
-    def _die(self, v: RxActor, name: str, why: str) -> None:
+    def _die(self, v: RxActor, name: str, why: str, by=None) -> None:
         v.alive = False
         v.hp = 0
         v.killer = name
@@ -90738,10 +90966,139 @@ class RxGame:
             return
         v.dead_t = self.t
         items = [list(s) for s in v.all_stacks()]
-        if items:
+        killer = by if by is not None and by is not self.me and by.alive else None
+        if killer is not None and killer is not v:
+            items = self._scavenge(killer, items)
+        if (v.x - self.me.x) ** 2 + (v.y - self.me.y) ** 2 < 1600:
+            self.sfx.append(("fall", v.x, v.y, 1.0))
+        if items or killer is not None:
             self.world.cont.append({"kind": "body", "x": v.x, "y": v.y, "b": rx_biome_at(v.y), "bld": v.inside if v.inside is not None else -1,
                                     "items": items, "open": False, "search": 1.4, "id": len(self.world.cont),
                                     "name": v.name})
+
+    def _scavenge(self, killer: RxActor, items: list) -> list:
+        """A bot that wins a fight strips the body: what is left behind is little or nothing."""
+        items.sort(key=lambda s: -rx_value(s))
+        left = []
+        for st in items:
+            if rx_value(st) > 60 or rx_item(st[0])["kind"] in ("gun", "heal", "shield", "throw", "cash"):
+                if killer.give(list(st)) is None:
+                    continue
+            if self.rnd.random() < 0.35 and rx_value(st) <= 60:
+                if st[0] == "ammo":
+                    st[1] = min(st[1], self.rnd.randint(4, 18))
+                left.append(st)
+        return left[:2]
+
+    # -- grenades
+    def throw(self, a: RxActor, tx: float, ty: float) -> bool:
+        st = a.hot[a.sel] if a is self.me else None
+        if a is self.me and (st is None or rx_item(st[0])["kind"] != "throw"):
+            return False
+        if a.cool > 0 or a.using is not None:
+            return False
+        it = rx_item("frag")
+        d = _rxm.hypot(tx - a.x, ty - a.y) or 1.0
+        reach = min(d, it["throw"])
+        ex, ey = a.x + (tx - a.x) / d * reach, a.y + (ty - a.y) / d * reach
+        t = self.world.ray(a.x, a.y, ex, ey)
+        if t < 0.999:                                         # it bounces off the wall and drops in front of it
+            t = max(0.0, t - 0.06)
+            ex, ey = a.x + (ex - a.x) * t, a.y + (ey - a.y) * t
+        if a is self.me:
+            st[1] -= 1
+            if st[1] <= 0:
+                a.hot[a.sel] = None
+        else:
+            a.take("frag", 1)
+        a.cool = 0.8
+        self.nades.append({"x0": a.x, "y0": a.y, "x": a.x, "y": a.y, "x1": ex, "y1": ey, "t": 0.0, "fuse": it["fuse"],
+                           "fly": 0.25 + reach / 30.0, "by": a})
+        self.sfx.append(("pin", a.x, a.y, 0.8))
+        self.sounds.append((a.x, a.y, 10.0, self.t))
+        return True
+
+    def _nades(self, dt: float) -> None:
+        for n in self.nades:
+            n["t"] += dt
+            f = min(1.0, n["t"] / n["fly"])
+            n["x"] = n["x0"] + (n["x1"] - n["x0"]) * f
+            n["y"] = n["y0"] + (n["y1"] - n["y0"]) * f
+            if n["t"] >= n["fuse"]:
+                self.explode(n["x"], n["y"], n["by"])
+        self.nades = [n for n in self.nades if n["t"] < n["fuse"]]
+
+    def explode(self, x, y, by) -> None:
+        it = rx_item("frag")
+        R_ = it["radius"]
+        for v in [self.me] + self.bots:
+            if not v.alive or v.dropping > 0:
+                continue
+            d = _rxm.hypot(v.x - x, v.y - y)
+            if d > R_:
+                continue
+            if self.world.ray(x, y, v.x, v.y, through_hide=True) < 0.98:
+                continue                                       # walls and rocks take the blast
+            dmg = it["dmg"] * (1.0 - (d / R_) ** 1.5)
+            self._hurt(v, max(4.0, dmg), by, by.name if by is not None else tr("a grenade"))
+        self.booms.append([x, y, 0.0])
+        self.sfx.append(("boom", x, y, 1.0))
+        self.sounds.append((x, y, 120.0, self.t))
+        d = _rxm.hypot(self.me.x - x, self.me.y - y)
+        if d < 30:
+            self.me.suppress = min(1.0, self.me.suppress + (30 - d) / 25)
+
+    # -- two bots far away fighting each other: you only hear it (and find what is left later)
+    def _skirmish(self, dt: float) -> None:
+        me = self.me
+        sk = self.skirm
+        if sk is None:
+            self.skirm_t -= dt
+            if self.skirm_t > 0 or self.t < 25:
+                return
+            self.skirm_t = self.rnd.uniform(70, 130)
+            if sum(1 for b in self.bots if b.alive and not b.extracted) < 16:
+                return
+            far = [b for b in self.bots if b.alive and not b.extracted and b.dropping <= 0 and not getattr(b, "in_plane", False)
+                   and abs(b.y - me.y) + abs(b.x - me.x) * 0.5 >= self.ACTIVE + 10 and not self.in_storm(b.y)]
+            self.rnd.shuffle(far)
+            for a in far:
+                for b in far:
+                    if b is not a and rx_biome_at(b.y) == rx_biome_at(a.y):
+                        d = _rxm.hypot(b.x - a.x, b.y - a.y)
+                        if d > 30:                                    # they found each other
+                            k = (d - 22) / d
+                            b.x, b.y = self.world.push_out(b.x - (b.x - a.x) * k, b.y - (b.y - a.y) * k, b.R)
+                        self.skirm = {"a": a, "b": b, "left": self.rnd.uniform(5, 14), "shot": 0.0, "burst": 0,
+                                      "nade": rx_biome_at(a.y) >= 1 and self.rnd.random() < 0.35}
+                        return
+            return
+        a, b = sk["a"], sk["b"]
+        sk["left"] -= dt
+        sk["shot"] -= dt
+        if not a.alive or not b.alive:
+            self.skirm = None
+            return
+        if sk["shot"] <= 0:
+            s = a if self.rnd.random() < 0.5 else b
+            g = s.gun()
+            key = g[0] if g is not None else "p9"
+            quiet = rx_gun_fx(g, "quiet") if g is not None else 1.0
+            n = self.rnd.randint(1, 5) if rx_item(key).get("auto") else 1
+            for k in range(n):
+                self.sfx.append(("supp" if quiet < 1 else "shot_" + key, s.x, s.y, 1.0, k * 60.0 / rx_item(key)["rpm"]))
+            self.sounds.append((s.x, s.y, 48.0 * quiet, self.t))
+            sk["shot"] = self.rnd.uniform(0.25, 1.4)
+            if sk["nade"] and self.rnd.random() < 0.12:
+                sk["nade"] = False
+                self.sfx.append(("boom", (a.x + b.x) / 2, (a.y + b.y) / 2, 1.0, 0.0))
+        if sk["left"] <= 0:
+            pa = a.skill + a.prot() + a.hp / 200
+            pb = b.skill + b.prot() + b.hp / 200
+            loser, winner = (a, b) if self.rnd.random() * (pa + pb) < pb else (b, a)
+            winner.hp = max(15.0, winner.hp - self.rnd.uniform(15, 60))
+            self._die(loser, winner.name, "dead", winner)
+            self.skirm = None
 
     # -- fishing and fires
     def fish(self) -> None:
@@ -90864,10 +91221,23 @@ class RxGame:
         d = _rxm.hypot(dx, dy)
         b = rx_biome_at(bt.y)
         rng = 36.0 * self.sight(b) * bt.sight_bonus() * (0.45 if self.in_storm(bt.y) else 1.0)
-        if d > rng:
-            return 0.0
         ang = abs((_rxm.atan2(dy, dx) - bt.face + _rxm.pi) % (2 * _rxm.pi) - _rxm.pi)
         cone = _rxm.radians(65 if bt.sus < 0.3 else 110)
+        boost = 1.0
+        n = self.night()
+        if n > 0.2:
+            if v.lit():                                      # a beam in the dark is seen from far, from any side
+                rng = max(rng, 62.0)
+                cone = _rxm.radians(150)
+                boost = 2.5
+            elif v.loud > 0:                                 # so is a muzzle flash
+                rng = max(rng, 45.0)
+            lt = bt.light() if bt.light_on else None
+            if lt is not None and ang < _rxm.radians(lt[0] / 2) and d < lt[1]:
+                rng = max(rng, lt[1])
+                boost *= 1.4
+        if d > rng:
+            return 0.0
         if d > 3.0 and ang > cone:
             return 0.0
         if self.world.ray(bt.x, bt.y, v.x, v.y) < 0.999:
@@ -90890,7 +91260,7 @@ class RxGame:
             vis *= 0.7
         if v.loud > 0:
             vis *= 2.0
-        vis *= v.fx.get("spot", 1.0)
+        vis *= v.fx.get("spot", 1.0) * boost
         return vis * 1.6 / (0.6 + d / 10.0) * (0.85 + 0.3 * bt.skill)
 
     def _bot(self, bt: RxActor, dt: float) -> None:
@@ -90908,22 +91278,53 @@ class RxGame:
                 bt.using = None
             else:
                 bt.using = (st, left, tot)
-        # senses
+        # senses: you first, then the other bots (they fight each other too, now and then)
+        tgt = bt.target if bt.target is not None and bt.target.alive and not bt.target.extracted else None
         rate = self._sees(bt, me, dt)
         if rate > 0:
             bt.sus = min(1.0, bt.sus + rate * dt)
             if bt.sus >= 0.35:
                 bt.lx, bt.ly = me.x, me.y
             if bt.sus >= 1.0:
-                if bt.state != "fight":
+                if bt.state != "fight" or tgt is not me:
                     bt.react = max(0.18, 0.55 - 0.3 * bt.skill + rnd.uniform(-0.08, 0.12)) + (RX_NB - 1 - bt.home_b) * 0.07
                 bt.state = "fight"
+                bt.target = tgt = me
                 bt.seen_t = 0.0
                 bt.lx, bt.ly = me.x, me.y
-        else:
+        elif tgt is me or tgt is None:
             bt.seen_t += dt
             if bt.state != "fight":
                 bt.sus = max(0.0, bt.sus - 0.22 * dt)
+        if tgt is not None and tgt is not me:
+            if self._sees(bt, tgt, dt) > 0 or (tgt.x - bt.x) ** 2 + (tgt.y - bt.y) ** 2 < 9:
+                bt.seen_t = 0.0
+                bt.lx, bt.ly = tgt.x, tgt.y
+            else:
+                bt.seen_t += dt
+        bt.scan_t -= dt
+        late = self.t > 560 + bt.home_b * 45
+        if bt.scan_t <= 0 and bt.state != "fight" and not late:
+            bt.scan_t = rnd.uniform(0.8, 1.4)
+            for o in self.bots:
+                if o is bt or not o.alive or o.extracted or o.dropping > 0 or getattr(o, "in_plane", False):
+                    continue
+                if (o.x - bt.x) ** 2 + (o.y - bt.y) ** 2 < 26 * 26 and rnd.random() < 0.035 and self._sees(bt, o, dt) > 0:
+                    bt.target = tgt = o
+                    bt.state = "fight"
+                    bt.react = rnd.uniform(0.3, 0.7)
+                    bt.seen_t = 0.0
+                    bt.lx, bt.ly = o.x, o.y
+                    break
+        if bt.state == "fight" and tgt is None:
+            bt.state = "check"
+            bt.sus = 0.6
+            bt.target = None
+        # lights at night: on when searching or fighting, and the careless ones keep them on
+        if bt.light() is not None:
+            want = self.night() > 0.35 and (bt.state in ("check", "fight") or bt.skill < 0.55)
+            if want != bt.light_on:
+                bt.light_on = want
         for sx, sy, sr, st_ in self.sounds:
             d2 = (sx - bt.x) ** 2 + (sy - bt.y) ** 2
             if d2 < sr * sr and bt.state != "fight":
@@ -90960,9 +91361,10 @@ class RxGame:
             bt.face = _rxm.atan2(ty_ - bt.y, tx_ - bt.x)
             speed = RX_SPRINT * bt.speed_mult() if bt.y < sy + 20 else speed
         elif bt.state == "fight":
-            d = _rxm.hypot(me.x - bt.x, me.y - bt.y)
+            tg = bt.target if bt.target is not None else me
+            d = _rxm.hypot(tg.x - bt.x, tg.y - bt.y)
             if bt.seen_t < 0.3:
-                bt.face = _rxm.atan2(me.y - bt.y, me.x - bt.x)
+                bt.face = _rxm.atan2(tg.y - bt.y, tg.x - bt.x)
             else:
                 bt.face = _rxm.atan2(bt.ly - bt.y, bt.lx - bt.x)
             want = (rx_item(g[0])["range"] * 0.55) if g is not None else 15
@@ -90977,6 +91379,12 @@ class RxGame:
                 speed *= 0.8
             else:
                 tx_, ty_ = bt.lx, bt.ly
+            # lost sight of you behind cover: a grenade to flush you out
+            bt.nade_t = max(0.0, bt.nade_t - dt)
+            ld = _rxm.hypot(bt.lx - bt.x, bt.ly - bt.y)
+            if 1.0 < bt.seen_t < 6.0 and 7.0 < ld < 20.0 and bt.nade_t <= 0 and bt.count("frag") > 0 and rnd.random() < dt * 0.6:
+                if self.throw(bt, bt.lx + rnd.uniform(-1.5, 1.5), bt.ly + rnd.uniform(-1.5, 1.5)):
+                    bt.nade_t = 10.0
             # shoot only at what it can see, after its reaction time, in bursts, with honest spread
             if bt.react > 0:
                 bt.react -= dt
@@ -90984,10 +91392,10 @@ class RxGame:
                 if bt.burst_pause > 0:
                     bt.burst_pause -= dt
                 elif g[2] > 0:
-                    err = (5.5 - 3.5 * bt.skill) * (1.0 + min(me.moving, 6.0) / 5.0) + d * 0.04
+                    err = (5.5 - 3.5 * bt.skill) * (1.0 + min(tg.moving, 6.0) / 5.0) + d * 0.04
                     err *= 1.3 - 0.075 * bt.home_b                  # plains bots are the clumsiest
-                    aim = _rxm.atan2(me.y - bt.y, me.x - bt.x) + _rxm.radians(rnd.gauss(0, err * 0.35))
-                    if w.ray(bt.x, bt.y, me.x, me.y) > 0.995:
+                    aim = _rxm.atan2(tg.y - bt.y, tg.x - bt.x) + _rxm.radians(rnd.gauss(0, err * 0.35))
+                    if w.ray(bt.x, bt.y, tg.x, tg.y) > 0.995:
                         self._fire(bt, g, aim, d > 25, 99.0, extra_err=err * 0.4)
                         bt.burst += 1
                         it = rx_item(g[0])
@@ -91097,7 +91505,7 @@ class RxGame:
 
     # -- what you bring home
     def haul(self) -> list:
-        return [list(s[:2]) for s in self.me.all_stacks()]
+        return rx_flat(self.me.all_stacks())
 
     def lock_pocket(self) -> bool:
         me = self.me
@@ -91125,11 +91533,27 @@ class RxGame:
 
 
 # ---------------------------------------------------------------------------------------------------- drawing the world
+# 11.13: the ground is painted from textures (grass blades, needles, snow drifts, mud, ice cracks), blended softly
+# where one ground meets another, then shaded. Colours are muted and natural.
 RX_TCOL = {
-    T_PATH: "#A68A5B", T_CROP: "#CDB24C", T_WATER: "#3D7FB2", T_MUD: "#5B4631", T_PINE: "#41603D", T_ROCK: "#7C7F84",
-    T_SNOW: "#E3ECF4", T_ICE: "#BCE2F3", T_DEEP: "#F3F7FB", T_CLIFF: "#4B4C52", T_FLOOR: "#8A6A48"}
-RX_GRASS = ["#6DAE4F", "#5E8A3B", "#55804A", "#9AAE96", "#C9D4DB"]
-RX_ROOFS = ["#9B4B3B", "#5B6E8C", "#6E5B45", "#4F7A5A"]
+    T_PATH: "#7E6A4E", T_CROP: "#A8904E", T_WATER: "#2C4B58", T_MUD: "#4A3C2C", T_PINE: "#3B4A30", T_ROCK: "#6E6D68",
+    T_SNOW: "#DCE3EA", T_ICE: "#A9C4D2", T_DEEP: "#E9EEF2", T_CLIFF: "#47484C", T_FLOOR: "#7A5E42"}
+RX_GRASS = ["#5F7C3C", "#566F35", "#41553A", "#9AAE96", "#C9D4DB"]
+RX_ROOFS = ["#7B4136", "#4E5868", "#5E5141", "#4A5E48"]
+
+# materials: what each texture is. The order is the painting order (later ones cover earlier ones at their edges).
+RXM_PLAINS, RXM_FARM, RXM_FOREST, RXM_SNOW, RXM_DEEP, RXM_ROCK, RXM_SROCK, RXM_MUD, RXM_CROP, RXM_PATH, RXM_ICE, \
+    RXM_SHORE, RXM_WATER, RXM_CLIFF, RXM_SCLIFF = range(15)
+RXM_BASE = {RXM_PLAINS: "#5F7C3C", RXM_FARM: "#55693A", RXM_FOREST: "#46503A", RXM_SNOW: "#D9E1E8", RXM_DEEP: "#E8EDF1",
+            RXM_ROCK: "#6B6A65", RXM_SROCK: "#A3A9B0", RXM_MUD: "#4B3D2D", RXM_CROP: "#A38B4C", RXM_PATH: "#7C6A4F",
+            RXM_ICE: "#A4C1CF", RXM_SHORE: "#4A4535", RXM_WATER: "#2A4855", RXM_CLIFF: "#3F4044", RXM_SCLIFF: "#6C737C"}
+def threading_current():
+    import threading
+    return threading.current_thread()
+
+
+RX_REF = 14.0                    # textures are painted at 14 px a metre, then scaled to the zoom
+RX_TEX: dict = {}
 
 
 def _hash2(i, j, s=0) -> float:
@@ -91138,160 +91562,636 @@ def _hash2(i, j, s=0) -> float:
     return (n & 0xFFFF) / 65535.0
 
 
+def rx_material(w, i: int, j: int) -> int:
+    if i < 0 or j < 0 or i >= RX_GW or j >= RX_GH:
+        return RXM_CLIFF
+    k = j * RX_GW + i
+    t = w.grid[k]
+    b = w.bio[k] if hasattr(w, "bio") else rx_biome_at(j * RX_CELL)
+    if t == T_GRASS:
+        return RXM_PLAINS if b == 0 else RXM_FARM if b == 1 else RXM_FOREST
+    if t == T_ROCK:
+        return RXM_SROCK if b >= 3 else RXM_ROCK
+    if t == T_CLIFF:
+        return RXM_SCLIFF if b >= 3 else RXM_CLIFF
+    return {T_PINE: RXM_FOREST, T_SNOW: RXM_SNOW, T_DEEP: RXM_DEEP, T_ICE: RXM_ICE, T_MUD: RXM_MUD, T_PATH: RXM_PATH,
+            T_FLOOR: RXM_PATH, T_CROP: RXM_CROP, T_WATER: RXM_WATER}.get(t, RXM_PLAINS)
+
+
+def _tex_paint(m: int, q: QPainter, N: int, rnd) -> None:
+    """One seamless texture tile (N px square at RX_REF px a metre)."""
+    base = QColor(RXM_BASE[m])
+    q.fillRect(0, 0, N, N, base)
+    k = RX_REF
+
+    def wrap(fn, x, y, ext):
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                if -ext < x + ox < N + ext and -ext < y + oy < N + ext:
+                    fn(x + ox, y + oy)
+
+    def blobs(n, rmin, rmax, cols, amin, amax):
+        q.setPen(Qt.PenStyle.NoPen)
+        for _ in range(n):
+            x, y, r = rnd.uniform(0, N), rnd.uniform(0, N), rnd.uniform(rmin, rmax) * k
+            c = QColor(rnd.choice(cols))
+
+            def one(px, py, r=r, c=c):
+                g = QRadialGradient(QPointF(px, py), r)
+                c1 = QColor(c)
+                c1.setAlpha(rnd.randint(amin, amax))
+                c2 = QColor(c)
+                c2.setAlpha(0)
+                g.setColorAt(0, c1)
+                g.setColorAt(1, c2)
+                q.setBrush(g)
+                q.drawEllipse(QPointF(px, py), r, r)
+            wrap(one, x, y, r)
+
+    def strokes(n, lmin, lmax, cols, amin, amax, wid, ang=None, spread=6.28):
+        for _ in range(n):
+            x, y = rnd.uniform(0, N), rnd.uniform(0, N)
+            L = rnd.uniform(lmin, lmax) * k
+            a = (ang if ang is not None else rnd.uniform(0, 6.28)) + rnd.uniform(-spread / 2, spread / 2)
+            c = QColor(rnd.choice(cols))
+            c.setAlpha(rnd.randint(amin, amax))
+            q.setPen(QPen(c, max(1.0, wid * k), cap=Qt.PenCapStyle.RoundCap))
+            dx, dy = _rxm.cos(a) * L, _rxm.sin(a) * L
+
+            def one(px, py, dx=dx, dy=dy):
+                q.drawLine(QPointF(px, py), QPointF(px + dx, py + dy))
+            wrap(one, x, y, L + 2)
+
+    def dots(n, rmin, rmax, cols, amin, amax):
+        q.setPen(Qt.PenStyle.NoPen)
+        for _ in range(n):
+            x, y, r = rnd.uniform(0, N), rnd.uniform(0, N), rnd.uniform(rmin, rmax) * k
+            c = QColor(rnd.choice(cols))
+            c.setAlpha(rnd.randint(amin, amax))
+            q.setBrush(c)
+
+            def one(px, py, r=r):
+                q.drawEllipse(QPointF(px, py), r, r * rnd.uniform(0.6, 1.0))
+            wrap(one, x, y, r + 1)
+
+    if m in (RXM_PLAINS, RXM_FARM, RXM_FOREST):
+        d1, d2, l1 = base.darker(135).name(), base.darker(170).name(), base.lighter(135).name()
+        blobs(46, 1.0, 3.2, [d1, l1, d2], 30, 75)
+        if m == RXM_FOREST:
+            blobs(30, 0.8, 2.2, ["#5A4A30", "#4E5E36", "#6A5A3A"], 50, 100)
+            strokes(3200, 0.12, 0.32, ["#7A6440", "#5E4C30", "#3A4A2C", "#8A7450", "#55663A"], 120, 220, 0.035)
+            dots(320, 0.03, 0.09, ["#6E5A3C", "#2B3322", "#58703E"], 130, 230)
+        else:
+            strokes(4200, 0.14, 0.36, [d1, d2, l1, base.lighter(150).name(), "#7A9648" if m == RXM_PLAINS else "#6A7E3E"],
+                    120, 230, 0.035, -_rxm.pi / 2, 1.5)
+            # tufts: little fans of blades
+            for _ in range(140):
+                x, y = rnd.uniform(0, N), rnd.uniform(0, N)
+                c = QColor(rnd.choice([d2, d1, l1]))
+                c.setAlpha(rnd.randint(150, 230))
+                q.setPen(QPen(c, max(1.0, 0.04 * k), cap=Qt.PenCapStyle.RoundCap))
+                for f in range(5):
+                    a = -_rxm.pi / 2 + (f - 2) * 0.32 + rnd.uniform(-0.1, 0.1)
+                    L = rnd.uniform(0.25, 0.45) * k
+
+                    def one(px, py, a=a, L=L):
+                        q.drawLine(QPointF(px, py), QPointF(px + _rxm.cos(a) * L, py + _rxm.sin(a) * L))
+                    wrap(one, x, y, L + 2)
+            if m == RXM_PLAINS:
+                dots(26, 0.04, 0.07, ["#E9E4C9", "#E6D36A", "#D9DCE6"], 160, 230)
+            else:
+                blobs(10, 0.8, 1.6, ["#4B3D2D"], 30, 60)
+    elif m == RXM_CROP:
+        q.setPen(Qt.PenStyle.NoPen)
+        for row in range(int(N / (0.9 * k)) + 1):
+            y = row * 0.9 * k
+            q.setBrush(QColor(80, 62, 34, 70))
+            q.drawRect(QRectF(0, y + 0.55 * k, N, 0.32 * k))
+        strokes(3000, 0.15, 0.4, ["#C2A35A", "#8E7740", "#B59A55", "#D4B86C", "#7D6A3A"], 120, 220, 0.04, -_rxm.pi / 2, 0.9)
+    elif m == RXM_MUD:
+        blobs(60, 0.6, 2.2, ["#3A2F23", "#5A4935", "#2E261C"], 50, 110)
+        q.setPen(Qt.PenStyle.NoPen)
+        for _ in range(9):
+            x, y, r = rnd.uniform(0, N), rnd.uniform(0, N), rnd.uniform(0.4, 1.1) * k
+
+            def pud(px, py, r=r):
+                q.setBrush(QColor(42, 52, 56, 170))
+                q.drawEllipse(QPointF(px, py), r, r * 0.6)
+                q.setBrush(QColor(150, 165, 170, 45))
+                q.drawEllipse(QPointF(px - r * 0.25, py - r * 0.18), r * 0.45, r * 0.2)
+            wrap(pud, x, y, r)
+        dots(300, 0.02, 0.07, ["#6B5A44", "#2A2219"], 100, 200)
+    elif m == RXM_PATH:
+        blobs(40, 0.8, 2.5, ["#6A583F", "#8C7A5C", "#5E4E38"], 40, 90)
+        dots(500, 0.03, 0.1, ["#9A9188", "#5C544B", "#B0A48E", "#4A3F31"], 120, 230)
+    elif m in (RXM_ROCK, RXM_SROCK):
+        blobs(70, 0.5, 2.2, ["#55544F", "#8E8D86", "#4A4945", "#6E6A60"] if m == RXM_ROCK else ["#8A9098", "#C2C8CF", "#7A8088"], 50, 120)
+        dots(400, 0.04, 0.16, ["#5A5954", "#9A988F", "#3E3D3A"] if m == RXM_ROCK else ["#8C929A", "#D4D9DE", "#6E747C"], 120, 220)
+        for _ in range(22):
+            x, y = rnd.uniform(0, N), rnd.uniform(0, N)
+            pts = [QPointF(x, y)]
+            a = rnd.uniform(0, 6.28)
+            for _s in range(rnd.randint(2, 5)):
+                a += rnd.uniform(-0.8, 0.8)
+                L = rnd.uniform(0.3, 1.0) * k
+                pts.append(QPointF(pts[-1].x() + _rxm.cos(a) * L, pts[-1].y() + _rxm.sin(a) * L))
+            q.setPen(QPen(QColor(30, 30, 30, 110), max(1.0, 0.04 * k)))
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    q.drawPolyline(QPolygonF([QPointF(pp.x() + ox, pp.y() + oy) for pp in pts]))
+        if m == RXM_ROCK:
+            dots(90, 0.04, 0.12, ["#7C8A4E", "#9AA15A", "#5C6A3A"], 90, 170)
+        else:
+            blobs(30, 0.5, 1.4, ["#E6ECF1"], 80, 150)
+    elif m in (RXM_SNOW, RXM_DEEP):
+        blobs(40, 1.2, 3.6, ["#A9B9C8", "#FFFFFF", "#BCCAD7"], 50, 110 if m == RXM_SNOW else 80)
+        # wind ripples (sastrugi): long blue-grey shadows with a bright lip, all one way
+        for _ in range(130 if m == RXM_SNOW else 90):
+            x, y = rnd.uniform(0, N), rnd.uniform(0, N)
+            L = rnd.uniform(0.8, 2.6) * k
+            a = 0.35 + rnd.uniform(-0.18, 0.18)
+            bend = rnd.uniform(-0.25, 0.25) * L
+
+            def rip(px, py, L=L, a=a, bend=bend):
+                path = QPainterPath(QPointF(px, py))
+                ex, ey = px + _rxm.cos(a) * L, py + _rxm.sin(a) * L
+                path.quadTo(QPointF((px + ex) / 2 - _rxm.sin(a) * bend, (py + ey) / 2 + _rxm.cos(a) * bend), QPointF(ex, ey))
+                q.setBrush(Qt.BrushStyle.NoBrush)
+                q.setPen(QPen(QColor(140, 160, 182, 45), max(1.0, 0.16 * k), cap=Qt.PenCapStyle.RoundCap))
+                q.drawPath(path)
+                q.setPen(QPen(QColor(255, 255, 255, 90), max(1.0, 0.05 * k), cap=Qt.PenCapStyle.RoundCap))
+                q.drawPath(path.translated(-0.04 * k, -0.06 * k))
+            wrap(rip, x, y, L + 4)
+        dots(320, 0.012, 0.035, ["#FFFFFF", "#8FA3B6"], 150, 255)
+    elif m == RXM_ICE:
+        blobs(30, 1.0, 3.0, ["#8FB0C2", "#C7DDE8", "#7FA3B6"], 50, 100)
+        strokes(50, 1.0, 3.0, ["#E6F2F8"], 50, 110, 0.06, 0.6, 0.3)
+        for _ in range(30):
+            x, y = rnd.uniform(0, N), rnd.uniform(0, N)
+            a = rnd.uniform(0, 6.28)
+            pts = [QPointF(x, y)]
+            for _s in range(rnd.randint(2, 4)):
+                a += rnd.uniform(-1.0, 1.0)
+                L = rnd.uniform(0.4, 1.5) * k
+                pts.append(QPointF(pts[-1].x() + _rxm.cos(a) * L, pts[-1].y() + _rxm.sin(a) * L))
+            q.setPen(QPen(QColor(255, 255, 255, 140), max(1.0, 0.03 * k)))
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    q.drawPolyline(QPolygonF([QPointF(pp.x() + ox, pp.y() + oy) for pp in pts]))
+    elif m == RXM_WATER:
+        blobs(40, 1.5, 4.0, ["#21404C", "#355A68", "#1C3540"], 50, 110)
+        q.setBrush(Qt.BrushStyle.NoBrush)
+        for _ in range(70):
+            x, y = rnd.uniform(0, N), rnd.uniform(0, N)
+            r = rnd.uniform(0.3, 0.9) * k
+            q.setPen(QPen(QColor(170, 200, 210, rnd.randint(30, 70)), max(1.0, 0.035 * k)))
+
+            def arc(px, py, r=r):
+                q.drawArc(QRectF(px - r, py - r * 0.35, 2 * r, r * 0.7), 20 * 16, 140 * 16)
+            wrap(arc, x, y, r)
+    elif m == RXM_SHORE:
+        blobs(40, 0.6, 1.8, ["#2E281E", "#4A4031", "#3A3A30"], 60, 120)
+        dots(300, 0.03, 0.08, ["#5E5646", "#262019"], 120, 220)
+    elif m in (RXM_CLIFF, RXM_SCLIFF):
+        blobs(40, 1.0, 3.0, ["#2E2F33", "#55575C"] if m == RXM_CLIFF else ["#5A6068", "#9AA2AB", "#DDE4EA"], 60, 120)
+        strokes(80, 0.8, 2.5, ["#1E1F22"], 60, 130, 0.06, 0.1, 0.4)
+
+
+def rx_texture(m: int) -> QImage:
+    img = RX_TEX.get(m)
+    if img is None:
+        N = 320
+        img = QImage(N, N, QImage.Format.Format_ARGB32_Premultiplied)
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _tex_paint(m, q, N, _rxr.Random(1000 + m))
+        q.end()
+        RX_TEX[m] = img
+    return img
+
+
+import atexit as _rxatexit  # noqa: E402
+import weakref as _rxweak  # noqa: E402
+RX_WORKERS = _rxweak.WeakSet()            # everything that runs a thread: stopped and joined before Python exits
+
+
+def _rx_stop_all() -> None:
+    for w in list(RX_WORKERS):
+        try:
+            w.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_rxatexit.register(_rx_stop_all)
+
+RX_EDGE: list = []
+RX_EDGE_LUT = bytes(0 if v < 112 else 255 if v > 144 else int((v - 112) / 32 * 255) for v in range(256))
+
+
+def rx_edge_noise() -> QImage:
+    """Grey noise (mid grey = no change) that frays the borders between grounds. Tiles seamlessly."""
+    if RX_EDGE:
+        return RX_EDGE[0]
+    N = 256
+    img = QImage(N, N, QImage.Format.Format_RGB32)
+    img.fill(QColor(128, 128, 128))
+    q = QPainter(img)
+    q.setRenderHint(QPainter.RenderHint.Antialiasing)
+    q.setPen(Qt.PenStyle.NoPen)
+    rnd = _rxr.Random(77)
+    for r_min, r_max, n, amp in ((14, 30, 70, 60), (5, 12, 260, 50), (2, 4, 700, 40)):
+        for _ in range(n):
+            x, y, r = rnd.uniform(0, N), rnd.uniform(0, N), rnd.uniform(r_min, r_max)
+            v = 255 if rnd.random() < 0.5 else 0
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    if -r < x + ox < N + r and -r < y + oy < N + r:
+                        g = QRadialGradient(QPointF(x + ox, y + oy), r)
+                        g.setColorAt(0, QColor(v, v, v, amp))
+                        g.setColorAt(1, QColor(v, v, v, 0))
+                        q.setBrush(g)
+                        q.drawEllipse(QPointF(x + ox, y + oy), r, r)
+    q.end()
+    RX_EDGE.append(img)
+    return img
+
+
 class RxChunks:
-    """Terrain painted once per 32 m square at the current zoom and kept (only the squares on screen are painted)."""
+    """Terrain painted once per 32 m square and kept. The painting happens on a worker thread (QImage and QPainter
+    are safe there, and Qt lets go of the GIL while it paints): the game never waits for the ground."""
     CH = 32.0
+    MG = 2                       # margin cells, so neighbouring squares blend the same way
 
     def __init__(self, world: RxWorld) -> None:
+        import threading
         self.w = world
         self.cache: dict = {}
         self.order: list = []
+        self.want: list = []                     # keys to paint, the newest first
+        self.pending: set = set()
+        self.done: list = []                     # (key, QImage) painted and waiting to become pixmaps
+        self.lock = threading.Condition()
+        self.stop = False
+        self.th = threading.Thread(target=self._run, name="rx-chunks", daemon=True)
+        self.th.start()
+        RX_WORKERS.add(self)
+
+    def close(self) -> None:
+        with self.lock:
+            self.stop = True
+            self.want.clear()
+            self.lock.notify_all()
+        if self.th.is_alive() and threading_current() is not self.th:
+            self.th.join(2.0)
+
+    def _run(self) -> None:
+        rx_edge_noise()
+        if self.stop:
+            return
+        for m in range(15):                      # every texture first, before any square needs it
+            if self.stop:
+                return
+            rx_texture(m)
+        while True:
+            with self.lock:
+                while not self.want and not self.stop:
+                    self.lock.wait(0.5)
+                if self.stop:
+                    return
+                key = self.want.pop(0)
+            try:
+                img = self._paint(key[0], key[1], key[2] / 4.0)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("rx chunk %s failed: %s", key, exc)
+                img = None
+            with self.lock:
+                self.done.append((key, img))
+
+    @staticmethod
+    def qppm(ppm: float) -> int:
+        return max(4, int(round(ppm * 4)))       # squares are kept per quarter pixel of zoom
+
+    def pump(self) -> None:
+        """Main thread: turn finished squares into pixmaps."""
+        with self.lock:
+            done, self.done = self.done, []
+        for key, img in done:
+            self.pending.discard(key)
+            if img is None:
+                continue
+            self.cache[key] = QPixmap.fromImage(img)
+            self.order.append(key)
+            if len(self.order) > 110:
+                old = self.order.pop(0)
+                self.cache.pop(old, None)
+
+    def request(self, ci, cj, ppm, urgent=True) -> None:
+        key = (ci, cj, self.qppm(ppm))
+        if key in self.cache or key in self.pending:
+            if urgent and key in self.pending:
+                with self.lock:
+                    if key in self.want and self.want.index(key) > 0:
+                        self.want.remove(key)
+                        self.want.insert(0, key)
+            return
+        self.pending.add(key)
+        with self.lock:
+            if urgent:
+                self.want.insert(0, key)
+            else:
+                self.want.append(key)
+            self.lock.notify()
 
     def get(self, ci, cj, ppm):
-        key = (ci, cj, round(ppm, 2))
+        """The square if it is painted (None while the worker is on it: it is asked for now)."""
+        key = (ci, cj, self.qppm(ppm))
         pm = self.cache.get(key)
-        if pm is not None:
-            return pm
-        pm = self._paint(ci, cj, ppm)
-        self.cache[key] = pm
-        self.order.append(key)
-        if len(self.order) > 60:
-            old = self.order.pop(0)
-            self.cache.pop(old, None)
+        if pm is None:
+            self.request(ci, cj, ppm)
         return pm
+
+    def paint_now(self, ci, cj, ppm):
+        """Main thread, blocking: for tests and screenshots."""
+        key = (ci, cj, self.qppm(ppm))
+        if key not in self.cache:
+            self.cache[key] = QPixmap.fromImage(self._paint(ci, cj, key[2] / 4.0))
+        return self.cache[key]
+
+    def mats(self, ci, cj):
+        """The material of every cell of this square plus a margin (cells next to water become wet shore)."""
+        w = self.w
+        n = int(self.CH / RX_CELL)
+        MG = self.MG
+        M = n + 2 * MG
+        i0, j0 = int(ci * n) - MG, int(cj * n) - MG
+        out = bytearray(M * M)
+        for v in range(M):
+            for u in range(M):
+                out[v * M + u] = rx_material(w, i0 + u, j0 + v)
+        wet = (RXM_PLAINS, RXM_FARM, RXM_FOREST, RXM_PATH, RXM_CROP)
+        for v in range(M):
+            for u in range(M):
+                if out[v * M + u] in wet:
+                    for du, dv in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        uu, vv = u + du, v + dv
+                        if 0 <= uu < M and 0 <= vv < M and out[vv * M + uu] == RXM_WATER:
+                            out[v * M + u] = RXM_SHORE
+                            break
+        return out, M, i0, j0
 
     def _paint(self, ci, cj, ppm):
         size = int(self.CH * ppm) + 1
-        pm = QPixmap(size, size)
-        pm.fill(QColor("#1A1E26"))
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        img = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+        mats, M, i0, j0 = self.mats(ci, cj)
+        p = QPainter(img)
+        cs = RX_CELL * ppm
+        off = -self.MG * cs
+        present = sorted(set(mats))
+        sc = ppm / RX_REF
+        for li, m in enumerate(present):
+            tex = rx_texture(m)
+            br = QBrush(tex)
+            tw = tex.width() * sc
+            tf = QTransform()
+            tf.translate(-((ci * self.CH * ppm) % tw), -((cj * self.CH * ppm) % tw))
+            tf.scale(sc, sc)
+            br.setTransform(tf)
+            if li == 0:
+                p.fillRect(QRectF(0, 0, size, size), br)
+                continue
+            # where this ground is: the cell mask, smoothed, pushed around by world-fixed noise, then cut sharp
+            # again. The border wanders like real ground does and lines up across squares.
+            if not any(x >= m for x in mats):
+                continue
+            SUBP = 12
+            F = M * SUBP
+            gm = QImage(F, F, QImage.Format.Format_RGB32)
+            gm.fill(QColor(0, 0, 0))
+            q = QPainter(gm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            q.setPen(Qt.PenStyle.NoPen)
+            q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+            Rr = SUBP * 1.3
+            blob = QRadialGradient(QPointF(0, 0), Rr)
+            blob.setColorAt(0, QColor(170, 170, 170))
+            blob.setColorAt(1, QColor(0, 0, 0))
+            for v in range(M):
+                for u in range(M):
+                    if mats[v * M + u] < m:
+                        continue
+                    c = QPointF((u + 0.5) * SUBP, (v + 0.5) * SUBP)
+                    q.setBrush(blob)
+                    q.translate(c)
+                    q.drawEllipse(QPointF(0, 0), Rr, Rr)
+                    q.translate(-c.x(), -c.y())
+            q.setCompositionMode(QPainter.CompositionMode.CompositionMode_Overlay)
+            nz = rx_edge_noise()
+            nb = QBrush(nz)
+            tfn = QTransform()
+            nw = nz.width()
+            # the noise is fixed to the world (6 px a metre here), so borders line up across squares
+            tfn.translate(-((i0 * SUBP) % nw), -((j0 * SUBP) % nw))
+            nb.setTransform(tfn)
+            q.fillRect(0, 0, F, F, nb)
+            q.end()
+            # a steep curve (not a hard cut): crisp borders that still blend over a few pixels
+            gm = gm.convertToFormat(QImage.Format.Format_Grayscale8)
+            ptr = gm.constBits()
+            ptr.setsize(gm.sizeInBytes())
+            raw = bytes(ptr).translate(RX_EDGE_LUT)
+            gm = QImage(raw, gm.width(), gm.height(), gm.bytesPerLine(), QImage.Format.Format_Grayscale8).scaled(
+                int(M * cs) + 1, int(M * cs) + 1, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            lay = QImage(gm.width(), gm.height(), QImage.Format.Format_ARGB32_Premultiplied)
+            q = QPainter(lay)
+            q.translate(-off, -off)
+            q.fillRect(QRectF(off, off, gm.width(), gm.height()), br)
+            q.end()
+            lay.setAlphaChannel(gm)
+            ox = oy = off
+            p.drawImage(QPointF(ox, oy), lay)
+        # soft light and shade over everything: gentle relief, no flat colour fields
         w = self.w
         n = int(self.CH / RX_CELL)
-        cs = RX_CELL * ppm
-        i0, j0 = int(ci * n), int(cj * n)
-        base = {0: T_GRASS, 1: T_GRASS, 2: T_PINE, 3: T_SNOW, 4: T_DEEP}
-        # 1) each cell in the biome's ground colour, 2) everything else as soft round blobs (no staircase edges)
-        for dj in range(n):
-            j = j0 + dj
-            if j < 0 or j >= RX_GH:
-                continue
-            b = rx_biome_at(j * RX_CELL)
-            for di in range(n):
-                i = i0 + di
-                x, y = di * cs, dj * cs
-                if i < 0 or i >= RX_GW:
-                    p.fillRect(QRectF(x, y, cs + 1, cs + 1), QColor("#3A3B40"))
-                    continue
-                t0 = base[b]
-                col = QColor(RX_GRASS[b] if t0 == T_GRASS else RX_TCOL[t0])
-                sh = (w.shade[j * RX_GW + i] - 128) / 128.0
-                col = col.lighter(100 + int(sh * 6)) if sh > 0 else col.darker(100 + int(-sh * 6))
-                p.fillRect(QRectF(x, y, cs + 0.6, cs + 0.6), col)
-        p.setPen(Qt.PenStyle.NoPen)
-        for layer in (T_MUD, T_PATH, T_ROCK, T_CROP, T_SNOW, T_ICE, T_WATER, T_CLIFF):
-            for dj in range(-1, n + 1):
-                j = j0 + dj
-                if j < 0 or j >= RX_GH:
-                    continue
-                b = rx_biome_at(j * RX_CELL)
-                for di in range(-1, n + 1):
-                    i = i0 + di
-                    if i < 0 or i >= RX_GW:
-                        continue
-                    t = w.grid[j * RX_GW + i]
-                    if t != layer or t == base[b]:
-                        continue
-                    col = QColor(RX_TCOL.get(t, "#777"))
-                    if t == T_CLIFF and b >= 3:
-                        col = QColor("#6B717B")
-                    sh = (w.shade[j * RX_GW + i] - 128) / 128.0
-                    col = col.lighter(100 + int(sh * 6)) if sh > 0 else col.darker(100 + int(-sh * 6))
-                    p.setBrush(col)
-                    cx, cy = (di + 0.5) * cs, (dj + 0.5) * cs
-                    rr_ = cs * 0.78
-                    p.drawRoundedRect(QRectF(cx - rr_, cy - rr_, rr_ * 2, rr_ * 2), rr_ * 0.9, rr_ * 0.9)
-        # small details
-        for dj in range(n):
-            j = j0 + dj
-            if j < 0 or j >= RX_GH:
-                continue
-            for di in range(n):
-                i = i0 + di
-                if i < 0 or i >= RX_GW:
-                    continue
-                t = w.grid[j * RX_GW + i]
-                x, y = di * cs, dj * cs
-                h = _hash2(i, j)
-                col = QColor(RX_GRASS[rx_biome_at(j * RX_CELL)] if t == T_GRASS else RX_TCOL.get(t, "#777"))
-                if t == T_GRASS and h < 0.5:
-                    p.setPen(QPen(col.darker(118), max(1.0, ppm * 0.08)))
-                    gx, gy = x + h * cs * 1.6, y + _hash2(j, i) * cs
-                    p.drawLine(QPointF(gx, gy), QPointF(gx + ppm * 0.15, gy - ppm * 0.35))
-                elif t == T_CROP:
-                    p.setPen(QPen(col.darker(125), max(1.0, ppm * 0.12)))
-                    for k in range(3):
-                        yy = y + (k + 0.5) * cs / 3
-                        p.drawLine(QPointF(x, yy), QPointF(x + cs, yy))
-                elif t == T_WATER and h < 0.3:
-                    p.setPen(QPen(col.lighter(125), max(1.0, ppm * 0.08)))
-                    p.drawLine(QPointF(x + h * cs, y + cs * 0.5), QPointF(x + h * cs + cs * 0.5, y + cs * 0.5))
-                elif t in (T_SNOW, T_DEEP) and h < 0.25:
-                    p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(QColor(255, 255, 255, 170))
-                    p.drawEllipse(QPointF(x + h * 4 * cs, y + _hash2(j, i, 2) * cs), ppm * 0.1, ppm * 0.1)
-                elif t == T_ICE and h < 0.35:
-                    p.setPen(QPen(QColor(255, 255, 255, 150), max(1.0, ppm * 0.06)))
-                    p.drawLine(QPointF(x, y + h * cs), QPointF(x + cs, y + h * cs - cs * 0.4))
-                elif t == T_PINE and h < 0.4:
-                    p.setPen(QPen(QColor("#6B5A3A"), max(1.0, ppm * 0.06)))
-                    p.drawLine(QPointF(x + h * cs * 2, y + cs * 0.3), QPointF(x + h * cs * 2 + ppm * 0.3, y + cs * 0.4))
+        g = n + 2 * self.MG
+        i0, j0 = int(ci * n) - self.MG, int(cj * n) - self.MG
+        sh = bytearray(g * g)
+        for v in range(g):
+            jj = j0 + v
+            for u in range(g):
+                ii = i0 + u
+                sh[v * g + u] = w.shade[jj * RX_GW + ii] if 0 <= ii < RX_GW and 0 <= jj < RX_GH else 110
+        shb = bytes(sh)
+        simg = QImage(shb, g, g, g, QImage.Format.Format_Grayscale8).scaled(
+            int(g * cs) + 1, int(g * cs) + 1, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SoftLight)
+        p.setOpacity(0.38)
+        p.drawImage(QPointF(off, off), simg)
+        p.setOpacity(1.0)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         p.end()
-        return pm
+        return img
 
 
 def rx_overview(world: RxWorld) -> QImage:
-    """The whole map at one pixel per 2 m (the plane, the biome picker and the map)."""
+    """The whole map at one pixel per 2 m (the plane, the biome picker, and the map until the detailed one is ready)."""
     img = QImage(RX_GW, RX_GH, QImage.Format.Format_RGB32)
-    cache = {}
     for j in range(RX_GH):
-        b = rx_biome_at(j * RX_CELL)
         for i in range(RX_GW):
-            t = world.grid[j * RX_GW + i]
-            k = (t, b)
-            c = cache.get(k)
-            if c is None:
-                q = QColor(RX_GRASS[b] if t == T_GRASS else RX_TCOL.get(t, "#777"))
-                if t == T_CLIFF and b >= 3:
-                    q = QColor("#6B717B")
-                c = cache[k] = q.rgb()
-            img.setPixel(i, j, c)
+            m = rx_material(world, i, j)
+            c = QColor(RXM_BASE[m])
+            s = (world.shade[j * RX_GW + i] - 128) / 128.0
+            c = c.lighter(100 + int(s * 14)) if s > 0 else c.darker(100 + int(-s * 14))
+            img.setPixel(i, j, c.rgb())
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     sc = 1 / RX_CELL
     for o in world.objs:
-        if o.kind in ("tree", "pine"):
+        if o.kind in ("tree", "pine", "bush"):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#2F5A2E" if o.kind == "tree" else "#24452A") if o.b < 3 else QColor("#3E5A48"))
-            p.drawEllipse(QPointF(o.x * sc, o.y * sc), 1.2, 1.2)
+            p.setBrush(QColor("#2C4426" if o.b < 3 else "#55705E") if o.kind != "bush" else QColor(40, 66, 34, 150))
+            p.drawEllipse(QPointF(o.x * sc, o.y * sc), 1.1, 1.1)
         elif o.kind == "rock":
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#6A6D72"))
+            p.setBrush(QColor("#5E5F62") if o.b < 3 else QColor("#9AA1A8"))
             p.drawEllipse(QPointF(o.x * sc, o.y * sc), max(0.6, o.r * sc), max(0.6, o.r * sc))
     for bd in world.bld:
-        p.setPen(Qt.PenStyle.NoPen)
+        p.setPen(QPen(QColor(0, 0, 0, 160), 0.6))
         p.setBrush(QColor(RX_ROOFS[bd.roof] if bd.kind != "radar" else "#5A6068"))
         p.drawRect(QRectF(bd.x * sc, bd.y * sc, bd.w * sc, bd.h * sc))
     p.end()
     return img
 
 
+class RxMapImage:
+    """The detailed map: the same textured ground at 3 px a metre, then every tree, rock, building, the track and a
+    grid on top. Painted on a thread of its own during the flight; the overview stands in until it is ready."""
+    PPM = 3.0
+
+    def __init__(self, world: RxWorld, chunks: RxChunks) -> None:
+        import threading
+        self.w = world
+        self.ch = chunks
+        self.img = QImage(int(RX_W * self.PPM), int(RX_H * self.PPM), QImage.Format.Format_RGB32)
+        self.img.fill(QColor("#2A2C30"))
+        self.ready = False
+        self.stop = False
+        self.pm = None
+        self.th = threading.Thread(target=self._run, name="rx-map", daemon=True)
+        self.th.start()
+        RX_WORKERS.add(self)
+
+    def close(self) -> None:
+        self.stop = True
+        if self.th.is_alive() and threading_current() is not self.th:
+            self.th.join(2.0)
+
+    def _run(self) -> None:
+        try:
+            n = int(RxChunks.CH)
+            p = QPainter(self.img)
+            for cj in range(int(RX_H // n) + 1):
+                for ci in range(int(RX_W // n) + 1):
+                    if self.stop:
+                        p.end()
+                        return
+                    img = self.ch._paint(ci, cj, self.PPM)
+                    p.drawImage(QPointF(ci * RxChunks.CH * self.PPM, cj * RxChunks.CH * self.PPM), img)
+            p.end()
+            if self.stop:
+                return
+            self._details()
+            self.ready = True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("rx map failed: %s", exc)
+
+    def pixmap(self):
+        """Main thread: the finished map (None until it is ready)."""
+        if self.ready and self.pm is None:
+            self.pm = QPixmap.fromImage(self.img)
+        return self.pm
+
+    def _details(self) -> None:
+        w = self.w
+        k = self.PPM
+        p = QPainter(self.img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # the track
+        if getattr(w, "road", None):
+            path = QPainterPath()
+            for i, (x, y) in enumerate(w.road):
+                if i == 0:
+                    path.moveTo(x * k, y * k)
+                else:
+                    path.lineTo(x * k, y * k)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(40, 30, 20, 120), 4.2, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
+            p.drawPath(path)
+            p.setPen(QPen(QColor(214, 196, 160, 200), 1.6, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+            p.drawPath(path)
+        for o in w.objs:
+            x, y = o.x * k, o.y * k
+            if o.kind in ("tree", "pine", "bush"):
+                r = (o.r * (3.2 if o.kind != "bush" else 1.0)) * k
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(0, 0, 0, 60))
+                p.drawEllipse(QPointF(x + r * 0.25, y + r * 0.3), r, r)
+                col = QColor("#2E4A27") if o.kind == "tree" else QColor("#24392A") if o.kind == "pine" else QColor("#3A5A30")
+                if o.b >= 3:
+                    col = QColor("#5D7568")
+                p.setBrush(col)
+                p.drawEllipse(QPointF(x, y), r, r)
+                p.setBrush(QColor(255, 255, 255, 28 if o.b < 3 else 70))
+                p.drawEllipse(QPointF(x - r * 0.3, y - r * 0.3), r * 0.45, r * 0.45)
+            elif o.kind == "rock":
+                p.setPen(QPen(QColor(0, 0, 0, 90), 0.8))
+                p.setBrush(QColor("#77766F") if o.b < 3 else QColor("#A9B0B7"))
+                p.drawPath(rx_rock_path(o, k, x, y))
+            elif o.bld < 0 and o.shape == "r":
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#6A5034") if o.kind in ("fence", "log") else QColor("#C9A64E") if o.kind == "hay" else
+                           QColor("#8C9096"))
+                p.drawRect(QRectF(x - o.w / 2 * k, y - o.h / 2 * k, o.w * k, o.h * k))
+        for bd in w.bld:
+            r = QRectF(bd.x * k, bd.y * k, bd.w * k, bd.h * k)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 90))
+            p.drawRect(r.translated(2.0, 2.5))
+            col = QColor(RX_ROOFS[bd.roof]) if bd.kind != "radar" else QColor("#596069")
+            if bd.b >= 3:
+                col = mix(col, QColor("#E8EEF3"), 0.55)
+            p.setPen(QPen(col.darker(160), 1.0))
+            p.setBrush(col)
+            p.drawRect(r)
+            p.setPen(QPen(col.darker(125), 0.8))
+            if bd.w > bd.h:
+                p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
+            else:
+                p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+        # grid every 30 m
+        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        x = 0.0
+        while x <= RX_W:
+            p.drawLine(QPointF(x * k, 0), QPointF(x * k, RX_H * k))
+            x += 30.0
+        y = 0.0
+        while y <= RX_H:
+            p.drawLine(QPointF(0, y * k), QPointF(RX_W * k, y * k))
+            y += 30.0
+        # biome borders
+        p.setPen(QPen(QColor(255, 255, 255, 110), 1.4, Qt.PenStyle.DashLine))
+        for b in range(1, RX_NB):
+            y = rx_biome_top(b) * k
+            p.drawLine(QPointF(0, y), QPointF(RX_W * k, y))
+        p.end()
+
+
 def rx_rock_path(o: RxObj, ppm: float, sx: float, sy: float) -> QPainterPath:
     path = QPainterPath()
-    n = 7
+    n = 9
     for k in range(n):
         a = k / n * 6.283 + o.var
-        rr_ = o.r * (0.82 + 0.3 * _hash2(o.var * 7 + k, int(o.r * 10)))
+        rr_ = o.r * (0.8 + 0.32 * _hash2(o.var * 7 + k, int(o.r * 10)))
         px, py = sx + _rxm.cos(a) * rr_ * ppm, sy + _rxm.sin(a) * rr_ * ppm
         if k == 0:
             path.moveTo(px, py)
@@ -91307,12 +92207,12 @@ RX_SPRITES: dict = {}
 def rx_draw_obj(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, layer: int, al: float = 1.0) -> None:
     """Rocks, crowns and bushes are drawn once per size and zoom, then reused (they are most of what is on screen)."""
     k = o.kind
-    if (layer == 0 and k == "rock") or (layer == 2 and k in ("tree", "pine", "bush")):
+    if (layer == 0 and k in ("rock", "tree", "pine")) or (layer == 2 and k in ("tree", "pine", "bush")):
         rb = round(o.r * 4) / 4
-        key = (k, layer, o.var, rb, o.b >= 3, round(ppm, 1))
+        key = (k, layer, o.var, rb, o.b >= 3, o.b, round(ppm, 1))
         spr = RX_SPRITES.get(key)
         if spr is None:
-            ext = rb * (3.9 if k in ("tree", "pine") else 1.6) * ppm + 4
+            ext = rb * (4.6 if k in ("tree", "pine") else 2.0) * ppm + 6
             size = int(ext * 2) + 2
             pm = QPixmap(size, size)
             pm.fill(Qt.GlobalColor.transparent)
@@ -91322,7 +92222,7 @@ def rx_draw_obj(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, layer: 
             proto.b = o.b
             _rx_draw_obj_raw(q, proto, size / 2, size / 2, ppm, layer, 1.0)
             q.end()
-            if len(RX_SPRITES) > 900:
+            if len(RX_SPRITES) > 1200:
                 RX_SPRITES.clear()
             spr = RX_SPRITES[key] = pm
         p.setOpacity(al)
@@ -91332,101 +92232,200 @@ def rx_draw_obj(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, layer: 
     _rx_draw_obj_raw(p, o, sx, sy, ppm, layer, al)
 
 
+def _clump(p, cx, cy, r, col: QColor, light=1.0) -> None:
+    """One leafy clump: lit from the top left, dark underneath."""
+    g = QRadialGradient(QPointF(cx - r * 0.35, cy - r * 0.4), r * 1.35)
+    g.setColorAt(0, col.lighter(int(118 + 12 * light)))
+    g.setColorAt(0.55, col)
+    g.setColorAt(1, col.darker(165))
+    p.setBrush(g)
+    p.drawEllipse(QPointF(cx, cy), r, r)
+
+
 def _rx_draw_obj_raw(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, layer: int, al: float = 1.0) -> None:
     """layer 0: on the ground (under people). layer 2: crowns and bushes (over people)."""
     k = o.kind
     p.setOpacity(al)
+    snow = o.b >= 3
     if layer == 0:
         if k == "rock":
             path = rx_rock_path(o, ppm, sx, sy)
-            p.setPen(QPen(QColor(0, 0, 0, 90), max(1.0, ppm * 0.08)))
-            p.setBrush(QColor("#7D8188") if o.b < 3 else QColor("#8C939C"))
-            p.drawPath(path)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 60 if o.b < 3 else 200))
-            p.drawEllipse(QPointF(sx - o.r * ppm * 0.25, sy - o.r * ppm * 0.3), o.r * ppm * 0.45, o.r * ppm * 0.35)
+            p.setBrush(QColor(0, 0, 0, 70))
+            p.drawPath(path.translated(o.r * ppm * 0.22, o.r * ppm * 0.28))
+            base = QColor("#75746E") if not snow else QColor("#8A9098")
+            g = QLinearGradient(QPointF(sx - o.r * ppm, sy - o.r * ppm), QPointF(sx + o.r * ppm, sy + o.r * ppm))
+            g.setColorAt(0, base.lighter(135))
+            g.setColorAt(0.5, base)
+            g.setColorAt(1, base.darker(150))
+            p.setPen(QPen(QColor(20, 20, 22, 150), max(1.0, ppm * 0.06)))
+            p.setBrush(g)
+            p.drawPath(path)
+            # facets
+            p.setPen(QPen(QColor(25, 25, 28, 90), max(1.0, ppm * 0.05)))
+            a = o.var * 1.3
+            p.drawLine(QPointF(sx - _rxm.cos(a) * o.r * ppm * 0.6, sy - _rxm.sin(a) * o.r * ppm * 0.5),
+                       QPointF(sx + _rxm.cos(a + 0.6) * o.r * ppm * 0.3, sy + _rxm.sin(a + 0.6) * o.r * ppm * 0.4))
+            p.setPen(Qt.PenStyle.NoPen)
+            if snow:
+                cap = QPainterPath()
+                cap.addEllipse(QPointF(sx - o.r * ppm * 0.15, sy - o.r * ppm * 0.2), o.r * ppm * 0.72, o.r * ppm * 0.55)
+                p.setBrush(QColor(240, 245, 250, 235))
+                p.drawPath(cap.intersected(path))
+            elif o.b <= 1:
+                p.setBrush(QColor(110, 130, 70, 90))
+                p.drawEllipse(QPointF(sx - o.r * ppm * 0.3, sy + o.r * ppm * 0.25), o.r * ppm * 0.3, o.r * ppm * 0.2)
         elif k in ("tree", "pine"):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#5A4030"))
+            p.setBrush(QColor(0, 0, 0, 55))
+            p.drawEllipse(QPointF(sx + o.r * ppm * 1.6, sy + o.r * ppm * 2.0), o.r * ppm * 3.0, o.r * ppm * 2.6)
+            p.setBrush(QColor("#4A3626"))
             p.drawEllipse(QPointF(sx, sy), o.r * ppm, o.r * ppm)
         elif k == "wall":
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#3A2E25") if not o.var else QColor("#5B6068"))
+            p.setBrush(QColor("#2F261F") if not o.var else QColor("#4E535B"))
             p.drawRect(QRectF(sx - o.w / 2 * ppm, sy - o.h / 2 * ppm, o.w * ppm, o.h * ppm))
         elif k in ("table", "shelf"):
-            p.setPen(QPen(QColor(0, 0, 0, 120), 1))
-            p.setBrush(QColor("#6E4F33") if k == "table" else QColor("#57412E"))
-            p.drawRect(QRectF(sx - o.w / 2 * ppm, sy - o.h / 2 * ppm, o.w * ppm, o.h * ppm))
+            r = QRectF(sx - o.w / 2 * ppm, sy - o.h / 2 * ppm, o.w * ppm, o.h * ppm)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 70))
+            p.drawRect(r.translated(ppm * 0.12, ppm * 0.15))
+            p.setPen(QPen(QColor(0, 0, 0, 140), 1))
+            p.setBrush(QColor("#6A4C31") if k == "table" else QColor("#4E3A29"))
+            p.drawRect(r)
+            p.setPen(QPen(QColor(0, 0, 0, 50), 1))
+            p.drawLine(QPointF(r.left() + ppm * 0.1, r.center().y()), QPointF(r.right() - ppm * 0.1, r.center().y()))
         elif k == "fence":
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#7A5A3A"))
+            p.setBrush(QColor(0, 0, 0, 50))
+            p.drawRect(QRectF(sx - o.w / 2 * ppm + ppm * 0.12, sy - o.h / 2 * ppm + ppm * 0.18, o.w * ppm, o.h * ppm))
+            p.setBrush(QColor("#6E5236"))
             p.drawRect(QRectF(sx - o.w / 2 * ppm, sy - o.h / 2 * ppm, o.w * ppm, o.h * ppm))
-            p.setBrush(QColor("#5A402A"))
+            p.setBrush(QColor("#4A3624"))
             L = max(o.w, o.h)
             for t in range(int(L / 1.5) + 1):
                 f = -L / 2 + t * 1.5
                 px, py = (sx + f * ppm, sy) if o.w > o.h else (sx, sy + f * ppm)
-                p.drawRect(QRectF(px - ppm * 0.15, py - ppm * 0.15, ppm * 0.3, ppm * 0.3))
+                p.drawRect(QRectF(px - ppm * 0.16, py - ppm * 0.16, ppm * 0.32, ppm * 0.32))
         elif k in ("hay", "log", "tractor", "barrier", "sandbag", "crate_big"):
-            col = {"hay": "#D9B65A", "log": "#6B4A2E", "tractor": "#B0413A", "barrier": "#9A9EA6",
-                   "sandbag": "#B9A57A", "crate_big": "#8B6B3E"}[k]
+            col = {"hay": "#C4A452", "log": "#5E4129", "tractor": "#8E3A32", "barrier": "#8C9097",
+                   "sandbag": "#A3926A", "crate_big": "#7A5D36"}[k]
             r = QRectF(sx - o.w / 2 * ppm, sy - o.h / 2 * ppm, o.w * ppm, o.h * ppm)
-            p.setPen(QPen(QColor(0, 0, 0, 110), max(1.0, ppm * 0.07)))
-            p.setBrush(QColor(col))
-            p.drawRoundedRect(r, ppm * 0.25, ppm * 0.25)
-            p.setPen(QPen(QColor(col).darker(130), max(1.0, ppm * 0.06)))
-            if k in ("hay", "sandbag"):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 70))
+            p.drawRoundedRect(r.translated(ppm * 0.2, ppm * 0.28), ppm * 0.25, ppm * 0.25)
+            g = QLinearGradient(r.topLeft(), r.bottomRight())
+            g.setColorAt(0, QColor(col).lighter(120))
+            g.setColorAt(1, QColor(col).darker(130))
+            p.setPen(QPen(QColor(0, 0, 0, 120), max(1.0, ppm * 0.06)))
+            p.setBrush(g)
+            p.drawRoundedRect(r, ppm * 0.22, ppm * 0.22)
+            p.setPen(QPen(QColor(col).darker(140), max(1.0, ppm * 0.05)))
+            if k in ("hay", "sandbag", "log"):
                 L = max(o.w, o.h)
-                for t in range(1, int(L / 0.9) + 1):
-                    f = -L / 2 + t * 0.9
+                step = 0.9 if k != "log" else 0.45
+                for t in range(1, int(L / step) + 1):
+                    f = -L / 2 + t * step
                     if o.w > o.h:
-                        p.drawLine(QPointF(sx + f * ppm, r.top()), QPointF(sx + f * ppm, r.bottom()))
+                        p.drawLine(QPointF(sx + f * ppm, r.top() + 1), QPointF(sx + f * ppm, r.bottom() - 1)) if k != "log" else \
+                            p.drawLine(QPointF(sx + f * ppm, r.top() + r.height() * 0.3), QPointF(sx + f * ppm + ppm * 0.3, r.top() + r.height() * 0.3))
                     else:
-                        p.drawLine(QPointF(r.left(), sy + f * ppm), QPointF(r.right(), sy + f * ppm))
+                        p.drawLine(QPointF(r.left() + 1, sy + f * ppm), QPointF(r.right() - 1, sy + f * ppm)) if k != "log" else \
+                            p.drawLine(QPointF(r.left() + r.width() * 0.3, sy + f * ppm), QPointF(r.left() + r.width() * 0.3, sy + f * ppm + ppm * 0.3))
             elif k == "barrier":
-                p.setPen(QPen(QColor("#E0B040"), max(1.0, ppm * 0.12)))
-                p.drawLine(r.topLeft(), r.bottomRight())
+                p.setPen(QPen(QColor("#C9A040"), max(1.0, ppm * 0.1)))
+                for t in range(3):
+                    f = (t + 0.5) / 3
+                    if o.w > o.h:
+                        x = r.left() + r.width() * f
+                        p.drawLine(QPointF(x - ppm * 0.2, r.top() + 1), QPointF(x + ppm * 0.2, r.bottom() - 1))
+                    else:
+                        y = r.top() + r.height() * f
+                        p.drawLine(QPointF(r.left() + 1, y - ppm * 0.2), QPointF(r.right() - 1, y + ppm * 0.2))
             elif k == "crate_big":
                 p.drawLine(r.topLeft(), r.bottomRight())
                 p.drawLine(r.topRight(), r.bottomLeft())
+            elif k == "tractor":
+                p.setBrush(QColor("#1E1E20"))
+                p.setPen(Qt.PenStyle.NoPen)
+                for fx_, fy_ in ((-0.4, -0.5), (0.4, -0.5), (-0.4, 0.5), (0.4, 0.5)):
+                    p.drawRect(QRectF(sx + fx_ * o.w * ppm - ppm * 0.25, sy + fy_ * o.h * ppm - ppm * 0.18, ppm * 0.5, ppm * 0.36))
+            if snow and k in ("barrier", "crate_big", "sandbag"):
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(240, 245, 250, 200))
+                p.drawRoundedRect(QRectF(r.left(), r.top(), r.width(), r.height() * 0.4), ppm * 0.2, ppm * 0.2)
     else:
         if k == "tree":
             rr_ = o.r * 3.6 * ppm
             p.setPen(Qt.PenStyle.NoPen)
-            base = QColor("#3F7A36") if o.b < 3 else QColor("#5D7C6A")
-            for t in range(5):
-                a = t * 1.3 + o.var
-                p.setBrush(base.darker(100 + t * 6))
-                p.drawEllipse(QPointF(sx + _rxm.cos(a) * rr_ * 0.35, sy + _rxm.sin(a) * rr_ * 0.35), rr_ * 0.62, rr_ * 0.62)
-            p.setBrush(QColor(255, 255, 255, 35))
-            p.drawEllipse(QPointF(sx - rr_ * 0.2, sy - rr_ * 0.25), rr_ * 0.35, rr_ * 0.3)
+            base = QColor("#3D5E2E") if o.b < 2 else QColor("#36502E") if o.b == 2 else QColor("#4E6658")
+            rnd = _rxr.Random(o.var * 31 + int(o.r * 40))
+            parts = []
+            for t in range(9):
+                a = t * 2.4 + o.var
+                d = rr_ * (0.42 if t < 6 else 0.18) * rnd.uniform(0.8, 1.1)
+                parts.append((sx + _rxm.cos(a) * d, sy + _rxm.sin(a) * d, rr_ * rnd.uniform(0.42, 0.56)))
+            p.setBrush(QColor(0, 0, 0, 40))
+            p.drawEllipse(QPointF(sx, sy), rr_ * 1.02, rr_ * 1.02)
+            for i, (cx, cy, r) in enumerate(sorted(parts, key=lambda q: q[1] + q[0] * 0.5)):
+                _clump(p, cx, cy, r, base.darker(100 + (i % 3) * 7))
+            # leaf speckle
+            for _ in range(int(14 + rr_ * 0.6)):
+                a, d = rnd.uniform(0, 6.28), rr_ * _rxm.sqrt(rnd.random()) * 0.92
+                p.setBrush(QColor(255, 255, 230, rnd.randint(14, 40)) if rnd.random() < 0.5 else QColor(0, 0, 0, rnd.randint(20, 50)))
+                p.drawEllipse(QPointF(sx + _rxm.cos(a) * d, sy + _rxm.sin(a) * d), rr_ * 0.06, rr_ * 0.06)
+            if snow:
+                p.setBrush(QColor(240, 246, 250, 170))
+                for cx, cy, r in parts[:5]:
+                    p.drawEllipse(QPointF(cx - r * 0.3, cy - r * 0.35), r * 0.45, r * 0.32)
         elif k == "pine":
             rr_ = o.r * 3.4 * ppm
-            snow = o.b >= 3
-            for t, f in enumerate((1.0, 0.72, 0.45)):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 45))
+            p.drawEllipse(QPointF(sx, sy), rr_ * 1.0, rr_ * 1.0)
+            base = QColor("#25402C") if not snow else QColor("#2C4636")
+            for t, f in enumerate((1.0, 0.74, 0.48, 0.24)):
                 path = QPainterPath()
-                for q in range(16):
-                    a = q / 16 * 6.283 + o.var * 0.3 + t * 0.2
-                    rad = rr_ * f * (1.0 if q % 2 == 0 else 0.72)
+                spikes = 15
+                for q in range(spikes * 2):
+                    a = q / (spikes * 2) * 6.283 + o.var * 0.4 + t * 0.35
+                    rad = rr_ * f * (1.0 if q % 2 == 0 else 0.8) * (0.93 + 0.07 * _hash2(q, t, o.var))
                     pt = QPointF(sx + _rxm.cos(a) * rad, sy + _rxm.sin(a) * rad)
                     if q == 0:
                         path.moveTo(pt)
                     else:
                         path.lineTo(pt)
                 path.closeSubpath()
-                p.setPen(Qt.PenStyle.NoPen)
-                c = QColor("#2D4F30").lighter(100 + t * 14)
-                if snow and t == 2:
-                    c = QColor("#E8F0F4")
-                p.setBrush(c)
+                g = QRadialGradient(QPointF(sx - rr_ * f * 0.3, sy - rr_ * f * 0.3), rr_ * f * 1.3)
+                c = base.lighter(100 + t * 16)
+                g.setColorAt(0, c.lighter(125))
+                g.setColorAt(1, c.darker(150))
+                p.setBrush(g)
                 p.drawPath(path)
+                if snow and t >= 1:
+                    p.setBrush(QColor(236, 242, 247, 210 if t >= 2 else 120))
+                    p.drawPath(path.translated(-rr_ * 0.04, -rr_ * 0.05).intersected(path))
+            p.setBrush(QColor("#3A2B1E") if not snow else QColor("#EEF3F7"))
+            p.drawEllipse(QPointF(sx, sy), rr_ * 0.07, rr_ * 0.07)
         elif k == "bush":
             rr_ = o.r * ppm
             p.setPen(Qt.PenStyle.NoPen)
-            for t in range(4):
-                a = t * 1.7 + o.var
-                p.setBrush(QColor("#4E8A3E").darker(100 + t * 7) if o.b < 3 else QColor("#6A8A78"))
-                p.drawEllipse(QPointF(sx + _rxm.cos(a) * rr_ * 0.4, sy + _rxm.sin(a) * rr_ * 0.4), rr_ * 0.75, rr_ * 0.75)
+            p.setBrush(QColor(0, 0, 0, 50))
+            p.drawEllipse(QPointF(sx + rr_ * 0.18, sy + rr_ * 0.22), rr_ * 1.05, rr_ * 1.0)
+            base = QColor("#44622F") if o.b < 2 else QColor("#3A5232") if o.b == 2 else QColor("#5D7568")
+            rnd = _rxr.Random(o.var * 17 + int(o.r * 40))
+            for t in range(6):
+                a = t * 1.9 + o.var
+                d = rr_ * rnd.uniform(0.25, 0.5)
+                _clump(p, sx + _rxm.cos(a) * d, sy + _rxm.sin(a) * d, rr_ * rnd.uniform(0.45, 0.62), base.darker(100 + t * 5), 0.6)
+            if o.b <= 1 and o.var == 2:
+                p.setBrush(QColor("#9C2F2F"))
+                for _ in range(5):
+                    a, d = rnd.uniform(0, 6.28), rr_ * rnd.uniform(0.2, 0.7)
+                    p.drawEllipse(QPointF(sx + _rxm.cos(a) * d, sy + _rxm.sin(a) * d), rr_ * 0.06, rr_ * 0.06)
+            if snow:
+                p.setBrush(QColor(240, 246, 250, 160))
+                p.drawEllipse(QPointF(sx - rr_ * 0.2, sy - rr_ * 0.25), rr_ * 0.5, rr_ * 0.35)
     p.setOpacity(1.0)
 
 
@@ -91445,92 +92444,147 @@ def rx_draw_container(p, c, sx, sy, ppm, al=1.0) -> None:
             p.drawEllipse(QPointF(sx + s * 0.4, sy - s * 0.4), s * 0.15, s * 0.15)
         p.setOpacity(1.0)
         return
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(0, 0, 0, 70))
+    p.drawEllipse(QPointF(sx + s * 0.12, sy + s * 0.15), s * 0.6, s * 0.5)
     if k in ("ammo_box", "med_box", "case"):
-        col = {"ammo_box": "#6E7A3A", "med_box": "#D8DCE2", "case": "#2C3038"}[k]
-        p.setPen(QPen(QColor(0, 0, 0, 140), max(1.0, ppm * 0.06)))
+        col = {"ammo_box": "#56602F", "med_box": "#C9CDD3", "case": "#262A31"}[k]
+        p.setPen(QPen(QColor(0, 0, 0, 150), max(1.0, ppm * 0.06)))
         p.setBrush(QColor(col))
         r = QRectF(sx - s / 2, sy - s * 0.36, s, s * 0.72)
-        p.drawRoundedRect(r, s * 0.1, s * 0.1)
+        p.drawRoundedRect(r, s * 0.08, s * 0.08)
         if k == "med_box":
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#E25555"))
+            p.setBrush(QColor("#C24040"))
             p.drawRect(QRectF(sx - s * 0.07, sy - s * 0.24, s * 0.14, s * 0.48))
             p.drawRect(QRectF(sx - s * 0.24, sy - s * 0.07, s * 0.48, s * 0.14))
         elif k == "ammo_box":
-            p.setPen(QPen(QColor("#D9B65A"), max(1.0, ppm * 0.06)))
+            p.setPen(QPen(QColor("#C9A64E"), max(1.0, ppm * 0.05)))
             p.drawLine(QPointF(r.left() + s * 0.15, sy), QPointF(r.right() - s * 0.15, sy))
         else:
-            p.setPen(QPen(QColor("#FFC94A"), max(1.0, ppm * 0.07)))
+            p.setPen(QPen(QColor("#D9B04A"), max(1.0, ppm * 0.06)))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(r.adjusted(s * 0.08, s * 0.08, -s * 0.08, -s * 0.08), s * 0.06, s * 0.06)
+            p.drawRoundedRect(r.adjusted(s * 0.08, s * 0.08, -s * 0.08, -s * 0.08), s * 0.05, s * 0.05)
         p.setOpacity(1.0)
         return
     if k == "crate":
-        p.setPen(QPen(QColor("#4B3A1F"), max(1.0, ppm * 0.08)))
-        p.setBrush(QColor("#9A7444"))
         r = QRectF(sx - s / 2, sy - s / 2, s, s)
+        g = QLinearGradient(r.topLeft(), r.bottomRight())
+        g.setColorAt(0, QColor("#9A7848"))
+        g.setColorAt(1, QColor("#6A4E2C"))
+        p.setPen(QPen(QColor("#3A2C18"), max(1.0, ppm * 0.07)))
+        p.setBrush(g)
         p.drawRect(r)
         p.drawLine(r.topLeft(), r.bottomRight())
+        p.drawLine(QPointF(r.left(), r.top() + s * 0.5), QPointF(r.right(), r.top() + s * 0.5))
     elif k == "cabinet":
-        p.setPen(QPen(QColor("#22303C"), max(1.0, ppm * 0.08)))
-        p.setBrush(QColor("#4E6A80"))
+        p.setPen(QPen(QColor("#1C2630"), max(1.0, ppm * 0.07)))
+        p.setBrush(QColor("#475D6E"))
         p.drawRect(QRectF(sx - s / 2, sy - s * 0.35, s, s * 0.7))
         p.drawLine(QPointF(sx, sy - s * 0.35), QPointF(sx, sy + s * 0.35))
     elif k == "bag":
-        p.setPen(QPen(QColor("#2E3520"), max(1.0, ppm * 0.07)))
-        p.setBrush(QColor("#667040"))
+        p.setPen(QPen(QColor("#262C1A"), max(1.0, ppm * 0.07)))
+        p.setBrush(QColor("#59623A"))
         p.drawEllipse(QPointF(sx, sy), s * 0.55, s * 0.42)
     elif k == "vault":
-        p.setPen(QPen(QColor("#FFC94A"), max(1.5, ppm * 0.12)))
-        p.setBrush(QColor("#5B6068"))
+        p.setPen(QPen(QColor("#B89140"), max(1.5, ppm * 0.1)))
+        p.setBrush(QColor("#4C5158"))
         p.drawRect(QRectF(sx - s / 2, sy - s / 2, s, s))
         p.drawEllipse(QPointF(sx, sy), s * 0.22, s * 0.22)
     elif k == "body":
-        p.setPen(QPen(QColor("#1A1A1A"), max(1.0, ppm * 0.08)))
-        p.setBrush(QColor("#3B3F4A"))
-        p.drawEllipse(QPointF(sx, sy), s * 0.6, s * 0.45)
-        p.setPen(QPen(QColor("#FF5A5F"), max(1.0, ppm * 0.08)))
-        p.drawLine(QPointF(sx - s * 0.2, sy - s * 0.2), QPointF(sx + s * 0.2, sy + s * 0.2))
-        p.drawLine(QPointF(sx + s * 0.2, sy - s * 0.2), QPointF(sx - s * 0.2, sy + s * 0.2))
+        # someone lying face down: dark clothes, a stain on the ground
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(90, 20, 20, 110 if not c.get("old") else 50))
+        p.drawEllipse(QPointF(sx + s * 0.1, sy + s * 0.05), s * 0.85, s * 0.6)
+        p.setPen(QPen(QColor("#141414"), max(1.0, ppm * 0.06)))
+        p.setBrush(QColor("#3A3E46") if not c.get("old") else QColor("#4E4A40"))
+        p.drawEllipse(QPointF(sx, sy), s * 0.62, s * 0.42)
+        p.setBrush(QColor("#5A4A3E") if not c.get("old") else QColor("#6E6455"))
+        p.drawEllipse(QPointF(sx + s * 0.55, sy - s * 0.1), s * 0.26, s * 0.26)
     else:
         p.setPen(QPen(QColor("#2A2A2A"), 1))
-        p.setBrush(QColor("#B48A50"))
+        p.setBrush(QColor("#9A784A"))
         p.drawEllipse(QPointF(sx, sy), s * 0.5, s * 0.5)
-    if not c["open"]:
+    if not c["open"] and k != "body":
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 220, 120, 55))
+        p.setBrush(QColor(255, 220, 120, 40))
         p.drawEllipse(QPointF(sx, sy), s * 0.9, s * 0.9)
     p.setOpacity(1.0)
 
 
 def rx_draw_actor(p, a: RxActor, sx, sy, ppm, al, col: QColor) -> None:
+    """Someone seen from above: shoulders, a pack, a head, arms out to the gun."""
     if al <= 0.01:
         return
     p.setOpacity(al)
-    r = a.R * ppm * 1.2
+    r = a.R * ppm * 1.15
+    f = a.face
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(0, 0, 0, 60))
-    p.drawEllipse(QPointF(sx + r * 0.2, sy + r * 0.25), r * 1.05, r * 1.05)
+    p.setBrush(QColor(0, 0, 0, 70))
+    p.drawEllipse(QPointF(sx + r * 0.25, sy + r * 0.32), r * 1.15, r * 1.0)
     body = QColor(col)
+    if a.body is not None:
+        body = mix(body, QColor({"vest_f": "#5A5E48", "sweater": "#7A5444", "vest_k": "#3E4450", "fleece": "#4F6A7A",
+                                 "hunter": "#6A5A3A", "carrier": "#3A4034", "parka": "#5A6E86", "alpine": "#8A4A3A",
+                                 "jugger": "#2E3238", "expedition": "#C25A2A", "arctic": "#D8DEE4", "exo": "#3A3E44"}
+                                .get(a.body[0], "#555")), 0.45)
     if a.cloak is not None:
-        body = mix(body, QColor({"crop_suit": "#C9B04A", "ghillie": "#4E7A3E", "snow_cloak": "#E8EEF3"}.get(a.cloak[0], "#888")), 0.6)
+        body = mix(body, QColor({"crop_suit": "#B39A4A", "ghillie": "#4A6A36", "snow_cloak": "#E8EEF3"}.get(a.cloak[0], "#888")), 0.65)
     if a.hit_flash > 0:
-        body = mix(body, QColor("#FFFFFF"), a.hit_flash * 3)
-    p.setPen(QPen(QColor(0, 0, 0, 140), max(1.0, ppm * 0.07)))
-    p.setBrush(body)
-    p.drawEllipse(QPointF(sx, sy), r, r)
+        body = mix(body, QColor("#FFFFFF"), min(1.0, a.hit_flash * 3))
+    p.save()
+    p.translate(sx, sy)
+    p.rotate(_rxm.degrees(f))
+    # pack (behind), shoulders, arms
+    p.setBrush(body.darker(150))
+    p.drawRoundedRect(QRectF(-r * 1.15, -r * 0.6, r * 0.7, r * 1.2), r * 0.2, r * 0.2)
     g = a.gun()
+    th = a.hot[a.sel]
+    held = th is not None and rx_item(th[0])["kind"] in ("light", "throw")
+    p.setBrush(body.darker(118))
+    if g is not None or held:
+        p.drawEllipse(QPointF(r * 0.55, r * 0.62), r * 0.24, r * 0.24)
+        p.drawEllipse(QPointF(r * 0.85, -r * 0.05), r * 0.22, r * 0.22)
+    p.setPen(QPen(QColor(0, 0, 0, 150), max(1.0, ppm * 0.05)))
+    gr = QLinearGradient(QPointF(0, -r), QPointF(0, r))
+    gr.setColorAt(0, body.lighter(118))
+    gr.setColorAt(1, body.darker(125))
+    p.setBrush(gr)
+    p.drawEllipse(QPointF(0, 0), r * 0.62, r * 1.0)
     if g is not None:
-        L = r * (1.7 if rx_item(g[0])["range"] > 40 else 1.35)
-        p.setPen(QPen(QColor("#15171C"), max(2.0, ppm * 0.17), cap=Qt.PenCapStyle.RoundCap))
-        p.drawLine(QPointF(sx + _rxm.cos(a.face) * r * 0.4, sy + _rxm.sin(a.face) * r * 0.4),
-                   QPointF(sx + _rxm.cos(a.face) * (r + L), sy + _rxm.sin(a.face) * (r + L)))
-    if a.head is not None:
+        L = r * (2.3 if rx_item(g[0])["range"] > 40 else 1.8)
+        p.setPen(QPen(QColor("#121418"), max(2.0, ppm * 0.16), cap=Qt.PenCapStyle.FlatCap))
+        p.drawLine(QPointF(r * 0.3, r * 0.12), QPointF(r * 0.3 + L, r * 0.12))
+        mods = rx_mods(g)
+        if "m_supp" in mods:
+            p.setPen(QPen(QColor("#2A2D33"), max(3.0, ppm * 0.24), cap=Qt.PenCapStyle.FlatCap))
+            p.drawLine(QPointF(r * 0.3 + L, r * 0.12), QPointF(r * 0.3 + L + r * 0.6, r * 0.12))
+        if "m_light" in mods or "m_laser" in mods:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FFE9A8") if a.light_on and "m_light" in mods else QColor("#2A2D33"))
+            p.drawRect(QRectF(r * 0.3 + L * 0.55, r * 0.22, r * 0.35, r * 0.18))
+    elif held:
         p.setPen(Qt.PenStyle.NoPen)
-        hc = {"beanie": "#C04848", "helmet": "#4E5A3E", "furhat": "#8A6A48", "goggles": "#2E3540",
-              "insul_helm": "#5E6A7A", "summit_hood": "#E0E6EC"}.get(a.head[0], "#666")
-        p.setBrush(QColor(hc))
-        p.drawEllipse(QPointF(sx - _rxm.cos(a.face) * r * 0.1, sy - _rxm.sin(a.face) * r * 0.1), r * 0.55, r * 0.55)
+        it = rx_item(th[0])
+        if it["kind"] == "light":
+            p.setBrush(QColor("#2A2D33"))
+            p.drawRoundedRect(QRectF(r * 0.7, -r * 0.12, r * 0.7, r * 0.26), r * 0.08, r * 0.08)
+            if a.light_on:
+                p.setBrush(QColor("#FFF2C4"))
+                p.drawEllipse(QPointF(r * 1.4, 0), r * 0.12, r * 0.14)
+        else:
+            p.setBrush(QColor("#3E4A2E"))
+            p.drawEllipse(QPointF(r * 0.95, 0), r * 0.2, r * 0.2)
+    # head
+    p.setPen(QPen(QColor(0, 0, 0, 140), max(1.0, ppm * 0.04)))
+    hc = QColor({"beanie": "#8E3A3A", "helmet": "#4A5236", "furhat": "#7A5E40", "goggles": "#2A3038",
+                 "insul_helm": "#525C68", "summit_hood": "#D8DEE4"}.get(a.head[0], "#666")) if a.head is not None else QColor("#C9A27E")
+    hg = QRadialGradient(QPointF(-r * 0.1, -r * 0.12), r * 0.6)
+    hg.setColorAt(0, hc.lighter(130))
+    hg.setColorAt(1, hc.darker(130))
+    p.setBrush(hg)
+    p.drawEllipse(QPointF(r * 0.05, 0), r * 0.42, r * 0.42)
+    p.restore()
     p.setOpacity(1.0)
 
 
@@ -91539,11 +92593,513 @@ def rx_draw_chute(p, sx, sy, ppm, f, col) -> None:
     s = ppm * (1.6 + 2.6 * f)
     p.setPen(QPen(QColor(0, 0, 0, 90), 1))
     for k in range(6):
-        p.setBrush(QColor(col) if k % 2 == 0 else QColor("#F2F2F2"))
+        p.setBrush(QColor(col) if k % 2 == 0 else QColor("#EDEDED"))
         p.drawPie(QRectF(sx - s, sy - s, 2 * s, 2 * s), int(k * 60 * 16), 60 * 16)
 
 
+# ---------------------------------------------------------------------------------------------------- sound (3D)
+# 11.13: R-Extraction gets its own little mixer: many sounds at once, each placed left or right and quieter with
+# distance, far ones muffled and late (sound travels at 343 m/s). Everything is made in code, once, on a thread.
+# Output: the Windows wave device (winmm), fed from a timer. Elsewhere it mixes silently (the tests use that).
+try:
+    import audioop as _rxa  # noqa: E402   (fast C mixing; gone in Python 3.13, then we mix in Python)
+except Exception:  # noqa: BLE001
+    _rxa = None
+import array as _rxarr  # noqa: E402
+
+RXA_RATE = 22050
+
+
+class _RxWaveOut:
+    """A few buffers queued on the default wave device; the mixer refills whichever the device is done with."""
+    WHDR_INQUEUE = 0x10
+
+    def __init__(self, frames: int, nbuf: int) -> None:
+        import ctypes
+        from ctypes import wintypes as Wt
+        self.ok = False
+        self.ct = ctypes
+
+        class WAVEFORMATEX(ctypes.Structure):
+            _fields_ = [("wFormatTag", Wt.WORD), ("nChannels", Wt.WORD), ("nSamplesPerSec", Wt.DWORD),
+                        ("nAvgBytesPerSec", Wt.DWORD), ("nBlockAlign", Wt.WORD), ("wBitsPerSample", Wt.WORD),
+                        ("cbSize", Wt.WORD)]
+
+        class WAVEHDR(ctypes.Structure):
+            _fields_ = [("lpData", ctypes.c_void_p), ("dwBufferLength", Wt.DWORD), ("dwBytesRecorded", Wt.DWORD),
+                        ("dwUser", ctypes.c_size_t), ("dwFlags", Wt.DWORD), ("dwLoops", Wt.DWORD),
+                        ("lpNext", ctypes.c_void_p), ("reserved", ctypes.c_size_t)]
+        self.HDR = WAVEHDR
+        wm = self.wm = ctypes.WinDLL("winmm")
+        wm.waveOutOpen.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint, ctypes.POINTER(WAVEFORMATEX),
+                                   ctypes.c_size_t, ctypes.c_size_t, Wt.DWORD]
+        wm.waveOutOpen.restype = ctypes.c_uint
+        for fn in ("waveOutPrepareHeader", "waveOutUnprepareHeader", "waveOutWrite"):
+            getattr(wm, fn).argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
+            getattr(wm, fn).restype = ctypes.c_uint
+        for fn in ("waveOutReset", "waveOutClose"):
+            getattr(wm, fn).argtypes = [ctypes.c_void_p]
+            getattr(wm, fn).restype = ctypes.c_uint
+        fmt = WAVEFORMATEX(1, 2, RXA_RATE, RXA_RATE * 4, 4, 16, 0)
+        self.fmt = fmt
+        h = ctypes.c_void_p()
+        if wm.waveOutOpen(ctypes.byref(h), 0xFFFFFFFF, ctypes.byref(fmt), 0, 0, 0) != 0 or not h.value:
+            return
+        self.h = h
+        self.nbytes = frames * 4
+        self.bufs, self.hdrs = [], []
+        for _ in range(nbuf):
+            b = ctypes.create_string_buffer(self.nbytes)
+            hd = WAVEHDR()
+            hd.lpData = ctypes.cast(b, ctypes.c_void_p).value
+            hd.dwBufferLength = self.nbytes
+            if wm.waveOutPrepareHeader(h, ctypes.byref(hd), ctypes.sizeof(hd)) != 0:
+                self.close()
+                return
+            self.bufs.append(b)
+            self.hdrs.append(hd)
+        self.ok = True
+
+    def free(self) -> list:
+        return [i for i, hd in enumerate(self.hdrs) if not (hd.dwFlags & self.WHDR_INQUEUE)]
+
+    def write(self, i: int, data: bytes) -> None:
+        ct = self.ct
+        ct.memmove(self.bufs[i], data, min(len(data), self.nbytes))
+        hd = self.hdrs[i]
+        hd.dwFlags &= ~0x1
+        self.wm.waveOutWrite(self.h, ct.byref(hd), ct.sizeof(hd))
+
+    def close(self) -> None:
+        ct = self.ct
+        try:
+            if getattr(self, "h", None) is not None:
+                self.wm.waveOutReset(self.h)
+                for hd in getattr(self, "hdrs", []):
+                    self.wm.waveOutUnprepareHeader(self.h, ct.byref(hd), ct.sizeof(hd))
+                self.wm.waveOutClose(self.h)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("wave out close: %s", exc)
+        self.h = None
+        self.ok = False
+
+
+def _rxs_lp(src: list, fc: float) -> list:
+    a = 1.0 - _rxm.exp(-2 * _rxm.pi * fc / RXA_RATE)
+    y = 0.0
+    out = []
+    for x in src:
+        y += a * (x - y)
+        out.append(y)
+    return out
+
+
+def _rxs_hp(src: list, fc: float) -> list:
+    lo = _rxs_lp(src, fc)
+    return [x - l_ for x, l_ in zip(src, lo)]
+
+
+def _rxs_bp(src: list, f: float, q: float) -> list:
+    r = _rxm.exp(-_rxm.pi * f / (q * RXA_RATE))
+    c1, c2 = 2 * r * _rxm.cos(2 * _rxm.pi * f / RXA_RATE), -r * r
+    y1 = y2 = 0.0
+    out = []
+    for x in src:
+        y = (1 - r) * x + c1 * y1 + c2 * y2
+        out.append(y)
+        y1, y2 = y, y1
+    return out
+
+
+def _rxs_norm(buf: list, peak: float) -> list:
+    m = max(1e-6, max(abs(x) for x in buf))
+    k = peak / m
+    return [x * k for x in buf]
+
+
+def _rxs_echo(buf: list, taps) -> list:
+    n = len(buf) + int(max(d for d, _g in taps) * RXA_RATE) + 1
+    out = buf + [0.0] * (n - len(buf))
+    for d, g in taps:
+        o = int(d * RXA_RATE)
+        for i, x in enumerate(buf):
+            out[i + o] += x * g
+    return out
+
+
+def rx_synth(name: str) -> list:
+    """The samples (floats, mono) of one R-Extraction sound."""
+    R = RXA_RATE
+    rnd = _rxr.Random(hash(name) & 0xFFFFFF)
+
+    def noise(sec):
+        return [rnd.uniform(-1, 1) for _ in range(int(sec * R))]
+
+    def env(buf, att, dec, hold=0.0):
+        out = []
+        for i, x in enumerate(buf):
+            t = i / R
+            e = min(1.0, t / att) if att > 0 else 1.0
+            if t > hold:
+                e *= _rxm.exp(-(t - hold) / dec)
+            out.append(x * e)
+        return out
+
+    def tone(f0, f1, sec, dec):
+        out, ph = [], 0.0
+        n = int(sec * R)
+        for i in range(n):
+            t = i / n
+            ph += 2 * _rxm.pi * (f0 + (f1 - f0) * t) / R
+            out.append(_rxm.sin(ph) * _rxm.exp(-i / R / dec))
+        return out
+
+    def add(*bufs):
+        n = max(len(b) for b in bufs)
+        out = [0.0] * n
+        for b in bufs:
+            for i, x in enumerate(b):
+                out[i] += x
+        return out
+
+    def gun(crack, body_f, body_dec, thump_f, thump_g, tail, peak=0.95):
+        c = env(_rxs_hp(noise(0.03), 1800), 0.0003, 0.004)
+        b = env(_rxs_lp(noise(body_dec * 5), body_f), 0.0008, body_dec)
+        th = [x * thump_g for x in tone(thump_f * 1.6, thump_f, 0.25, 0.06)]
+        tl = env(_rxs_lp(noise(tail * 4), 1300), 0.01, tail)
+        tl = [x * 0.3 for x in tl]
+        return _rxs_norm(add([x * crack for x in c], b, th, tl), peak)
+
+    far = name.startswith("far_")
+    base = name[4:] if far else name
+    if base.startswith("shot_"):
+        k = base[5:]
+        spec = {"p9": (1.4, 2600, 0.035, 110, 0.5, 0.18), "scout": (1.1, 2900, 0.03, 120, 0.35, 0.16),
+                "breacher": (1.0, 1500, 0.09, 70, 1.1, 0.35), "ranger": (1.6, 2200, 0.05, 95, 0.7, 0.28),
+                "longbow": (2.0, 1900, 0.08, 75, 1.0, 0.5), "warden": (1.5, 2000, 0.06, 85, 0.85, 0.3)}.get(k, (1.4, 2400, 0.04, 100, 0.6, 0.2))
+        buf = gun(*spec)
+    elif base == "supp":
+        buf = _rxs_norm(add(env(_rxs_lp(noise(0.25), 900), 0.001, 0.03), [x * 0.6 for x in tone(240, 120, 0.08, 0.02)],
+                            [x * 0.25 for x in env(_rxs_bp(noise(0.05), 3200, 4), 0.0005, 0.008)]), 0.6)
+    elif base == "boom":
+        crack = env(_rxs_hp(noise(0.05), 900), 0.0005, 0.01)
+        rumble = env(_rxs_lp(_rxs_lp(noise(2.0), 220), 160), 0.004, 0.45)
+        low = [x * 1.4 for x in tone(70, 32, 1.0, 0.35)]
+        debris = env(_rxs_bp(noise(1.2), 2500, 2), 0.15, 0.3, 0.1)
+        buf = _rxs_norm(add([x * 1.3 for x in crack], [x * 3 for x in rumble], low, [x * 0.25 for x in debris]), 1.0)
+    elif base.startswith("step_"):
+        surf = base[5:].rstrip("0123456789")
+        if surf == "grass":
+            buf = env(_rxs_bp(noise(0.14), 3000, 1.2), 0.012, 0.03)
+            buf = add(buf, [x * 0.4 for x in env(_rxs_lp(noise(0.08), 300), 0.002, 0.02)])
+        elif surf == "dirt":
+            buf = add(env(_rxs_lp(noise(0.1), 700), 0.002, 0.025), [x * 0.6 for x in tone(140, 90, 0.08, 0.02)])
+        elif surf == "mud":
+            sq = env(_rxs_bp(noise(0.22), 520, 3), 0.02, 0.06)
+            buf = add(sq, [x * 0.5 for x in tone(300, 140, 0.18, 0.05)], [x * 0.5 for x in env(_rxs_lp(noise(0.08), 250), 0.002, 0.02)])
+        elif surf == "water":
+            buf = add(env(_rxs_bp(noise(0.3), 1800, 0.9), 0.008, 0.08), [x * 0.3 for x in tone(900, 1500, 0.06, 0.02)],
+                      [x * 0.3 for x in tone(700, 1200, 0.2, 0.03)])
+        elif surf == "snow":
+            buf = [0.0] * int(0.18 * R)
+            for g in range(9):
+                o = int(rnd.uniform(0, 0.12) * R)
+                gr = env(_rxs_bp(noise(0.03), rnd.uniform(2500, 5500), 2.5), 0.0005, 0.006)
+                for i, x in enumerate(gr):
+                    if o + i < len(buf):
+                        buf[o + i] += x
+            buf = add(buf, [x * 0.5 for x in env(_rxs_lp(noise(0.1), 400), 0.004, 0.03)])
+        elif surf == "ice":
+            buf = add(env(_rxs_hp(noise(0.02), 3000), 0.0003, 0.003), env(_rxs_bp(noise(0.12), 5200, 6), 0.002, 0.03))
+        elif surf == "rock":
+            buf = add(env(_rxs_bp(noise(0.06), 1800, 3), 0.0004, 0.012), [x * 0.7 for x in tone(180, 120, 0.06, 0.015)])
+        else:                                        # wood floor: a hollow knock
+            buf = add(env(_rxs_bp(noise(0.12), 320, 6), 0.001, 0.035), [x * 0.5 for x in env(_rxs_bp(noise(0.06), 950, 5), 0.001, 0.015)])
+        buf = _rxs_norm(buf, 0.55)
+    elif base in ("reload", "reload_end", "dry"):
+        buf = [0.0] * int(0.5 * R)
+        clicks = {"reload": [(0.0, 2300), (0.16, 1500), (0.34, 1900)], "reload_end": [(0.0, 1700), (0.1, 2600)],
+                  "dry": [(0.0, 3200)]}[base]
+        for t0, f in clicks:
+            c = env(_rxs_bp(noise(0.04), f, 7), 0.0003, 0.006)
+            o = int(t0 * R)
+            for i, x in enumerate(c):
+                if o + i < len(buf):
+                    buf[o + i] += x
+        buf = _rxs_norm(buf[: int((max(t for t, _f in clicks) + 0.06) * R)], 0.45)
+    elif base == "crack":
+        buf = _rxs_norm(add(env(_rxs_hp(noise(0.012), 4000), 0.0002, 0.002),
+                            [x * 0.35 for x in env(_rxs_bp(noise(0.15), 2400, 1.5), 0.03, 0.03)]), 0.75)
+    elif base in ("hit", "hit_me"):
+        buf = add(env(_rxs_lp(noise(0.12), 500 if base == "hit" else 350), 0.001, 0.025), tone(110, 60, 0.1, 0.03))
+        if base == "hit_me":
+            buf = add(buf, [x * 0.4 for x in env(_rxs_bp(noise(0.05), 1800, 3), 0.001, 0.01)])
+        buf = _rxs_norm(buf, 0.6)
+    elif base == "fall":
+        buf = _rxs_norm(add(env(_rxs_lp(noise(0.3), 300), 0.004, 0.06), tone(80, 45, 0.25, 0.07)), 0.55)
+    elif base == "pin":
+        buf = _rxs_norm(add(tone(2600, 2580, 0.4, 0.12), [x * 0.5 for x in tone(3900, 3880, 0.3, 0.06)],
+                            env(_rxs_hp(noise(0.01), 3000), 0.0002, 0.002)), 0.35)
+    elif base in ("open", "pickup", "heal"):
+        f, sec = {"open": (1400, 0.35), "pickup": (2400, 0.12), "heal": (1900, 0.5)}[base]
+        buf = env(_rxs_bp(noise(sec), f, 1.4), 0.02, sec / 3)
+        if base == "open":
+            buf = add(buf, [x * 0.3 for x in tone(180, 260, 0.3, 0.1)])
+        buf = _rxs_norm(buf, 0.4)
+    elif base == "heart":
+        b1 = tone(62, 45, 0.12, 0.04)
+        b2 = [0.0] * int(0.22 * R) + [x * 0.7 for x in tone(58, 42, 0.12, 0.04)]
+        buf = _rxs_norm(add(b1, b2), 0.7)
+    elif base == "beep":
+        buf = _rxs_norm(tone(1320, 1320, 0.12, 0.05), 0.3)
+    elif base in ("wind", "rain", "fire", "storm", "hum"):
+        sec = 4.0
+        n = int(sec * R)
+        if base in ("wind", "storm"):
+            src = _rxs_lp(noise(sec), 520 if base == "wind" else 900)
+            buf = [x * (0.55 + 0.45 * _rxm.sin(2 * _rxm.pi * i / n * (2 if base == "wind" else 3) + 1.3)) for i, x in enumerate(src)]
+            if base == "storm":
+                hs = _rxs_hp(noise(sec), 2500)
+                buf = [a_ + 0.18 * b_ for a_, b_ in zip(buf, hs)]
+        elif base == "rain":
+            buf = [x * 0.5 for x in _rxs_hp(noise(sec), 1500)]
+            for _ in range(140):
+                o = rnd.randint(0, n - 300)
+                d = env(_rxs_bp(noise(0.012), rnd.uniform(2000, 6000), 4), 0.0003, 0.003)
+                for i, x in enumerate(d):
+                    buf[o + i] += x * 0.8
+        elif base == "fire":
+            buf = [x * 0.35 for x in _rxs_lp(noise(sec), 600)]
+            for _ in range(70):
+                o = rnd.randint(0, n - 400)
+                d = env(_rxs_hp(noise(0.015), 1500), 0.0002, 0.003)
+                g = rnd.uniform(0.6, 1.6)
+                for i, x in enumerate(d):
+                    buf[o + i] += x * g
+        else:
+            buf = [0.5 * _rxm.sin(2 * _rxm.pi * 60 * i / R) + 0.25 * _rxm.sin(2 * _rxm.pi * 120 * i / R) for i in range(n)]
+        # loop seamlessly: cross-fade the end into the start
+        m = int(0.25 * R)
+        for i in range(m):
+            f = i / m
+            buf[i] = buf[i] * f + buf[n - m + i] * (1 - f)
+        buf = _rxs_norm(buf[: n - m], 0.5)
+    else:
+        buf = [0.0] * 10
+    if far:
+        # far away: the highs are gone, the echo off the mountain stays
+        buf = _rxs_lp(_rxs_lp(buf, 650), 900)
+        buf = _rxs_echo(buf, [(0.14, 0.45), (0.33, 0.3), (0.61, 0.18)])
+        buf = _rxs_norm(buf, 0.8)
+    return buf
+
+
+class RxAudio(QObject):
+    """The mixer. play() places a sound in the world; set_loop() keeps a bed of wind, rain or fire going."""
+    FRAMES = 384
+    NBUF = 5
+    # name: (reference distance m, farthest m it is heard, distance where it turns into the far version)
+    REACH = {"shot": (14.0, 650.0, 75.0), "supp": (6.0, 60.0, 999.0), "boom": (22.0, 900.0, 90.0),
+             "step": (3.0, 38.0, 999.0), "crack": (2.0, 10.0, 999.0)}
+    SOUNDS = (["shot_" + k for k in ("p9", "scout", "breacher", "ranger", "longbow", "warden")] +
+              ["far_shot_" + k for k in ("p9", "scout", "breacher", "ranger", "longbow", "warden")] +
+              ["supp", "boom", "far_boom", "reload", "reload_end", "dry", "crack", "hit", "hit_me", "fall", "pin",
+               "open", "pickup", "heal", "heart", "beep", "wind", "rain", "fire", "storm", "hum"] +
+              ["step_%s%d" % (s, v) for s in ("grass", "dirt", "mud", "water", "snow", "ice", "rock", "wood") for v in (0, 1)])
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        import threading
+        self.snd: dict = {}
+        self.voices: list = []
+        self.loops: dict = {}                       # name: [pos, gain_l, gain_r]
+        self.lx = self.ly = 0.0
+        self.master = 0.85
+        self.out = None
+        self.closed = False
+        self.sink = None                            # tests: a list that collects mixed blocks
+        if win.IS_WIN:
+            try:
+                self.out = _RxWaveOut(self.FRAMES, self.NBUF)
+                if not self.out.ok:
+                    self.out = None
+            except Exception as exc:  # noqa: BLE001
+                log.info("rx audio off: %s", exc)
+                self.out = None
+        self.th = threading.Thread(target=self._make, name="rx-audio", daemon=True)
+        self.th.start()
+        RX_WORKERS.add(self)
+        self.tm = QTimer(self)
+        self.tm.setTimerType(Qt.TimerType.PreciseTimer)
+        self.tm.setInterval(8)
+        self.tm.timeout.connect(self.pump)
+        self.tm.start()
+
+    def _make(self) -> None:
+        for nm in self.SOUNDS:
+            if self.closed:
+                return
+            try:
+                buf = rx_synth(nm)
+                a = _rxarr.array("h", (int(max(-1.0, min(1.0, x)) * 32000) for x in buf))
+                self.snd[nm] = a.tobytes()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("rx sound %s: %s", nm, exc)
+
+    def close(self) -> None:
+        if self.closed and self.out is None:
+            return
+        self.closed = True
+        try:
+            self.tm.stop()
+        except RuntimeError:                         # the Qt side is already gone (app exit)
+            pass
+        if self.out is not None:
+            self.out.close()
+            self.out = None
+        if self.th.is_alive() and threading_current() is not self.th:
+            self.th.join(2.0)
+
+    def listener(self, x: float, y: float) -> None:
+        self.lx, self.ly = x, y
+
+    def _place(self, x, y, ref, vol):
+        dx, dy = x - self.lx, y - self.ly
+        d = _rxm.hypot(dx, dy)
+        g = vol / (1.0 + (d / ref) ** 1.5)
+        pan = max(-1.0, min(1.0, dx / 16.0)) * min(1.0, d / 3.0)
+        a = (pan + 1) * _rxm.pi / 4
+        return d, g * _rxm.cos(a) * 1.41, g * _rxm.sin(a) * 1.41
+
+    def play(self, name: str, x: float, y: float, vol: float = 1.0, delay: float = 0.0) -> None:
+        if self.closed or not sfx.enabled:
+            return
+        kind = "shot" if name.startswith("shot_") else "step" if name.startswith("step_") else name
+        ref, far_d, far_at = self.REACH.get(kind, (4.0, 40.0, 999.0))
+        d, gl, gr = self._place(x, y, ref, vol)
+        if d > far_d:
+            return
+        key = name
+        if kind == "step":
+            key = name + str(int(x * 7 + y * 3) % 2)
+        elif d > far_at and "far_" + name in self.snd:
+            key = "far_" + name
+            k = min(1.0, (d - far_at) / 60.0)
+            gl, gr = gl * (1.0 + 1.5 * k), gr * (1.0 + 1.5 * k)    # the far take is quieter already
+        data = self.snd.get(key)
+        if data is None:
+            return
+        if max(gl, gr) < 0.008:
+            return
+        lag = delay + (d / 343.0 if d > 30 else 0.0)
+        self.voices.append([data, 0, min(1.5, gl), min(1.5, gr), int(lag * RXA_RATE)])
+        if len(self.voices) > 26:
+            self.voices.sort(key=lambda v: -(v[2] + v[3]))
+            del self.voices[26:]
+
+    def set_loop(self, name: str, gain: float, pan: float = 0.0) -> None:
+        if gain <= 0.003 or not sfx.enabled:
+            self.loops.pop(name, None)
+            return
+        a = (pan + 1) * _rxm.pi / 4
+        lp = self.loops.setdefault(name, [0, 0.0, 0.0])
+        lp[1] += (gain * _rxm.cos(a) * 1.41 - lp[1]) * 0.2
+        lp[2] += (gain * _rxm.sin(a) * 1.41 - lp[2]) * 0.2
+
+    def stop_loops(self) -> None:
+        self.loops.clear()
+
+    def _mix(self, n: int) -> bytes:
+        nb = n * 4
+        if _rxa is not None:
+            acc = bytes(nb)
+            keep = []
+            for v in self.voices:
+                data, pos, gl, gr, lag = v
+                if lag >= n:
+                    v[4] -= n
+                    keep.append(v)
+                    continue
+                take = n - lag
+                chunk = data[pos: pos + take * 2]
+                if not chunk:
+                    continue
+                st = _rxa.tostereo(chunk, 2, gl * self.master, gr * self.master)
+                st = bytes(lag * 4) + st
+                if len(st) < nb:
+                    st += bytes(nb - len(st))
+                acc = _rxa.add(acc, st, 2)
+                v[1] = pos + take * 2
+                v[4] = 0
+                if v[1] < len(data):
+                    keep.append(v)
+            self.voices = keep
+            for nm, lp in list(self.loops.items()):
+                data = self.snd.get(nm)
+                if not data:
+                    continue
+                pos = lp[0]
+                chunk = data[pos: pos + n * 2]
+                while len(chunk) < n * 2:
+                    chunk += data[: n * 2 - len(chunk)]
+                lp[0] = (pos + n * 2) % len(data)
+                acc = _rxa.add(acc, _rxa.tostereo(chunk, 2, lp[1] * self.master, lp[2] * self.master), 2)
+            return acc
+        # pure Python (slow, but only where audioop is missing)
+        L = [0.0] * n
+        Rr = [0.0] * n
+        keep = []
+        for v in self.voices:
+            data, pos, gl, gr, lag = v
+            if lag >= n:
+                v[4] -= n
+                keep.append(v)
+                continue
+            take = n - lag
+            a = _rxarr.array("h")
+            a.frombytes(data[pos: pos + take * 2])
+            for i, s in enumerate(a):
+                L[lag + i] += s * gl
+                Rr[lag + i] += s * gr
+            v[1] = pos + take * 2
+            v[4] = 0
+            if v[1] < len(data):
+                keep.append(v)
+        self.voices = keep
+        out = _rxarr.array("h", bytes(nb))
+        m = self.master
+        for i in range(n):
+            out[2 * i] = int(max(-32767, min(32767, L[i] * m)))
+            out[2 * i + 1] = int(max(-32767, min(32767, Rr[i] * m)))
+        return out.tobytes()
+
+    def pump(self) -> None:
+        if self.closed:
+            return
+        if self.out is not None:
+            try:
+                for i in self.out.free():
+                    self.out.write(i, self._mix(self.FRAMES))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("rx audio stopped: %s", exc)
+                self.out.close()
+                self.out = None
+        elif self.sink is not None:
+            self.sink.append(self._mix(self.FRAMES))
+        else:
+            # nowhere to play: still let voices run out so the list never grows
+            self.voices = [v for v in self.voices if v[1] < len(v[0])]
+            for v in self.voices:
+                v[1] += self.FRAMES * 2
+
+
 # ---------------------------------------------------------------------------------------------------- the raid on screen
+# 11.13 look: flat dark glass, thin borders, square corners, one amber accent. Numbers in tabular figures.
+RX_ACC = "#E8B04A"          # accent
+RX_DIM = "#7D8696"          # labels
+RX_TXT = "#E4E8EE"
+
+
 def rx_text(p, s, x, y, px, col, bold=False, al="l", w=600, h=None):
     p.setFont(font(px, QFont.Weight.Bold if bold else QFont.Weight.Normal))
     p.setPen(QColor(col))
@@ -91557,21 +93113,41 @@ def rx_text(p, s, x, y, px, col, bold=False, al="l", w=600, h=None):
     p.drawText(r, f | Qt.AlignmentFlag.AlignVCenter, s)
 
 
-def rx_panel(p, r: QRectF, a=0.82, rad=None, line=None):
-    p.setPen(QPen(QColor(line), 1.4) if line else QPen(QColor(255, 255, 255, 22), 1))
-    p.setBrush(QColor(10, 13, 18, int(255 * a)))
-    rad = S(12) if rad is None else rad
+def rx_label(p, s, x, y, col=RX_DIM, px=8.5, al="l", w=300):
+    """Small spaced capitals, for section labels."""
+    f = font(px, QFont.Weight.Bold)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, S(1.2))
+    p.setFont(f)
+    p.setPen(QColor(col))
+    h = S(px * 1.8)
+    r = QRectF(x, y, w, h) if al == "l" else QRectF(x - w / 2, y, w, h) if al == "c" else QRectF(x - w, y, w, h)
+    fl = Qt.AlignmentFlag.AlignLeft if al == "l" else Qt.AlignmentFlag.AlignHCenter if al == "c" else Qt.AlignmentFlag.AlignRight
+    p.drawText(r, fl | Qt.AlignmentFlag.AlignVCenter, s.upper())
+
+
+def rx_panel(p, r: QRectF, a=0.78, rad=None, line=None):
+    p.setPen(QPen(QColor(line), S(1.2)) if line else QPen(QColor(255, 255, 255, 20), 1))
+    p.setBrush(QColor(9, 11, 15, int(255 * a)))
+    rad = S(4) if rad is None else min(rad, S(6))
     p.drawRoundedRect(r, rad, rad)
 
 
-def rx_bar(p, r: QRectF, v, col, back=QColor(255, 255, 255, 22)):
-    rad = r.height() / 2
+def rx_bar(p, r: QRectF, v, col, back=QColor(255, 255, 255, 18), ticks=0):
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(back)
-    p.drawRoundedRect(r, rad, rad)
+    p.drawRect(r)
     if v > 0:
-        p.setBrush(QColor(col))
-        p.drawRoundedRect(QRectF(r.x(), r.y(), max(r.height(), r.width() * min(1.0, v)), r.height()), rad, rad)
+        c = QColor(col)
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())
+        g.setColorAt(0, c.lighter(118))
+        g.setColorAt(1, c.darker(115))
+        p.setBrush(g)
+        p.drawRect(QRectF(r.x(), r.y(), r.width() * min(1.0, v), r.height()))
+    if ticks:
+        p.setPen(QPen(QColor(9, 11, 15, 200), max(1.0, S(1.5))))
+        for t in range(1, ticks):
+            x = r.left() + r.width() * t / ticks
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
 
 
 def rx_item_icon(p, key, r: QRectF):
@@ -91650,6 +93226,59 @@ def rx_item_icon(p, key, r: QRectF):
         p.drawEllipse(QRectF(cx - s * 0.28, cy - s * 0.12, s * 0.46, s * 0.24))
         p.drawPolygon(QPolygonF([QPointF(cx + s * 0.16, cy), QPointF(cx + s * 0.32, cy - s * 0.13),
                                  QPointF(cx + s * 0.32, cy + s * 0.13)]))
+    elif k == "tool":                         # a folded map
+        p.setBrush(QColor("#CDBF95"))
+        p.drawPolygon(QPolygonF([QPointF(cx - s * 0.32, cy - s * 0.22), QPointF(cx - s * 0.1, cy - s * 0.28),
+                                 QPointF(cx + s * 0.1, cy - s * 0.22), QPointF(cx + s * 0.32, cy - s * 0.28),
+                                 QPointF(cx + s * 0.32, cy + s * 0.22), QPointF(cx + s * 0.1, cy + s * 0.28),
+                                 QPointF(cx - s * 0.1, cy + s * 0.22), QPointF(cx - s * 0.32, cy + s * 0.28)]))
+        p.setPen(QPen(QColor("#8A6E44"), max(1.0, s * 0.03)))
+        p.drawLine(QPointF(cx - s * 0.1, cy - s * 0.28), QPointF(cx - s * 0.1, cy + s * 0.22))
+        p.drawLine(QPointF(cx + s * 0.1, cy - s * 0.22), QPointF(cx + s * 0.1, cy + s * 0.28))
+        p.setPen(QPen(QColor("#B8453A"), max(1.0, s * 0.04)))
+        p.drawLine(QPointF(cx - s * 0.24, cy + s * 0.1), QPointF(cx + s * 0.2, cy - s * 0.08))
+    elif k == "light":                        # a torch
+        p.setBrush(QColor("#3A3F48"))
+        p.drawRoundedRect(QRectF(cx - s * 0.3, cy - s * 0.08, s * 0.44, s * 0.16), 2, 2)
+        p.drawPolygon(QPolygonF([QPointF(cx + s * 0.12, cy - s * 0.08), QPointF(cx + s * 0.26, cy - s * 0.14),
+                                 QPointF(cx + s * 0.26, cy + s * 0.14), QPointF(cx + s * 0.12, cy + s * 0.08)]))
+        p.setBrush(QColor(255, 236, 170, 120))
+        p.drawPolygon(QPolygonF([QPointF(cx + s * 0.26, cy - s * 0.12), QPointF(cx + s * 0.42, cy - s * 0.26),
+                                 QPointF(cx + s * 0.42, cy + s * 0.26), QPointF(cx + s * 0.26, cy + s * 0.12)]))
+    elif k == "throw":                        # a frag
+        p.setBrush(QColor("#4F5B36"))
+        p.drawEllipse(QPointF(cx, cy + s * 0.04), s * 0.2, s * 0.24)
+        p.setBrush(QColor("#8A8F96"))
+        p.drawRect(QRectF(cx - s * 0.07, cy - s * 0.27, s * 0.14, s * 0.08))
+        p.setPen(QPen(QColor("#C9CED6"), max(1.0, s * 0.03)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(cx + s * 0.14, cy - s * 0.26), s * 0.06, s * 0.06)
+    elif k == "mod":
+        p.setBrush(QColor("#3A3F48"))
+        if it["key"] == "m_supp":
+            p.drawRoundedRect(QRectF(cx - s * 0.34, cy - s * 0.09, s * 0.68, s * 0.18), 3, 3)
+            p.setBrush(QColor("#555B66"))
+            for t in range(4):
+                p.drawRect(QRectF(cx - s * 0.24 + t * s * 0.14, cy - s * 0.09, s * 0.03, s * 0.18))
+        elif it["key"] == "m_mag":
+            p.drawPolygon(QPolygonF([QPointF(cx - s * 0.1, cy - s * 0.32), QPointF(cx + s * 0.08, cy - s * 0.32),
+                                     QPointF(cx + s * 0.2, cy + s * 0.3), QPointF(cx + s * 0.02, cy + s * 0.32)]))
+            p.setBrush(QColor("#D9B65A"))
+            p.drawRect(QRectF(cx - s * 0.08, cy - s * 0.36, s * 0.14, s * 0.06))
+        else:
+            p.drawRoundedRect(QRectF(cx - s * 0.26, cy - s * 0.1, s * 0.44, s * 0.2), 3, 3)
+            if it["key"] == "m_laser":
+                p.setBrush(QColor("#FF3B3B"))
+                p.drawEllipse(QPointF(cx + s * 0.18, cy), s * 0.05, s * 0.05)
+                p.setPen(QPen(QColor(255, 60, 60, 170), max(1.0, s * 0.025)))
+                p.drawLine(QPointF(cx + s * 0.22, cy), QPointF(cx + s * 0.42, cy))
+            else:
+                p.setBrush(QColor(255, 236, 170, 150))
+                p.drawPolygon(QPolygonF([QPointF(cx + s * 0.18, cy - s * 0.08), QPointF(cx + s * 0.4, cy - s * 0.2),
+                                         QPointF(cx + s * 0.4, cy + s * 0.2), QPointF(cx + s * 0.18, cy + s * 0.08)]))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(col)
+        p.drawRect(QRectF(cx - s * 0.34, cy + s * 0.26, s * 0.12, s * 0.06))
     elif k == "token":
         p.setBrush(col)
         p.drawEllipse(QPointF(cx, cy), s * 0.3, s * 0.3)
@@ -91664,34 +93293,41 @@ def rx_item_icon(p, key, r: QRectF):
 def rx_slot(p, r: QRectF, st, hot=False, label="", dim=False):
     tier = rx_item(st[0])["tier"] if st else None
     col = rx_tier_col(tier) if tier else QColor(255, 255, 255, 40)
-    p.setPen(QPen(QColor("#FFC94A") if hot else alpha(col, 0.75 if st else 0.3), S(2) if hot else S(1.2)))
-    p.setBrush(QColor(22, 27, 36, 235) if not dim else QColor(22, 27, 36, 140))
-    p.drawRoundedRect(r, S(8), S(8))
+    p.setPen(QPen(QColor(RX_ACC) if hot else QColor(255, 255, 255, 30), S(1.6) if hot else 1))
+    p.setBrush(QColor(16, 19, 25, 230) if not dim else QColor(16, 19, 25, 130))
+    p.drawRoundedRect(r, S(3), S(3))
     if st:
         g = QLinearGradient(r.topLeft(), r.bottomLeft())
         g.setColorAt(0, alpha(col, 0.0))
-        g.setColorAt(1, alpha(col, 0.22))
+        g.setColorAt(1, alpha(col, 0.16))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(g)
-        p.drawRoundedRect(r, S(8), S(8))
+        p.drawRoundedRect(r, S(3), S(3))
+        p.setBrush(alpha(col, 0.9))
+        p.drawRect(QRectF(r.left() + S(3), r.bottom() - S(3), r.width() - S(6), S(2)))
         rx_item_icon(p, st[0], r.adjusted(S(6), S(4), -S(6), -S(14)))
         it = rx_item(st[0])
         if it["kind"] == "gun" and len(st) > 2:
-            rx_text(p, f"{st[2]}/{it['mag']}", r.right() - S(4), r.bottom() - S(17), 9.5, "#E9EDF4", True, "r", int(r.width()))
+            rx_text(p, f"{st[2]}/{rx_mag(st)}", r.right() - S(4), r.bottom() - S(18), 9, RX_TXT, True, "r", int(r.width()))
+            for i, m in enumerate(rx_mods(st)):              # attachments: little squares in the corner
+                q = QRectF(r.right() - S(9) - i * S(9), r.top() + S(4), S(6), S(6))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(rx_tier_col(rx_item(m)["tier"]))
+                p.drawRect(q)
         elif st[1] > 1:
-            rx_text(p, f"{st[1]}", r.right() - S(4), r.bottom() - S(17), 10, "#E9EDF4", True, "r", int(r.width()))
+            rx_text(p, f"{st[1]}", r.right() - S(4), r.bottom() - S(18), 9.5, RX_TXT, True, "r", int(r.width()))
     if label:
-        rx_text(p, label, r.left() + S(5), r.top() + S(1), 9, "#8B95A8", True, "l", int(r.width()))
+        rx_text(p, label, r.left() + S(5), r.top() + S(1), 8.5, RX_DIM, True, "l", int(r.width()))
 
 
 def rx_pocket_slot(p, r: QRectF, st, locked: bool, hot: bool) -> None:
     """The golden safe pocket: whatever is locked in here survives death."""
-    p.setPen(QPen(QColor("#FFC94A"), S(2.4) if locked or hot else S(1.6)))
+    p.setPen(QPen(QColor("#E8B04A"), S(2.0) if locked or hot else S(1.3)))
     g = QLinearGradient(r.topLeft(), r.bottomRight())
-    g.setColorAt(0, QColor(90, 70, 20, 235))
-    g.setColorAt(1, QColor(40, 30, 10, 235))
+    g.setColorAt(0, QColor(78, 60, 22, 235))
+    g.setColorAt(1, QColor(34, 26, 10, 235))
     p.setBrush(g)
-    p.drawRoundedRect(r, S(8), S(8))
+    p.drawRoundedRect(r, S(3), S(3))
     if st:
         rx_item_icon(p, st[0], r.adjusted(S(6), S(4), -S(6), -S(14)))
         if st[1] > 1:
@@ -91727,6 +93363,16 @@ class RxView(QWidget):
         self.chunks = RxChunks(g.world)
         self.over_img = rx_overview(g.world)
         self.over_pm = QPixmap.fromImage(self.over_img)
+        self.map_img = RxMapImage(g.world, self.chunks)
+        self.audio = RxAudio(self)
+        self.fol = {}                                 # crown and bush fade (they clear when you are under or aim there)
+        self.flash_lit = 0.0
+        self.shake_v = 0.0
+        self.hurt_dirs = []                           # (angle, time): where the last hits came from
+        self._last_hp = 100.0
+        self._heart_t = 0.0
+        self._pre_t = 0.0
+        self._dusk_hint = False
         self.phase = "clouds"
         self.ph_t = 0.0
         lx, ly = g.landing_spot(int(run["biome"]))
@@ -91767,11 +93413,31 @@ class RxView(QWidget):
         self.timer.timeout.connect(self._tick)
         self.timer.start()
         self._fps_t = 0.0
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.shutdown)      # quitting mid-raid: the threads stop before Qt goes
+
+    def shutdown(self) -> None:
+        """The raid view is going away: stop the painters and the sound (safe to call twice)."""
+        try:
+            self.timer.stop()
+        except RuntimeError:
+            pass
+        self.chunks.close()
+        self.map_img.close()
+        self.audio.close()
 
     # -- scale
+    def base_ppm(self) -> float:
+        v = max(S(17), min(S(24), self.height() / 36.0)) if self.height() > 0 else S(20)
+        return round(v * 4) / 4.0                       # the ground squares are kept per quarter pixel
+
     def ppm(self) -> float:
-        base = max(S(14), min(S(18), self.height() / 44.0)) if self.height() > 0 else S(16)
-        return base * self.zoom
+        return self.base_ppm() * self.zoom
+
+    def has_map(self) -> bool:
+        me = self.game.me
+        return any(s is not None and s[0] == "tmap" for s in me.hot + me.inv) or (me.pocket is not None and me.pocket[0] == "tmap")
 
     def w2s(self, x, y):
         k = self.ppm()
@@ -91796,7 +93462,49 @@ class RxView(QWidget):
                 n += 1
                 self._step(1 / 60)
         self._fx(dt)
+        self._sound(dt)
+        self.chunks.pump()
         self.update()
+
+    def _sound(self, dt: float) -> None:
+        g, me, au = self.game, self.game.me, self.audio
+        if self.phase in ("raid", "end", "drop"):
+            au.listener(me.x, me.y)
+        else:
+            au.listener(self.plane_x, self.plane_y)
+        for e in g.sfx:
+            au.play(e[0], e[1], e[2], e[3], e[4] if len(e) > 4 else 0.0)
+        g.sfx.clear()
+        if self.phase != "raid":
+            au.stop_loops()
+            if self.phase in ("clouds", "plane"):
+                au.set_loop("wind", 0.35)
+            return
+        b = rx_biome_at(me.y)
+        wv = g.weather(b)
+        ins = 0.45 if me.inside is not None else 1.0
+        au.set_loop("wind", (0.06 + 0.1 * b + (0.25 * wv if b >= 3 else 0.0)) * ins)
+        au.set_loop("rain", (0.32 * wv if b <= 1 and wv > 0.15 else 0.0) * ins)
+        sy = g.storm_y()
+        st = 0.0
+        if sy > 0:
+            st = 0.75 if g.in_storm(me.y) else max(0.0, 1.0 - (me.y - sy) / 160.0) * 0.5
+        au.set_loop("storm", st)
+        fire = min(((f["x"] - me.x) ** 2 + (f["y"] - me.y) ** 2, f) for f in g.world.fires if f["until"] > g.t) \
+            if any(f["until"] > g.t for f in g.world.fires) else None
+        if fire is not None and fire[0] < 225:
+            au.set_loop("fire", (1 - _rxm.sqrt(fire[0]) / 15) * 0.5, max(-1.0, min(1.0, (fire[1]["x"] - me.x) / 10)))
+        else:
+            au.set_loop("fire", 0.0)
+        pad = min(g.world.pads, key=lambda q: (q["x"] - me.x) ** 2 + (q["y"] - me.y) ** 2)
+        pd = _rxm.hypot(pad["x"] - me.x, pad["y"] - me.y)
+        au.set_loop("hum", (1 - pd / 22) * 0.3 if pd < 22 and g.world.pad_open(pad, g.t)[0] else 0.0)
+        # low health: your heart
+        if me.alive and me.hp < 32:
+            self._heart_t -= dt
+            if self._heart_t <= 0:
+                self._heart_t = 0.55 + me.hp / 50
+                au.play("heart", me.x, me.y, 0.5 + (32 - me.hp) / 40)
 
     def _plane(self, dt: float) -> None:
         g = self.game
@@ -91874,6 +93582,7 @@ class RxView(QWidget):
                 if t >= c["search"] * me.fx.get("search", 1.0):
                     c["open"] = True
                     g.opened += 1
+                    g.sfx.append(("open", c["x"], c["y"], 0.7))
                     self.searching = None
                     self.cont_open = c
                     self.inv_open = True
@@ -91931,7 +93640,41 @@ class RxView(QWidget):
                     self.ins_bld = None
             for bt in g.bots:
                 vis = self._bot_visible(bt)
-                bt.fade += ((1.0 if vis else 0.0) - bt.fade) * min(1.0, dt * 3.5)
+                bt.fade += ((1.0 if vis else 0.0) - bt.fade) * min(1.0, dt * (6.0 if vis else 3.5))
+            # crowns and bushes clear when you stand under them or aim into them
+            wx, wy = self.s2w(self.mouse.x(), self.mouse.y())
+            w = g.world
+            seen = set()
+            for px, py in ((me.x, me.y), (wx, wy)):
+                for o in w.near(px, py, 4.0):
+                    if o.kind in ("tree", "pine", "bush"):
+                        rr_ = (o.r * 3.5 if o.kind != "bush" else o.r) + 0.3
+                        if (o.x - px) ** 2 + (o.y - py) ** 2 < rr_ * rr_:
+                            seen.add(id(o))
+            for o in w.near(me.x, me.y, 6.0) + w.near(wx, wy, 6.0):
+                if o.kind in ("tree", "pine", "bush"):
+                    self.fol.setdefault(id(o), 1.0)
+            for key in list(self.fol):
+                want = 0.22 if key in seen else 1.0
+                v = self.fol[key] + (want - self.fol[key]) * min(1.0, dt * 7)
+                if v > 0.995 and want == 1.0:
+                    del self.fol[key]
+                else:
+                    self.fol[key] = v
+            # hits: remember where they came from (red marks around you)
+            if me.hp < self._last_hp - 0.5 and me.last_hit_from is not None and g.t - me.last_hit_from[2] < 0.2:
+                self.hurt_dirs.append((_rxm.atan2(me.last_hit_from[1] - me.y, me.last_hit_from[0] - me.x), g.t))
+            self._last_hp = me.hp
+            self.hurt_dirs = [h for h in self.hurt_dirs if g.t - h[1] < 1.6][-6:]
+            self.shake_v = max(me.suppress * 0.6, self.shake_v - dt * 2)
+            if not self._dusk_hint and g.night() > 0.5 and me.light() is not None and not me.light_on:
+                self._dusk_hint = True
+                g.say(tr("It's dark: press F for your light (bots see it too)"), "#E8B04A")
+            # paint the ground just outside the screen before you get there
+            self._pre_t -= dt
+            if self._pre_t <= 0:
+                self._pre_t = 0.25
+                self._prefetch(me.x + me.vx * 1.5, me.y + me.vy * 1.5)
         elif self.phase == "drop":
             f = min(1.0, self.ph_t / 3.0)
             e = f * f * (3 - 2 * f)
@@ -91943,6 +93686,9 @@ class RxView(QWidget):
         else:
             self.cam[0], self.cam[1] = self.plane_x, self.plane_y
             self.zoom = 0.18
+            if self.phase == "plane" and self.ph_t > 0.5 and not getattr(self, "_pre_land", False):
+                self._pre_land = True                  # the landing area gets painted while you fly
+                self._prefetch(self.land[0], self.land[1], 2)
         # weather particles (screen space)
         b = rx_biome_at(self.cam[1])
         wv = g.weather(b)
@@ -91975,19 +93721,40 @@ class RxView(QWidget):
             if q[0] < 0:
                 q[0] += W
 
+    def _prefetch(self, x, y, ring=1) -> None:
+        kb = self.base_ppm()
+        W, H = self.width(), self.height()
+        CH = RxChunks.CH
+        hw, hh = W / 2 / kb + CH * ring, H / 2 / kb + CH * ring
+        for cj in range(int(_rxm.floor((y - hh) / CH)), int(_rxm.floor((y + hh) / CH)) + 1):
+            for ci in range(int(_rxm.floor((x - hw) / CH)), int(_rxm.floor((x + hw) / CH)) + 1):
+                if -1 <= ci and ci * CH <= RX_W + CH and -1 <= cj and cj * CH <= RX_H + CH:
+                    self.chunks.request(ci, cj, kb, urgent=False)
+
     def _bot_visible(self, bt) -> bool:
         g, me = self.game, self.game.me
         if not bt.alive or getattr(bt, "in_plane", False):
             return False
         d = _rxm.hypot(bt.x - me.x, bt.y - me.y)
         rng = 44.0 * g.sight(rx_biome_at(me.y)) * me.sight_bonus()
-        if d > rng:
-            return False
         if bt.inside is not None and bt.inside != me.inside:
             return False
         if me.inside is not None and bt.inside != me.inside:
             return False
-        return True
+        if g.night() > 0.45:
+            # in the dark you see what is lit: close by, in your beam, by a fire, or carrying a light
+            if d < 6.5 or bt.lit() or bt.loud > 0:
+                return d < 70
+            lt = me.light() if me.light_on else None
+            if lt is not None and d < lt[1]:
+                a = abs((_rxm.atan2(bt.y - me.y, bt.x - me.x) - me.face + _rxm.pi) % (2 * _rxm.pi) - _rxm.pi)
+                if a < _rxm.radians(lt[0] / 2) and g.world.ray(me.x, me.y, bt.x, bt.y) > 0.98:
+                    return True
+            for f in g.world.fires:
+                if f["until"] > g.t and (f["x"] - bt.x) ** 2 + (f["y"] - bt.y) ** 2 < 81:
+                    return d < rng * 1.5
+            return False
+        return d <= rng
 
     # -- input
     def focusNextPrevChild(self, _next) -> bool:
@@ -92009,7 +93776,10 @@ class RxView(QWidget):
         elif k == Qt.Key.Key_Tab:
             self._toggle_inv()
         elif k == Qt.Key.Key_M:
-            self.map_open = not self.map_open
+            if self.has_map() or self.map_open:
+                self.map_open = not self.map_open
+            else:
+                g.say(tr("You have no map: buy a Trail Map in the shop or find one"), "#8B95A8")
         elif k in (Qt.Key.Key_C, Qt.Key.Key_Control):
             self.crouch = not self.crouch
         elif k in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
@@ -92019,6 +93789,12 @@ class RxView(QWidget):
             g.fishing = None
         elif k == Qt.Key.Key_R:
             g._start_reload(me)
+        elif k == Qt.Key.Key_F:
+            if me.light() is not None:
+                me.light_on = not me.light_on
+                g.sfx.append(("dry", me.x, me.y, 0.25))
+            else:
+                g.say(tr("No light in your hand: hold a torch or a gun with a weapon light"), "#8B95A8")
         elif k == Qt.Key.Key_Escape:
             if self.inv_open:
                 self._toggle_inv()
@@ -92051,6 +93827,9 @@ class RxView(QWidget):
 
     def wheelEvent(self, e) -> None:
         if self.phase != "raid":
+            return
+        if self.map_open:
+            self.map_span = max(160.0, min(700.0, getattr(self, "map_span", 300.0) * (1.15 if e.angleDelta().y() < 0 else 0.87)))
             return
         me = self.game.me
         me.sel = (me.sel + (1 if e.angleDelta().y() < 0 else -1)) % RX_HOT
@@ -92089,6 +93868,11 @@ class RxView(QWidget):
             kind = rx_item(st[0])["kind"]
             if kind in ("heal", "shield", "warm", "rod"):
                 g.use_selected(me)
+            elif kind == "throw":
+                wx, wy = self.s2w(e.position().x(), e.position().y())
+                g.throw(me, wx, wy)
+            elif kind == "light":
+                me.light_on = not me.light_on
 
     def mouseReleaseEvent(self, e) -> None:
         if e.button() == Qt.MouseButton.RightButton:
@@ -92126,6 +93910,9 @@ class RxView(QWidget):
             return getattr(me, i)
         if k == "pocket":
             return me.pocket
+        if k == "mod":
+            mods = rx_mods(self._mod_gun())
+            return [mods[i], 1] if i < len(mods) else None
         if k == "cont":
             c = self.cont_open
             return c["items"][i] if c is not None and i < len(c["items"]) else None
@@ -92142,6 +93929,14 @@ class RxView(QWidget):
             setattr(me, i, st)
         elif k == "pocket":
             me.pocket = st
+        elif k == "mod":
+            gun = self._mod_gun()
+            mods = rx_mods(gun)
+            if st is None:
+                if i < len(mods):
+                    mods.pop(i)
+            elif gun is not None:
+                rx_attach(gun, st[0])
         elif k == "cont" and self.cont_open is not None:
             items = self.cont_open["items"]
             if st is None:
@@ -92159,6 +93954,10 @@ class RxView(QWidget):
             return rx_item(st[0])["kind"] == ref[1]
         return True
 
+    def _mod_gun(self):
+        st = self.game.me.hot[self.game.me.sel]
+        return st if st is not None and rx_item(st[0])["kind"] == "gun" else None
+
     def _move(self, src, dst) -> None:
         a, b = self._get(src), self._get(dst)
         if a is None:
@@ -92167,6 +93966,42 @@ class RxView(QWidget):
             self.game.say(tr("The safe pocket is locked: its item can't be moved"), "#FFC94A")
             return
         me = self.game.me
+        g = self.game
+        # attachments: onto a gun, off a gun, from one slot to another
+        if src[0] == "mod":
+            if dst[0] == "mod":
+                return
+            gun = self._mod_gun()
+            if b is None and dst[0] != "gear":
+                rx_mods(gun).remove(a[0])
+                self._set(dst, [a[0], 1])
+                if gun[2] > rx_mag(gun):
+                    me.give(["ammo", gun[2] - rx_mag(gun)])
+                    gun[2] = rx_mag(gun)
+                g.sfx.append(("reload_end", me.x, me.y, 0.35))
+            elif b is not None and rx_item(b[0])["kind"] == "gun" and dst[0] in ("hot", "inv") and rx_can_mod(b, a[0]):
+                rx_mods(gun).remove(a[0])
+                rx_attach(b, a[0])
+            return
+        akind = rx_item(a[0])["kind"]
+        if akind == "mod" and (dst[0] == "mod" or (b is not None and rx_item(b[0])["kind"] == "gun" and dst[0] in ("hot", "inv"))):
+            gun = self._mod_gun() if dst[0] == "mod" else b
+            if gun is None:
+                g.say(tr("Select a gun on your hotbar first"), "#8B95A8")
+                return
+            if not rx_can_mod(gun, a[0]):
+                g.say(tr("No free slot for that on this gun (main guns take 2, pistol and SMG 1, never two of a kind)"),
+                      "#8B95A8")
+                return
+            rx_attach(gun, a[0])
+            a[1] -= 1
+            if a[1] <= 0:
+                self._set(src, None)
+            g.say(tr("{m} attached to the {g}").format(m=tr(rx_item(a[0])["name"]), g=tr(rx_item(gun[0])["name"])), "#7CE08A")
+            g.sfx.append(("reload_end", me.x, me.y, 0.35))
+            return
+        if dst[0] == "mod":
+            return
         if dst[0] == "cont" and b is None:
             self._set(src, None)
             self.cont_open["items"].append(a)
@@ -92211,6 +94046,10 @@ class RxView(QWidget):
             return
         me = self.game.me
         kind = rx_item(st[0])["kind"]
+        if ref[0] == "mod":
+            if None in me.inv:
+                self._move(ref, ("inv", me.inv.index(None)))
+            return
         if ref[0] == "cont":
             if kind in ("body", "head", "cloak", "feet") and getattr(me, kind) is None:
                 setattr(me, kind, st)
@@ -92271,6 +94110,10 @@ class RxView(QWidget):
         x2 = x0 + 4 * (sz + gap) + S(28)
         for i in range(RX_INV):
             out.append((QRectF(x2 + (i % 3) * (sz + gap), y0 + (i // 3) * (sz + gap), sz, sz), ("inv", i)))
+        gun = self._mod_gun()
+        if gun is not None:
+            for i in range(rx_mod_slots(gun[0])):
+                out.append((QRectF(x2 + i * (sz + gap), y0 + 4 * (sz + gap) + S(26), sz, sz), ("mod", i)))
         if self.cont_open is not None:
             x3 = x2 + 3 * (sz + gap) + S(30)
             n = max(12, len(self.cont_open["items"]) + 1)
@@ -92310,7 +94153,6 @@ class RxView(QWidget):
 
     # flight
     def _paint_flight(self, p, W, H) -> None:
-        g = self.game
         k = self.ppm()
         ox, oy = W / 2 - self.cam[0] * k, H / 2 - self.cam[1] * k
         p.fillRect(self.rect(), QColor("#4E7E46"))
@@ -92409,31 +94251,79 @@ class RxView(QWidget):
         w = g.world
         me = g.me
         k = self.ppm()
+        kb = self.base_ppm()
+        sh = self.shake_v
+        p.save()
+        if sh > 0.02 and self.phase == "raid":
+            p.translate(_rxm.sin(g.t * 61) * S(5) * sh, _rxm.cos(g.t * 47) * S(5) * sh)
         x0, y0 = self.s2w(0, 0)
         x1, y1 = self.s2w(W, H)
         CH = RxChunks.CH
-        kk = round(k, 2)
-        for cj in range(int(_rxm.floor(y0 / CH)), int(_rxm.floor(y1 / CH)) + 1):
-            for ci in range(int(_rxm.floor(x0 / CH)), int(_rxm.floor(x1 / CH)) + 1):
-                if ci < -1 or ci * CH > RX_W + CH or cj < -1 or cj * CH > RX_H + CH:
-                    continue
-                pm = self.chunks.get(ci, cj, kk)
-                sx, sy = self.w2s(ci * CH, cj * CH)
-                p.drawPixmap(QPointF(round(sx), round(sy)), pm)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        if self.zoom < 0.55:
+            ox, oy = self.w2s(0, 0)
+            mp = self.map_img.pixmap()
+            p.fillRect(self.rect(), QColor("#3A3B40"))
+            if mp is not None:
+                p.drawPixmap(QRectF(ox, oy, RX_W * k, RX_H * k), mp, QRectF(0, 0, mp.width(), mp.height()))
+            else:
+                p.drawPixmap(QRectF(ox, oy, RX_W * k, RX_H * k), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
+        else:
+            exact = abs(self.zoom - 1.0) < 1e-3
+            for cj in range(int(_rxm.floor(y0 / CH)), int(_rxm.floor(y1 / CH)) + 1):
+                for ci in range(int(_rxm.floor(x0 / CH)), int(_rxm.floor(x1 / CH)) + 1):
+                    if ci < -1 or ci * CH > RX_W + CH or cj < -1 or cj * CH > RX_H + CH:
+                        continue
+                    sx, sy = self.w2s(ci * CH, cj * CH)
+                    pm = self.chunks.get(ci, cj, kb)
+                    if pm is not None:
+                        if exact:
+                            p.drawPixmap(QPointF(round(sx), round(sy)), pm)
+                        else:
+                            p.drawPixmap(QRectF(sx, sy, CH * k + 1, CH * k + 1), pm, QRectF(0, 0, pm.width(), pm.height()))
+                    else:                                     # not painted yet: the overview stands in
+                        p.drawPixmap(QRectF(sx, sy, CH * k + 1, CH * k + 1), self.over_pm,
+                                     QRectF(ci * CH / RX_CELL, cj * CH / RX_CELL, CH / RX_CELL, CH / RX_CELL))
         ins = self.ins_t
         ib = self.ins_bld
         out_a = 1.0 - ins
-        # building floors
+        # footprints in snow and mud: they last a minute, so you can follow someone (and they can follow you)
+        p.setPen(Qt.PenStyle.NoPen)
+        for q in g.prints:
+            if not (x0 - 2 < q[0] < x1 + 2 and y0 - 2 < q[1] < y1 + 2):
+                continue
+            age = g.t - q[3]
+            a = max(0.0, 1.0 - age / 60.0)
+            snow = rx_biome_at(q[1]) >= 3
+            sx, sy = self.w2s(q[0], q[1])
+            side = 0.16 if q[4] else -0.16
+            ang = q[2]
+            px_, py_ = sx - _rxm.sin(ang) * side * k, sy + _rxm.cos(ang) * side * k
+            p.save()
+            p.translate(px_, py_)
+            p.rotate(_rxm.degrees(ang))
+            p.setBrush(QColor(110, 130, 150, int(110 * a)) if snow else QColor(30, 22, 14, int(120 * a)))
+            p.drawEllipse(QRectF(-k * 0.16, -k * 0.07, k * 0.32, k * 0.14))
+            p.restore()
+        # building floors: planks
         vis_b = [bd for bd in w.bld if bd.y + bd.h > y0 - 2 and bd.y < y1 + 2 and bd.x + bd.w > x0 and bd.x < x1]
         for bd in vis_b:
             sx, sy = self.w2s(bd.x, bd.y)
+            r = QRectF(sx, sy, bd.w * k, bd.h * k)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#6E5640") if bd.kind != "radar" else QColor("#4A4F57"))
-            p.drawRect(QRectF(sx, sy, bd.w * k, bd.h * k))
-            p.setPen(QPen(QColor(0, 0, 0, 40), 1))
-            if bd.kind != "radar":
-                for t in range(1, int(bd.h / 0.8)):
-                    p.drawLine(QPointF(sx, sy + t * 0.8 * k), QPointF(sx + bd.w * k, sy + t * 0.8 * k))
+            if bd.kind == "radar":
+                p.setBrush(QColor("#4A4F57"))
+                p.drawRect(r)
+                p.setPen(QPen(QColor(0, 0, 0, 40), 1))
+                for t in range(1, int(bd.w / 2)):
+                    p.drawLine(QPointF(sx + t * 2 * k, sy), QPointF(sx + t * 2 * k, r.bottom()))
+            else:
+                p.setBrush(QColor("#6A5038"))
+                p.drawRect(r)
+                for t in range(int(bd.h / 0.4)):
+                    shade = int(_hash2(bd.idx, t) * 26) - 13
+                    p.setBrush(QColor(106 + shade, 80 + shade, 56 + shade // 2))
+                    p.drawRect(QRectF(sx, sy + t * 0.4 * k + 1, bd.w * k, 0.4 * k - 1))
         objs = []
         for cy in range(int((y0 - 4) // w.HC), int((y1 + 4) // w.HC) + 1):
             for cx in range(int((x0 - 4) // w.HC), int((x1 + 4) // w.HC) + 1):
@@ -92471,95 +94361,110 @@ class RxView(QWidget):
                 al *= min(1.0, (16 - d) / 4)
             sx, sy = self.w2s(c["x"], c["y"])
             rx_draw_container(p, c, sx, sy, k, al)
-        # shots
-        for s in g.shots:
-            a1 = max(0.0, s.t / 0.09)
-            x0s, y0s = self.w2s(s.x0, s.y0)
-            x1s, y1s = self.w2s(s.x1, s.y1)
+        # grenades: in the air (bigger, with a shadow), then ticking on the ground
+        for n in g.nades:
+            sx, sy = self.w2s(n["x"], n["y"])
+            f = min(1.0, n["t"] / n["fly"])
+            hgt = _rxm.sin(f * _rxm.pi) * k * 1.2
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 80))
+            p.drawEllipse(QPointF(sx, sy), k * 0.2, k * 0.14)
+            p.setBrush(QColor("#4F5B36"))
+            p.drawEllipse(QPointF(sx, sy - hgt), k * 0.2, k * 0.2)
+            if f >= 1 and int(g.t * 8) % 2 == 0:
+                p.setBrush(QColor("#FF3B3B"))
+                p.drawEllipse(QPointF(sx, sy - hgt - k * 0.12), k * 0.07, k * 0.07)
+        # shots and muzzle flashes
+        for s_ in g.shots:
+            a1 = max(0.0, s_.t / 0.09)
+            x0s, y0s = self.w2s(s_.x0, s_.y0)
+            x1s, y1s = self.w2s(s_.x1, s_.y1)
             grd = QLinearGradient(QPointF(x0s, y0s), QPointF(x1s, y1s))
-            col = QColor("#FFD36A") if not s.bot else QColor("#FF7A6A")
+            col = QColor("#FFD98A") if not s_.bot else QColor("#FF8A6A")
             grd.setColorAt(0, alpha(col, 0.0))
-            grd.setColorAt(1, alpha(col, 0.9 * a1))
-            p.setPen(QPen(QBrush(grd), max(1.5, k * 0.09)))
+            grd.setColorAt(1, alpha(col, 0.85 * a1))
+            p.setPen(QPen(QBrush(grd), max(1.2, k * 0.07)))
             p.drawLine(QPointF(x0s, y0s), QPointF(x1s, y1s))
+        for fl in g.flashes:
+            if fl[3]:
+                continue
+            sx, sy = self.w2s(fl[0], fl[1])
+            rg = QRadialGradient(QPointF(sx, sy), k * 0.9)
+            rg.setColorAt(0, QColor(255, 240, 190, 230))
+            rg.setColorAt(0.4, QColor(255, 190, 90, 140))
+            rg.setColorAt(1, QColor(255, 140, 40, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(rg)
+            p.drawEllipse(QPointF(sx, sy), k * 0.9, k * 0.9)
         # people
         for bt in g.bots:
             if bt.fade <= 0.01 or not bt.alive or bt.dropping > 0 or getattr(bt, "in_plane", False):
                 continue
             sx, sy = self.w2s(bt.x, bt.y)
             al = bt.fade * (1.0 if (ib is not None and bt.inside == ib) else out_a if ib is not None else 1.0)
-            rx_draw_actor(p, bt, sx, sy, k, al, QColor("#C0504A"))
+            rx_draw_actor(p, bt, sx, sy, k, al, QColor("#9E4A44"))
+            gg = bt.gun()
+            if gg is not None and "m_laser" in rx_mods(gg) and bt.state == "fight" and al > 0.3:
+                self._laser(p, bt.x, bt.y, bt.face, 28.0, al * 0.8)
         for bt in g.bots:
             if bt.alive and 0 < bt.dropping < 3.0 and not getattr(bt, "in_plane", False):
                 d = _rxm.hypot(bt.x - me.x, bt.y - me.y)
                 if d < 60:
                     sx, sy = self.w2s(bt.x, bt.y)
                     p.setOpacity(min(1.0, bt.dropping) * 0.9)
-                    rx_draw_chute(p, sx, sy, k, bt.dropping / 3.0, "#FF6B5A")
+                    rx_draw_chute(p, sx, sy, k, bt.dropping / 3.0, "#B85A4A")
                     p.setOpacity(1.0)
         sx, sy = self.w2s(me.x, me.y)
         if me.alive:
-            rx_draw_actor(p, me, sx, sy, k, 1.0, QColor("#3FB6D8"))
-        # crowns, bushes (over people)
+            rx_draw_actor(p, me, sx, sy, k, 1.0, QColor("#3E8FB0"))
+        # crowns, bushes (over people): they clear when you are under them or aim into them
         for o in objs:
             if o.kind in ("tree", "pine", "bush"):
                 sx2, sy2 = self.w2s(o.x, o.y)
-                rr_ = (o.r * 3.6 if o.kind != "bush" else o.r) + 0.4
-                under = (o.x - me.x) ** 2 + (o.y - me.y) ** 2 < rr_ * rr_
-                rx_draw_obj(p, o, sx2, sy2, k, 2, 0.42 if under else (0.92 if o.kind == "bush" else 0.97))
+                rx_draw_obj(p, o, sx2, sy2, k, 2, self.fol.get(id(o), 1.0) * (0.95 if o.kind == "bush" else 1.0))
         # roofs: every building you're not in is closed; yours opens as you go in, closes as you leave
         for bd in vis_b:
             a = 1.0 if bd.idx != ib else 1.0 - ins
             if a <= 0.01:
                 continue
-            sx, sy = self.w2s(bd.x, bd.y)
-            r = QRectF(sx - k * 0.3, sy - k * 0.3, bd.w * k + k * 0.6, bd.h * k + k * 0.6)
-            p.setOpacity(a)
-            col = QColor(RX_ROOFS[bd.roof]) if bd.kind != "radar" else QColor("#5A6068")
-            if bd.kind == "barn":
-                col = QColor("#A0453A")
-            if bd.b >= 3:
-                col = mix(col, QColor("#F2F6FA"), 0.65)
-            p.setPen(QPen(col.darker(140), max(1.5, k * 0.12)))
-            p.setBrush(col)
-            p.drawRect(r)
-            p.setPen(QPen(col.darker(118), max(1.0, k * 0.08)))
-            if bd.w > bd.h:
-                p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
-            else:
-                p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
-            if bd.kind == "radar":
-                p.setBrush(QColor("#C9CED6"))
-                p.drawEllipse(r.center(), k * 2.2, k * 2.2)
-                p.setBrush(QColor("#8C939C"))
-                p.drawEllipse(r.center(), k * 0.7, k * 0.7)
-            if bd.fire is not None:
-                ch = QPointF(*self.w2s(bd.fire[0], bd.fire[1]))
-                p.setBrush(QColor("#4A3B33"))
-                p.drawRect(QRectF(ch.x() - k * 0.4, ch.y() - k * 0.4, k * 0.8, k * 0.8))
-                f = next((f for f in w.fires if f["bld"] == bd.idx), None)
-                if f is not None and f["until"] > g.t:
-                    p.setBrush(QColor(200, 200, 200, 90))
-                    for q in range(3):
-                        p.drawEllipse(QPointF(ch.x() + _rxm.sin(g.t * 2 + q) * k * 0.4, ch.y() - k * (0.6 + q * 0.7 + (g.t * 0.8 % 0.7))),
-                                      k * 0.35, k * 0.35)
-            p.setOpacity(1.0)
+            self._paint_roof(p, bd, k, a)
         # going inside: the world outside greys out and a shadow closes in
         if ins > 0.001 and ib is not None:
             bd = w.bld[ib]
             sx, sy = self.w2s(bd.x, bd.y)
             hole = QRectF(sx, sy, bd.w * k, bd.h * k)
             path = QPainterPath()
-            path.addRect(QRectF(self.rect()))
+            path.addRect(QRectF(self.rect()).adjusted(-S(20), -S(20), S(20), S(20)))
             inner = QPainterPath()
             inner.addRect(hole)
             path = path.subtracted(inner)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(28, 31, 38, int(205 * ins)))
+            p.setBrush(QColor(20, 22, 27, int(215 * ins)))
             p.drawPath(path)
             img = self._overlay("shadow", W, H, [(0, QColor(0, 0, 0, 0)), (0.42, QColor(0, 0, 0, 0)),
                                                  (1, QColor(0, 0, 0, 210))], rad=0.62)
             self._draw_overlay(p, img, ins, W, H)
+        # explosions: a flash, a ring, smoke
+        for bm in g.booms:
+            sx, sy = self.w2s(bm[0], bm[1])
+            t = bm[2]
+            p.setPen(Qt.PenStyle.NoPen)
+            if t < 0.25:
+                rg = QRadialGradient(QPointF(sx, sy), k * 7)
+                rg.setColorAt(0, QColor(255, 245, 210, int(255 * (1 - t / 0.25))))
+                rg.setColorAt(0.35, QColor(255, 170, 60, int(200 * (1 - t / 0.25))))
+                rg.setColorAt(1, QColor(255, 120, 30, 0))
+                p.setBrush(rg)
+                p.drawEllipse(QPointF(sx, sy), k * 7, k * 7)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(255, 255, 255, int(120 * max(0.0, 1 - t / 0.5))), max(1.0, k * 0.15)))
+            p.drawEllipse(QPointF(sx, sy), k * 9 * min(1.0, t / 0.5), k * 9 * min(1.0, t / 0.5))
+            p.setPen(Qt.PenStyle.NoPen)
+            for q in range(7):
+                a = q * 0.9 + bm[0]
+                d = k * (1.5 + 3.5 * min(1.0, t / 0.8))
+                p.setBrush(QColor(60, 58, 55, int(150 * max(0.0, 1 - t / 1.2))))
+                p.drawEllipse(QPointF(sx + _rxm.cos(a) * d * 0.6, sy + _rxm.sin(a) * d * 0.6), k * (1.2 + t * 2), k * (1.2 + t * 2))
         # night and fires
         n = g.night()
         if n > 0.01:
@@ -92587,7 +94492,119 @@ class RxView(QWidget):
             img = self._overlay("frost", W, H, [(0.55, QColor(180, 225, 255, 0)), (1, QColor(200, 235, 255, 210))], rad=0.65)
             self._draw_overlay(p, img, f, W, H)
         if me.hit_flash > 0:
-            p.fillRect(self.rect(), QColor(255, 40, 40, int(90 * me.hit_flash / 0.25)))
+            p.fillRect(self.rect().adjusted(-S(20), -S(20), S(20), S(20)), QColor(255, 40, 40, int(70 * me.hit_flash / 0.25)))
+        p.restore()
+        # badly hurt: the edges pulse red; under fire: they darken
+        if me.alive and me.hp < 35 and self.phase == "raid":
+            pulse = 0.55 + 0.45 * _rxm.sin(g.t * (4 + (35 - me.hp) / 6))
+            img = self._overlay("lowhp", W, H, [(0.5, QColor(120, 0, 0, 0)), (1, QColor(150, 0, 0, 230))], rad=0.72)
+            self._draw_overlay(p, img, (35 - me.hp) / 35 * pulse, W, H)
+        if me.suppress > 0.05:
+            img = self._overlay("supp", W, H, [(0.45, QColor(0, 0, 0, 0)), (1, QColor(0, 0, 0, 220))], rad=0.68)
+            self._draw_overlay(p, img, me.suppress * 0.8, W, H)
+
+    def _laser(self, p, x, y, face, reach, al=1.0, to=None) -> None:
+        """A laser from the muzzle; it stops on walls and rocks, with a dot where it lands."""
+        mx, my = x + _rxm.cos(face) * 0.9, y + _rxm.sin(face) * 0.9
+        if to is not None:
+            ex, ey = to
+        else:
+            ex, ey = x + _rxm.cos(face) * reach, y + _rxm.sin(face) * reach
+        t = self.game.world.ray(mx, my, ex, ey)
+        hx, hy = mx + (ex - mx) * t, my + (ey - my) * t
+        a = self.w2s(mx, my)
+        b = self.w2s(hx, hy)
+        n = self.game.night()
+        grd = QLinearGradient(QPointF(*a), QPointF(*b))
+        grd.setColorAt(0, QColor(255, 50, 50, int((140 + 80 * n) * al)))
+        grd.setColorAt(1, QColor(255, 50, 50, int((60 + 60 * n) * al)))
+        p.setPen(QPen(QBrush(grd), max(1.0, S(1.2))))
+        p.drawLine(QPointF(*a), QPointF(*b))
+        p.setPen(Qt.PenStyle.NoPen)
+        rg = QRadialGradient(QPointF(*b), S(6))
+        rg.setColorAt(0, QColor(255, 80, 80, int(240 * al)))
+        rg.setColorAt(1, QColor(255, 40, 40, 0))
+        p.setBrush(rg)
+        p.drawEllipse(QPointF(*b), S(6), S(6))
+
+    def _paint_roof(self, p, bd, k, a) -> None:
+        g = self.game
+        w = g.world
+        sx, sy = self.w2s(bd.x, bd.y)
+        r = QRectF(sx - k * 0.35, sy - k * 0.35, bd.w * k + k * 0.7, bd.h * k + k * 0.7)
+        p.setOpacity(a)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 90))
+        p.drawRect(r.translated(k * 0.6, k * 0.8))
+        col = QColor(RX_ROOFS[bd.roof]) if bd.kind != "radar" else QColor("#596069")
+        if bd.kind == "barn":
+            col = QColor("#7E3A30")
+        if bd.kind == "radar":
+            p.setBrush(col)
+            p.setPen(QPen(col.darker(150), max(1.5, k * 0.1)))
+            p.drawRect(r)
+            p.setPen(QPen(QColor(0, 0, 0, 40), 1))
+            for t in range(1, int(bd.w / 3) + 1):
+                p.drawLine(QPointF(r.left() + t * 3 * k, r.top()), QPointF(r.left() + t * 3 * k, r.bottom()))
+            if bd.b >= 3:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(236, 242, 247, 170))
+                p.drawRect(QRectF(r.left(), r.top(), r.width(), r.height() * 0.35))
+            p.setPen(QPen(QColor(0, 0, 0, 120), 1))
+            p.setBrush(QColor("#C2C8D0"))
+            p.drawEllipse(r.center(), k * 2.2, k * 2.2)
+            p.setBrush(QColor("#7E858E"))
+            p.drawEllipse(r.center(), k * 0.7, k * 0.7)
+            p.setOpacity(1.0)
+            return
+        horiz = bd.w >= bd.h
+        # two slopes, lit and shaded, with rows of shingles; snow on the high roofs
+        if horiz:
+            r1 = QRectF(r.left(), r.top(), r.width(), r.height() / 2)
+            r2 = QRectF(r.left(), r.center().y(), r.width(), r.height() / 2)
+        else:
+            r1 = QRectF(r.left(), r.top(), r.width() / 2, r.height())
+            r2 = QRectF(r.center().x(), r.top(), r.width() / 2, r.height())
+        for rr, c in ((r1, col.lighter(112)), (r2, col.darker(122))):
+            if bd.b >= 3:
+                c = mix(c, QColor("#EEF3F7"), 0.6)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(c)
+            p.drawRect(rr)
+            p.setPen(QPen(c.darker(125), max(1.0, k * 0.05)))
+            step = 0.55 * k
+            if horiz:
+                y = rr.top() + step
+                while y < rr.bottom() - 1:
+                    p.drawLine(QPointF(rr.left(), y), QPointF(rr.right(), y))
+                    y += step
+            else:
+                x = rr.left() + step
+                while x < rr.right() - 1:
+                    p.drawLine(QPointF(x, rr.top()), QPointF(x, rr.bottom()))
+                    x += step
+        p.setPen(QPen(col.darker(170), max(1.5, k * 0.14)))
+        if horiz:
+            p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
+        else:
+            p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
+        p.setPen(QPen(col.darker(160), max(1.0, k * 0.08)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(r)
+        if bd.fire is not None:
+            ch = QPointF(*self.w2s(bd.fire[0], bd.fire[1]))
+            p.setPen(QPen(QColor(0, 0, 0, 120), 1))
+            p.setBrush(QColor("#5A4A40"))
+            p.drawRect(QRectF(ch.x() - k * 0.4, ch.y() - k * 0.4, k * 0.8, k * 0.8))
+            f = next((f for f in w.fires if f["bld"] == bd.idx), None)
+            if f is not None and f["until"] > g.t:
+                p.setPen(Qt.PenStyle.NoPen)
+                for q in range(4):
+                    ph = (g.t * 0.8 + q * 0.25) % 1.0
+                    p.setBrush(QColor(200, 200, 205, int(110 * (1 - ph))))
+                    p.drawEllipse(QPointF(ch.x() + _rxm.sin(g.t * 2 + q) * k * 0.4 + ph * k * 1.2, ch.y() - k * (0.4 + ph * 2.4)),
+                                  k * (0.3 + ph * 0.5), k * (0.3 + ph * 0.5))
+        p.setOpacity(1.0)
 
     def _overlay(self, key, W, H, stops, cx=0.5, cy=0.5, rad=0.7):
         """A radial overlay painted at a quarter size once, then stretched (much faster than a full-size gradient)."""
@@ -92765,35 +94782,91 @@ class RxView(QWidget):
             p.setBrush(QColor("#4A3B30"))
             p.drawEllipse(QPointF(sx, sy), k * 0.3, k * 0.3)
 
+    def _cone(self, x, y, face, cone, reach):
+        """The lit area of a beam: rays that stop on walls and rocks (world points)."""
+        pts = [(x, y)]
+        a0 = face - _rxm.radians(cone / 2)
+        steps = max(6, int(cone / 5))
+        w = self.game.world
+        for i in range(steps + 1):
+            a = a0 + _rxm.radians(cone) * i / steps
+            ex, ey = x + _rxm.cos(a) * reach, y + _rxm.sin(a) * reach
+            t = w.ray(x + _rxm.cos(a) * 0.5, y + _rxm.sin(a) * 0.5, ex, ey)
+            pts.append((x + (ex - x) * t, y + (ey - y) * t))
+        return pts
+
     def _paint_night(self, p, W, H, n) -> None:
+        """Night is dark: you see a few metres around you, what your light hits, fires, pads, muzzle flashes, and
+        everyone carrying a light."""
         g = self.game
         me = g.me
         sw, sh = max(1, W // 4), max(1, H // 4)
         if getattr(self, "_night_img", None) is None or self._night_img.width() != sw or self._night_img.height() != sh:
             self._night_img = QImage(sw, sh, QImage.Format.Format_ARGB32_Premultiplied)
         img = self._night_img
-        img.fill(QColor(6, 10, 24, int(205 * n)))
+        img.fill(QColor(3, 5, 12, int(246 * n)))
         q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
         q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
         q.setPen(Qt.PenStyle.NoPen)
-        lights = [(me.x, me.y, 15.0 * me.sight_bonus(), 0.85)]
+        k = self.ppm() / 4
+        lights = [(me.x, me.y, 6.5 * me.sight_bonus(), 0.62)]
         for f in g.world.fires:
             if f["until"] > g.t:
-                lights.append((f["x"], f["y"], 9.0, 1.0))
+                lights.append((f["x"], f["y"], 10.0, 1.0))
         for pad in g.world.pads:
             if g.world.pad_open(pad, g.t)[0]:
                 lights.append((pad["x"], pad["y"], 8.0, 0.9))
-        k = self.ppm() / 4
+        for fl in g.flashes:
+            lights.append((fl[0], fl[1], 4.0 if fl[3] else 9.0, 0.9))
+        for bm in g.booms:
+            if bm[2] < 0.5:
+                lights.append((bm[0], bm[1], 16.0, 1.0 - bm[2] * 2))
+        x0, y0 = self.s2w(-S(200), -S(200))
+        x1, y1 = self.s2w(W + S(200), H + S(200))
         for lx, ly, lr, la in lights:
+            if not (x0 - lr < lx < x1 + lr and y0 - lr < ly < y1 + lr):
+                continue
             sx, sy = self.w2s(lx, ly)
             rg = QRadialGradient(QPointF(sx / 4, sy / 4), lr * k)
             rg.setColorAt(0, QColor(0, 0, 0, int(255 * la)))
+            rg.setColorAt(0.6, QColor(0, 0, 0, int(150 * la)))
             rg.setColorAt(1, QColor(0, 0, 0, 0))
             q.setBrush(rg)
             q.drawEllipse(QPointF(sx / 4, sy / 4), lr * k, lr * k)
+        # beams: yours, and the bots' you can see
+        beams = []
+        if me.lit():
+            beams.append(me)
+        beams += [bt for bt in g.bots if bt.alive and bt.lit() and bt.dropping <= 0 and not getattr(bt, "in_plane", False)
+                  and x0 - 30 < bt.x < x1 + 30 and y0 - 30 < bt.y < y1 + 30
+                  and (bt.inside is None or bt.inside == me.inside)][:4]
+        for a in beams:
+            cone, reach = a.light()
+            pts = self._cone(a.x, a.y, a.face, cone, reach)
+            poly = QPolygonF([QPointF(*[c / 4 for c in self.w2s(px_, py_)]) for px_, py_ in pts])
+            sx, sy = self.w2s(a.x, a.y)
+            rg = QRadialGradient(QPointF(sx / 4, sy / 4), reach * k)
+            rg.setColorAt(0, QColor(0, 0, 0, 250))
+            rg.setColorAt(0.55, QColor(0, 0, 0, 200))
+            rg.setColorAt(1, QColor(0, 0, 0, 0))
+            q.setBrush(rg)
+            q.drawPolygon(poly)
         q.end()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.drawImage(QRectF(0, 0, W, H), img)
+        # a warm glow inside the beams
+        p.setPen(Qt.PenStyle.NoPen)
+        for a in beams:
+            cone, reach = a.light()
+            pts = self._cone(a.x, a.y, a.face, cone, reach * 0.9)
+            poly = QPolygonF([QPointF(*self.w2s(px_, py_)) for px_, py_ in pts])
+            sx, sy = self.w2s(a.x, a.y)
+            rg = QRadialGradient(QPointF(sx, sy), reach * self.ppm())
+            rg.setColorAt(0, QColor(255, 236, 190, int(60 * n)))
+            rg.setColorAt(1, QColor(255, 236, 190, 0))
+            p.setBrush(rg)
+            p.drawPolygon(poly)
 
     # HUD
     def _paint_hud(self, p, W, H) -> None:
@@ -92806,21 +94879,94 @@ class RxView(QWidget):
                 continue
             sx, sy = self.w2s(bt.x, bt.y)
             sy -= k * 1.3
-            if bt.state == "fight" and bt.seen_t < 2.5:
+            if bt.state == "fight" and bt.seen_t < 2.5 and bt.target is me:
                 if int(g.t * 6) % 2 == 0:
                     rx_text(p, "!", sx, sy - S(20), 20, "#FF4A4A", True, "c", S(30))
-            elif bt.sus > 0.03:
-                r = QRectF(sx - S(9), sy - S(22), S(18), S(22))
+            elif bt.sus > 0.03 and bt.state != "fight":
+                r = QRectF(sx - S(8), sy - S(20), S(16), S(20))
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(0, 0, 0, 120))
-                p.drawRoundedRect(r, S(5), S(5))
+                p.setBrush(QColor(0, 0, 0, 140))
+                p.drawRoundedRect(r, S(3), S(3))
                 p.save()
                 p.setClipRect(QRectF(r.left(), r.bottom() - r.height() * bt.sus, r.width(), r.height() * bt.sus))
-                p.setBrush(QColor("#FFC94A") if bt.sus < 0.7 else QColor("#FF7A3A"))
-                p.drawRoundedRect(r, S(5), S(5))
+                p.setBrush(QColor(RX_ACC) if bt.sus < 0.7 else QColor("#FF7A3A"))
+                p.drawRoundedRect(r, S(3), S(3))
                 p.restore()
-                rx_text(p, "?", sx, sy - S(22), 14, "#FFFFFF", True, "c", S(20), S(22))
-        # interaction prompt
+                rx_text(p, "?", sx, sy - S(20), 12, "#FFFFFF", True, "c", S(20), S(20))
+        # where hits came from: red marks around you
+        sx0, sy0 = self.w2s(me.x, me.y)
+        for ang, t0 in self.hurt_dirs:
+            a = max(0.0, 1.0 - (g.t - t0) / 1.6)
+            p.setPen(QPen(QColor(255, 60, 50, int(230 * a)), S(5), cap=Qt.PenCapStyle.FlatCap))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            rr_ = S(70)
+            p.drawArc(QRectF(sx0 - rr_, sy0 - rr_, 2 * rr_, 2 * rr_), int(-_rxm.degrees(ang) * 16 - 18 * 16), 36 * 16)
+        if not self.inv_open and not self.map_open:
+            self._paint_prompt(p, W, H)
+        self._paint_compass(p, W, H)
+        # events (top left), newest at the bottom
+        y = S(14)
+        for text, col, t in g.events[-5:]:
+            a = min(1.0, (4.0 - (g.t - t)) / 0.6)
+            p.setOpacity(max(0.0, a))
+            fw = QFontMetrics(font(10.5, QFont.Weight.Bold)).horizontalAdvance(text) + S(26)
+            r = QRectF(S(14), y, fw, S(24))
+            rx_panel(p, r, 0.7)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(col))
+            p.drawRect(QRectF(r.left(), r.top(), S(3), r.height()))
+            rx_text(p, text, S(26), y + S(1), 10.5, col, True, "l", fw)
+            p.setOpacity(1.0)
+            y += S(28)
+        self._paint_vitals(p, W, H)
+        # bottom-centre: hotbar and the safe pocket
+        sz, gap = S(56), S(6)
+        bx = W / 2 - (RX_HOT * sz + (RX_HOT - 1) * gap + S(10) + sz) / 2
+        for i in range(RX_HOT):
+            rr_ = QRectF(bx + i * (sz + gap), H - sz - S(16), sz, sz)
+            rx_slot(p, rr_, me.hot[i], i == me.sel, str(i + 1))
+        pr_ = QRectF(bx + RX_HOT * (sz + gap) + S(10), H - sz - S(16), sz, sz)
+        rx_pocket_slot(p, pr_, me.pocket, me.pocket_locked, False)
+        if me.pocket is not None and not me.pocket_locked:
+            rx_label(p, tr("not locked"), pr_.center().x(), pr_.top() - S(16), "#FF8A8A", 7.5, "c", S(90))
+        st = me.hot[me.sel]
+        if st is not None:
+            it = rx_item(st[0])
+            rx_text(p, tr(it["name"]), W / 2, H - sz - S(40), 10.5, rx_tier_col(it["tier"]).name(), True, "c", S(300))
+        self._paint_weapon(p, W, H)
+        # top-right: minimap (only with a map) and the pads
+        y = S(12)
+        hm = self.has_map()
+        if hm:
+            self._paint_minimap(p, QRectF(W - S(194), S(12), S(180), S(180)))
+            y = S(198)
+        else:
+            r = QRectF(W - S(194), y, S(180), S(40))
+            rx_panel(p, r, 0.7)
+            rx_label(p, tr("no map"), r.left() + S(10), r.top() + S(3), "#8B95A8", 8)
+            rx_text(p, tr("Buy or find a Trail Map"), r.left() + S(10), r.top() + S(18), 9, RX_DIM, False, "l", S(170))
+            y += S(46)
+        for pad in g.world.pads:
+            on, lft = g.world.pad_open(pad, g.t)
+            rr_ = QRectF(W - S(194), y, S(180), S(22))
+            rx_panel(p, rr_, 0.7)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#4ADE80") if on else QColor("#5A6270"))
+            p.drawRect(QRectF(rr_.left(), rr_.top(), S(3), rr_.height()))
+            label = tr("PAD {n}").format(n=pad["name"]) + " · " + {"A": tr("bottom left"), "B": tr("bottom right"),
+                                                                    "C": tr("bottom")}.get(pad["name"], "")
+            rx_text(p, label, rr_.left() + S(10), y + S(1), 9, "#C9D1DE", True, "l", S(120))
+            right = (tr("OPEN") if on else rx_fmt_time(lft))
+            if hm:
+                right += "  " + f"{int(_rxm.hypot(pad['x'] - me.x, pad['y'] - me.y))} m"
+            rx_text(p, right, rr_.right() - S(8), y + S(1), 9, "#4ADE80" if on else "#8B95A8", True, "r", S(110))
+            y += S(25)
+        # crosshair (stops at walls and rocks: you can't shoot through them)
+        if not self.inv_open and not self.map_open and self.phase == "raid":
+            self._paint_cross(p)
+
+    def _paint_prompt(self, p, W, H) -> None:
+        g, me = self.game, self.game.me
         hint = ""
         pad = g.pad_near(me.x, me.y)
         if self.searching is not None:
@@ -92828,9 +94974,9 @@ class RxView(QWidget):
             tot = c["search"] * me.fx.get("search", 1.0)
             hint = tr("Searching…")
             sx, sy = self.w2s(me.x, me.y)
-            p.setPen(QPen(QColor("#FFC94A"), S(4), cap=Qt.PenCapStyle.RoundCap))
+            p.setPen(QPen(QColor(RX_ACC), S(3.5), cap=Qt.PenCapStyle.FlatCap))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawArc(QRectF(sx - S(22), sy - S(22), S(44), S(44)), 90 * 16, -int(360 * 16 * t / tot))
+            p.drawArc(QRectF(sx - S(24), sy - S(24), S(48), S(48)), 90 * 16, -int(360 * 16 * t / tot))
         elif pad is not None:
             on, left = g.world.pad_open(pad, g.t)
             if on:
@@ -92859,24 +95005,58 @@ class RxView(QWidget):
                 if st is not None and rx_item(st[0])["kind"] == "rod" and g.world.water_near(me.x, me.y):
                     hint = tr("Click to cast")
         if hint:
-            fw = max(S(220), QFontMetrics(font(12, QFont.Weight.Bold)).horizontalAdvance(hint) + S(36))
-            r = QRectF(W / 2 - fw / 2, H * 0.62, fw, S(34))
-            rx_panel(p, r, 0.85, S(17))
-            rx_text(p, hint, W / 2, r.top() + S(5), 12, "#FFFFFF", True, "c", fw)
+            fw = max(S(200), QFontMetrics(font(11, QFont.Weight.Bold)).horizontalAdvance(hint) + S(36))
+            r = QRectF(W / 2 - fw / 2, H * 0.64, fw, S(30))
+            rx_panel(p, r, 0.82)
+            rx_text(p, hint, W / 2, r.top() + S(3), 11, "#FFFFFF", True, "c", fw)
         if g.fishing is not None and g.fishing["state"] == "bite" and int(g.t * 8) % 2 == 0:
             rx_text(p, "!", W / 2, H / 2 - S(90), 40, "#4DA3FF", True, "c", S(60))
-        # top: clock, light, biome
-        rx_panel(p, QRectF(W / 2 - S(210), S(12), S(420), S(58)))
+        if me.using is not None:
+            st, lft, tot = me.using
+            rx_bar(p, QRectF(W / 2 - S(80), H * 0.64 + S(36), S(160), S(4)), 1 - lft / tot, "#4ADE80")
+
+    def _paint_compass(self, p, W, H) -> None:
+        g, me = self.game, self.game.me
+        cw, ch = S(440), S(26)
+        r = QRectF(W / 2 - cw / 2, S(12), cw, ch)
+        rx_panel(p, r, 0.7)
+        head = (_rxm.degrees(me.face) + 90) % 360           # 0 = north (up the mountain)
+        span = 150.0
+        p.save()
+        p.setClipRect(r)
+        for d in range(0, 360, 15):
+            off = ((d - head + 540) % 360) - 180
+            if abs(off) > span / 2:
+                continue
+            x = r.center().x() + off / span * cw
+            big = d % 45 == 0
+            p.setPen(QPen(QColor(255, 255, 255, 140 if big else 60), 1))
+            p.drawLine(QPointF(x, r.bottom() - (S(8) if big else S(4))), QPointF(x, r.bottom() - 1))
+            if big:
+                lab = {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}[d]
+                rx_text(p, lab, x, r.top() + S(1), 9 if len(lab) == 1 else 8, RX_ACC if d == 0 else RX_TXT, True, "c", S(30), S(16))
+        if self.has_map():
+            for pad in g.world.pads:
+                b = (_rxm.degrees(_rxm.atan2(pad["y"] - me.y, pad["x"] - me.x)) + 90) % 360
+                off = ((b - head + 540) % 360) - 180
+                if abs(off) <= span / 2:
+                    x = r.center().x() + off / span * cw
+                    on = g.world.pad_open(pad, g.t)[0]
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor("#4ADE80") if on else QColor("#8B95A8"))
+                    p.drawPolygon(QPolygonF([QPointF(x, r.bottom() - S(2)), QPointF(x - S(4), r.bottom() - S(9)),
+                                             QPointF(x + S(4), r.bottom() - S(9))]))
+                    rx_text(p, pad["name"], x, r.bottom() - S(24), 7.5, "#4ADE80" if on else "#8B95A8", True, "c", S(20), S(14))
+        p.restore()
+        p.setPen(QPen(QColor(RX_ACC), S(1.5)))
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.top() + S(5)))
+        # biome, clock, light and the storm under it
         b = rx_biome_at(me.y)
-        rx_text(p, tr(RX_BIOMES[b]["name"]).upper(), W / 2 - S(196), S(16), 13, RX_BIOMES[b]["col"], True, "l", S(220))
-        n = g.night()
         tod = g.tod()
         if tod < RX_DAY:
-            light = tr("Day: night in {t}").format(t=rx_fmt_time(RX_DAY - tod))
+            light = tr("night in {t}").format(t=rx_fmt_time(RX_DAY - tod))
         else:
-            light = tr("Night: dawn in {t}").format(t=rx_fmt_time(RX_DAY + RX_NIGHT - tod))
-        rx_text(p, light, W / 2 - S(196), S(40), 11, "#9FB2D0" if n > 0.5 else "#FFE08A", False, "l", S(220))
-        rx_text(p, rx_fmt_time(g.t), W / 2 + S(196), S(14), 17, "#FFFFFF", True, "r", S(150))
+            light = tr("dawn in {t}").format(t=rx_fmt_time(RX_DAY + RX_NIGHT - tod))
         sy = g.storm_y()
         if sy < 0:
             st_txt, st_col = tr("storm forms in {t}").format(t=rx_fmt_time(RX_STORM_START - g.t)), "#8B95A8"
@@ -92885,31 +95065,28 @@ class RxView(QWidget):
         else:
             gap = me.y - sy
             st_txt = tr("storm {m} m above you").format(m=int(gap))
-            st_col = "#FF7A6A" if gap < 60 else "#FFC94A" if gap < 160 else "#8B95A8"
-        rx_text(p, st_txt, W / 2 + S(196), S(40), 10.5, st_col, True, "r", S(200))
+            st_col = "#FF7A6A" if gap < 60 else RX_ACC if gap < 160 else "#8B95A8"
+        y = r.bottom() + S(4)
+        rx_label(p, tr(RX_BIOMES[b]["name"]), r.left(), y, RX_BIOMES[b]["col"], 8, "l", S(160))
+        rx_text(p, rx_fmt_time(g.t), r.center().x(), y - S(2), 11, "#FFFFFF", True, "c", S(80))
+        rx_text(p, light, r.center().x() - S(46), y - S(1), 8.5, "#9FB2D0" if g.night() > 0.5 else "#E0C888", False, "r", S(120))
+        rx_text(p, st_txt, r.right(), y - S(1), 8.5, st_col, True, "r", S(170))
         if g.in_storm(me.y) and int(g.t * 3) % 2 == 0:
-            rx_text(p, tr("THE STORM IS ON YOU: HEAD DOWN THE MOUNTAIN"), W / 2, S(80), 14, "#FFFFFF", True, "c", S(600))
-        # events
-        y = S(14)
-        for text, col, t in g.events[-4:]:
-            a = min(1.0, (4.0 - (g.t - t)) / 0.6)
-            p.setOpacity(max(0.0, a))
-            fw = QFontMetrics(font(11.5, QFont.Weight.Bold)).horizontalAdvance(text) + S(24)
-            rx_panel(p, QRectF(S(14), y, fw, S(28)), 0.75, S(8))
-            rx_text(p, text, S(26), y + S(2), 11.5, col, True, "l", fw)
-            p.setOpacity(1.0)
-            y += S(32)
-        # bottom-left: vitals
-        r = QRectF(S(14), H - S(128), S(300), S(114))
-        rx_panel(p, r)
-        rx_text(p, tr("HEALTH"), r.left() + S(14), r.top() + S(6), 9.5, "#8B95A8", True)
-        rx_text(p, f"{int(_rxm.ceil(me.hp))}", r.right() - S(14), r.top() + S(2), 16, "#FFFFFF", True, "r", S(80))
-        rx_bar(p, QRectF(r.left() + S(14), r.top() + S(30), r.width() - S(28), S(12)), me.hp / 100, "#E25555")
+            rx_text(p, tr("THE STORM IS ON YOU: HEAD DOWN THE MOUNTAIN"), W / 2, S(66), 13, "#FFFFFF", True, "c", S(600))
+
+    def _paint_vitals(self, p, W, H) -> None:
+        me = self.game.me
+        r = QRectF(S(14), H - S(104), S(270), S(90))
+        rx_panel(p, r, 0.74)
+        x, w = r.left() + S(12), r.width() - S(24)
+        rx_label(p, tr("health"), x, r.top() + S(5), RX_DIM, 7.5)
+        hc = "#E25555" if me.hp > 30 else "#FF3B3B"
+        rx_text(p, f"{int(_rxm.ceil(me.hp))}", r.right() - S(12), r.top() + S(1), 13, "#FFFFFF", True, "r", S(60))
+        rx_bar(p, QRectF(x, r.top() + S(24), w, S(9)), me.hp / 100, hc, ticks=10)
         if me.shield > 0:
-            rx_bar(p, QRectF(r.left() + S(14), r.top() + S(44), r.width() - S(28), S(5)), me.shield / 100, "#4DA3FF",
-                   QColor(0, 0, 0, 0))
+            rx_bar(p, QRectF(x, r.top() + S(35), w, S(3)), me.shield / 100, "#4DA3FF", QColor(0, 0, 0, 0))
         wcol = "#FFA726" if me.warm > 40 else "#7FD4FF"
-        rx_text(p, tr("WARMTH"), r.left() + S(14), r.top() + S(52), 9.5, "#8B95A8", True)
+        rx_label(p, tr("warmth"), x, r.top() + S(42), RX_DIM, 7.5)
         status = []
         if me.wet > 0:
             status.append(tr("WET"))
@@ -92917,71 +95094,48 @@ class RxView(QWidget):
             status.append(tr("INSIDE"))
         if self.crouch:
             status.append(tr("CROUCHED"))
-        rx_text(p, "  ".join(status), r.right() - S(14), r.top() + S(50), 9.5, "#7FD4FF", True, "r", S(200))
-        rx_bar(p, QRectF(r.left() + S(14), r.top() + S(74), r.width() - S(28), S(9)), me.warm / me.warm_max, wcol)
-        rx_bar(p, QRectF(r.left() + S(14), r.top() + S(92), r.width() - S(28), S(4)), me.stam / 100, "#FFC94A")
-        if me.using is not None:
-            st, lft, tot = me.using
-            rx_bar(p, QRectF(W / 2 - S(80), H * 0.62 + S(42), S(160), S(6)), 1 - lft / tot, "#4ADE80")
-        # bottom-centre: hotbar
-        sz, gap = S(58), S(8)
-        bx = W / 2 - (RX_HOT * sz + (RX_HOT - 1) * gap) / 2
-        for i in range(RX_HOT):
-            rr_ = QRectF(bx + i * (sz + gap), H - sz - S(16), sz, sz)
-            rx_slot(p, rr_, me.hot[i], i == me.sel, str(i + 1))
-        pr_ = QRectF(bx + RX_HOT * (sz + gap) + S(10), H - sz - S(16), sz, sz)
-        rx_pocket_slot(p, pr_, me.pocket, me.pocket_locked, False)
-        if me.pocket is not None and not me.pocket_locked:
-            rx_text(p, tr("not locked"), pr_.center().x(), pr_.top() - S(18), 9, "#FF8A8A", True, "c", S(90))
+        if me.lit():
+            status.append(tr("LIGHT ON"))
+        rx_label(p, "  ".join(status), r.right() - S(12), r.top() + S(42), "#7FD4FF", 7.5, "r", S(200))
+        rx_bar(p, QRectF(x, r.top() + S(60), w, S(6)), me.warm / me.warm_max, wcol)
+        rx_bar(p, QRectF(x, r.top() + S(72), w, S(3)), me.stam / 100, "#C9B26A")
+
+    def _paint_weapon(self, p, W, H) -> None:
+        me = self.game.me
+        r = QRectF(W - S(234), H - S(88), S(220), S(74))
         st = me.hot[me.sel]
-        if st is not None:
-            it = rx_item(st[0])
-            rx_text(p, tr(it["name"]), W / 2, H - sz - S(42), 11, rx_tier_col(it["tier"]).name(), True, "c", S(300))
-        # bottom-right: gun
-        gun = me.gun()
-        if gun is not None:
-            it = rx_item(gun[0])
-            r = QRectF(W - S(214), H - S(92), S(200), S(78))
-            rx_panel(p, r)
-            rx_text(p, tr(it["name"]), r.left() + S(14), r.top() + S(6), 10.5, rx_tier_col(it["tier"]).name(), True)
-            col = "#FF5A5F" if gun[2] <= it["mag"] * 0.25 else "#FFFFFF"
-            rx_text(p, f"{gun[2]}", r.left() + S(14), r.top() + S(26), 26, col, True, "l", S(90), S(44))
-            rx_text(p, f"/ {me.count('ammo')}", r.right() - S(14), r.top() + S(36), 13, "#8B95A8", True, "r", S(100))
+        if st is None:
+            return
+        it = rx_item(st[0])
+        kind = it["kind"]
+        if kind not in ("gun", "throw", "light"):
+            return
+        rx_panel(p, r, 0.74)
+        rx_text(p, tr(it["name"]).upper(), r.left() + S(12), r.top() + S(4), 9.5, rx_tier_col(it["tier"]).name(), True, "l", S(200))
+        if kind == "gun":
+            col = "#FF5A5F" if st[2] <= rx_mag(st) * 0.25 else "#FFFFFF"
+            rx_text(p, f"{st[2]}", r.left() + S(12), r.top() + S(22), 24, col, True, "l", S(90), S(40))
+            rx_text(p, f"/ {me.count('ammo')}", r.left() + S(76), r.top() + S(36), 11, "#8B95A8", True, "l", S(100))
+            rx_label(p, tr("auto") if it["auto"] else tr("semi"), r.right() - S(12), r.top() + S(6), RX_DIM, 7.5, "r", S(60))
+            for i, m in enumerate(rx_mods(st)):
+                q = QRectF(r.right() - S(12) - (i + 1) * S(30), r.bottom() - S(30), S(26), S(22))
+                p.setPen(QPen(rx_tier_col(rx_item(m)["tier"]), 1))
+                p.setBrush(QColor(20, 24, 30, 220))
+                p.drawRect(q)
+                rx_item_icon(p, m, q.adjusted(S(2), S(1), -S(2), -S(1)))
             if me.reload > 0:
-                rx_text(p, tr("RELOADING"), r.right() - S(14), r.top() + S(6), 9.5, "#FFC94A", True, "r", S(120))
-        # top-right: minimap and pads
-        self._paint_minimap(p, QRectF(W - S(196), S(12), S(182), S(182)))
-        y = S(200)
-        near = min(g.world.pads, key=lambda q: (q["x"] - me.x) ** 2 + (q["y"] - me.y) ** 2)
-        d = _rxm.hypot(near["x"] - me.x, near["y"] - me.y)
-        rr_ = QRectF(W - S(196), y, S(182), S(22))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(10, 13, 18, 190))
-        p.drawRoundedRect(rr_, S(6), S(6))
-        rx_text(p, tr("Nearest pad: {n}  {d} m").format(n=near["name"], d=int(d)), rr_.left() + S(8), y + S(1), 9.5,
-                "#FFFFFF", True, "l", S(170))
-        a = _rxm.atan2(near["y"] - me.y, near["x"] - me.x)
-        cx_, cy_ = rr_.right() - S(14), y + S(11)
-        p.setBrush(QColor("#4ADE80"))
-        p.drawPolygon(QPolygonF([QPointF(cx_ + _rxm.cos(a) * S(7), cy_ + _rxm.sin(a) * S(7)),
-                                 QPointF(cx_ + _rxm.cos(a + 2.5) * S(5), cy_ + _rxm.sin(a + 2.5) * S(5)),
-                                 QPointF(cx_ + _rxm.cos(a - 2.5) * S(5), cy_ + _rxm.sin(a - 2.5) * S(5))]))
-        y += S(25)
-        for pad in g.world.pads:
-            on, lft = g.world.pad_open(pad, g.t)
-            rr_ = QRectF(W - S(196), y, S(182), S(22))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(10, 13, 18, 190))
-            p.drawRoundedRect(rr_, S(6), S(6))
-            rx_text(p, tr("PAD {n}").format(n=pad["name"]) + " · " + {"A": tr("bottom left"), "B": tr("bottom right"),
-                                                                       "C": tr("bottom")}.get(pad["name"], ""),
-                    rr_.left() + S(8), y + S(1), 9.5, "#C9D1DE", True, "l", S(140))
-            rx_text(p, tr("OPEN") + " " + rx_fmt_time(lft) if on else rx_fmt_time(lft), rr_.right() - S(8), y + S(1), 9.5,
-                    "#4ADE80" if on else "#8B95A8", True, "r", S(80))
-            y += S(25)
-        # crosshair (stops at walls and rocks: you can't shoot through them)
-        if not self.inv_open and not self.map_open and self.phase == "raid":
-            self._paint_cross(p)
+                rx_label(p, tr("reloading"), r.right() - S(12), r.top() + S(22), RX_ACC, 8, "r", S(100))
+            if me.light() is not None:
+                rx_label(p, tr("light on · F") if me.light_on else tr("light · F"), r.left() + S(12), r.bottom() - S(15),
+                         "#FFE08A" if me.light_on else RX_DIM, 7, "l", S(120))
+        elif kind == "throw":
+            rx_text(p, f"×{st[1]}", r.left() + S(12), r.top() + S(22), 22, "#FFFFFF", True, "l", S(80), S(38))
+            rx_text(p, tr("Click to throw at the crosshair (20 m max)"), r.left() + S(64), r.top() + S(34), 8.5, RX_DIM, False,
+                    "l", S(150))
+        else:
+            rx_text(p, tr("ON") if me.light_on else tr("OFF"), r.left() + S(12), r.top() + S(22), 20, "#FFE08A" if me.light_on else "#8B95A8",
+                    True, "l", S(80), S(36))
+            rx_text(p, tr("F or click: on / off. Bots see the beam."), r.left() + S(64), r.top() + S(32), 8.5, RX_DIM, False, "l", S(150))
 
     def _paint_cross(self, p) -> None:
         g = self.game
@@ -92990,6 +95144,7 @@ class RxView(QWidget):
         gun = me.gun()
         wx, wy = self.s2w(mx, my)
         blocked = None
+        st = me.hot[me.sel]
         if gun is not None:
             it = rx_item(gun[0])
             d = _rxm.hypot(wx - me.x, wy - me.y)
@@ -93002,43 +95157,64 @@ class RxView(QWidget):
                 elif d > rng:
                     blocked = self.w2s(ex, ey)
             spread = g.spread_of(me, gun, self.rmb)
-            rad = max(S(6), _rxm.tan(_rxm.radians(spread / 2)) * min(d, rng) * self.ppm())
+            rad = max(S(5), _rxm.tan(_rxm.radians(spread / 2)) * min(d, rng) * self.ppm())
+            if "m_laser" in rx_mods(gun):                     # the laser runs right to your crosshair
+                self._laser(p, me.x, me.y, me.face, rng, 1.0, (me.x + (wx - me.x) * min(1.0, rng / max(d, 0.01)),
+                                                               me.y + (wy - me.y) * min(1.0, rng / max(d, 0.01))))
         else:
-            rad = S(6)
-        col = QColor("#FFC94A")
+            rad = S(5)
+            if st is not None and rx_item(st[0])["kind"] == "throw":
+                d = _rxm.hypot(wx - me.x, wy - me.y)
+                reach = rx_item("frag")["throw"]
+                if d > reach:
+                    blocked = self.w2s(me.x + (wx - me.x) / d * reach, me.y + (wy - me.y) / d * reach)
+                p.setPen(QPen(QColor(255, 255, 255, 70), S(1), Qt.PenStyle.DashLine))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                cx, cy = (blocked if blocked is not None else (mx, my))
+                p.drawEllipse(QPointF(cx, cy), rx_item("frag")["radius"] * self.ppm(), rx_item("frag")["radius"] * self.ppm())
+        col = QColor(RX_ACC)
         if blocked is not None:
             bx, by = blocked
             p.setPen(QPen(QColor(255, 90, 95, 110), S(1.2), Qt.PenStyle.DashLine))
             p.drawLine(QPointF(bx, by), QPointF(mx, my))
-            p.setPen(QPen(QColor("#FF5A5F"), S(2.4)))
-            s = S(7)
-            p.drawLine(QPointF(bx - s, by - s), QPointF(bx + s, by + s))
-            p.drawLine(QPointF(bx + s, by - s), QPointF(bx - s, by + s))
+            p.setPen(QPen(QColor("#FF5A5F"), S(2.2)))
+            s_ = S(6)
+            p.drawLine(QPointF(bx - s_, by - s_), QPointF(bx + s_, by + s_))
+            p.drawLine(QPointF(bx + s_, by - s_), QPointF(bx - s_, by + s_))
             col = QColor(255, 255, 255, 90)
-        p.setPen(QPen(col, S(1.8)))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawEllipse(QPointF(mx, my), rad, rad)
+        # four ticks that open with your spread, and a dot
+        p.setPen(QPen(QColor(0, 0, 0, 140), S(3.2)))
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            p.drawLine(QPointF(mx + dx * (rad + S(3)), my + dy * (rad + S(3))),
-                       QPointF(mx + dx * (rad + S(9)), my + dy * (rad + S(9))))
+            p.drawLine(QPointF(mx + dx * (rad + S(2)), my + dy * (rad + S(2))), QPointF(mx + dx * (rad + S(9)), my + dy * (rad + S(9))))
+        p.setPen(QPen(col, S(1.6)))
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p.drawLine(QPointF(mx + dx * (rad + S(2)), my + dy * (rad + S(2))), QPointF(mx + dx * (rad + S(9)), my + dy * (rad + S(9))))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(col)
+        p.drawEllipse(QPointF(mx, my), S(1.6), S(1.6))
         if me.reload > 0 and gun is not None:
-            p.setPen(QPen(QColor("#FFC94A"), S(3)))
-            tot = rx_item(gun[0])["reload"] * me.fx.get("reload", 1.0)
-            p.drawArc(QRectF(mx - rad - S(12), my - rad - S(12), 2 * rad + S(24), 2 * rad + S(24)), 90 * 16,
+            p.setPen(QPen(QColor(RX_ACC), S(2.5)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            tot = rx_item(gun[0])["reload"] * me.fx.get("reload", 1.0) * rx_gun_fx(gun, "reload")
+            p.drawArc(QRectF(mx - rad - S(13), my - rad - S(13), 2 * rad + S(26), 2 * rad + S(26)), 90 * 16,
                       -int(360 * 16 * (1 - me.reload / tot)))
 
     def _paint_minimap(self, p, r: QRectF) -> None:
         g = self.game
         me = g.me
-        rx_panel(p, r)
-        inner = r.adjusted(S(6), S(6), -S(6), -S(6))
-        span = 140.0                    # metres shown
+        rx_panel(p, r, 0.85)
+        inner = r.adjusted(S(4), S(4), -S(4), -S(4))
+        span = 130.0                    # metres shown
         sc = inner.width() / span
         p.save()
         p.setClipRect(inner)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         ox, oy = inner.center().x() - me.x * sc, inner.center().y() - me.y * sc
-        p.drawPixmap(QRectF(ox, oy, RX_W * sc, RX_H * sc), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
+        mp = self.map_img.pixmap()
+        if mp is not None:
+            p.drawPixmap(QRectF(ox, oy, RX_W * sc, RX_H * sc), mp, QRectF(0, 0, mp.width(), mp.height()))
+        else:
+            p.drawPixmap(QRectF(ox, oy, RX_W * sc, RX_H * sc), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
         self._paint_fog(p, ox, oy, sc, inner)
         self._paint_storm_map(p, ox, oy, sc, inner)
         for pad in g.world.pads:
@@ -93046,8 +95222,8 @@ class RxView(QWidget):
             px_, py_ = ox + pad["x"] * sc, oy + pad["y"] * sc
             px_ = max(inner.left() + S(5), min(inner.right() - S(5), px_))
             py_ = max(inner.top() + S(5), min(inner.bottom() - S(5), py_))
-            p.setPen(QPen(QColor("#4ADE80") if on else QColor("#8B95A8"), S(2)))
-            p.setBrush(QColor(0, 0, 0, 120))
+            p.setPen(QPen(QColor("#4ADE80") if on else QColor("#8B95A8"), S(1.6)))
+            p.setBrush(QColor(0, 0, 0, 140))
             p.drawRect(QRectF(px_ - S(4), py_ - S(4), S(8), S(8)))
         if me.fx.get("sense"):
             p.setPen(Qt.PenStyle.NoPen)
@@ -93055,13 +95231,14 @@ class RxView(QWidget):
             for c in g.world.cont:
                 if not c["open"] and (c["x"] - me.x) ** 2 + (c["y"] - me.y) ** 2 < 625:
                     p.drawEllipse(QPointF(ox + c["x"] * sc, oy + c["y"] * sc), S(2), S(2))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#38D6E8"))
         cx, cy = inner.center().x(), inner.center().y()
+        p.setPen(QPen(QColor(0, 0, 0, 160), 1))
+        p.setBrush(QColor("#E9F6FF"))
         p.drawPolygon(QPolygonF([QPointF(cx + _rxm.cos(me.face) * S(7), cy + _rxm.sin(me.face) * S(7)),
                                  QPointF(cx + _rxm.cos(me.face + 2.5) * S(5), cy + _rxm.sin(me.face + 2.5) * S(5)),
                                  QPointF(cx + _rxm.cos(me.face - 2.5) * S(5), cy + _rxm.sin(me.face - 2.5) * S(5))]))
         p.restore()
+        rx_label(p, "N", inner.center().x(), inner.top() - S(2), RX_ACC, 8, "c", S(20))
 
     def _fog_img(self) -> QImage:
         g = self.game
@@ -93069,8 +95246,8 @@ class RxView(QWidget):
         now = time.perf_counter()
         if getattr(self, "_fog", None) is None or now - self._fog_t > 0.5:
             img = QImage(W5, H5, QImage.Format.Format_ARGB32)
-            img.fill(QColor(8, 10, 14, 225))
-            dark = QColor(8, 10, 14, 225).rgba()
+            img.fill(QColor(8, 10, 14, 150))
+            dark = QColor(8, 10, 14, 150).rgba()
             clear = QColor(0, 0, 0, 0).rgba()
             rv = g.reveal
             for j in range(H5):
@@ -93117,6 +95294,16 @@ class RxView(QWidget):
         rx_text(p, tr("WEARING"), x0, slots[0][0].top() - S(18), 9.5, "#8B95A8", True)
         rx_text(p, tr("HOTBAR (1 2 3)"), x0, slots[4][0].top() - S(18), 9.5, "#8B95A8", True)
         rx_text(p, tr("BAG"), slots[7][0].left(), slots[7][0].top() - S(18), 9.5, "#8B95A8", True)
+        ms = [q for q, ref in slots if ref[0] == "mod"]
+        gun = self._mod_gun()
+        bagb = [q for q, ref in slots if ref == ("inv", RX_INV - 1)][0]
+        if ms:
+            rx_text(p, tr("ATTACHMENTS · {g}").format(g=tr(rx_item(gun[0])["name"]).upper()), ms[0].left(), ms[0].top() - S(18), 9.5,
+                    RX_ACC, True, "l", S(300))
+            rx_text(p, tr("drag one on or off"), ms[-1].right() + S(10), ms[0].top() + S(20), 9, RX_DIM, False, "l", S(120))
+        else:
+            rx_text(p, tr("Hold a gun (1 2 3) to see its attachments"), bagb.left() - 2 * (bagb.width() + S(8)),
+                    bagb.bottom() + S(30), 9.5, RX_DIM, False, "l", S(260))
         if self.cont_open is not None:
             c = self.cont_open
             nm = c.get("name") or {"crate": tr("Crate"), "cabinet": tr("Cabinet"), "bag": tr("Bag"), "vault": tr("Vault"),
@@ -93134,7 +95321,7 @@ class RxView(QWidget):
                 continue
             rx_slot(p, rr_, st, ref == hover, labels.get(ref[1], "") if ref[0] == "gear" else "")
         pr = [q for q, ref in slots if ref[0] == "pocket"][0]
-        rx_text(p, tr("SAFE POCKET"), pr.left(), pr.top() - S(18), 9.5, "#FFC94A", True)
+        rx_text(p, tr("SAFE POCKET"), pr.left(), pr.top() - S(21), 9.5, "#FFC94A", True)
         lr = self._lock_rect()
         if me.pocket_locked:
             rx_text(p, tr("LOCKED: kept even if you die"), lr.left(), lr.top() + S(4), 10.5, "#FFC94A", True, "l", S(260))
@@ -93197,50 +95384,120 @@ class RxView(QWidget):
         for i, ln in enumerate(lines):
             rx_text(p, ln, x + S(12), y + S(28) + i * S(18), 10, "#C9D1DE", False, "l", w - S(20))
 
+    def _grid_ref(self, x, y) -> str:
+        col = "ABCDEF"[max(0, min(5, int(x // 30)))]
+        row = int((RX_H - y) // 30) + 1
+        return f"{col}{row}"
+
     def _paint_map(self, p, W, H) -> None:
         g = self.game
         me = g.me
-        p.fillRect(self.rect(), QColor(5, 7, 10, 215))
-        # the whole mountain as a strip on the left, the area around you large on the right
-        sh = H - S(80)
+        p.fillRect(self.rect(), QColor(6, 8, 11, 236))
+        mp = self.map_img.pixmap()
+        src_pm = mp if mp is not None else self.over_pm
+        src_r = QRectF(0, 0, src_pm.width(), src_pm.height())
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        # the whole mountain as a strip on the left
+        top = S(56)
+        sh = H - top - S(24)
         sc = sh / RX_H
         sw = RX_W * sc
-        strip = QRectF(S(40), S(50), sw, sh)
-        p.drawPixmap(strip, self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
+        strip = QRectF(S(24), top, sw, sh)
+        p.drawPixmap(strip, src_pm, src_r)
         self._paint_fog(p, strip.left(), strip.top(), sc, strip)
         self._paint_storm_map(p, strip.left(), strip.top(), sc, strip)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(strip)
         for b in range(RX_NB):
             y = strip.top() + rx_biome_top(b) * sc
-            rx_text(p, tr(RX_BIOMES[b]["name"]), strip.right() + S(8), y + RX_BH * sc / 2 - S(9), 10.5,
-                    RX_BIOMES[b]["col"], True, "l", S(160))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#38D6E8"))
-        p.drawEllipse(QPointF(strip.left() + me.x * sc, strip.top() + me.y * sc), S(4), S(4))
-        big = QRectF(S(230), S(50), W - S(270), H - S(80))
-        span_h = 420.0
-        sc2 = big.height() / span_h
+            rx_label(p, tr(RX_BIOMES[b]["name"]), strip.right() + S(8), y + RX_BH * sc / 2 - S(8), RX_BIOMES[b]["col"], 7.5, "l", S(130))
+            rx_text(p, "★" * RX_BIOMES[b]["danger"], strip.right() + S(8), y + RX_BH * sc / 2 + S(6), 7, "#FF8A6A", False, "l", S(80))
+        span_h = getattr(self, "map_span", 300.0)
+        big = QRectF(strip.right() + S(150), top, W - strip.right() - S(150) - S(250), H - top - S(24))
         cy = max(span_h / 2, min(RX_H - span_h / 2, me.y))
+        # the window shown on the strip
+        p.setPen(QPen(QColor(RX_ACC), S(1.5)))
+        p.drawRect(QRectF(strip.left(), strip.top() + (cy - span_h / 2) * sc, sw, span_h * sc))
+        sc2 = big.height() / span_h
+        if RX_W * sc2 > big.width():
+            sc2 = big.width() / RX_W
+            span_h = big.height() / sc2
+            cy = max(span_h / 2, min(RX_H - span_h / 2, me.y))
         ox = big.center().x() - RX_W / 2 * sc2
         oy = big.center().y() - cy * sc2
         p.save()
         p.setClipRect(big)
         p.fillRect(big, QColor("#15181F"))
-        p.drawPixmap(QRectF(ox, oy, RX_W * sc2, RX_H * sc2), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
+        p.drawPixmap(QRectF(ox, oy, RX_W * sc2, RX_H * sc2), src_pm, src_r)
         self._paint_fog(p, ox, oy, sc2, big)
         self._paint_storm_map(p, ox, oy, sc2, big)
+        # grid labels
+        for i in range(7):
+            x = ox + i * 30 * sc2
+            if i < 6:
+                rx_label(p, "ABCDEF"[i], x + 15 * sc2, big.top() + S(4), "#FFFFFF", 8, "c", S(20))
+        yy = 0.0
+        while yy <= RX_H:
+            sy = oy + yy * sc2
+            if big.top() + S(14) < sy < big.bottom() - S(4):
+                rx_text(p, str(int((RX_H - yy) // 30)), big.left() + S(4), sy - S(14), 7.5, "#C9D1DE", True, "l", S(30))
+            yy += 30.0
+        # buildings: names of what is in them
+        for bd in g.world.bld:
+            bx, by = ox + (bd.x + bd.w / 2) * sc2, oy + (bd.y + bd.h / 2) * sc2
+            if big.top() < by < big.bottom() and sc2 > 2.2:
+                name = {"cabin": tr("Cabin"), "barn": tr("Barn"), "radar": tr("Radar station")}.get(bd.kind, "")
+                rx_text(p, name, bx, by + bd.h / 2 * sc2 + S(1), 7.5, "#E4E8EE", True, "c", S(100))
         for pad in g.world.pads:
             on, lft = g.world.pad_open(pad, g.t)
             px_, py_ = ox + pad["x"] * sc2, oy + pad["y"] * sc2
             p.setPen(QPen(QColor("#4ADE80") if on else QColor("#C9D1DE"), S(2)))
-            p.setBrush(QColor(0, 0, 0, 120))
-            p.drawEllipse(QPointF(px_, py_), S(8), S(8))
-            rx_text(p, tr("PAD {n}").format(n=pad["name"]) + "  " + (tr("OPEN") if on else rx_fmt_time(lft)), px_ + S(12),
-                    py_ - S(10), 10, "#FFFFFF", True, "l", S(160))
-        p.setBrush(QColor("#38D6E8"))
-        p.setPen(QPen(QColor("#FFFFFF"), S(1.5)))
-        p.drawEllipse(QPointF(ox + me.x * sc2, oy + me.y * sc2), S(6), S(6))
+            p.setBrush(QColor(0, 0, 0, 140))
+            p.drawEllipse(QPointF(px_, py_), S(9), S(9))
+            p.drawLine(QPointF(px_ - S(5), py_), QPointF(px_ + S(5), py_))
+            p.drawLine(QPointF(px_, py_ - S(5)), QPointF(px_, py_ + S(5)))
+            rx_panel(p, QRectF(px_ + S(12), py_ - S(11), S(110), S(22)), 0.8)
+            rx_text(p, tr("PAD {n}").format(n=pad["name"]) + "  " + (tr("OPEN") if on else rx_fmt_time(lft)), px_ + S(18),
+                    py_ - S(10), 8.5, "#4ADE80" if on else "#FFFFFF", True, "l", S(110))
+        # you, and which way you face
+        mx_, my_ = ox + me.x * sc2, oy + me.y * sc2
+        p.setPen(QPen(QColor(0, 0, 0, 180), S(1)))
+        p.setBrush(QColor("#E9F6FF"))
+        p.drawPolygon(QPolygonF([QPointF(mx_ + _rxm.cos(me.face) * S(11), my_ + _rxm.sin(me.face) * S(11)),
+                                 QPointF(mx_ + _rxm.cos(me.face + 2.5) * S(7), my_ + _rxm.sin(me.face + 2.5) * S(7)),
+                                 QPointF(mx_ + _rxm.cos(me.face - 2.5) * S(7), my_ + _rxm.sin(me.face - 2.5) * S(7))]))
         p.restore()
-        rx_text(p, tr("MAP  (M to close)"), big.left(), S(14), 14, "#FFC94A", True)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(big)
+        # header and legend
+        rx_label(p, tr("map"), S(24), S(16), RX_ACC, 12, "l", S(200))
+        rx_text(p, tr("You are in {g} · {b}").format(g=self._grid_ref(me.x, me.y), b=tr(RX_BIOMES[rx_biome_at(me.y)]["name"])),
+                S(100), S(14), 11, "#E4E8EE", True, "l", S(500))
+        rx_text(p, tr("M to close · wheel to zoom"), W - S(24), S(16), 9.5, RX_DIM, False, "r", S(300))
+        lg = QRectF(W - S(234), top, S(210), S(240))
+        rx_panel(p, lg, 0.85)
+        rx_label(p, tr("legend"), lg.left() + S(12), lg.top() + S(8), RX_DIM, 8)
+        rows = [("#E9F6FF", tr("You")), ("#4ADE80", tr("Extraction pad, open")), ("#C9D1DE", tr("Extraction pad, closed")),
+                ("#BFDDF2", tr("The storm")), ("#0C0E12", tr("Not explored yet")), ("#7B4136", tr("Building")),
+                ("#2E4A27", tr("Trees")), ("#D6C4A0", tr("Track"))]
+        for i, (c, t) in enumerate(rows):
+            y = lg.top() + S(32) + i * S(24)
+            p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            p.setBrush(QColor(c))
+            p.drawRect(QRectF(lg.left() + S(12), y + S(3), S(14), S(12)))
+            rx_text(p, t, lg.left() + S(34), y, 9.5, "#C9D1DE", False, "l", S(170))
+        # scale bar
+        L = 50 * sc2
+        sb = QPointF(big.left() + S(16), big.bottom() - S(18))
+        p.setPen(QPen(QColor("#FFFFFF"), S(2)))
+        p.drawLine(sb, QPointF(sb.x() + L, sb.y()))
+        p.drawLine(sb, QPointF(sb.x(), sb.y() - S(5)))
+        p.drawLine(QPointF(sb.x() + L, sb.y()), QPointF(sb.x() + L, sb.y() - S(5)))
+        rx_text(p, "50 m", sb.x() + L + S(6), sb.y() - S(10), 8.5, "#FFFFFF", True, "l", S(60))
+        if mp is None:
+            rx_text(p, tr("Drawing the detailed map…"), big.center().x(), big.bottom() - S(30), 10, RX_ACC, True, "c", S(300))
 
     def _end_btn(self) -> QRectF:
         return QRectF(self.width() / 2 - S(130), self.height() / 2 + S(150), S(260), S(46))
@@ -93339,6 +95596,11 @@ def rx_advice(lo: dict, b: int):
         lvl = 2
         out.insert(0, tr("Not allowed: your loadout must be worth {n} R$ to drop here (yours: {v} R$).").format(
             n=f"{RX_MIN_KIT[b]:,}", v=f"{kit:,}"))
+    if not any(s[0] == "tmap" for s in stacks) and not (lo.get("pocket") and lo["pocket"][0] == "tmap"):
+        out.append(tr("No map: no minimap and no map screen, just the compass. A Trail Map fixes that."))
+    has_light = any(rx_item(s[0])["kind"] == "light" or "m_light" in rx_mods(s) for s in stacks)
+    if not has_light:
+        out.append(tr("No light: nights are pitch dark. Bring a torch or a weapon light."))
     if b >= 3:
         out.append(tr("The storm forms on the peak at 6:00 and rolls down: the pads are at the bottom."))
     if lvl == 0 and not out:
@@ -93354,12 +95616,119 @@ def rx_practice_kit(b: int) -> dict:
     body, head, feet, gun = kits[b]
     return {"body": body, "head": head, "cloak": None, "feet": feet,
             "hot": [[gun, 1], ["medkit", 3], ["tea", 2] if b >= 2 else ["bandage", 4]],
-            "inv": [["ammo", 150], ["cell", 2]] + [None] * (RX_INV - 2), "tokens": []}
+            "inv": [["ammo", 150], ["cell", 2], ["torch", 1]] + [None] * (RX_INV - 3), "tokens": []}
+
+
+def rx_draw_merchant(p, r: QRectF, mood: int, t: float) -> None:
+    """Old Ruben, the pawnbroker: a hooded trader under a lantern. His brows drop as his patience runs out."""
+    p.save()
+    p.setClipRect(r)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    g = QLinearGradient(r.topLeft(), r.bottomLeft())
+    g.setColorAt(0, QColor("#2A2118"))
+    g.setColorAt(1, QColor("#120E0A"))
+    p.fillRect(r, g)
+    W_, H_ = r.width(), r.height()
+    x0, y0 = r.left(), r.top()
+    # shelves with odds and ends
+    p.setPen(Qt.PenStyle.NoPen)
+    for k in range(3):
+        y = y0 + H_ * (0.16 + k * 0.17)
+        p.setBrush(QColor("#3A2C1E"))
+        p.drawRect(QRectF(x0, y, W_, H_ * 0.025))
+        rnd = _rxr.Random(k * 7 + 3)
+        x = x0 + S(6)
+        while x < x0 + W_ - S(12):
+            w = rnd.uniform(S(8), S(20))
+            h = rnd.uniform(S(10), S(26))
+            p.setBrush(QColor(rnd.choice(["#5A4A38", "#4A5A60", "#6A5030", "#3E4A3A", "#7A6A50"])))
+            p.drawRoundedRect(QRectF(x, y - h, w, h), S(2), S(2))
+            x += w + rnd.uniform(S(3), S(9))
+    # lantern light
+    fl = 0.9 + 0.1 * _rxm.sin(t * 7) * _rxm.sin(t * 3.1)
+    lx, ly = x0 + W_ * 0.82, y0 + H_ * 0.12
+    rg = QRadialGradient(QPointF(lx, ly), W_ * 0.9)
+    rg.setColorAt(0, QColor(255, 190, 110, int(120 * fl)))
+    rg.setColorAt(0.5, QColor(255, 150, 70, int(40 * fl)))
+    rg.setColorAt(1, QColor(255, 120, 40, 0))
+    p.setBrush(rg)
+    p.drawRect(r)
+    p.setBrush(QColor("#2A2A2A"))
+    p.drawRect(QRectF(lx - S(1), y0, S(2), ly - y0 - S(8)))
+    p.setBrush(QColor(255, 214, 140, int(230 * fl)))
+    p.drawRoundedRect(QRectF(lx - S(7), ly - S(9), S(14), S(18)), S(3), S(3))
+    # the man: hood and shoulders
+    cx = x0 + W_ * 0.46
+    body = QPainterPath()
+    body.moveTo(x0 - S(10), y0 + H_)
+    body.cubicTo(x0 + W_ * 0.05, y0 + H_ * 0.66, cx - W_ * 0.25, y0 + H_ * 0.6, cx, y0 + H_ * 0.6)
+    body.cubicTo(cx + W_ * 0.25, y0 + H_ * 0.6, x0 + W_ * 0.9, y0 + H_ * 0.66, x0 + W_ + S(10), y0 + H_)
+    body.closeSubpath()
+    bg = QLinearGradient(QPointF(x0, y0 + H_ * 0.6), QPointF(x0 + W_, y0 + H_))
+    bg.setColorAt(0, QColor("#2F3A2A"))
+    bg.setColorAt(1, QColor("#4A5638"))
+    p.setBrush(bg)
+    p.drawPath(body)
+    hood = QPainterPath()
+    hood.addEllipse(QPointF(cx, y0 + H_ * 0.43), W_ * 0.26, H_ * 0.25)
+    hg = QRadialGradient(QPointF(cx + W_ * 0.1, y0 + H_ * 0.35), W_ * 0.36)
+    hg.setColorAt(0, QColor("#55603F"))
+    hg.setColorAt(1, QColor("#232A1C"))
+    p.setBrush(hg)
+    p.drawPath(hood)
+    # face in the hood's shadow, lit from the lantern side
+    fg = QRadialGradient(QPointF(cx + W_ * 0.06, y0 + H_ * 0.43), W_ * 0.2)
+    fg.setColorAt(0, QColor("#B8876A"))
+    fg.setColorAt(1, QColor("#5A3E30"))
+    p.setBrush(fg)
+    p.drawEllipse(QPointF(cx, y0 + H_ * 0.46), W_ * 0.15, H_ * 0.16)
+    # beard
+    beard = QPainterPath()
+    beard.moveTo(cx - W_ * 0.15, y0 + H_ * 0.47)
+    beard.cubicTo(cx - W_ * 0.14, y0 + H_ * 0.66, cx + W_ * 0.14, y0 + H_ * 0.66, cx + W_ * 0.15, y0 + H_ * 0.47)
+    beard.cubicTo(cx + W_ * 0.08, y0 + H_ * 0.53, cx - W_ * 0.08, y0 + H_ * 0.53, cx - W_ * 0.15, y0 + H_ * 0.47)
+    p.setBrush(QColor("#C9C4BA"))
+    p.drawPath(beard)
+    # eyes and brows: calm, wary, annoyed
+    ey = y0 + H_ * 0.43
+    for sx in (-1, 1):
+        ex = cx + sx * W_ * 0.06
+        p.setBrush(QColor("#1A1410"))
+        p.drawEllipse(QPointF(ex, ey), W_ * 0.022, H_ * 0.014)
+        p.setBrush(QColor(255, 230, 180, 220))
+        p.drawEllipse(QPointF(ex + W_ * 0.008, ey - H_ * 0.004), W_ * 0.006, W_ * 0.006)
+        tilt = {3: 0.0, 2: 0.012, 1: 0.026, 0: 0.034}.get(max(0, min(3, mood)), 0.0)
+        p.setPen(QPen(QColor("#D8D2C6"), max(2.0, W_ * 0.018), cap=Qt.PenCapStyle.RoundCap))
+        inner_l = H_ * tilt if sx < 0 else 0.0           # the inner end of each brow drops when he's annoyed
+        inner_r = H_ * tilt if sx > 0 else 0.0
+        p.drawLine(QPointF(ex - W_ * 0.035, ey - H_ * 0.035 + inner_r), QPointF(ex + W_ * 0.035, ey - H_ * 0.035 + inner_l))
+        p.setPen(Qt.PenStyle.NoPen)
+    # moustache
+    p.setBrush(QColor("#B8B2A6"))
+    p.drawEllipse(QPointF(cx - W_ * 0.04, y0 + H_ * 0.5), W_ * 0.05, H_ * 0.015)
+    p.drawEllipse(QPointF(cx + W_ * 0.04, y0 + H_ * 0.5), W_ * 0.05, H_ * 0.015)
+    # the counter and his scales
+    p.setBrush(QColor("#3B2A1A"))
+    p.drawRect(QRectF(x0, y0 + H_ * 0.84, W_, H_ * 0.16))
+    p.setBrush(QColor("#5A4228"))
+    p.drawRect(QRectF(x0, y0 + H_ * 0.84, W_, H_ * 0.025))
+    sxs = x0 + W_ * 0.16
+    p.setPen(QPen(QColor("#C9A64E"), S(2)))
+    p.drawLine(QPointF(sxs, y0 + H_ * 0.84), QPointF(sxs, y0 + H_ * 0.72))
+    p.drawLine(QPointF(sxs - S(16), y0 + H_ * 0.73), QPointF(sxs + S(16), y0 + H_ * 0.73))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#C9A64E"))
+    for d in (-1, 1):
+        p.drawChord(QRectF(sxs + d * S(16) - S(8), y0 + H_ * 0.73, S(16), S(10)), 180 * 16, 180 * 16)
+    p.restore()
+    p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRect(r)
 
 
 class RxHub(QWidget):
     """Everything around a raid: your loadout and stash, the shop, the bank, then the drop-zone picker."""
-    TABS = ["raid", "shop", "sell", "bank"]
+    TABS = ["raid", "shop", "sell", "merchant", "bank"]
 
     def __init__(self, link) -> None:
         super().__init__()
@@ -93387,6 +95756,12 @@ class RxHub(QWidget):
         self.tm.timeout.connect(self._anim)
         self.tm.start()
         self.preview_imgs = {}
+        self.deal = None                     # the Merchant's current deal (from the server)
+        self.m_sel = None                    # the item you are trying to sell him
+        self.m_n = 1
+        self.m_ask = 0
+        self.m_line = ""
+        self.locked = False
         self._load()
 
     def _anim(self) -> None:
@@ -93409,7 +95784,10 @@ class RxHub(QWidget):
             else:
                 self.practice = True
                 self.data = None
-                self.msg = tr("The server isn't ready for R-Extraction yet: practice raids only (free kit, no rewards).")
+                txt = str(data)
+                self.locked = "rb_feature_locked" in txt or "rb_lockdown" in txt
+                self.msg = tr("R-Extraction is locked by the admins right now: practice raids only (free kit, no rewards).") \
+                    if self.locked else tr("The server isn't ready for R-Extraction yet: practice raids only (free kit, no rewards).")
                 self.lo = {"body": "hunter", "head": "beanie", "cloak": None, "feet": "hiking",
                            "hot": [["ranger", 1], ["medkit", 2], ["warmers", 2]], "inv": [["ammo", 120]] + [None] * 11,
                            "tokens": []}
@@ -93439,6 +95817,15 @@ class RxHub(QWidget):
                     msg = tr("Your loadout is too light for this biome")
                 elif "rb_not_enough" in msg:
                     msg = tr("Not enough")
+                elif "rb_ext_cool" in msg:
+                    msg = tr("The Merchant won't talk to you for a minute or two.")
+                elif "rb_ext_merchant_cap" in msg:
+                    msg = tr("The Merchant has paid you all he will today. Come back tomorrow.")
+                elif "rb_ext_deal_gone" in msg:
+                    msg = tr("That deal is off: ask him again.")
+                    self.deal = None
+                elif "rb_feature_locked" in msg or "rb_lockdown" in msg:
+                    msg = tr("R-Extraction is locked by the admins right now.")
                 self.ctx.toast(msg, "warn")
             self.update()
         self.ctx.econ.call(fn, args, back)
@@ -93458,6 +95845,8 @@ class RxHub(QWidget):
         for st in self.lo["hot"] + self.lo["inv"] + [self.lo.get("pocket")]:
             if st:
                 s[st[0]] = s.get(st[0], 0) - st[1]
+                for m in rx_mods(st):
+                    s[m] = s.get(m, 0) - 1
         for t in self.lo["tokens"]:
             s[t] = s.get(t, 0) - 1
         return {k: v for k, v in s.items() if v > 0}
@@ -93482,6 +95871,12 @@ class RxHub(QWidget):
                     else:
                         st[1] = min(st[1], have)
                         s[st[0]] = have - st[1]
+                        mods = rx_mods(st)
+                        for m in list(mods):
+                            if s.get(m, 0) > 0:
+                                s[m] -= 1
+                            else:
+                                mods.remove(m)
         pk = self.lo.get("pocket")
         if pk:
             if s.get(pk[0], 0) <= 0:
@@ -93511,6 +95906,15 @@ class RxHub(QWidget):
             self.lo["tokens"].append(key)
         elif k in ("body", "head", "cloak", "feet"):
             self.lo[k] = key
+        elif k == "mod":
+            guns = [st for st in self.lo["hot"] + self.lo["inv"] if st and rx_item(st[0])["kind"] == "gun"]
+            target = next((st for st in guns if rx_can_mod(st, key)), None)
+            if target is None:
+                self.ctx.toast(tr("No gun in your loadout has a free slot for that (main guns take 2, pistol and SMG 1)")
+                               if guns else tr("Put a gun in your loadout first, then click an attachment to fit it"), "warn")
+                return
+            rx_attach(target, key)
+            self.ctx.toast(tr("{m} fitted to the {g}").format(m=tr(it["name"]), g=tr(rx_item(target[0])["name"])), "ok")
         else:
             take = min(n, it["stack"])
             for bag in ((self.lo["hot"], self.lo["inv"]) if k in ("gun", "heal", "shield", "warm", "rod") else
@@ -93531,9 +95935,16 @@ class RxHub(QWidget):
         self.update()
 
     def loadout_json(self) -> dict:
+        def one(s):
+            if not s:
+                return None
+            out = [s[0], int(s[1])]
+            if rx_item(s[0])["kind"] == "gun":
+                out += [rx_mag(s), list(rx_mods(s))]
+            return out
         return {"body": self.lo["body"], "head": self.lo["head"], "cloak": self.lo["cloak"], "feet": self.lo["feet"],
-                "hot": [list(s) if s else None for s in self.lo["hot"]],
-                "inv": [list(s) if s else None for s in self.lo["inv"]],
+                "hot": [one(s) for s in self.lo["hot"]],
+                "inv": [one(s) for s in self.lo["inv"]],
                 "pocket": list(self.lo["pocket"]) if self.lo.get("pocket") else None}
 
     def loadout_value(self) -> int:
@@ -93543,7 +95954,7 @@ class RxHub(QWidget):
                 v += rx_item(self.lo[k])["price"]
         for st in self.lo["hot"] + self.lo["inv"]:
             if st:
-                v += rx_item(st[0])["price"] * st[1]
+                v += rx_item(st[0])["price"] * st[1] + sum(rx_item(m)["price"] for m in rx_mods(st))
         return v
 
     # -- deploy
@@ -93628,7 +96039,7 @@ class RxHub(QWidget):
 
     def close_raid(self) -> None:
         if self.view is not None:
-            self.view.timer.stop()
+            self.view.shutdown()
             self.view.hide()
             self.view.deleteLater()
             self.view = None
@@ -93693,15 +96104,15 @@ class RxHub(QWidget):
         hov = r.contains(self.mouse) and enabled
         if kind == "gold":
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#FFC94A") if enabled else QColor(255, 201, 74, 70))
+            p.setBrush(QColor("#E8B04A") if enabled else QColor(232, 176, 74, 70))
             if hov:
-                p.setBrush(QColor("#FFD86E"))
-            p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+                p.setBrush(QColor("#F2C46A"))
+            p.drawRoundedRect(r, S(4), S(4))
             rx_text(p, text, r.center().x(), r.top(), px, "#0B0E14", True, "c", int(r.width()), int(r.height()))
         else:
             p.setPen(QPen(QColor(255, 255, 255, 60 if not hov else 140), S(1.2)))
             p.setBrush(QColor(255, 255, 255, 16 if not hov else 30))
-            p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+            p.drawRoundedRect(r, S(4), S(4))
             rx_text(p, text, r.center().x(), r.top(), px, "#E9EDF4" if enabled else "#6B7385", True, "c", int(r.width()),
                     int(r.height()))
         if enabled and act is not None:
@@ -93724,28 +96135,37 @@ class RxHub(QWidget):
             p.end()
             return
         # header
-        rx_text(p, "R-EXTRACTION", S(22), S(12), 20, "#FFC94A", True, "l", S(260))
-        x = S(220)
-        for t, nm in (("raid", tr("Loadout")), ("shop", tr("Shop")), ("sell", tr("Sell")), ("bank", tr("Bank"))):
-            w = S(104)
-            r = QRectF(x, S(14), w, S(32))
+        p.fillRect(QRectF(0, 0, W, S(58)), QColor(8, 10, 14, 200))
+        p.fillRect(QRectF(0, S(58), W, 1), QColor(255, 255, 255, 18))
+        rx_label(p, "R-Extraction", S(22), S(16), RX_ACC, 14, "l", S(240))
+        x = S(230)
+        for t, nm in (("raid", tr("Loadout")), ("shop", tr("Shop")), ("sell", tr("Sell")), ("merchant", tr("Merchant")),
+                      ("bank", tr("Bank"))):
+            w = max(S(86), QFontMetrics(font(11, QFont.Weight.Bold)).horizontalAdvance(nm) + S(30))
+            r = QRectF(x, S(12), w, S(40))
             sel = self.tab == t
-            p.setPen(QPen(QColor("#FFC94A") if sel else QColor(255, 255, 255, 40), S(1.4)))
-            p.setBrush(QColor(255, 201, 74, 40) if sel else QColor(255, 255, 255, 10))
-            p.drawRoundedRect(r, S(16), S(16))
-            rx_text(p, nm, r.center().x(), r.top(), 12, "#FFC94A" if sel else "#C9D1DE", True, "c", w, S(32))
+            hov = r.contains(self.mouse)
+            if sel or hov:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255, 255, 255, 14 if sel else 8))
+                p.drawRect(r)
+            if sel:
+                p.fillRect(QRectF(r.left() + S(8), r.bottom() - S(3), r.width() - S(16), S(3)), QColor(RX_ACC))
+            rx_text(p, nm, r.center().x(), r.top(), 11, RX_ACC if sel else "#C9D1DE", True, "c", w, S(38))
             self._hit(r, lambda _r, _s, t=t: self._set_tab(t))
-            x += w + S(8)
+            x += w + S(4)
         d = self.data or {}
-        rx_text(p, f"{int(d.get('coins') or 0):,}  " + tr("coins"), W - S(22), S(10), 12, "#FFC94A", True, "r", S(220))
-        rx_text(p, f"{int(d.get('dollars') or 0):,}  R$", W - S(22), S(30), 15, "#7CE08A", True, "r", S(220))
+        rx_text(p, f"{int(d.get('coins') or 0):,}  " + tr("coins"), W - S(22), S(8), 11, "#E8B04A", True, "r", S(220))
+        rx_text(p, f"{int(d.get('dollars') or 0):,}  R$", W - S(22), S(26), 15, "#7CE08A", True, "r", S(220))
         if self.msg:
-            rx_text(p, self.msg, S(22), S(52), 11, "#FFA726", True, "l", W - S(44))
-        top = S(78)
+            rx_text(p, self.msg, S(22), S(62), 10.5, "#FFA726", True, "l", W - S(44))
+        top = S(84)
         if self.tab == "raid":
             self._paint_raid(p, W, H, top)
         elif self.tab in ("shop", "sell"):
             self._paint_shop(p, W, H, top)
+        elif self.tab == "merchant":
+            self._paint_merchant(p, W, H, top)
         else:
             self._paint_bank(p, W, H, top)
         p.end()
@@ -93759,8 +96179,9 @@ class RxHub(QWidget):
         x0 = S(22)
         rx_text(p, tr("YOUR RAID LOADOUT"), x0, top, 11, "#8B95A8", True)
         rx_text(p, tr("Click a stash item to bring it, Shift+click for the safe pocket; click it here to put it back."), x0, top + S(18), 10.5,
-                "#6B7385", False, "l", S(460))
-        y = top + S(48)
+                "#6B7385", False, "l", S(560))
+
+        y = top + S(52)
         for k, (nm, lab) in enumerate((("body", tr("Body")), ("head", tr("Head")), ("cloak", tr("Cloak")), ("feet", tr("Feet")))):
             r = QRectF(x0 + k * (sz + gap), y, sz, sz)
             st = [self.lo[nm], 1] if self.lo[nm] else None
@@ -93773,14 +96194,14 @@ class RxHub(QWidget):
             r = QRectF(x0 + i * (sz + gap), y2, sz, sz)
             rx_slot(p, r, self.lo["hot"][i], r.contains(self.mouse), str(i + 1))
             if self.lo["hot"][i] and not self.practice:
-                self._hit(r, lambda _r, _s, i=i: self._remove("hot", i))
+                self._hit(r, lambda right, _s, i=i: self._remove("hot", i, right))
         y3 = y2 + sz + S(30)
         rx_text(p, tr("BAG  (4 rows of 3)"), x0, y3 - S(18), 9.5, "#8B95A8", True)
         for i in range(RX_INV):
             r = QRectF(x0 + (i % 3) * (sz + gap), y3 + (i // 3) * (sz + gap), sz, sz)
             rx_slot(p, r, self.lo["inv"][i], r.contains(self.mouse))
             if self.lo["inv"][i] and not self.practice:
-                self._hit(r, lambda _r, _s, i=i: self._remove("inv", i))
+                self._hit(r, lambda right, _s, i=i: self._remove("inv", i, right))
         # the safe pocket
         xp = x0 + 3 * (sz + gap) + S(6)
         pr = QRectF(xp, y2, sz, sz)
@@ -93795,6 +96216,13 @@ class RxHub(QWidget):
         p.drawText(tr_.adjusted(S(12), S(10), -S(12), -S(8)), int(Qt.TextFlag.TextWordWrap),
                    tr("Shift+click a stash item to put it in the golden safe pocket. In the raid, open your backpack and lock it in: "
                       "once locked you keep it even if you die, but it can't be moved, used or swapped."))
+        ar = QRectF(tr_.left(), tr_.bottom() + S(10), tr_.width(), S(64))
+        rx_panel(p, ar, 0.5)
+        p.setFont(font(10))
+        p.setPen(QColor("#AEB6C4"))
+        p.drawText(ar.adjusted(S(12), S(8), -S(12), -S(6)), int(Qt.TextFlag.TextWordWrap),
+                   tr("Attachments: click one in the stash to fit it to a gun in your loadout. Right click the gun to take them "
+                      "off. Main guns take 2, the pistol and the SMG 1."))
         # tokens
         xt = x0 + 4 * (sz + gap) + S(24)
         rx_text(p, tr("TOKENS (max 2, used up)"), xt, y - S(18), 9.5, "#8B95A8", True)
@@ -93874,6 +96302,10 @@ class RxHub(QWidget):
             lines.append(tr(it["desc"]))
         elif k in ("heal", "shield", "warm"):
             lines.append(tr("+{a} · {u} s to use").format(a=it["amount"], u=it["use"]))
+        elif it.get("use_desc"):
+            lines.append(tr(it["use_desc"]))
+        if k == "gun" and len(st) > 0:
+            lines.append(tr("Attachment slots: {n}").format(n=rx_mod_slots(st[0])))
         if it["price"]:
             lines.append(tr("Shop price {v} R$").format(v=f"{it['price']:,}"))
         if it["sell"]:
@@ -93890,7 +96322,11 @@ class RxHub(QWidget):
     def _unequip(self, nm) -> None:
         self.lo[nm] = None
 
-    def _remove(self, bag, i) -> None:
+    def _remove(self, bag, i, right=False) -> None:
+        st = self.lo[bag][i]
+        if right and st and rx_mods(st):
+            st[3] = []                                  # right click a gun: its attachments go back to the stash
+            return
         self.lo[bag][i] = None
 
     def _untoken(self, i) -> None:
@@ -93901,8 +96337,13 @@ class RxHub(QWidget):
         self.picking = True
         self.preview = None
 
-    SHOP_CATS = [("gun", "Weapons"), ("body", "Armour"), ("head", "Headgear"), ("feet", "Boots"), ("cloak", "Cloaks"),
-                 ("heal", "Health & shields"), ("warm", "Warmth"), ("rod", "Tools & ammo"), ("token", "Tokens")]
+    SHOP_CATS = [("gun", "Weapons"), ("mod", "Attachments"), ("body", "Armour"), ("head", "Headgear"), ("feet", "Boots"),
+                 ("cloak", "Cloaks"), ("heal", "Health & shields"), ("warm", "Warmth"), ("rod", "Tools & ammo"),
+                 ("token", "Tokens")]
+
+    def taxed(self, price: int) -> int:
+        tax = float((self.data or {}).get("tax") or 0)
+        return int(_rxm.ceil(price * (1 + tax) - 1e-9))
 
     def _paint_shop(self, p, W, H, top) -> None:
         sell = self.tab == "sell"
@@ -93921,11 +96362,13 @@ class RxHub(QWidget):
                 rx_text(p, tr(nm), r.center().x(), r.top(), 11, "#FFC94A" if on else "#C9D1DE", True, "c", w, S(28))
                 self._hit(r, lambda _r, _s, key=key: self._set_cat(key))
                 x += w + S(6)
-            cats = {"heal": ("heal", "shield"), "rod": ("rod", "ammo")}.get(self.cat, (self.cat,))
+            cats = {"heal": ("heal", "shield"), "rod": ("rod", "ammo", "tool", "light", "throw")}.get(self.cat, (self.cat,))
             items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
             items.sort(key=lambda it: (RX_TIERS.index(it["tier"]), it["price"]))
-            note = tr("Click to buy one · Shift+click to buy five") if self.cat != "token" else \
-                tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")
+            tax = float((self.data or {}).get("tax") or 0)
+            note = (tr("Click to buy one · Shift+click to buy five") if self.cat != "token" else
+                    tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")) + \
+                ("   ·   " + tr("Prices include the {t}% shop tax").format(t=int(round(tax * 100))) if tax else "")
         else:
             free = self.stash()
             items = [rx_item(k) for k in free if rx_item(k)["sell"] > 0 and rx_item(k)["kind"] != "token"]
@@ -93967,6 +96410,10 @@ class RxHub(QWidget):
                 info = " · ".join(rx_boot_lines(it)[:2])
             elif k in ("heal", "shield", "warm"):
                 info = tr("+{a} in {u} s").format(a=it["amount"], u=it["use"])
+            elif it.get("use_desc"):
+                info = tr(it["use_desc"])
+            elif k == "throw":
+                info = tr("{d} damage · {r} m blast").format(d=it["dmg"], r=it["radius"])
             else:
                 info = ""
             rx_text(p, info, r.left() + S(10), r.top() + S(58), 9.5, "#C9D1DE", False, "l", int(cw - S(20)))
@@ -93976,9 +96423,12 @@ class RxHub(QWidget):
                 rx_text(p, f"+{it['sell']:,} R$", r.right() - S(10), r.bottom() - S(26), 12, "#7CE08A", True, "r", S(120))
                 self._hit(r, lambda _r, s, it=it, n=n: self._call("rb_ext_sell", {"item": it["key"], "n": n if s else 1}))
             else:
-                ok = dollars >= it["price"]
-                rx_text(p, f"{it['price']:,} R$", r.right() - S(10), r.bottom() - S(26), 12, "#7CE08A" if ok else "#FF7A6A",
+                pt = self.taxed(it["price"])
+                ok = dollars >= pt
+                rx_text(p, f"{pt:,} R$", r.right() - S(10), r.bottom() - S(30), 12, "#7CE08A" if ok else "#FF7A6A",
                         True, "r", S(120))
+                if pt != it["price"]:
+                    rx_text(p, tr("incl. tax"), r.right() - S(10), r.bottom() - S(15), 8, "#6B7385", False, "r", S(80))
                 if have.get(it["key"]):
                     rx_text(p, tr("own {n}").format(n=have[it["key"]]), r.left() + S(10), r.bottom() - S(26), 10, "#8B95A8",
                             True, "l", S(100))
@@ -94036,6 +96486,166 @@ class RxHub(QWidget):
     def _bank(self, d, a) -> None:
         self._call("rb_ext_bank", {"dir": d, "amount": a})
 
+    # -- the Merchant: a pawnbroker. He pays by today's demand, and you can haggle.
+    M_LINES = {
+        "open": "Hm. Let me see… I can do {o} R$ for that.",
+        "counter": "You drive a hard bargain. {o} R$, and that's generous.",
+        "insult": "Ha! For that? Don't insult me. {o} R$, last chance to be sensible.",
+        "fine": "Fine, fine. {p} R$ it is. Pleasure doing business.",
+        "deal": "Done. {p} R$. Come back when you find more.",
+        "walk": "Enough. I'm not buying from you right now. Try me again later.",
+        "bye": "Suit yourself. You know where I am.",
+        "idle": "Bring me what you found up there. Prices change every day.",
+    }
+
+    def _m_start(self, key, n) -> None:
+        self.m_sel = key
+        self.m_n = n
+
+        def got(d) -> None:
+            self.deal = d.get("deal")
+            if self.deal:
+                self.m_ask = int(self.deal["offer"] * 1.15)
+                self.m_line = tr(self.M_LINES["open"]).format(o=f"{self.deal['offer']:,}")
+        self._call("rb_ext_haggle", {"item": key, "n": n, "ask": None}, got)
+
+    def _m_send(self, ask) -> None:
+        d0 = self.deal
+        if not d0:
+            return
+
+        def got(d) -> None:
+            dl = d.get("deal") or {}
+            line = dl.get("line", "idle")
+            self.m_line = tr(self.M_LINES.get(line, self.M_LINES["idle"])).format(o=f"{dl.get('offer', 0):,}",
+                                                                                  p=f"{dl.get('paid', 0):,}")
+            if dl.get("done"):
+                self.deal = None
+                if dl.get("paid"):
+                    try:
+                        sfx.play("coin")
+                    except Exception:  # noqa: BLE001
+                        pass
+            else:
+                self.deal = dl
+                self.m_ask = max(self.m_ask, int(dl["offer"]) + 1)
+        self._call("rb_ext_haggle", {"item": d0["item"], "n": d0["n"], "ask": ask}, got)
+
+    def _m_nudge(self, f) -> None:
+        if self.deal:
+            self.m_ask = max(int(self.deal["offer"]), int(round(self.m_ask * f)))
+
+    def _paint_merchant(self, p, W, H, top) -> None:
+        if self.practice:
+            rx_text(p, tr("The Merchant opens once the server update is in."), S(22), top + S(10), 13, "#8B95A8", True, "l", W)
+            return
+        d = self.data or {}
+        dem = d.get("demand") or {}
+        have = self.stash()
+        free = self.free()
+        items = [rx_item(k) for k in have if rx_item(k)["sell"] > 0 and rx_item(k)["kind"] != "token" and free.get(k, 0) > 0]
+        items.sort(key=lambda it: -it["sell"] * float(dem.get(it["key"], 1.0)) * free.get(it["key"], 0))
+        # left: what you can sell him
+        lw = min(S(560), W * 0.48)
+        rx_label(p, tr("your stash · demand today"), S(22), top, RX_DIM, 8.5, "l", S(400))
+        rx_text(p, tr("Click an item to ask his price. Shift+click: the whole stack."), S(22), top + S(16), 10, "#6B7385", False,
+                "l", int(lw))
+        cw, ch, gap = S(132), S(84), S(8)
+        cols = max(1, int((lw + gap) // (cw + gap)))
+        area = QRectF(S(22), top + S(40), lw, H - top - S(56))
+        p.save()
+        p.setClipRect(area)
+        maxs = max(0, ((len(items) + cols - 1) // cols) * (ch + gap) - int(area.height()))
+        self.scroll = min(self.scroll, maxs)
+        for i, it in enumerate(items):
+            r = QRectF(area.left() + (i % cols) * (cw + gap), area.top() + (i // cols) * (ch + gap) - self.scroll, cw, ch)
+            if r.bottom() < area.top() or r.top() > area.bottom():
+                continue
+            k = it["key"]
+            f = float(dem.get(k, 1.0))
+            sel = self.m_sel == k
+            p.setPen(QPen(QColor(RX_ACC) if sel else QColor(255, 255, 255, 28 if not r.contains(self.mouse) else 70), S(1.3)))
+            p.setBrush(QColor(18, 22, 29, 240))
+            p.drawRoundedRect(r, S(4), S(4))
+            rx_item_icon(p, k, QRectF(r.left() + S(6), r.top() + S(8), S(40), S(36)))
+            rx_text(p, tr(it["name"]), r.left() + S(50), r.top() + S(6), 9.5, "#FFFFFF", True, "l", int(cw - S(54)))
+            rx_text(p, "×{n}".format(n=free[k]), r.left() + S(50), r.top() + S(24), 9, "#8B95A8", True, "l", S(60))
+            up = f >= 1.0
+            col = "#4ADE80" if f >= 1.15 else "#C9D1DE" if f >= 0.98 else "#FF7A6A"
+            rx_text(p, ("▲ " if up else "▼ ") + f"×{f:.2f}", r.left() + S(8), r.bottom() - S(24), 9.5, col, True, "l", S(70))
+            rx_text(p, f"~{max(1, round(it['sell'] * f)):,}", r.right() - S(8), r.bottom() - S(24), 10, "#7CE08A", True, "r", S(70))
+            self._hit(r, lambda _r, sh, k=k: self._m_start(k, free.get(k, 1) if sh else 1))
+        p.restore()
+        if not items:
+            rx_text(p, tr("Nothing to sell yet: bring loot back from a raid."), area.left(), area.top() + S(10), 11, "#8B95A8",
+                    False, "l", int(lw))
+        # right: the Merchant himself
+        rx_ = S(22) + lw + S(24)
+        rw = W - rx_ - S(22)
+        if rw < S(300):
+            return
+        r = QRectF(rx_, top, rw, H - top - S(16))
+        rx_panel(p, r, 0.9)
+        port = QRectF(r.left() + S(16), r.top() + S(16), S(190), S(230))
+        mood = int(self.deal["mood"]) if self.deal else 3
+        rx_draw_merchant(p, port, mood, self.t)
+        tx = port.right() + S(18)
+        tw = r.right() - tx - S(16)
+        rx_label(p, tr("old ruben · pawnbroker"), tx, port.top(), RX_ACC, 9, "l", int(tw))
+        # his line, in a speech box
+        line = self.m_line or tr(self.M_LINES["idle"])
+        bub = QRectF(tx, port.top() + S(26), tw, S(86))
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.setBrush(QColor(255, 255, 255, 10))
+        p.drawRoundedRect(bub, S(4), S(4))
+        p.setFont(font(11.5))
+        p.setPen(QColor("#E9EDF4"))
+        p.drawText(bub.adjusted(S(12), S(8), -S(12), -S(8)), int(Qt.TextFlag.TextWordWrap), "“" + line + "”")
+        y = bub.bottom() + S(14)
+        rx_label(p, tr("patience"), tx, y, RX_DIM, 8)
+        for i in range(3):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#E8B04A") if i < mood else QColor(255, 255, 255, 30))
+            p.drawRect(QRectF(tx + S(80) + i * S(22), y + S(4), S(18), S(8)))
+        y += S(30)
+        used, cap = int(d.get("m_used") or 0), int(d.get("m_cap") or 0)
+        rx_text(p, tr("He has paid you {u} of {c} R$ today").format(u=f"{used:,}", c=f"{cap:,}"), tx, y, 9.5, "#8B95A8", False,
+                "l", int(tw))
+        # the deal
+        y = port.bottom() + S(22)
+        x0 = r.left() + S(16)
+        if self.deal:
+            it = rx_item(self.deal["item"])
+            rx_label(p, tr("the deal"), x0, y, RX_DIM, 8.5)
+            rx_slot(p, QRectF(x0, y + S(22), S(56), S(56)), [it["key"], int(self.deal["n"])])
+            rx_text(p, tr(it["name"]) + f"  ×{self.deal['n']}", x0 + S(68), y + S(22), 12, "#FFFFFF", True, "l", S(300))
+            rx_text(p, tr("The shop would pay {v} R$").format(v=f"{it['sell'] * int(self.deal['n']):,}"), x0 + S(68), y + S(44),
+                    9.5, "#8B95A8", False, "l", S(300))
+            y += S(92)
+            rx_text(p, tr("HE OFFERS"), x0, y, 9, RX_DIM, True)
+            rx_text(p, f"{int(self.deal['offer']):,} R$", x0, y + S(14), 22, "#7CE08A", True, "l", S(200), S(36))
+            rx_text(p, tr("YOU ASK"), x0 + S(220), y, 9, RX_DIM, True)
+            rx_text(p, f"{int(self.m_ask):,} R$", x0 + S(220), y + S(14), 22, RX_ACC, True, "l", S(200), S(36))
+            y += S(58)
+            bx = x0
+            for lab, f in (("−10%", 0.9), ("−5%", 0.95), ("+5%", 1.05), ("+10%", 1.1)):
+                self._btn(p, QRectF(bx, y, S(62), S(32)), lab, "ghost", True, (lambda f=f: self._m_nudge(f)), 10.5)
+                bx += S(68)
+            y += S(44)
+            self._btn(p, QRectF(x0, y, S(170), S(42)), tr("Counter at {a}").format(a=f"{int(self.m_ask):,}"), "ghost", not self.busy,
+                      lambda: self._m_send(int(self.m_ask)), 11)
+            self._btn(p, QRectF(x0 + S(180), y, S(170), S(42)), tr("Take {o} R$").format(o=f"{int(self.deal['offer']):,}"), "gold",
+                      not self.busy, lambda: self._m_send(0), 11)
+            self._btn(p, QRectF(x0 + S(360), y, S(110), S(42)), tr("Walk away"), "ghost", not self.busy, lambda: self._m_send(-1), 11)
+            y += S(54)
+            rx_text(p, tr("Push past what he'll pay and he loses patience. Lose it all and he won't deal for a while."), x0, y, 9.5,
+                    "#6B7385", False, "l", int(r.width() - S(32)))
+        else:
+            rx_text(p, tr("Pick something on the left. He pays more for what is in demand today (▲), less for what isn't (▼)."),
+                    x0, y, 10.5, "#8B95A8", False, "l", int(r.width() - S(32)))
+            rx_text(p, tr("The shop's Sell tab pays a fixed price at once; the Merchant can pay more, if you haggle well."), x0,
+                    y + S(22), 10.5, "#8B95A8", False, "l", int(r.width() - S(32)))
+
     # the drop-zone picker
     def _paint_pick(self, p, W, H) -> None:
         rx_text(p, tr("CHOOSE WHERE TO DROP"), S(22), S(12), 18, "#FFC94A", True, "l", S(500))
@@ -94072,35 +96682,33 @@ class RxHub(QWidget):
             poly = QPolygonF([QPointF(cx - mw * f0 / 2, yt), QPointF(cx + mw * f0 / 2, yt),
                               QPointF(cx + mw * f1 / 2, yt + bh), QPointF(cx - mw * f1 / 2, yt + bh)])
             bm = RX_BIOMES[b]
-            col = QColor(bm["col"])
             sel = self.pick == b
             hov = poly.containsPoint(self.mouse, Qt.FillRule.OddEvenFill)
             p.setPen(QPen(QColor("#FFC94A") if sel else QColor(0, 0, 0, 120), S(3) if sel else S(1)))
+            tex = rx_texture([RXM_PLAINS, RXM_FARM, RXM_FOREST, RXM_SNOW, RXM_DEEP][b])
+            br = QBrush(tex)
+            tf = QTransform()
+            tf.scale(0.45, 0.45)
+            br.setTransform(tf)
+            p.setBrush(br)
+            p.drawPolygon(poly)
             g = QLinearGradient(0, yt, 0, yt + bh)
-            g.setColorAt(0, col.lighter(110 if hov else 100))
-            g.setColorAt(1, col.darker(125))
+            g.setColorAt(0, QColor(255, 255, 255, 30 if hov else 0))
+            g.setColorAt(1, QColor(0, 0, 0, 110))
+            p.setPen(QPen(QColor(RX_ACC) if sel else QColor(0, 0, 0, 150), S(2.5) if sel else S(1)))
             p.setBrush(g)
             p.drawPolygon(poly)
-            # little scenery per band
-            rnd = _rxr.Random(b * 13)
-            p.setPen(Qt.PenStyle.NoPen)
-            for _ in range(10):
-                fx = rnd.uniform(-0.4, 0.4) * mw * (f0 + f1) / 2
-                fy = yt + rnd.uniform(0.2, 0.85) * bh
-                if b == 1:
-                    p.setBrush(QColor("#B89A3A"))
-                    p.drawRect(QRectF(cx + fx, fy, S(14), S(5)))
-                elif b == 2 or b == 0:
-                    p.setBrush(QColor("#2D4F30") if b == 2 else QColor("#3F7A36"))
-                    p.drawEllipse(QPointF(cx + fx, fy), S(5), S(5))
-                elif b == 3:
-                    p.setBrush(QColor("#7C7F84"))
-                    p.drawEllipse(QPointF(cx + fx, fy), S(4), S(3))
-                else:
-                    p.setBrush(QColor(255, 255, 255, 160))
-                    p.drawEllipse(QPointF(cx + fx + (self.t * 40 % 30), fy), S(2), S(2))
+            if b == 4:
+                p.setPen(Qt.PenStyle.NoPen)
+                rnd = _rxr.Random(b * 13)
+                for _ in range(14):
+                    fx = rnd.uniform(-0.4, 0.4) * mw * (f0 + f1) / 2
+                    fy = yt + rnd.uniform(0.1, 0.9) * bh
+                    p.setBrush(QColor(255, 255, 255, 170))
+                    p.drawEllipse(QPointF(cx + fx + (self.t * 40 % 30), fy), S(1.6), S(1.6))
             label_x = cx - S(150)
-            rx_text(p, tr(bm["name"]), cx, yt + bh / 2 - S(22), 14, "#0B0E14" if b >= 3 else "#FFFFFF", True, "c", S(300))
+            rx_text(p, tr(bm["name"]).upper(), cx + S(1), yt + bh / 2 - S(21), 13, "#000000", True, "c", S(300))
+            rx_text(p, tr(bm["name"]).upper(), cx, yt + bh / 2 - S(22), 13, "#FFFFFF", True, "c", S(300))
             # danger: five pips
             for d in range(5):
                 p.setPen(Qt.PenStyle.NoPen)
@@ -94261,6 +96869,12 @@ class RxLink(QObject):
             self.win.close_stage()
 
     def window_closed(self, _w) -> None:
+        v = getattr(self.hub, "view", None)
+        if v is not None:
+            try:
+                v.shutdown()
+            except Exception:  # noqa: BLE001
+                pass
         self.closed = True
         self.win = None
         RxLink._cur = None
@@ -94440,6 +97054,107 @@ FR.update({   # 11.13: R-Extraction
     "Shift+click a stash item to put it in the golden safe pocket. In the raid, open your backpack and lock it in: once locked you keep it even if you die, but it can't be moved, used or swapped.": 'Maj+clic sur un objet de la réserve pour le mettre dans la poche dorée. En raid, ouvre ton sac et verrouille-le : une fois verrouillé, tu le gardes même si tu meurs, mais il ne peut plus être déplacé, utilisé ni échangé.',
     'ammo crate': 'caisse de munitions', 'med crate': 'caisse de soins', 'case': 'mallette', 'item': 'objet',
     'Ammo crate': 'Caisse de munitions', 'Med crate': 'Caisse de soins', 'Case': 'Mallette', 'E  Pick up {c}': 'E  Ramasser : {c}',
+})
+FR.update({   # 11.13 (2): Merchant, attachments, lights, map, sounds, new look
+    'A beam along the barrel (F). Bots see it too': 'Un faisceau le long du canon (F). Les bots le voient aussi',
+    'A climber': 'Un alpiniste',
+    'A laser to your crosshair: recoil -15%, hip spread -10%': 'Un laser jusqu’à ton viseur : recul -15 %, dispersion -10 %',
+    'ATTACHMENTS · {g}': 'ACCESSOIRES · {g}',
+    'Adrenal Reserve': 'Réserve d’adrénaline', 'Alpine Shell': 'Veste alpine', 'Ammo': 'Munitions', 'Angler': 'Pêcheur',
+    'Arctic Char': 'Omble chevalier', 'Arctic Combat Suit': 'Tenue de combat arctique',
+    'Attachment slots: {n}': 'Emplacements d’accessoires : {n}', 'Attachments': 'Accessoires',
+    'Attachments: click one in the stash to fit it to a gun in your loadout. Right click the gun to take them off. Main guns take 2, the pistol and the SMG 1.':
+        'Accessoires : clique dessus dans la réserve pour le monter sur une arme de ton équipement. Clic droit sur l’arme pour les retirer. Les armes principales en prennent 2, le pistolet et le PM 1.',
+    'Bandage': 'Bandage', 'Barn': 'Grange', 'Beanie': 'Bonnet', 'Breacher Shotgun': 'Fusil à pompe Breacher',
+    'Bring me what you found up there. Prices change every day.': 'Apporte-moi ce que tu as trouvé là-haut. Les prix changent chaque jour.',
+    'Building': 'Bâtiment', 'Buy or find a Trail Map': 'Achète ou trouve une carte des sentiers', 'Cabin': 'Cabane',
+    'Camera Lens': 'Objectif photo',
+    'Click an item to ask his price. Shift+click: the whole stack.': 'Clique sur un objet pour demander son prix. Maj+clic : toute la pile.',
+    'Click to throw at the crosshair (20 m max)': 'Clique pour lancer vers le viseur (20 m max)',
+    'Combat Helmet': 'Casque de combat', 'Copper Wire': 'Fil de cuivre', 'Counter at {a}': 'Contre-offre à {a}',
+    'Crampons': 'Crampons', 'Crop Costume': 'Tenue des champs', 'Deep Breath': 'Grande inspiration',
+    'Done. {p} R$. Come back when you find more.': 'Marché conclu. {p} R$. Reviens quand tu en trouves d’autres.',
+    'Down Parka': 'Doudoune', 'Drawing the detailed map…': 'Dessin de la carte détaillée…',
+    "Enough. I'm not buying from you right now. Try me again later.": 'Ça suffit. Je ne t’achète plus rien pour l’instant. Reviens plus tard.',
+    'Expedition Boots': 'Bottes d’expédition', 'Expedition Suit': 'Combinaison d’expédition', 'Extended Mag': 'Chargeur étendu',
+    'Extraction pad, closed': 'Zone d’extraction, fermée', 'Extraction pad, open': 'Zone d’extraction, ouverte',
+    'F or click: on / off. Bots see the beam.': 'F ou clic : allumer / éteindre. Les bots voient le faisceau.',
+    'Field Medic': 'Infirmier de terrain', 'Field Vest': 'Gilet de terrain',
+    'Fine, fine. {p} R$ it is. Pleasure doing business.': 'Bon, d’accord. {p} R$. Un plaisir de faire affaire.',
+    'Firestarter': 'Allume-feu', 'Firewood': 'Bois de chauffage', 'Fishing Rod': 'Canne à pêche', 'Fleece Jacket': 'Veste polaire',
+    "Fortune's Favour": 'Faveur de la fortune', 'Frag Grenade': 'Grenade', 'Frozen Idol': 'Idole gelée', 'Fur Hat': 'Chapka',
+    'Ghillie Wrap': 'Tenue ghillie', 'Gold Ring': 'Bague en or', 'HE OFFERS': 'IL PROPOSE',
+    "Ha! For that? Don't insult me. {o} R$, last chance to be sensible.": 'Ha ! Pour ça ? Ne m’insulte pas. {o} R$, dernière chance d’être raisonnable.',
+    'Hand Warmers': 'Chauffe-mains', 'He has paid you {u} of {c} R$ today': 'Il t’a payé {u} sur {c} R$ aujourd’hui',
+    'Heard less than half as far away, damage -8%': 'Entendu deux fois moins loin, dégâts -8 %', 'Hiking Boots': 'Chaussures de rando',
+    'Hm. Let me see… I can do {o} R$ for that.': 'Hm. Voyons… Je peux t’en donner {o} R$.',
+    'Hold a gun (1 2 3) to see its attachments': 'Prends une arme en main (1 2 3) pour voir ses accessoires',
+    'Hold it and press F: a wide beam. Bots see the beam too': 'Tiens-la et appuie sur F : un large faisceau. Les bots le voient aussi',
+    'Hot Tea Flask': 'Thermos de thé', 'Hunter Coat': 'Veste de chasse', 'Insulated Helmet': 'Casque isolé', 'Iron Skin': 'Peau de fer',
+    "It's dark: press F for your light (bots see it too)": 'Il fait nuit : appuie sur F pour ta lampe (les bots la voient aussi)',
+    'Juggernaut Plate': 'Plaque Juggernaut', 'Kevlar Vest': 'Gilet en Kevlar', 'LIGHT ON': 'LAMPE ALLUMÉE', 'Laser Sight': 'Viseur laser',
+    'Light Step': 'Pas léger', 'Longbow Marksman': 'Fusil de précision Longbow', 'Low Profile': 'Profil bas', 'Lucky Find': 'Trouvaille',
+    'M to close · wheel to zoom': 'M pour fermer · molette pour zoomer',
+    'Magazine +50%, reload 10% slower': 'Chargeur +50 %, rechargement 10 % plus lent',
+    'Map (M) and minimap while it is in your bags': 'Carte (M) et mini-carte tant qu’elle est dans ton sac', 'Medkit': 'Trousse de soins',
+    'Merchant': 'Marchand', 'Minnow': 'Vairon', 'Mud Boots': 'Bottes de boue',
+    'No free slot for that on this gun (main guns take 2, pistol and SMG 1, never two of a kind)':
+        'Pas de place pour ça sur cette arme (2 sur les armes principales, 1 sur le pistolet et le PM, jamais deux pareils)',
+    'No gun in your loadout has a free slot for that (main guns take 2, pistol and SMG 1)':
+        'Aucune arme de ton équipement n’a de place pour ça (2 sur les armes principales, 1 sur le pistolet et le PM)',
+    'No light in your hand: hold a torch or a gun with a weapon light': 'Pas de lumière en main : prends une lampe ou une arme avec une lampe',
+    'No light: nights are pitch dark. Bring a torch or a weapon light.': 'Pas de lumière : les nuits sont noires. Prends une lampe ou une lampe d’arme.',
+    'No map: no minimap and no map screen, just the compass. A Trail Map fixes that.':
+        'Pas de carte : ni mini-carte ni carte, juste la boussole. Une carte des sentiers règle ça.',
+    'Not explored yet': 'Pas encore exploré', 'Nothing to sell yet: bring loot back from a raid.': 'Rien à vendre : rapporte du butin d’un raid.',
+    'Old Watch': 'Vieille montre', 'P-9 Pistol': 'Pistolet P-9', 'Pack Mule': 'Mule de bât', 'Perch': 'Perche',
+    "Pick something on the left. He pays more for what is in demand today (▲), less for what isn't (▼).":
+        'Choisis un objet à gauche. Il paie plus ce qui est demandé aujourd’hui (▲), moins le reste (▼).',
+    'Plate Carrier': 'Porte-plaques', 'Prices include the {t}% shop tax': 'Prix taxe de {t} % comprise',
+    "Push past what he'll pay and he loses patience. Lose it all and he won't deal for a while.":
+        'Demande plus qu’il ne veut payer et il perd patience. À bout, il ne traite plus pendant un moment.',
+    'Put a gun in your loadout first, then click an attachment to fit it': 'Mets d’abord une arme dans ton équipement, puis clique sur un accessoire pour le monter',
+    'Quick Hands': 'Mains agiles', 'R-Dollars': 'R-Dollars',
+    'R-Extraction is locked by the admins right now.': 'R-Extraction est verrouillé par les admins pour le moment.',
+    'R-Extraction is locked by the admins right now: practice raids only (free kit, no rewards).':
+        'R-Extraction est verrouillé par les admins : raids d’entraînement seulement (équipement offert, sans gains).',
+    'Radar Chip': 'Puce radar', 'Radar station': 'Station radar', 'Ranger Rifle': 'Fusil Ranger', 'Rubber Boots': 'Bottes en caoutchouc',
+    'Rubenium Relic': 'Relique de Rubenium', 'Salmon': 'Saumon', 'Scout SMG': 'PM Scout', 'Scrap Metal': 'Ferraille',
+    'Select a gun on your hotbar first': 'Choisis d’abord une arme dans ta barre', 'Shield Cell': 'Cellule de bouclier',
+    'Shield Pack': 'Pack de bouclier', 'Snow Boots': 'Bottes de neige', 'Snow Cloak': 'Cape de neige', 'Steady Hands': 'Mains sûres',
+    'Storm Goggles': 'Lunettes de tempête', 'Suit yourself. You know where I am.': 'Comme tu veux. Tu sais où me trouver.',
+    'Summit Exo': 'Exo du sommet', 'Summit Hood': 'Capuche du sommet', 'Summit Treads': 'Semelles du sommet', 'Suppressor': 'Silencieux',
+    'Survey Map': 'Carte d’arpentage', 'Take {o} R$': 'Prendre {o} R$', 'That deal is off: ask him again.': 'Cette offre ne tient plus : redemande-lui.',
+    'The Merchant has paid you all he will today. Come back tomorrow.': 'Le Marchand t’a payé tout ce qu’il voulait aujourd’hui. Reviens demain.',
+    'The Merchant opens once the server update is in.': 'Le Marchand ouvre une fois la mise à jour du serveur faite.',
+    "The Merchant won't talk to you for a minute or two.": 'Le Marchand ne veut plus te parler pendant une minute ou deux.',
+    'The shop would pay {v} R$': 'La boutique paierait {v} R$',
+    "The shop's Sell tab pays a fixed price at once; the Merchant can pay more, if you haggle well.":
+        'L’onglet Vendre de la boutique paie un prix fixe tout de suite ; le Marchand peut payer plus, si tu marchandes bien.',
+    'The storm': 'La tempête', 'Thermal Core': 'Noyau thermique', 'Thick Socks': 'Grosses chaussettes', 'Torch': 'Lampe torche',
+    'Track': 'Piste', 'Trail Map': 'Carte des sentiers', 'Trail Sneakers': 'Baskets de trail', 'Trauma Kit': 'Kit traumatologique',
+    'Treasure Sense': 'Flair du trésor', 'Trees': 'Arbres', 'Trigger Discipline': 'Discipline de tir', 'Trout': 'Truite',
+    'Walk away': 'Partir', 'Warden LMG': 'Mitrailleuse Warden', 'Warm Blood': 'Sang chaud', 'Weapon Light': 'Lampe d’arme',
+    'Wool Sweater': 'Pull en laine', 'YOU ASK': 'TU DEMANDES', 'You are in {g} · {b}': 'Tu es en {g} · {b}',
+    "You drive a hard bargain. {o} R$, and that's generous.": 'Tu es dur en affaires. {o} R$, et c’est généreux.',
+    'You have no map: buy a Trail Map in the shop or find one': 'Tu n’as pas de carte : achètes-en une à la boutique ou trouves-en une',
+    'a grenade': 'une grenade', 'auto': 'auto', 'dawn in {t}': 'aube dans {t}', 'drag one on or off': 'glisse pour monter ou retirer',
+    'health': 'vie', 'incl. tax': 'taxe comprise', 'legend': 'légende', 'light on · F': 'lampe allumée · F', 'light · F': 'lampe · F',
+    'map': 'carte', 'night in {t}': 'nuit dans {t}', 'no map': 'pas de carte', 'old ruben · pawnbroker': 'vieux ruben · prêteur sur gages',
+    'patience': 'patience', 'reloading': 'rechargement', 'semi': 'semi', 'the deal': 'l’affaire', 'warmth': 'chaleur',
+    'your stash · demand today': 'ta réserve · demande du jour', '{d} damage · {r} m blast': '{d} dégâts · explosion de {r} m',
+    '{m} attached to the {g}': '{m} monté sur {g}', '{m} fitted to the {g}': '{m} monté sur {g}',
+})
+FR.update({   # 11.13: what's new
+    'R-Extraction is open (in the casino): climb one long mountain in 5 biomes, loot, and get out before the storm. Extract and you keep everything, die and you lose it all': 'R-Extraction est ouvert (au casino) : grimpe une longue montagne en 5 biomes, pille, et sors avant la tempête. Extrais-toi et tu gardes tout, meurs et tu perds tout',
+    'A whole new look: grass, mud, crops, snow and ice that blend into each other, new trees, rocks, roofs and people, and a closer camera': 'Un tout nouveau look : herbe, boue, champs, neige et glace qui se fondent les uns dans les autres, nouveaux arbres, rochers, toits et personnages, et une caméra plus proche',
+    'Nights are really dark: carry a torch or fit a weapon light (F). Bots see your beam, and you see theirs': 'Les nuits sont vraiment noires : prends une lampe ou monte une lampe d’arme (F). Les bots voient ton faisceau, et tu vois le leur',
+    'Weapon attachments: weapon light, laser sight (it reaches your crosshair and cuts recoil), extended mag and suppressor. 2 on main guns, 1 on the pistol and the SMG': 'Accessoires d’arme : lampe, viseur laser (il va jusqu’à ton viseur et réduit le recul), chargeur étendu et silencieux. 2 sur les armes principales, 1 sur le pistolet et le PM',
+    'Frag grenades. Bots throw them too, fight each other, and leave picked-clean bodies behind. You hear fights far away': 'Des grenades. Les bots en lancent aussi, se battent entre eux et laissent des corps déjà fouillés. Tu entends les combats au loin',
+    "3D sound: gunshots, grenades and footsteps come from where they happen, far ones muffled and late. Your steps are quiet, everyone else's depend on the ground": 'Son 3D : tirs, grenades et pas viennent d’où ils se produisent, ceux de loin étouffés et en retard. Tes pas sont discrets, ceux des autres dépendent du sol',
+    'No free map any more: buy a Trail Map for the map and the minimap. The map is detailed, with a grid, a legend and a scale': 'Plus de carte gratuite : achète une carte des sentiers pour la carte et la mini-carte. La carte est détaillée, avec une grille, une légende et une échelle',
+    'The Merchant: sell him your loot and haggle, his prices change every day. Shop purchases have an 8% tax': 'Le Marchand : vends-lui ton butin et marchande, ses prix changent chaque jour. Les achats en boutique ont une taxe de 8 %',
+    'The storm forms on the peak at 6:00 and rolls down, the pads are at the bottom. Boots for mud, snow and ice, a golden safe pocket you lock in, and a minimum loadout for the high biomes': 'La tempête se forme au sommet à 6:00 et descend, les zones d’extraction sont en bas. Des bottes pour la boue, la neige et la glace, une poche sécurisée dorée à verrouiller, et un équipement minimum pour les biomes élevés',
 })
 
 
