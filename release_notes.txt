@@ -1,3 +1,12 @@
+Rubenium 11.12
+
+- Ranked Hoops is 2 v 2 (you and a bot team-mate) from Rookie up to Challenger 1, then 3 v 3 up to Rubenite. Placement games are 2 v 2
+- Hoops bots play as a team: in 3 v 3 one player always stays out on the perimeter and the job rotates, only one defender helps on the ball, and your team-mates give you room instead of running into you
+- Rank shield: a new rank comes with a blue shield. You can lose 2 games before you drop back down
+- Rank up and rank down: your old badge cracks and shatters, then the new one lands
+- Ranked pages: every player in Playing now and Top players has their rank badge next to their name
+- Karting garage: each part counts for more now (up to +10 %), shown as x1.06 and so on
+
 Rubenium 11.11.4
 
 - Hoops tutorial: you can move again (in 11.11.3 the players stayed frozen)

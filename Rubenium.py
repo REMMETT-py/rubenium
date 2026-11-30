@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.11.4"   # the version people see
-BUILD = "2026.11.30.5"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.12"   # the version people see
+BUILD = "2026.11.30.6"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -45633,8 +45633,8 @@ class AdminPage(Page):
     """4.4: the admin panel, rebuilt to be clicked, not typed: pick players and things from lists, see the result
     in the list. English only."""
     key = "admin"
-    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev", "Balance"]   # 11.11: Balance
-    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown", "chart"]
+    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev", "Balance", "Ranks"]   # 11.12: Ranks
+    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown", "chart", "trophy"]
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
@@ -45648,7 +45648,8 @@ class AdminPage(Page):
         pick.changed.connect(self._section)
         lay.addWidget(pick)
         self._lockdown_row(lay)
-        [self._players, self._give, self._rig, self._flips, self._bots, self._swaps, self._locks, self._dev, self._balance][tab](lay)
+        [self._players, self._give, self._rig, self._flips, self._bots, self._swaps, self._locks, self._dev, self._balance,
+         self._ranks][tab](lay)
 
     # -- helpers
     def state(self, name: str) -> dict:
@@ -46190,6 +46191,68 @@ class AdminPage(Page):
             else:
                 qb.clicked.connect(lambda _=False, add=add: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(self.ctx.econ.coins) + add, "new_keys": int(self.ctx.econ.keys)}, "+1 000 000 coins"))
             lay.addWidget(qb)
+
+    # -- 11.12: Ranks: any player's or bot's ranked record, Hoops or karting (English only, like all of Admin)
+    def _ranks(self, lay) -> None:
+        game = getattr(self.ctx, "admin_rank_game", "hoops")
+        seg = Segmented(["Hoops", "Karting"], 0 if game == "hoops" else 1)
+        seg.changed.connect(lambda i: (setattr(self.ctx, "admin_rank_game", ("hoops", "kart")[i]), self.ctx.reload_page("admin")))
+        lay.addWidget(seg)
+        search = str(getattr(self.ctx, "admin_rank_search", "") or "")
+        top = hbox(spacing=8)
+        top.addWidget(Label(f"Search: {search}" if search else "Everyone with a ranked record, highest first", 10.5, TEXT_DIM), 1)
+        sb = Button("Search a name", "ghost", 32, icon="search")
+
+        def set_search(v, dlg) -> None:
+            dlg.close()
+            self.ctx.admin_rank_search = str(v["n"] or "").strip()
+            self.ctx.reload_page("admin")
+        sb.clicked.connect(lambda: FormDialog(self.ctx, "Search", [("n", "Name (empty: everyone)", search)], "Search", set_search))
+        top.addWidget(sb)
+        lay.addLayout(top)
+        rows = self.fetch("rb_admin_rank_list", {"game": game, "search": search})
+        if rows is None:
+            return lay.addWidget(Label("Loading…", 11, TEXT_DIM))
+        if isinstance(rows, dict) and not rows:
+            return lay.addWidget(Label("Ranks needs the 11.12 server update (11_12_ranks.sql).", 11, TEXT_DIM, wrap_w=self.W))
+        lay.addWidget(Label("Edit sets the rating, wins, losses, placement games and shield exactly. Bots too.", 10, TEXT_FAINT, wrap_w=self.W))
+        for r in (rows or [])[:60]:
+            line = hbox(spacing=8)
+            mmr = float(r.get("mmr") or 0)
+            line.addWidget(RankMini(game, mmr))
+            nm = str(r.get("name") or "?")
+            line.addWidget(Label(nm + ("  · BOT" if r.get("bot") else ""), 11, TEXT, bold=True), 1)
+            rk = kart_rank_info(mmr) if game == "kart" else rank_info(mmr)
+            info = f"{rk['label']}  ·  {mmr:g}  ·  {int(r.get('wins') or 0)}W {int(r.get('losses') or 0)}L"
+            if int(r.get("placements") or 0) < 3:
+                info += f"  ·  placements {int(r.get('placements') or 0)}/3"
+            if int(r.get("shield") or 0):
+                info += f"  ·  shield {int(r.get('shield'))}"
+            line.addWidget(Label(info, 10, TEXT_DIM))
+            eb = Button("Edit", "ghost", 30)
+
+            def edit(_c=False, r=r, nm=nm) -> None:
+                def save(v, dlg) -> None:
+                    try:
+                        vals = {k: (float(str(v[k]).replace(",", ".")) if k == "mmr" else int(str(v[k]).strip()))
+                                for k in ("mmr", "wins", "losses", "placements", "shield")}
+                    except ValueError:
+                        return dlg.say("Numbers only")
+                    dlg.close()
+                    self.do("rb_admin_set_rank", {"name": nm, "game": game, "mmr": max(0.0, vals["mmr"]),
+                                                  "wins": max(0, vals["wins"]), "losses": max(0, vals["losses"]),
+                                                  "placements": max(0, min(3, vals["placements"])),
+                                                  "shield": max(0, min(2, vals["shield"]))},
+                            f"{nm}: saved", after=lambda: (self.ctx.admin_cache.clear(), load_ranked(self.ctx),
+                                                           load_kart_ranked(self.ctx), self.ctx.reload_page("admin")))
+                FormDialog(self.ctx, f"{nm}  ·  {'Hoops' if game == 'hoops' else 'Karting'}",
+                           [("mmr", "Rating (MMR)", f"{float(r.get('mmr') or 0):g}"), ("wins", "Wins", str(int(r.get("wins") or 0))),
+                            ("losses", "Losses", str(int(r.get("losses") or 0))),
+                            ("placements", "Placement games done (0-3)", str(int(r.get("placements") or 0))),
+                            ("shield", "Shield (0-2)", str(int(r.get("shield") or 0)))], "Save", save)
+            eb.clicked.connect(edit)
+            line.addWidget(eb)
+            lay.addLayout(line)
 
     # -- 11.11: Balance: how the ranked games are going
     def _balance(self, lay) -> None:
@@ -57455,7 +57518,8 @@ HELP = {
         "with your tier; Casino Legend has none.",
         "Leaving a match counts as a loss and pays nothing."]),
     "ranked": ("Ranked", [
-        "Hoops ranked is 3 v 3: you and two bot team-mates against three bots. The server picks your opponents from your "
+        "Hoops ranked is 2 v 2 (you and a bot team-mate) from Rookie up to Challenger 1, then 3 v 3 with two bot team-mates up to "
+        "Rubenite. The server picks your opponents from your "
         "rank, so you can't ask for an easy team. From Challenger up your team-mates play at the opponents' level: no win "
         "is free. Every match is 2 min 30, on a random court. You never play other players here.",
         "Ten ranks: Rookie 1 to 3, Challenger 1 to 3, Master 1 to 3 and Rubenite, which starts at a rating of 2 000. "
@@ -73633,9 +73697,11 @@ GARAGE_PARTS = {"kart": [("grip", "Grip"), ("top", "Top speed"), ("accel", "Acce
                 "hoops": [("speed", "Speed"), ("aim", "Shot accuracy")]}
 GARAGE_MIN, GARAGE_MAX, GARAGE_STEP = 50, 150, 5
 #                 at 150 %   at 50 %
-GARAGE_FX = {"grip": (0.06, 0.10), "top": (0.035, 0.06), "accel": (0.06, 0.20), "brake": (0.06, 0.30),
-             "speed": (0.09, 0.11), "aim": (0.16, 0.18)}      # every gain is at most what any other part loses
-# 11.11.3: Hoops performance counts for more (speed up to +9 %, the green up to +16 %); karting stays as measured
+GARAGE_FX = {"grip": (0.10, 0.14), "top": (0.06, 0.12), "accel": (0.10, 0.28), "brake": (0.10, 0.38),
+             "speed": (0.09, 0.16), "aim": (0.16, 0.18)}      # every gain is at most what any other part loses
+# 11.11.3: Hoops performance counts for more. 11.12: so does the players' kart garage (up to +10 % on a part); the
+# bots keep the values their reference times were measured with
+GARAGE_FX_BOT = {"grip": (0.06, 0.10), "top": (0.035, 0.06), "accel": (0.06, 0.20), "brake": (0.06, 0.30)}
 
 
 def garage_default(game: str) -> dict:
@@ -73656,9 +73722,9 @@ def garage_clean(game: str, setup) -> dict:
     return out
 
 
-def garage_mult(part: str, v) -> float:
+def garage_mult(part: str, v, fx=None) -> float:
     """What a part at v % does: 1.0 at 100, a little more above, a little more lost below."""
-    gain, loss = GARAGE_FX.get(part, (0.0, 0.0))
+    gain, loss = (fx or GARAGE_FX).get(part, (0.0, 0.0))
     d = (clamp(float(v), GARAGE_MIN, GARAGE_MAX) - 100.0) / 50.0
     return 1.0 + d * (gain if d > 0 else loss)
 
@@ -73669,13 +73735,14 @@ def garage_apply_hoops(p, setup) -> None:
     p.aim_m = garage_mult("aim", s["aim"])
 
 
-def garage_apply_kart(k, setup) -> None:
+def garage_apply_kart(k, setup, bot: bool = False) -> None:
     """Put a kart setup on a kart (on top of what the bots already have: their engine pw and grip gp)."""
     s = garage_clean("kart", setup)
-    k.gp *= garage_mult("grip", s["grip"])
-    k.tm = garage_mult("top", s["top"])
-    k.am = garage_mult("accel", s["accel"])
-    k.bm = garage_mult("brake", s["brake"])
+    fx = GARAGE_FX_BOT if bot else GARAGE_FX
+    k.gp *= garage_mult("grip", s["grip"], fx)
+    k.tm = garage_mult("top", s["top"], fx)
+    k.am = garage_mult("accel", s["accel"], fx)
+    k.bm = garage_mult("brake", s["brake"], fx)
 
 
 def bot_params(elo):
@@ -73988,7 +74055,7 @@ class KartRace:
     def add_bot(self, seat, slot, elo, seed=1):
         k = self.add(seat, slot)
         if int(elo) >= KART_BOT_SETUP_FROM:               # 11.11: the top bots set their karts up for the circuit
-            garage_apply_kart(k, KART_BOT_SETUP.get(self.tr.index))
+            garage_apply_kart(k, KART_BOT_SETUP.get(self.tr.index), bot=True)
         self.bots[seat] = KartBot(k, self.tr, elo, seed)
         self.go_press[seat] = self.bots[seat].start_reaction()
         return k
@@ -80485,6 +80552,10 @@ class HoopsBot:
                     if -HALF_L + 1 < ox < HALF_L - 1 and 1.0 < oz < COURT_W - 1.0:
                         spots.append((ox, oz))
         best, bestv = None, -1e9
+        safe = self._safety(c, hx, side)                      # 11.12: 3 v 3: one player stays out on the perimeter
+        if safe is not None:
+            spots = [(x_, z_) for x_, z_ in spots if hyp(hx - x_, HOOP_Z - z_) >= 7.2] + [safe,
+                     (safe[0], clamp(safe[1] + 3.5, 1.5, COURT_W - 1.5)), (safe[0], clamp(safe[1] - 3.5, 1.5, COURT_W - 1.5))]
         for sx, sz in spots:
             if c is not None and hyp(sx - c.x, sz - c.z) < (3.0 if outlet else 4.0):
                 continue
@@ -80505,12 +80576,15 @@ class HoopsBot:
                     continue
                 qb = g.bots.get(q.i)
                 qs = qb.spot if (qb is not None and qb.spot) else (q.x, q.z)
+                if q.ctrl:                                    # 11.12: give the human a lot of room (never crowd them)
+                    v -= max(0.0, 4.5 - hyp(sx - q.x, sz - q.z)) * 1.6
+                    continue
                 v -= max(0.0, 3.2 - hyp(sx - qs[0], sz - qs[1])) * (0.5 + 0.9 * k["space"])
             if v > bestv:
                 best, bestv = (sx, sz), v
         # a back-door cut: my defender is watching the ball and is between me and the hoop... go behind them
         my_def = min(opps, key=lambda q: hyp(q.x - p.x, q.z - p.z))
-        if rng.random() < k["cut"] * 0.35 and hyp(my_def.x - p.x, my_def.z - p.z) < 2.0:
+        if safe is None and rng.random() < k["cut"] * 0.35 and hyp(my_def.x - p.x, my_def.z - p.z) < 2.0:
             bx, bz = g.ball.x, g.ball.z
             fx, fz = my_def.fx, my_def.fz
             watching = (bx - my_def.x) * fx + (bz - my_def.z) * fz > 0
@@ -80522,6 +80596,35 @@ class HoopsBot:
         inp.mx, inp.mz = self._to(*best, slow=0.8)
         self.plan = {"to": best, "slow": 0.8}
 
+    def _safety(self, c, hx, side):
+        """11.12: with three on a team, the off-ball player furthest from the basket we attack stays back as the safety
+        (a pass option above the ball, and first back on defence). The job rotates: it goes to whoever is furthest back,
+        held for at least 2.5 seconds so nobody dithers. Never the human: they go where they like."""
+        g, p = self.g, self.p
+        team = [q for q in g.team(p.team) if not q.gone and q.exit <= 0]
+        if len(team) < 3 or c is None or c.team != p.team or g.phase != "play":
+            return None
+        if (c.x - hx) * -side > 13:                          # still bringing it up: everyone runs
+            return None
+        offs = [q for q in team if q is not c]
+        bots = [q for q in offs if not q.ctrl]
+        if not bots:
+            return None
+        cur = getattr(g, "safety", {}).get(p.team)
+        keep = cur is not None and cur[0] in [q.i for q in bots] and g.t - cur[1] < 2.5
+        if not keep:
+            far = max(bots, key=lambda q: abs(q.x - hx))
+            if cur is None or cur[0] != far.i:
+                g.safety = dict(getattr(g, "safety", {}))
+                g.safety[p.team] = (far.i, g.t)
+            cur = g.safety[p.team]
+        if cur[0] != p.i:
+            return None
+        dist = clamp(abs(c.x - hx) + 1.5, 8.2, 10.0)         # the top of the arc, behind the ball: still a shooter
+        sx = hx - side * min(dist, abs(hx) - 0.5)            # never past half-way
+        sz = clamp(lerp(c.z, HOOP_Z, 0.75), 2.0, COURT_W - 2.0)
+        return sx, sz
+
     # -- defence
     def _defence(self):
         g, p, k = self.g, self.p, self.k
@@ -80532,8 +80635,10 @@ class HoopsBot:
         my_hoop = hoop_of(1 - p.team)               # the hoop I defend (the one they attack)
         lag = k["react"]
         mate = g.mate(p)
-        if g.press and c is not None and c.team != p.team:
-            # 9.5: the human stood still with the ball too long: both defenders rush it and swipe
+        near2 = sorted([q for q in g.team(p.team) if not q.gone], key=lambda q: hyp(q.x - b.x, q.z - b.z))[:2]
+        if g.press and c is not None and c.team != p.team and p in near2:
+            # 9.5: the human stood still with the ball too long: both defenders rush it and swipe. 11.12: only the
+            # two nearest: in 3 v 3 the third keeps their man
             inp.shift = False
             inp.mx, inp.mz = self._to(b.x, b.z, 0.05)
             self.plan = {"to": lambda: (g.ball.x, g.ball.z), "slow": 0.05}
@@ -80594,6 +80699,10 @@ class HoopsBot:
             # What to do is decided now; where to stand is followed every step (seen `lag` late).
             deny = c is not None and rng.random() < k["deny"]
             helps = c is not None and hyp(my_hoop - c.x, HOOP_Z - c.z) < 4.5 and rng.random() < k["help"]
+            if helps:                                         # 11.12: one helper at most: the nearest off-ball defender
+                offd = [q for q in g.team(p.team) if not q.gone and asg.get(q.i) != c.i]
+                if offd and min(offd, key=lambda q: hyp(q.x - c.x, q.z - c.z)) is not p:
+                    helps = False
             sh = 0.25 + 0.35 * k["help"]
 
             def spot(man=man, lag=lag):
@@ -81546,7 +81655,7 @@ class HoopsView(QWidget):
     AFK_WARN, AFK_KICK = 30.0, 45.0          # 9.5: no input this long: a warning, then disqualified
 
     def __init__(self, level: str = "National", mins: float = 3.0, seed: int = 0, name: str = "", replays: int = 1,
-                 free: bool = False, mate_level: str = None) -> None:
+                 free: bool = False, mate_level: str = None, team_size: int = 3) -> None:
         super().__init__()
         self.mate_level = mate_level             # 11.11: ranked from Challenger up: team-mates at the opponents' level
         self.free = bool(free)                   # 11.0: free play: you and your team-mate, no opponents, no clock
@@ -81559,7 +81668,9 @@ class HoopsView(QWidget):
         self.last_perfect = False
         self.seed = seed or random.randrange(1, 10 ** 9)
         self.name = name or tr("You")
-        self.g = HoopsGame(level=level, mins=mins, seed=self.seed, humans=(0,), free=self.free, mate_level=mate_level)
+        self.team_size = int(team_size)          # 11.12: ranked is 2 v 2 below Challenger 1
+        self.g = HoopsGame(level=level, mins=mins, seed=self.seed, humans=(0,), free=self.free, mate_level=mate_level,
+                           team_size=self.team_size)
         self.cam = HoopsCam()
         self.fx = HoopsFx()
         self.audio = HoopsAudio.get()
@@ -83870,6 +83981,7 @@ def load_ranked(ctx, then=None) -> None:
         if ok and isinstance(d, dict):
             old = getattr(ctx, "hoops_rank", None)
             ctx.hoops_rank = d
+            rank_change_check(ctx, "hoops", d)                       # 11.12: the rank-up / rank-down cutscene
             ctx.rank_ban_until = time.monotonic() + int(d.get("ban_left") or 0)      # 11.3: the 5 minute ranked ban
             if old != d and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked":
                 ctx.reload_page("games")
@@ -83950,6 +84062,8 @@ class RankCard(QWidget):
             return
         rank_draw_emblem(p, QRectF(r.left() + S(14), r.top() + S(14), S(112), S(112)), rk["rank"], rk["tier"], 0,
                          time.monotonic())
+        paint_shield(p, QRectF(r.left() + S(14), r.top() + S(14), S(112), S(112)), int((self.info or {}).get("shield") or 0),
+                     time.monotonic())
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
         p.setPen(QColor(TEXT_FAINT))
         p.drawText(QRectF(x, r.top() + S(10), w, S(16)), int(Qt.AlignmentFlag.AlignVCenter), tr("YOUR RANK"))
@@ -84141,6 +84255,7 @@ class RankedBanner(QWidget):
                                int(info_.get("placements") or 0))
         else:
             rank_draw_emblem(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), rk["rank"], rk["tier"], 0, 0.0, glow=False)
+            paint_shield(p, QRectF(r.left() + S(10), r.top() + S(10), S(70), S(70)), int(info_.get("shield") or 0), time.monotonic())
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
         p.setPen(QColor("#FFD9A8"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
@@ -84387,13 +84502,14 @@ def build_ranked(page, lay) -> None:
     info = ranked_cached(ctx)
     if not info:
         load_ranked(ctx)
-    lay.addWidget(Label(tr("3 v 3: you and two bot team-mates against three bots. Win to climb, lose and you drop. "
+    lay.addWidget(Label(tr("2 v 2 up to Challenger 1, then 3 v 3 with two bot team-mates. Win to climb, lose and you drop. "
                            "Checkpoint at Master 1. Always 2 min 30, never against other players."),
                         10.5, TEXT_DIM, wrap_w=page.W))
     lay.addWidget(RankCard(info, page.W))
     rk = rank_info(int(info.get("mmr") or 0))
     if not placing(info):
-        lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
+        lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])) + "  ·  " +
+                            ("3 v 3" if hoops_ranked_team(info.get("mmr") or 0, 3) == 3 else "2 v 2"), 10.5, TEXT, wrap_w=page.W))
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
     lay.addWidget(play)
     tools = hbox(spacing=8)                                  # 11.11: the garage and the ranked quests
@@ -84479,7 +84595,8 @@ def build_ranked(page, lay) -> None:
     lay.addWidget(RankGraph(getattr(ctx, "hoops_hist", None) or [], page.W))
     lay.addWidget(heading(tr("Ranks")))
     lay.addWidget(Label(tr("From the lowest at the top to the hardest at the bottom. A win is always +25. A loss takes "
-                           "13 to 30, depending on how far behind you finished. Leaving a game takes 30."),
+                           "13 to 30, depending on how far behind you finished. Leaving a game takes 30. "
+                           "A new rank comes with a shield: you can lose 2 games before you drop back."),
                         10, TEXT_FAINT, wrap_w=page.W))
     lay.addWidget(RankLadder(int(info.get("mmr") or 0), page.W, placing(info)))
     lay.addSpacing(S(16))
@@ -84664,6 +84781,7 @@ def load_kart_ranked(ctx, then=None) -> None:
             ctx.kart_rank_missing = False
             old = getattr(ctx, "kart_rank", None)
             ctx.kart_rank = d
+            rank_change_check(ctx, "kart", d)                        # 11.12: the rank-up / rank-down cutscene
             if old != d:
                 changed()
             if then:
@@ -84744,6 +84862,7 @@ class KartRankCard(QWidget):
                        tr("Placement races move your rating a lot: your place and how close you get to the World Champion."))
             return
         kart_rank_draw_emblem(p, badge, rk["rank"], rk["tier"], now)
+        paint_shield(p, badge, int((self.info or {}).get("shield") or 0), now)
         p.setFont(font(18, QFont.Weight.Black))
         p.setPen(col)
         p.drawText(QRectF(x, r.top() + S(26), w, S(28)), int(Qt.AlignmentFlag.AlignVCenter), tr(rk["label"]))
@@ -85458,6 +85577,7 @@ class KartRankedBanner(QWidget):
             kart_rank_draw_unranked(p, badge, now, int(info.get("placements") or 0))
         else:
             kart_rank_draw_emblem(p, badge, rk["rank"], rk["tier"], now, glow=False)
+            paint_shield(p, badge, int(info.get("shield") or 0), now)
         p.setFont(font(9.5, QFont.Weight.Black, 1.4))
         p.setPen(QColor("#FFD9A8"))
         p.drawText(QRectF(r.left() + S(92), r.top() + S(12), r.width() - S(110), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
@@ -85880,6 +86000,12 @@ class HoopsFreeLink(HoopsLink):
         self.close()
 
 
+def hoops_ranked_team(mmr, placements: int = 3) -> int:
+    """11.12: ranked Hoops is 2 v 2 (you and one team-mate) from Rookie up to Challenger 1, then 3 v 3 to Rubenite.
+    Placement games are 2 v 2."""
+    return 3 if placements >= 3 and rank_info(float(mmr or 0))["index"] >= 3 else 2
+
+
 class HoopsRankedLink(HoopsLink):
     """11.0: a ranked match. The server already chose the opponents and the court (the wheel only showed it): this opens
     the match, sends the result for the rating, and a Leave counts as a loss."""
@@ -85917,7 +86043,8 @@ class HoopsRankedLink(HoopsLink):
         # one level above, as before)
         mmr = int(self.info.get("mmr") or 0)
         same = int(self.info.get("placements") or 0) >= 3 and rank_info(mmr)["index"] >= 3
-        view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", 1, mate_level=self.level if same else None)
+        self.team = hoops_ranked_team(mmr, int(self.info.get("placements") or 0))
+        view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", 1, mate_level=self.level if same else None, team_size=self.team)
         view.no_restart = True                              # 11.3: ranked has no restart in the pause menu
         view.court_i = int(self.info.get("court") or 0)
         view.finished.connect(self._finished)
@@ -85927,7 +86054,7 @@ class HoopsRankedLink(HoopsLink):
         if getattr(self, "live", None) is not None:
             self.live.stop()
         self.live = LivePusher(self.ctx, "hoops", self.gid, view)     # 11.11: others can watch this match
-        self.win.title.set_text(tr("Ranked") + "  ·  " + hoops_lv(self.level) + "  ·  " + tr("3 v 3"))
+        self.win.title.set_text(tr("Ranked") + "  ·  " + hoops_lv(self.level) + "  ·  " + ("3 v 3" if self.team == 3 else "2 v 2"))
 
     def _finished(self, res: dict) -> None:
         self.ctx.hoops_rank = None
@@ -88040,8 +88167,8 @@ class LivePusher(QObject):
 class HoopsSpecView(HoopsView):
     """A ranked match someone else is playing, as they see it (a moment late)."""
 
-    def __init__(self, level: str, name: str) -> None:
-        super().__init__(level, HOOPS_MATCH_MINS, 1, name, 0)
+    def __init__(self, level: str, name: str, team_size: int = 3) -> None:
+        super().__init__(level, HOOPS_MATCH_MINS, 1, name, 0, team_size=team_size)
         self.role, self.mode = "guest", "spec"
         self.you_label = name
         self.spec = True
@@ -88111,7 +88238,7 @@ class SpecLink(QObject):
     def again(self) -> None:
         self.close()
 
-    def _make_view(self, meta: dict) -> None:
+    def _make_view(self, meta: dict, first=None) -> None:
         if self.game == "kart":
             track = int(meta.get("track") or 0)
             slow, fast = int(meta.get("slow") or 100), int(meta.get("fast") or 300)
@@ -88127,7 +88254,12 @@ class SpecLink(QObject):
             v.AFK_KICK = 1e9
             v.AFK_WARN = 1e9
         else:
-            v = HoopsSpecView(str(meta.get("level") or "Club"), self.name)
+            n = 6
+            try:                                           # 11.12: 2 v 2 or 3 v 3: as many players as the game sends
+                n = len(((first or {}).get("s") or {}).get("P") or []) or 6
+            except Exception:  # noqa: BLE001
+                n = 6
+            v = HoopsSpecView(str(meta.get("level") or "Club"), self.name, team_size=max(1, n // 2))
             v.court_i = int(meta.get("court") or 0)
         self.view = v
         self.win.set_view(v)
@@ -88162,7 +88294,8 @@ class SpecLink(QObject):
             self.gid = d.get("gid")
             if self.view is None:
                 try:
-                    self._make_view(d.get("meta") or {})
+                    fr0 = (d.get("frames") or [{}])[-1]
+                    self._make_view(d.get("meta") or {}, (fr0 or {}).get("d") if isinstance(fr0, dict) else None)
                 except Exception:  # noqa: BLE001
                     log.exception("spectate")
                     return self.close()
@@ -88240,6 +88373,230 @@ def load_live(ctx, game: str) -> None:
         pass
 
 
+class RankMini(QWidget):
+    """11.12: a small rank badge (Hoops or karting) for the player lists."""
+
+    def __init__(self, game: str, mmr: float) -> None:
+        super().__init__()
+        self.game, self.mmr = game, float(mmr or 0)
+        self.setFixedSize(S(26), S(26))
+        rk = kart_rank_info(self.mmr) if game == "kart" else rank_info(self.mmr)
+        self.setToolTip(tr(rk["label"]))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if self.game == "kart":
+            rk = kart_rank_info(self.mmr)
+            kart_rank_draw_emblem(p, r, rk["rank"], rk["tier"], 0.0, glow=False)
+        else:
+            rk = rank_info(self.mmr)
+            rank_draw_emblem(p, r, rk["rank"], rk["tier"], 0, 0.0, glow=False)
+
+
+def paint_shield(p: QPainter, r: QRectF, n: int, t: float) -> None:
+    """11.12: the rank shield: a blue glowing ring round the badge, with how many losses it still takes."""
+    if n <= 0:
+        return
+    p.save()
+    c = r.center()
+    rad = min(r.width(), r.height()) * 0.56
+    pulse = 0.5 + 0.5 * math.sin(t * 3.0)
+    g = QRadialGradient(c, rad * 1.25)
+    g.setColorAt(0.70, QColor(79, 195, 255, 0))
+    g.setColorAt(0.86, QColor(79, 195, 255, int(90 + 70 * pulse)))
+    g.setColorAt(1.0, QColor(79, 195, 255, 0))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(g)
+    p.drawEllipse(c, rad * 1.25, rad * 1.25)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(QColor(140, 220, 255, int(170 + 70 * pulse)), max(1.5, rad * 0.06)))
+    p.drawEllipse(c, rad, rad)
+    pill = QRectF(c.x() - rad * 0.55, r.bottom() - rad * 0.30, rad * 1.1, rad * 0.36)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(20, 110, 200, 235))
+    p.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+    p.setPen(QColor("#FFFFFF"))
+    p.setFont(font(max(7.0, rad * 0.16 / max(0.01, S(1))), QFont.Weight.Black))
+    p.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), "🛡 " + str(n))
+    p.restore()
+
+
+def rank_change_check(ctx, game: str, d: dict) -> None:
+    """11.12: compare your rank with the last one seen this session: up or down, play the cutscene (never at the first
+    look after starting Rubenium)."""
+    try:
+        placed = int(d.get("placements") or 0) >= PLACEMENT_GAMES
+        ix = rank_info(float(d.get("mmr") or 0))["index"] if placed else -1
+        seen = getattr(ctx, "rank_seen", None)
+        if not isinstance(seen, dict):
+            seen = ctx.rank_seen = {}
+        old = seen.get(game)
+        seen[game] = ix
+        if old is None or old == ix or ix < 0:
+            return
+        RankCutscene.play(ctx, game, old, ix, float(d.get("mmr") or 0))
+    except Exception:  # noqa: BLE001
+        log.exception("rank change")
+
+
+class RankCutscene(QWidget):
+    """11.12: a rank change: the old badge cracks and shatters, then the new one lands (up: gold light and RANK UP; down:
+    it falls and dims). Click to skip; it closes by itself."""
+    _cur = None
+
+    @classmethod
+    def play(cls, ctx, game: str, old: int, new: int, mmr: float) -> None:
+        if cls._cur is not None:
+            try:
+                cls._cur.close()
+            except RuntimeError:
+                pass
+        cls._cur = RankCutscene(ctx, game, old, new, mmr)
+
+    def __init__(self, ctx, game: str, old: int, new: int, mmr: float) -> None:
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.ctx, self.game, self.old, self.new = ctx, game, max(0, old), new
+        self.up = new > old
+        self.t0 = time.monotonic()
+        rnd = random.Random(old * 31 + new)
+        self.shards = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(0.6, 1.4), rnd.uniform(-6, 6)) for _ in range(14)]
+        self.cracks = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(0.5, 1.0)) for _ in range(7)]
+        scr = QGuiApplication.primaryScreen().availableGeometry()
+        try:
+            scr = (ctx.window.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        except Exception:  # noqa: BLE001
+            pass
+        w, h = S(560), S(470)
+        self.setGeometry(scr.center().x() - w // 2, scr.center().y() - h // 2, w, h)
+        self.timer = QTimer(self)
+        self.timer.setInterval(16)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start()
+        try:
+            sfx.play("levelup" if self.up else "off")
+        except Exception:  # noqa: BLE001
+            pass
+        self.show()
+        self.raise_()
+
+    def _tick(self) -> None:
+        if time.monotonic() - self.t0 > 4.6:
+            self.timer.stop()
+            self.close()
+            return
+        self.update()
+
+    def mousePressEvent(self, _e) -> None:
+        self.close()
+
+    def closeEvent(self, e) -> None:
+        if RankCutscene._cur is self:
+            RankCutscene._cur = None
+        super().closeEvent(e)
+
+    def _emblem(self, p: QPainter, r: QRectF, ix: int, t: float) -> None:
+        fam, tier = RANK_LIST[ix]
+        if self.game == "kart":
+            kart_rank_draw_emblem(p, r, fam, tier, t, glow=True)
+        else:
+            rank_draw_emblem(p, r, fam, tier, 0, t, glow=True)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        t = time.monotonic() - self.t0
+        w, h = self.width(), self.height()
+        fade = min(1.0, t / 0.25) * (1.0 if t < 4.2 else max(0.0, 1 - (t - 4.2) / 0.4))
+        p.setOpacity(fade)
+        card = QRectF(S(10), S(10), w - S(20), h - S(20))
+        p.setPen(QPen(alpha("#FFFFFF", 0.12), 1))
+        p.setBrush(QColor(8, 10, 16, 235))
+        p.drawRoundedRect(card, S(28), S(28))
+        c = QPointF(w / 2, h * 0.44)
+        size = S(190)
+        col = QColor(RANK_FAMILIES[RANK_LIST[self.new][0]][1])
+        # 1: the old badge (0 - 0.9 s), shaking more and more as it cracks (0.5 - 1.3 s)
+        if t < 1.35:
+            sh = max(0.0, t - 0.5) * S(9)
+            off = QPointF(math.sin(t * 61) * sh, math.cos(t * 47) * sh)
+            box = QRectF(c.x() - size / 2, c.y() - size / 2, size, size).translated(off)
+            self._emblem(p, box, self.old, t)
+            k = clamp((t - 0.5) / 0.8, 0, 1)
+            if k > 0:
+                p.setPen(QPen(QColor(255, 255, 255, int(230 * k)), S(2.5), cap=Qt.PenCapStyle.RoundCap))
+                for ang, ln in self.cracks:
+                    a = c + off
+                    pts = [a]
+                    for j in range(1, 4):
+                        rr = size * 0.5 * ln * k * j / 3
+                        pts.append(a + QPointF(math.cos(ang + 0.25 * math.sin(j * 3.1)) * rr, math.sin(ang + 0.25 * math.sin(j * 3.1)) * rr))
+                    for q0, q1 in zip(pts, pts[1:]):
+                        p.drawLine(q0, q1)
+        # 2: it shatters (1.35 - 2.1 s): shards fly out, a flash
+        if 1.35 <= t < 2.3:
+            k = (t - 1.35) / 0.95
+            fl = max(0.0, 1 - k * 2.5)
+            g = QRadialGradient(c, size)
+            g.setColorAt(0, QColor(255, 255, 255, int(220 * fl)))
+            g.setColorAt(1, QColor(255, 255, 255, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(g)
+            p.drawEllipse(c, size, size)
+            old_col = QColor(RANK_FAMILIES[RANK_LIST[self.old][0]][1])
+            for ang, sp, rot in self.shards:
+                d = size * (0.2 + 1.3 * k * sp)
+                fall = (S(160) * k * k) if not self.up else 0.0
+                q = c + QPointF(math.cos(ang) * d, math.sin(ang) * d + fall)
+                p.save()
+                p.translate(q)
+                p.rotate(rot * 60 * k)
+                p.setOpacity(fade * (1 - k))
+                path = QPainterPath()
+                s_ = S(16) * sp
+                path.moveTo(0, -s_)
+                path.lineTo(s_ * 0.8, s_ * 0.5)
+                path.lineTo(-s_ * 0.7, s_ * 0.6)
+                path.closeSubpath()
+                p.setBrush(old_col)
+                p.drawPath(path)
+                p.restore()
+            p.setOpacity(fade)
+        # 3: the new badge lands (2.0 s on)
+        if t >= 2.0:
+            k = clamp((t - 2.0) / 0.55, 0, 1)
+            e = 1 - (1 - k) ** 3
+            bounce = 1 + 0.12 * math.sin(k * math.pi) if self.up else 1.0
+            sz = size * (0.3 + 0.7 * e) * bounce
+            dy = 0.0 if self.up else -S(80) * (1 - e)
+            if self.up:
+                g = QRadialGradient(c, sz)
+                g.setColorAt(0, alpha(col, 0.55 * e))
+                g.setColorAt(1, alpha(col, 0.0))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(g)
+                p.drawEllipse(c, sz * 1.1, sz * 1.1)
+                for j in range(12):                               # rays
+                    a = j * math.pi / 6 + t * 0.6
+                    p.setPen(QPen(alpha(col, 0.35 * e), S(3)))
+                    p.drawLine(c + QPointF(math.cos(a) * sz * 0.6, math.sin(a) * sz * 0.6),
+                               c + QPointF(math.cos(a) * sz * 1.05, math.sin(a) * sz * 1.05))
+            p.setOpacity(fade * (0.55 + 0.45 * e if not self.up else 1.0))
+            self._emblem(p, QRectF(c.x() - sz / 2, c.y() - sz / 2 + dy, sz, sz), self.new, t)
+            p.setOpacity(fade)
+            title = tr("RANK UP!") if self.up else tr("RANK DOWN")
+            p.setFont(font(30, QFont.Weight.Black, 2))
+            p.setPen(col if self.up else QColor("#C9CED8"))
+            p.drawText(QRectF(0, h * 0.70, w, S(44)), int(Qt.AlignmentFlag.AlignCenter), title)
+            p.setFont(font(15, QFont.Weight.Bold))
+            p.setPen(QColor("#FFFFFF"))
+            sub = tr(rank_name(self.new)) + ("  ·  " + tr("shield: 2 losses before you can drop") if self.up else "")
+            p.drawText(QRectF(0, h * 0.70 + S(44), w, S(26)), int(Qt.AlignmentFlag.AlignCenter), sub)
+
+
 def top_players_panel(page, lay, game: str, rows: list) -> None:
     """11.11: the bottom of a ranked page: who is playing right now (an eye to watch them), then the top players."""
     ctx = page.ctx
@@ -88249,11 +88606,13 @@ def top_players_panel(page, lay, game: str, rows: list) -> None:
     if not live:
         lay.addWidget(Label(tr("Nobody is playing ranked right now. When someone is, an eye lets you watch them live."),
                             10.5, TEXT_FAINT, wrap_w=page.W))
+    live = sorted(live, key=lambda r: float(r.get("mmr") or 0))           # 11.12: lowest rank to highest
     for r in live[:8]:
         line = hbox(spacing=8)
         dot = Label("●", 12, "#FF4D6D")
         dot.setToolTip(tr("Live"))
         line.addWidget(dot.fit())
+        line.addWidget(RankMini(game, float(r.get("mmr") or 0)))
         line.addWidget(Label(str(r.get("name", "?")), 11.5, TEXT, bold=True), 1)
         if game == "kart":
             rk = kart_rank_info(float(r.get("mmr") or 0))
@@ -88273,7 +88632,9 @@ def top_players_panel(page, lay, game: str, rows: list) -> None:
     for n, row in enumerate(rows[:10], 1):
         line = hbox(spacing=8)
         name = str(row.get("name", "?"))
-        line.addWidget(Label(f"{n}.  {name}", 11, GOLD_TEXT if name.lower() == me else TEXT), 1)
+        line.addWidget(Label(f"{n}.", 11, TEXT_DIM).fit())
+        line.addWidget(RankMini(game, float(row.get("mmr") or 0)))        # 11.12: their rank badge by the name
+        line.addWidget(Label(name, 11, GOLD_TEXT if name.lower() == me else TEXT), 1)
         if game == "kart":
             rr = kart_rank_info(float(row.get("mmr") or 0))
             val = mmr_text(row.get("mmr") or 0)
@@ -88515,6 +88876,9 @@ FR.update({   # 11.11: news
 })
 
 FR.update({'Back online: your result was sent': 'De retour en ligne : ton résultat a été envoyé', 'Connection lost: you left online. Rubenium reconnects by itself.': 'Connexion perdue : tu as quitté le mode en ligne. Rubenium se reconnecte tout seul.', 'Connection lost: your result is sent as soon as you are back online': 'Connexion perdue : ton résultat sera envoyé dès que tu seras de retour en ligne', 'Hold Space while turning into a corner. Let go for the turbo.': 'Maintiens Espace en tournant dans un virage. Lâche pour le turbo.', 'No internet connection: check it, then try again': 'Pas de connexion internet : vérifie-la, puis réessaie', 'Only your own player changes. Your team-mates and the other team pick their own performance.': 'Seul ton joueur change. Tes coéquipiers et l’autre équipe choisissent leur propre performance.', 'PASS': 'PASSE', 'Performance': 'Performance', 'Steal: pass to a team-mate first ({n} s)': 'Interception : passe d’abord à un coéquipier ({n} s)', 'You are in offline mode: switch it off in Settings to go online': 'Tu es en mode hors ligne : désactive-le dans Paramètres pour aller en ligne', 'hold Space': 'maintiens Espace', 'drift': 'drift', 'the key in each ring, as it closes': 'la touche de chaque cercle, quand il se referme', 'R / E': 'R / E', 'They took the ball': 'Ils t’ont pris le ballon', 'He scored: stay in front with Shift, and jump with Space as he shoots': 'Il a marqué : reste devant lui avec Maj, et saute avec Espace quand il tire', 'He missed by himself: get in front of him this time': 'Il a raté tout seul : mets-toi devant lui cette fois', 'Steer into the corner, hold Space until the sparks are blue, then let go': 'Tourne dans le virage, maintiens Espace jusqu’aux étincelles bleues, puis lâche', 'Hold Space + steer': 'Maintiens Espace + tourne', 'Going into the corner, steer and HOLD Space: the kart drifts round the corner and never spins out. Steer into the corner to turn tighter, away to go wider. When the sparks turn blue (or orange), let go of Space for a mini turbo.': 'En entrant dans le virage, tourne et MAINTIENS Espace : le kart drifte dans le virage sans jamais partir en tête-à-queue. Tourne vers l’intérieur pour serrer, vers l’extérieur pour élargir. Quand les étincelles deviennent bleues (ou orange), lâche Espace pour un mini turbo.', 'Hold Space and move with W A S D to dribble. Without Space you can only pivot. Dribble through the 3 glowing rings in order: follow the arrow.': 'Maintiens Espace et bouge avec W A S D pour dribbler. Sans Espace, tu peux seulement pivoter. Dribble à travers les 3 cercles lumineux dans l’ordre : suis la flèche.', 'He walks the ball up and stops to shoot. Stay in front of him with Shift (your hands go up). When he jumps to shoot, press Space to jump and block it. Or click when the ball is low on your side to steal.': 'Il remonte le ballon et s’arrête pour tirer. Reste devant lui avec Maj (tes mains se lèvent). Quand il saute pour tirer, appuie sur Espace pour sauter et contrer. Ou clique quand le ballon est bas de ton côté pour l’intercepter.', 'Shift · Space · click': 'Maj · Espace · clic', 'Dribble all the way to the rim and press E to take off. Then press the key in each ring as it closes: R E R E R. It is slowed down here so you can learn it.': 'Dribble jusqu’au cercle et appuie sur E pour décoller. Puis appuie sur la touche de chaque cercle quand il se referme : R E R E R. C’est ralenti ici pour que tu apprennes.', 'Space to the rim · E · R E R E R': 'Espace jusqu’au cercle · E · R E R E R', 'Drift: hold Space while turning into a corner. The kart arcs round under control (it never spins): steer into the corner to turn tighter, away to go wider. Let go of Space for a mini turbo (blue after a short drift, orange after a long one). Hitting a wall ends the drift with no turbo.': 'Drift : maintiens Espace en tournant dans un virage. Le kart enroule le virage sous contrôle (jamais de tête-à-queue) : tourne vers l’intérieur pour serrer, vers l’extérieur pour élargir. Lâche Espace pour un mini turbo (bleu après un court drift, orange après un long). Toucher un mur arrête le drift, sans turbo.', 'After a steal or a turnover, pass to a team-mate before you shoot (or wait 3 seconds): a PASS countdown shows over the ball.': 'Après une interception ou une perte de balle, passe à un coéquipier avant de tirer (ou attends 3 secondes) : un compte à rebours PASSE s’affiche au-dessus du ballon.'})   # 11.11.3
+
+
+FR.update({'2 v 2 up to Challenger 1, then 3 v 3 with two bot team-mates. Win to climb, lose and you drop. Checkpoint at Master 1. Always 2 min 30, never against other players.': '2 contre 2 jusqu’à Challenger 1, puis 3 contre 3 avec deux coéquipiers bots. Gagne pour monter, perds et tu descends. Palier à Master 1. Toujours 2 min 30, jamais contre d’autres joueurs.', 'RANK DOWN': 'RANG PERDU', 'RANK UP!': 'NOUVEAU RANG !', 'shield: 2 losses before you can drop': 'bouclier : 2 défaites avant de pouvoir redescendre', 'From the lowest at the top to the hardest at the bottom. A win is always +25. A loss takes 13 to 30, depending on how far behind you finished. Leaving a game takes 30. A new rank comes with a shield: you can lose 2 games before you drop back.': 'Du plus bas en haut au plus dur en bas. Une victoire donne toujours +25. Une défaite retire de 13 à 30, selon ton retard à la fin. Quitter une partie retire 30. Un nouveau rang vient avec un bouclier : tu peux perdre 2 parties avant de redescendre.', 'Hoops ranked is 2 v 2 (you and a bot team-mate) from Rookie up to Challenger 1, then 3 v 3 with two bot team-mates up to Rubenite. The server picks your opponents from your ': 'Le Hoops classé se joue en 2 contre 2 (toi et un coéquipier bot) de Rookie jusqu’à Challenger 1, puis en 3 contre 3 avec deux coéquipiers bots jusqu’à Rubenite. Le serveur choisit tes adversaires selon ton '})   # 11.12
 
 
 if __name__ == "__main__":
