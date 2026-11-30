@@ -75090,7 +75090,7 @@ class KartView(QWidget):
             p.setFont(font(11.5, QFont.Weight.Bold))
             p.setPen(QColor("#FFFFFF"))
             name = (tr("BOT") + " " + tr(bot_level_name(self.elo_of(kk.seat)))) if bot else str(info.get("name", "?"))
-            if kk.seat == self.me:
+            if kk.seat == self.me and not self.watch_only:
                 name += "  (" + tr("you") + ")"
             p.drawText(r.adjusted(S(14), 0, -S(8), 0), int(Qt.AlignmentFlag.AlignVCenter),
                        f"{self.place(kk.seat)}  " + name)
@@ -75233,7 +75233,7 @@ class KartView(QWidget):
             bot = bool(info.get("bot"))
             me = kk.seat == self.me
             name = (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(kk.seat))) + f" ({self.elo_of(kk.seat)})") if bot else str(info.get("name", "?"))
-            if me:
+            if me and not self.watch_only:
                 name += "  (" + tr("you") + ")"
             pos = tr("DQ") if (me and self.dq) else str(self.place(kk.seat))
             vals = [pos, name, (tr("Done") if kk.done else f"{min(self.race.laps, kk.lap + 1)}/{self.race.laps}"),
@@ -81750,7 +81750,7 @@ class HoopsView(QWidget):
     def _events(self) -> None:
         g = self.g
         me_team = 0
-        if self.role == "host":                   # 9.6: the guest hears and sees the same things
+        if self.role == "host" or getattr(self, "live_log", False):   # 9.6: the guest hears and sees the same things (11.11: and the watchers)
             for kind, d in g.events:
                 self.ev_seq += 1
                 self.ev_log.append([self.ev_seq, kind, d])
@@ -82576,7 +82576,16 @@ class HoopsView(QWidget):
                 p.setBrush(QColor(HOOPS_TEAM[0]["main"]))
                 p.drawRoundedRect(yr, S(8), S(8))
                 p.setPen(QColor("#FFFFFF"))
-                p.drawText(yr, int(Qt.AlignmentFlag.AlignCenter), tr("YOU"))
+                you = getattr(self, "you_label", None) or tr("YOU")         # 11.11: a watcher sees the player's name
+                if you != tr("YOU"):
+                    p.setFont(font(9.5, QFont.Weight.Black))
+                    yw = max(S(40), p.fontMetrics().horizontalAdvance(you) + S(14))
+                    yr = QRectF(top.x() - yw / 2, yt, yw, S(17))
+                    p.setBrush(QColor(HOOPS_TEAM[0]["main"]))
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.drawRoundedRect(yr, S(8), S(8))
+                    p.setPen(QColor("#FFFFFF"))
+                p.drawText(yr, int(Qt.AlignmentFlag.AlignCenter), you)
                 # a chevron in my colour
                 a = S(7) + s * 0.05
                 yy = top.y() - S(6) + math.sin(self.T * 4) * S(2)
@@ -84033,20 +84042,8 @@ def build_ranked(page, lay) -> None:
                         10, TEXT_FAINT, wrap_w=page.W))
     lay.addWidget(RankLadder(int(info.get("mmr") or 0), page.W, placing(info)))
     lay.addSpacing(S(16))
-    lay.addWidget(heading(tr("Top players")))
-    rows = getattr(ctx, "hoops_top", None)
-    me = (ctx.online.username() or "").lower()
-    if not rows:
-        lay.addWidget(Label(tr("Nobody has played ranked yet. Be the first."), 10.5, TEXT_FAINT, wrap_w=page.W))
-    else:
-        for n, row in enumerate(rows[:10], 1):
-            line = hbox(spacing=8)
-            rr = rank_info(int(row.get("mmr") or 0))
-            who = Label(f"{n}.  {row.get('name', '?')}", 11, GOLD_TEXT if str(row.get("name", "")).lower() == me else TEXT)
-            line.addWidget(who, 1)
-            line.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]))
-            line.addWidget(Label(coins_text(int(row.get("mmr") or 0)), 10.5, TEXT_DIM))
-            lay.addLayout(line)
+    top_players_panel(page, lay, "hoops", getattr(ctx, "hoops_top", None) or [])        # 11.11: with who is playing now
+    lay.addWidget(_Poll(5000, lambda: load_live(ctx, "hoops")))
     lay.addWidget(_Poll(8000, lambda: load_ranked(ctx)))
     lay.addWidget(Label(tr("Leaving a ranked match counts as a loss."), 10, TEXT_FAINT, wrap_w=page.W))
 
@@ -84619,6 +84616,7 @@ class KartRankedLink(KartLink):
         view.first_timer = False
         view.finished.connect(self._finished)
         view.dq_sig.connect(self._disqualified)
+        self.live = LivePusher(self.ctx, "kart", self.gid, view)      # 11.11: others can watch this race
         self.show_window()
         self.win.set_view(view)
         place = int(info.get("placement") or 0)
@@ -84732,6 +84730,8 @@ class KartRankedLink(KartLink):
             return
         self.closed = True
         self.timer.stop()
+        if getattr(self, "live", None) is not None:
+            self.live.stop()
         if self.win is not None:
             w, self.win = self.win, None
             w.close_stage()
@@ -84809,19 +84809,8 @@ def build_kart_ranked(page, lay) -> None:
                            "There is none between Master and Rubenite, and Rubenite has no top."), 10, TEXT_FAINT, wrap_w=page.W))
     lay.addWidget(KartRankLadder(float(info.get("mmr") or 0), page.W, kart_placing(info)))
     lay.addSpacing(S(16))
-    lay.addWidget(heading(tr("Top players")))
-    rows = getattr(ctx, "kart_top", None)
-    me = (ctx.online.username() or "").lower()
-    if not rows:
-        lay.addWidget(Label(tr("Nobody has played ranked karting yet. Be the first."), 10.5, TEXT_FAINT, wrap_w=page.W))
-    else:
-        for n, row in enumerate(rows[:10], 1):
-            line = hbox(spacing=8)
-            rr = kart_rank_info(float(row.get("mmr") or 0))
-            line.addWidget(Label(f"{n}.  {row.get('name', '?')}", 11, GOLD_TEXT if str(row.get("name", "")).lower() == me else TEXT), 1)
-            line.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]))
-            line.addWidget(Label(mmr_text(row.get("mmr") or 0), 10.5, TEXT_DIM))
-            lay.addLayout(line)
+    top_players_panel(page, lay, "kart", getattr(ctx, "kart_top", None) or [])          # 11.11: with who is playing now
+    lay.addWidget(_Poll(5000, lambda: load_live(ctx, "kart")))
     lay.addWidget(_Poll(8000, lambda: load_kart_ranked(ctx)))
 
 
@@ -85494,10 +85483,15 @@ class HoopsRankedLink(HoopsLink):
         view.quit_req.connect(self.win.ask_leave)
         self.win.set_view(view)
         self.view = view
-        self.win.title.set_text(tr("Ranked") + "  ·  " + hoops_lv(self.level) + "  ·  " + tr("4 min"))
+        if getattr(self, "live", None) is not None:
+            self.live.stop()
+        self.live = LivePusher(self.ctx, "hoops", self.gid, view)     # 11.11: others can watch this match
+        self.win.title.set_text(tr("Ranked") + "  ·  " + hoops_lv(self.level) + "  ·  " + tr("3 v 3"))
 
     def _finished(self, res: dict) -> None:
         self.ctx.hoops_rank = None
+        if getattr(self, "live", None) is not None:
+            self.live.stop()
         if res.get("dq"):                                 # AFK: a loss for the rating, nothing paid
             self.done = True
             self.results = HoopsResults(res, None, max(S(560), int(self.win.width() * 0.6)))
@@ -85522,6 +85516,8 @@ class HoopsRankedLink(HoopsLink):
 
     def window_closed(self, w) -> None:
         self.ctx.hoops_rank = None
+        if getattr(self, "live", None) is not None:
+            self.live.stop()
         HoopsLink.window_closed(self, w)
         try:
             if self.ctx.window.showing("games") and getattr(self.ctx, "games_sub", None) == "ranked":
@@ -87439,6 +87435,322 @@ class HoopsTutorView(TutorOverlay, HoopsView):
             p.setPen(QPen(QColor(245, 192, 74, int(160 + 90 * pulse)), S(4)))
             p.drawEllipse(c, s * 0.9, s * 0.9 * 0.35)
         self.tut_paint(p)
+
+
+
+# ================================================================================================== 11.11: spectating
+# While you play ranked, your PC sends what it shows about 6 times a second (the karts, or the players and the ball).
+# Anyone can watch from the ranked page: the eye next to a player who is playing now. The watcher's PC keeps a short
+# buffer and draws the game a moment in the past, between two real states, with the same smoothing as online play.
+class LivePusher(QObject):
+    """Sends the ranked game you are playing, for the people watching it."""
+    EVERY = 160
+
+    def __init__(self, ctx, game: str, gid: str, view) -> None:
+        super().__init__()
+        self.ctx, self.game, self.gid, self.view = ctx, game, str(gid or ""), view
+        self.seq = 0
+        self.busy = 0
+        self.off = False
+        self.timer = QTimer(self)
+        self.timer.setInterval(self.EVERY)
+        self.timer.timeout.connect(self._send)
+        if self.gid:
+            self.timer.start()
+        if game == "hoops":
+            try:
+                view.live_log = True            # the view keeps its events for the watchers
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _send(self) -> None:
+        if self.off or self.busy >= 2:
+            return
+        try:
+            v = self.view
+            if self.game == "kart":
+                data = {"k": v.snapshot()}
+            else:
+                ev = list(getattr(v, "ev_log", []) or [])[-12:]
+                data = {"s": v.g.net_state(), "e": ev}
+                if len(json.dumps(data, separators=(",", ":"))) > 5800:
+                    data["e"] = ev[-3:]
+        except RuntimeError:
+            return self.stop()
+        except Exception:  # noqa: BLE001
+            return
+        self.seq += 1
+        self.busy += 1
+
+        def done(ok: bool, d) -> None:
+            self.busy = max(0, self.busy - 1)
+            if not ok and ("rb_live_push" in str(d) or "schema cache" in str(d).lower()):
+                self.off = True                  # an older server: nobody can watch, that's all
+            elif ok and isinstance(d, dict) and d.get("ok") is False:
+                self.off = True                  # the game is over on the server
+        self.ctx.online.ask("rb_live_push", {"game": self.game, "gid": self.gid, "seq": self.seq, "data": data}, done)
+
+    def stop(self) -> None:
+        if self.off and not self.timer.isActive():
+            return
+        self.off = True
+        self.timer.stop()
+        try:
+            self.ctx.online.ask("rb_live_end", {}, lambda _ok, _d: None)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class HoopsSpecView(HoopsView):
+    """A ranked match someone else is playing, as they see it (a moment late)."""
+
+    def __init__(self, level: str, name: str) -> None:
+        super().__init__(level, HOOPS_MATCH_MINS, 1, name, 0)
+        self.role, self.mode = "guest", "spec"
+        self.you_label = name
+        self.spec = True
+
+    def _guest_predict(self, dt: float) -> None:
+        pass
+
+    def _afk(self) -> None:
+        pass
+
+    def _flow(self, dt) -> None:
+        pass
+
+    def keyPressEvent(self, e) -> None:
+        if e.key() == Qt.Key.Key_Escape:
+            st = self.parent()
+            while st is not None and not hasattr(st, "ask_leave"):
+                st = st.parent()
+            if st is not None:
+                st.ask_leave()
+
+    def mousePressEvent(self, e) -> None:
+        self.setFocus()
+
+
+class SpecLink(QObject):
+    """11.11: watching one player's ranked game live, in the game window."""
+
+    @classmethod
+    def open(cls, ctx, name: str, game: str) -> None:
+        old = getattr(ctx, "spec_link", None)
+        if old is not None:
+            old.close()
+        if getattr(ctx, "kart_link", None) is not None or HoopsLink._cur is not None:
+            return ctx.toast(tr("Finish your own game first"), "warn")
+        ctx.spec_link = SpecLink(ctx, name, game)
+
+    def __init__(self, ctx, name: str, game: str) -> None:
+        super().__init__()
+        self.ctx, self.name, self.game = ctx, name, game
+        self.closed = False
+        self.ranked = True
+        self.rid = None
+        self.view = None
+        self.since = -1
+        self.busy = False
+        self.misses = 0
+        self.gid = None
+        self.win = (KartStage if game == "kart" else HoopsStage)(self)
+        self.win.open()
+        self.win.title.set_text(tr("Watching {name}", name=name) + "  ·  " + (tr("Ranked karting") if game == "kart" else tr("Ranked Hoops")))
+        self.timer = QTimer(self)
+        self.timer.setInterval(150)
+        self.timer.timeout.connect(self._poll)
+        self.timer.start()
+        self._poll()
+
+    def racing(self) -> bool:
+        return False
+
+    def alive(self) -> bool:
+        return not self.closed
+
+    def leave(self) -> None:
+        self.close()
+
+    def again(self) -> None:
+        self.close()
+
+    def _make_view(self, meta: dict) -> None:
+        if self.game == "kart":
+            track = int(meta.get("track") or 0)
+            slow, fast = int(meta.get("slow") or 100), int(meta.get("fast") or 300)
+            seats = [{"seat": 0, "slot": 1, "name": self.name},
+                     {"seat": 3, "slot": 0, "bot": True, "seed": 1},
+                     {"seat": 4, "slot": 2, "bot": True, "seed": 2}]
+            v = KartView(track, 3, seats, 0, bot_seat=3, bot_elo=slow, bot_here=False, bot_elos={3: slow, 4: fast},
+                         opts={"collide": False, "boost": True, "damage": True})
+            v.race.remote.add(0)
+            v.watch_only = True
+            v.first_timer = False
+            v.dq = False
+            v.AFK_KICK = 1e9
+            v.AFK_WARN = 1e9
+        else:
+            v = HoopsSpecView(str(meta.get("level") or "Club"), self.name)
+            v.court_i = int(meta.get("court") or 0)
+        self.view = v
+        self.win.set_view(v)
+
+    def _poll(self) -> None:
+        if self.closed or self.busy:
+            return
+        self.busy = True
+
+        def got(ok: bool, d) -> None:
+            self.busy = False
+            if self.closed:
+                return
+            if not ok:
+                self.misses += 1
+                if self.misses > 20:
+                    self.ctx.toast(tr(str(d)), "warn")
+                    self.close()
+                return
+            if not isinstance(d, dict) or not d.get("live"):
+                self.misses += 1
+                if self.view is None or self.misses > 30:          # 4.5 s with nothing: the game is over
+                    self.ctx.toast(tr("{name} is not playing right now", name=self.name) if self.view is None
+                                   else tr("{name}'s game is over", name=self.name))
+                    self.close()
+                return
+            self.misses = 0
+            if self.gid is not None and d.get("gid") != self.gid:     # they started another game: show that one
+                self.close()
+                QTimer.singleShot(300, lambda: SpecLink.open(self.ctx, self.name, self.game))
+                return
+            self.gid = d.get("gid")
+            if self.view is None:
+                try:
+                    self._make_view(d.get("meta") or {})
+                except Exception:  # noqa: BLE001
+                    log.exception("spectate")
+                    return self.close()
+            for f in d.get("frames") or []:
+                try:
+                    s = int(f.get("s"))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                if s <= self.since:
+                    continue
+                self.since = s
+                self._feed(f.get("d") or {})
+        self.ctx.online.ask("rb_live_get", {"name": self.name, "since": self.since}, got)
+
+    def _feed(self, data: dict) -> None:
+        v = self.view
+        if v is None:
+            return
+        try:
+            if self.game == "kart":
+                latest = None
+                for row in data.get("k") or []:
+                    seat, t, snap = int(row[0]), float(row[1]), row[2:]
+                    v.net_feed(seat, snap, t)
+                    latest = t if latest is None else max(latest, t)
+                if latest is not None:
+                    want = latest - 0.45                       # drawn a little behind: always two states to go between
+                    if abs(v.race.t - want) > 0.8:
+                        v.go_at = time.monotonic() - want
+                        v.race.t = want
+            else:
+                v.net_in({"s": data.get("s"), "e": data.get("e") or []})
+        except RuntimeError:
+            self.close()
+        except Exception:  # noqa: BLE001
+            log.exception("spectate feed")
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        self.timer.stop()
+        if self.win is not None:
+            w, self.win = self.win, None
+            if self.view is not None:
+                try:
+                    self.view.timer.stop()
+                except RuntimeError:
+                    pass
+            w.close_stage()
+
+    def window_closed(self, _w) -> None:
+        self.closed = True
+        self.timer.stop()
+        self.win = None
+        self.view = None
+        if getattr(self.ctx, "spec_link", None) is self:
+            self.ctx.spec_link = None
+
+
+def load_live(ctx, game: str) -> None:
+    def got(ok: bool, d) -> None:
+        if ok and isinstance(d, list):
+            cache = getattr(ctx, "live_list", None)
+            if not isinstance(cache, dict):
+                cache = ctx.live_list = {}
+            if cache.get(game) != d:
+                cache[game] = d
+                sub = getattr(ctx, "games_sub", None)
+                if ctx.window.showing("games") and sub == ("kart_ranked" if game == "kart" else "ranked"):
+                    ctx.reload_page("games")
+    try:
+        ctx.online.ask("rb_live_list", {"game": game}, got)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def top_players_panel(page, lay, game: str, rows: list) -> None:
+    """11.11: the bottom of a ranked page: who is playing right now (an eye to watch them), then the top players."""
+    ctx = page.ctx
+    me = (ctx.online.username() or "").lower()
+    live = [r for r in ((getattr(ctx, "live_list", None) or {}).get(game) or []) if str(r.get("name", "")).lower() != me]
+    lay.addWidget(heading(tr("Playing now") + (f"  ·  {len(live)}" if live else "")))
+    if not live:
+        lay.addWidget(Label(tr("Nobody is playing ranked right now. When someone is, an eye lets you watch them live."),
+                            10.5, TEXT_FAINT, wrap_w=page.W))
+    for r in live[:8]:
+        line = hbox(spacing=8)
+        dot = Label("●", 12, "#FF4D6D")
+        dot.setToolTip(tr("Live"))
+        line.addWidget(dot.fit())
+        line.addWidget(Label(str(r.get("name", "?")), 11.5, TEXT, bold=True), 1)
+        if game == "kart":
+            rk = kart_rank_info(float(r.get("mmr") or 0))
+            line.addWidget(Label(tr(rk["label"]), 10.5, rk["colour"]))
+        else:
+            rk = rank_info(int(r.get("mmr") or 0))
+            line.addWidget(Label(tr(rk["label"]), 10.5, rk["colour"]))
+        eye = Button(tr("Watch"), "primary", 30, icon="eye")
+        eye.clicked.connect(lambda _c=False, n=str(r.get("name")): SpecLink.open(ctx, n, game))
+        line.addWidget(eye)
+        lay.addLayout(line)
+    lay.addSpacing(S(10))
+    lay.addWidget(heading(tr("Top players")))
+    if not rows:
+        lay.addWidget(Label(tr("Nobody has played ranked yet. Be the first."), 10.5, TEXT_FAINT, wrap_w=page.W))
+        return
+    for n, row in enumerate(rows[:10], 1):
+        line = hbox(spacing=8)
+        name = str(row.get("name", "?"))
+        line.addWidget(Label(f"{n}.  {name}", 11, GOLD_TEXT if name.lower() == me else TEXT), 1)
+        if game == "kart":
+            rr = kart_rank_info(float(row.get("mmr") or 0))
+            val = mmr_text(row.get("mmr") or 0)
+        else:
+            rr = rank_info(int(row.get("mmr") or 0))
+            val = coins_text(int(row.get("mmr") or 0))
+        line.addWidget(Label(tr(rr["label"]), 10.5, rr["colour"]))
+        line.addWidget(Label(val, 10.5, TEXT_DIM))
+        if row.get("live") and name.lower() != me:
+            eye = IconButton("eye", 28, tip=tr("Watch {name} live", name=name))
+            eye.clicked.connect(lambda _c=False, nm=name: SpecLink.open(ctx, nm, game))
+            line.addWidget(eye)
+        lay.addLayout(line)
 
 
 if __name__ == "__main__":
