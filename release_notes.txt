@@ -1,3 +1,9 @@
+Rubenium 11.12.1
+
+- Fixed: a tutorial could start while a ranked game was running, freezing the game window. Nothing else can start now while a game or a tutorial is open
+- Coinflip is a small tile with the Duels in Play, and bots no longer open Coinflip games of their own (you can still call a bot into yours)
+- R-Extraction: a first look at the next game, coming this week (in the casino, above Jackpot and Horse Racing)
+
 Rubenium 11.12
 
 - Ranked Hoops is 2 v 2 (you and a bot team-mate) from Rookie up to Challenger 1, then 3 v 3 up to Rubenite. Placement games are 2 v 2

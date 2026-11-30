@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.12"   # the version people see
-BUILD = "2026.11.30.6"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.12.1"   # the version people see
+BUILD = "2026.11.30.7"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -40644,7 +40644,8 @@ class GamesPage(Page):
         duels = [("Connect 4", "", lambda: open_arena(ctx, "c4", "duel")),
                  ("Battleships", "", lambda: open_arena(ctx, "ships", "bot")),
                  ("Mazelock", "", lambda: open_arena(ctx, "maze", "bot")),
-                 ("Trifade", "", lambda: open_arena(ctx, "tri", "bot"))]
+                 ("Trifade", "", lambda: open_arena(ctx, "tri", "bot")),
+                 ("Coinflip", "", lambda: open_games_part(ctx, "flip", back="games"))]    # 11.12: a small tile, with the duels
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(duels)], 2))
         lay.addWidget(help_row(tr("Multiplayer"), tr("Play with up to 4 players at once, for fun or for a bet.")))
         multi = [("Mini Golf", "", lambda: open_games_part(ctx, "duels", back="games")),
@@ -40658,8 +40659,8 @@ class GamesPage(Page):
             return
         lay.addWidget(CasinoDoor(lambda: self.open_sub(None), leave=True))   # 9.2: leave the way you came in
         lay.addWidget(CoinBar(self.ctx))
+        lay.addWidget(ExtractionTeaser())                             # 11.12: the next game, coming this week
         lay.addWidget(LiveSlot(self))                                 # 9.2: one live game at a time
-        lay.addWidget(DuelTile(self, "flip"))
         lay.addWidget(help_row(tr("Games"), tr("Coins only, never real money. The odds favour the house.")))
         grid = QWidget()
         gl = QGridLayout(grid)
@@ -84192,6 +84193,185 @@ def paint_kart_scene(p: QPainter, r: QRectF, t: float) -> None:
     p.restore()
 
 
+class ExtractionTeaser(QWidget):
+    """11.12: R-Extraction, coming this week. A soldier behind sandbags firing on repeat (muzzle flashes, tracers, shell
+    casings), and on the right the extraction pad: a glowing ring, a beam of light, rising sparks and a hovering drone.
+    Hover: COMING THIS WEEK. It can't be clicked yet."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(S(132))
+        self.setCursor(Qt.CursorShape.ForbiddenCursor)
+        self.setToolTip(tr("Coming this week"))
+        self._hover = False
+        self._t = QTimer(self)
+        self._t.setInterval(33)
+        self._t.timeout.connect(self.update)
+        rnd = random.Random(7)
+        self.stars = [(rnd.random(), rnd.random() * 0.55, rnd.random()) for _ in range(40)]
+        self.dust = [(rnd.random(), rnd.random(), rnd.uniform(0.2, 1.0)) for _ in range(26)]
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()                                        # not open yet
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        t = time.monotonic()
+        clip = QPainterPath()
+        clip.addRoundedRect(r, S(16), S(16))
+        p.save()
+        p.setClipPath(clip)
+        sky = QLinearGradient(r.topLeft(), r.bottomLeft())             # a dusk sky over a desert outpost
+        sky.setColorAt(0, QColor("#120F24"))
+        sky.setColorAt(0.6, QColor("#3A1F2E"))
+        sky.setColorAt(1, QColor("#1A1410"))
+        p.fillRect(r, sky)
+        for x, y, ph in self.stars:
+            a = 0.3 + 0.5 * (0.5 + 0.5 * math.sin(t * 2 + ph * 9))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 240, 220, int(160 * a)))
+            p.drawEllipse(QPointF(r.left() + x * r.width(), r.top() + y * r.height()), S(1), S(1))
+        ground = r.top() + r.height() * 0.78
+        hill = QPainterPath()                                            # far ridges
+        hill.moveTo(r.left(), ground)
+        for i in range(9):
+            hill.lineTo(r.left() + r.width() * i / 8, ground - S(14) - S(10) * math.sin(i * 1.7))
+        hill.lineTo(r.right(), ground)
+        hill.closeSubpath()
+        p.setBrush(QColor("#24161C"))
+        p.drawPath(hill)
+        p.fillRect(QRectF(r.left(), ground, r.width(), r.bottom() - ground), QColor("#1C130E"))
+        # -- the shooter (left): sandbags, a crouched soldier, the rifle, flashes on a 0.11 s beat
+        bx, by = r.left() + r.width() * 0.10, ground
+        burst = (t % 2.4) < 1.3                                          # bursts, then a pause
+        fire = burst and (t % 0.11) < 0.05
+        p.setBrush(QColor("#0C0A0E"))
+        p.drawRoundedRect(QRectF(bx - S(4), by - S(52), S(30), S(30)), S(10), S(10))       # body
+        p.drawEllipse(QPointF(bx + S(11), by - S(60)), S(9), S(9))                         # head
+        p.drawRoundedRect(QRectF(bx + S(2), by - S(70), S(20), S(8)), S(4), S(4))          # helmet
+        kick = S(2) if fire else 0.0
+        gun = QPainterPath()
+        gun.moveTo(bx + S(14) - kick, by - S(44))
+        gun.lineTo(bx + S(66) - kick, by - S(48))
+        gun.lineTo(bx + S(66) - kick, by - S(44))
+        gun.lineTo(bx + S(20) - kick, by - S(38))
+        gun.closeSubpath()
+        p.drawPath(gun)
+        for k in range(4):                                                # sandbags in front
+            for j in range(2 - k % 2):
+                sx = bx - S(10) + j * S(34) + (S(17) if k % 2 else 0)
+                p.setBrush(QColor(110 - k * 8, 92 - k * 6, 64 - k * 4))
+                p.drawRoundedRect(QRectF(sx, by - S(10) * (k + 1), S(34), S(11)), S(5), S(5))
+        p.setBrush(QColor(140, 118, 84))
+        p.drawRoundedRect(QRectF(bx + S(26), by - S(30), S(40), S(30)), S(6), S(6))
+        muzzle = QPointF(bx + S(70) - kick, by - S(46))
+        if fire:
+            g = QRadialGradient(muzzle, S(22))
+            g.setColorAt(0, QColor(255, 240, 180, 255))
+            g.setColorAt(0.35, QColor(255, 170, 60, 200))
+            g.setColorAt(1, QColor(255, 120, 20, 0))
+            p.setBrush(g)
+            p.drawEllipse(muzzle, S(22), S(16))
+        for k in range(5):                                                # tracers flying right
+            ph = ((t * 2.6 + k * 0.21) % 1.0)
+            if not burst and ph > 0.25:
+                continue
+            x0 = muzzle.x() + ph * r.width() * 0.55
+            y0 = muzzle.y() - ph * S(8) + math.sin(k * 3.1) * S(3)
+            p.setPen(QPen(QColor(255, 210, 120, int(220 * (1 - ph))), S(2), cap=Qt.PenCapStyle.RoundCap))
+            p.drawLine(QPointF(x0, y0), QPointF(x0 - S(16), y0 + S(0.6)))
+        p.setPen(Qt.PenStyle.NoPen)
+        for k in range(4):                                                # shell casings popping out
+            ph = ((t * 3.1 + k * 0.25) % 1.0)
+            cx_ = bx + S(30) + ph * S(16)
+            cy_ = by - S(46) - math.sin(ph * math.pi) * S(18) + ph * S(30)
+            p.setBrush(QColor(230, 190, 90, int(230 * (1 - ph))))
+            p.drawRoundedRect(QRectF(cx_, cy_, S(3), S(1.6)), S(0.8), S(0.8))
+        # -- the extraction pad (right): a glowing ring, a beam, sparks rising, a drone hovering over it
+        px, py = r.right() - r.width() * 0.16, ground + S(6)
+        pulse = 0.5 + 0.5 * math.sin(t * 3)
+        beam = QLinearGradient(QPointF(px, r.top()), QPointF(px, py))
+        beam.setColorAt(0, QColor(60, 255, 200, 0))
+        beam.setColorAt(1, QColor(60, 255, 200, int(90 + 60 * pulse)))
+        p.setBrush(beam)
+        p.drawPolygon(QPolygonF([QPointF(px - S(16), r.top()), QPointF(px + S(16), r.top()),
+                                 QPointF(px + S(44), py), QPointF(px - S(44), py)]))
+        for k in range(3):                                                # rings spreading out
+            ph = (t * 0.7 + k / 3) % 1.0
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(80, 255, 210, int(200 * (1 - ph))), S(2)))
+            p.drawEllipse(QPointF(px, py), S(30) + ph * S(40), (S(30) + ph * S(40)) * 0.28)
+        p.setPen(QPen(QColor(140, 255, 225), S(3)))
+        p.setBrush(QColor(20, 80, 70, 200))
+        p.drawEllipse(QPointF(px, py), S(44), S(12))
+        p.setPen(Qt.PenStyle.NoPen)
+        for x, y, sp in self.dust:                                        # sparks rising in the beam
+            ph = (t * 0.35 * sp + y) % 1.0
+            sx = px + (x - 0.5) * S(70) * (1 - ph * 0.6)
+            sy = py - ph * (py - r.top())
+            p.setBrush(QColor(150, 255, 230, int(220 * (1 - ph))))
+            p.drawEllipse(QPointF(sx, sy), S(1.5), S(1.5))
+        dy = math.sin(t * 2.2) * S(4)                                     # the drone
+        d0 = QPointF(px, r.top() + r.height() * 0.30 + dy)
+        p.setBrush(QColor("#0E1418"))
+        p.drawRoundedRect(QRectF(d0.x() - S(16), d0.y() - S(5), S(32), S(10)), S(4), S(4))
+        for sxs in (-1, 1):
+            p.drawRect(QRectF(d0.x() + sxs * S(16) - S(1), d0.y() - S(2), S(10) * sxs, S(2)))
+            blur = QColor(200, 255, 240, 90)
+            p.setBrush(blur)
+            p.drawEllipse(QPointF(d0.x() + sxs * S(24), d0.y() - S(4)), S(9), S(2))
+            p.setBrush(QColor("#0E1418"))
+        p.setBrush(QColor(255, 60, 60) if (t % 1.0) < 0.5 else QColor(60, 255, 200))
+        p.drawEllipse(QPointF(d0.x(), d0.y() + S(6)), S(2), S(2))
+        # -- the words, on a dark fade across the middle
+        fade = QLinearGradient(r.topLeft(), r.topRight())
+        fade.setColorAt(0.18, QColor(8, 8, 12, 0))
+        fade.setColorAt(0.36, QColor(8, 8, 12, 190))
+        fade.setColorAt(0.64, QColor(8, 8, 12, 190))
+        fade.setColorAt(0.80, QColor(8, 8, 12, 0))
+        p.fillRect(r, fade)
+        if self._hover:
+            p.fillRect(r, QColor(0, 0, 0, 90))
+        p.restore()
+        p.setPen(QPen(QColor(80, 255, 210, 140 if self._hover else 90), S(1.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(16), S(16))
+        mid = QRectF(r.left() + r.width() * 0.30, r.top(), r.width() * 0.40, r.height())
+        chip = tr("NEW GAME") if not self._hover else tr("COMING THIS WEEK")
+        p.setFont(font(9, QFont.Weight.Black, 1.4))
+        cw = p.fontMetrics().horizontalAdvance(chip) + S(18)
+        cr = QRectF(mid.center().x() - cw / 2, r.top() + S(16), cw, S(20))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#35E0A1") if not self._hover else QColor("#FFC94A"))
+        p.drawRoundedRect(cr, S(10), S(10))
+        p.setPen(QColor("#0B0F18"))
+        p.drawText(cr, int(Qt.AlignmentFlag.AlignCenter), chip)
+        p.setFont(font(24, QFont.Weight.Black, 2))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(mid.left(), r.top() + S(40), mid.width(), S(36)), int(Qt.AlignmentFlag.AlignCenter), "R-EXTRACTION")
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(220, 230, 240, 220))
+        p.drawText(QRectF(mid.left(), r.top() + S(78), mid.width(), S(40)),
+                   int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
+                   tr("Gear up, loot, get out alive.") if not self._hover else tr("Not open yet. Soon you can play it here."))
+
+
 class RankedBanner(QWidget):
     """The Ranked tile on Play: your rank, one click to the ranked page."""
 
@@ -84559,6 +84739,11 @@ def build_ranked(page, lay) -> None:
     qt.start()
 
     def start() -> None:
+        if game_busy_say(ctx):                                # 11.12: never a ranked match on top of something else
+            reset_ui()
+            status.set_text("")
+            return
+
         def done(ok: bool, d) -> None:
             try:
                 if not ok or not isinstance(d, dict) or not d.get("id"):
@@ -85306,6 +85491,8 @@ def kart_ranked_play(ctx) -> None:
     old = getattr(ctx, "kart_link", None)
     if old is not None and old.alive():
         return ctx.toast(tr("Finish or leave your race first"), "warn")
+    if game_busy_say(ctx):
+        return
     if not ctx.online.logged_in():
         return ctx.toast(tr("Log in to play ranked"), "warn")
 
@@ -87324,11 +87511,36 @@ def tut_mark(ctx, game: str) -> None:
         pass
 
 
+def game_busy(ctx) -> bool:
+    """11.12: a tutorial, a race, a match or a game being watched is open: nothing else may start until it closes."""
+    try:
+        if getattr(ctx, "tut_link", None) is not None or getattr(ctx, "spec_link", None) is not None:
+            return True
+        cur = getattr(HoopsLink, "_cur", None)
+        if cur is not None and getattr(cur, "win", None) is not None:
+            return True
+        kl = getattr(ctx, "kart_link", None)
+        return kl is not None and kl.alive()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def game_busy_say(ctx) -> bool:
+    """True (and a message) when something else is open. 11.12: this stops a tutorial and a ranked game running at once."""
+    if not game_busy(ctx):
+        return False
+    ctx.toast(tr("Finish or leave what you are playing first"), "warn")
+    return True
+
+
 def tut_gate(ctx, game: str, then) -> None:
-    """Run `then` if this game's tutorial is done; otherwise the tutorial first (then the player starts again)."""
-    if tut_done(ctx, game) or getattr(ctx, "tut_link", None) is not None:
+    """Run `then` if this game's tutorial is done; otherwise the tutorial first (then the player starts again).
+    11.12: never while another game or a tutorial is open (that ran a ranked match and a tutorial at the same time)."""
+    if game_busy_say(ctx):
+        return
+    if tut_done(ctx, game):
         return then()
-    ctx.toast(tr("First, a quick tutorial: 5 short steps"))
+    ctx.toast(tr("First, a quick tutorial: 5 short steps. Then press Play again"))
     TutorLink.open(ctx, game)
 
 
@@ -87756,6 +87968,8 @@ class TutorLink(QObject):
                 ctx.tut_link.win.focus()
             except Exception:  # noqa: BLE001
                 pass
+            return
+        if game_busy_say(ctx):
             return
         ctx.tut_link = TutorLink(ctx, game)
 
@@ -88879,6 +89093,9 @@ FR.update({'Back online: your result was sent': 'De retour en ligne : ton résul
 
 
 FR.update({'2 v 2 up to Challenger 1, then 3 v 3 with two bot team-mates. Win to climb, lose and you drop. Checkpoint at Master 1. Always 2 min 30, never against other players.': '2 contre 2 jusqu’à Challenger 1, puis 3 contre 3 avec deux coéquipiers bots. Gagne pour monter, perds et tu descends. Palier à Master 1. Toujours 2 min 30, jamais contre d’autres joueurs.', 'RANK DOWN': 'RANG PERDU', 'RANK UP!': 'NOUVEAU RANG !', 'shield: 2 losses before you can drop': 'bouclier : 2 défaites avant de pouvoir redescendre', 'From the lowest at the top to the hardest at the bottom. A win is always +25. A loss takes 13 to 30, depending on how far behind you finished. Leaving a game takes 30. A new rank comes with a shield: you can lose 2 games before you drop back.': 'Du plus bas en haut au plus dur en bas. Une victoire donne toujours +25. Une défaite retire de 13 à 30, selon ton retard à la fin. Quitter une partie retire 30. Un nouveau rang vient avec un bouclier : tu peux perdre 2 parties avant de redescendre.', 'Hoops ranked is 2 v 2 (you and a bot team-mate) from Rookie up to Challenger 1, then 3 v 3 with two bot team-mates up to Rubenite. The server picks your opponents from your ': 'Le Hoops classé se joue en 2 contre 2 (toi et un coéquipier bot) de Rookie jusqu’à Challenger 1, puis en 3 contre 3 avec deux coéquipiers bots jusqu’à Rubenite. Le serveur choisit tes adversaires selon ton '})   # 11.12
+
+
+FR.update({'NEW GAME': 'NOUVEAU JEU', 'COMING THIS WEEK': 'ARRIVE CETTE SEMAINE', 'Coming this week': 'Arrive cette semaine', 'Gear up, loot, get out alive.': 'Équipe-toi, pille, sors vivant.', 'Not open yet. Soon you can play it here.': 'Pas encore ouvert. Bientôt jouable ici.', 'Finish or leave what you are playing first': 'Termine ou quitte d’abord ta partie en cours', 'First, a quick tutorial: 5 short steps. Then press Play again': 'D’abord, un petit tutoriel : 5 étapes courtes. Puis appuie à nouveau sur Jouer'})   # 11.12
 
 
 if __name__ == "__main__":
