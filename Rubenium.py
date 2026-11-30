@@ -1564,8 +1564,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.11.3"   # the version people see
-BUILD = "2026.11.30.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.11.4"   # the version people see
+BUILD = "2026.11.30.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -87889,6 +87889,7 @@ class HoopsTutorView(TutorOverlay, HoopsView):
             g = self.g
             if self.t_i == 4 and g.players[0].act == "dunk" and self.t_phase == "try":
                 scale *= 0.6                               # 11.11.3: the dunk is slowed down while you learn it
+            if scale > 0:
                 self._acc += dt * scale
                 inp = {-1: self._inp()} if (self._has_keys() and self.t_phase == "try") else {-1: HoopsInput()}
                 n = 0
