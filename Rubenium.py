@@ -3236,6 +3236,9 @@ ERRORS = {"rb_not_enough": "Not enough coins", "rb_need_base": "Buy the base ani
           "rb_not_your_turn": "Not your turn", "rb_lockdown": "Rubenium is in lockdown for a moment: everything is safe",
           "rb_feature_locked": "This is switched off for a moment", "rb_level_needed": "Unlocks at a higher level",
           "rb_feature_gone": "This is not in Rubenium any more"}
+ERRORS.update({"rb_kicked": "The host removed you from this room", "rb_room_locked": "This room is closed: only invited friends can join",
+               "rb_not_host": "Only the host can do that", "rb_not_friend": "You can only invite your friends",
+               "rb_no_quest": "This quest has changed: look again", "rb_no_user": "There is no player with that name"})   # 11.11
 ERRORS.update({"rb_ranked_open": "Your last ranked race is not over: finish it or leave it first",   # 11.10
                "rb_ranked_closed": "That ranked race is already over",
                "rb_bad_time": "That race time was not accepted", "rb_glitch": "That race result was not accepted",
@@ -27423,7 +27426,13 @@ class Showcase(_Shiny):
 TROPHY_GAMES = [("blackjack", "Blackjack", "spade"), ("roulette", "Roulette", "sunburst"), ("bombs", "Bombs", "bomb"),
                 ("plinko", "Plinko", "drop"), ("slots", "Slots", "cherry"), ("hilo", "Hi-Lo", "diamond"),
                 ("cups", "Cup Game", "eye"), ("connect4", "Connect 4", "cube"), ("coinflip", "Coinflip", "crown"),
-                ("golf", "Mini Golf", "target"), ("wave", "Wave Rush", "wave")]
+                ("golf", "Mini Golf", "target"), ("wave", "Wave Rush", "wave"),
+                # 11.11: every other game has its trophies too
+                ("kart", "Karting", "bolt"), ("hoops", "Hoops", "target"), ("kart_ranked", "Ranked karting", "trophy"),
+                ("hoops_ranked", "Ranked Hoops", "shield"), ("tower", "Tower", "castle"), ("dice", "Dice", "dice"),
+                ("rocket", "Rocket", "rocket"), ("timing", "Timing", "sunburst"), ("sweeper", "Minesweeper", "gem"),
+                ("colour", "Colour Pick", "drop"), ("sfx", "SFX Match", "note"), ("blocks", "Block Blast", "cube"),
+                ("horses", "Horse Racing", "heart"), ("scratch", "Scratch cards", "star"), ("ships", "Battleships", "anchor")]
 TROPHY_TIERS = {1: ("Bronze", "#CD7F32"), 2: ("Silver", "#C9D2DA"), 3: ("Gold", "#FFC94D"), 4: ("Platinum", "#B8F2FF")}
 
 
@@ -27434,6 +27443,8 @@ def trophy_goal_text(game: str, metric: str, goal) -> str:
             "wins": tr("Win {n} rounds of {game}", n=coins_text(int(g)), game=name),
             "bigx": tr("Win ×{n} or more in one round of {game}", n=g, game=name),
             "best": tr("Reach {n} m in {game}", n=coins_text(int(g)), game=name),
+            "three": tr("Make {n} three-pointers in {game}", n=coins_text(int(g)), game=name),
+            "rating": tr("Reach {r} in {game}", r=tr(rank_name(RANK_FLOORS.index(int(g)))) if int(g) in RANK_FLOORS else coins_text(int(g)), game=name),
             "bigwin": tr("Win a coinflip worth {n} or more", n=coins_text(int(g)))}.get(metric, metric)
 
 
@@ -71399,6 +71410,16 @@ class App(QObject):
         pass
         pass
         pass
+        if kind in ("kart_invite", "hoops_invite"):           # 11.11: a friend's closed room
+            sfx.play("on")
+            self.kart_mode = "friends"
+            self.kart_lobby = None
+            return self.toast(tr("{name} invited you to their karting room: Play > Karting > With friends", name=data.get("from", "?")))
+        if kind == "kart_kicked":
+            link = getattr(self, "kart_link", None)
+            if link is not None and str(getattr(link, "rid", "")) == str(data.get("id")):
+                link.close()
+            return self.toast(tr("{name} removed you from their room", name=data.get("from", "?")), "warn")
         if kind == "gift":
             n = int(data.get("n") or 1)
             text = (tr("{name} gifted you {n} cases: {case}", name=data.get("from", "?"), n=n, case=tr(CASE_NAMES.get(data.get("case"), "?")))
@@ -76293,13 +76314,60 @@ def _kart_room_panel(page, lay, link) -> None:
     players = list(st.get("players") or [])
     if state == "open":
         lay.addWidget(Label(tr("Waiting for players: {a}/{b}", a=len(players), b=int(st.get("size") or 2)), 13, TEXT, bold=True))
+        ctx = page.ctx
+        host = bool(st.get("mine"))
         for i in range(int(st.get("size") or 2)):
             pl = next((x for x in players if int(x.get("seat", -1)) == i), None)
             r = hbox(spacing=8)
             dot = Label("●", 14, KART_COLS[i]).fit()
             r.addWidget(dot)
             r.addWidget(Label(str(pl.get("name")) if pl else tr("Empty seat"), 12, TEXT if pl else TEXT_FAINT, bold=bool(pl)), 1)
+            if host and pl and not pl.get("me"):                # 11.11: the host can remove a player before the start
+                kb = Button(tr("Kick"), "ghost", 28)
+                kb.setFixedWidth(S(70))
+                kb.clicked.connect(lambda _c=False, nm=str(pl.get("name")): ctx.econ.call(
+                    "rb_kart_kick", {"rid": link.rid, "name": nm},
+                    lambda ok, d: link.got_state(d) if ok else ctx.toast(tr(str(d)), "warn")))
+                r.addWidget(kb)
             lay.addLayout(r)
+        if host:                                                 # 11.11: the padlock and the friends to invite
+            lr = hbox(spacing=8)
+            locked = bool(st.get("locked"))
+            lr.addWidget(Label("🔒" if locked else "🔓", 15).fit())
+            lr.addWidget(Label(tr("Closed: only the friends you invite") if locked else tr("Open: anyone can join from Open rooms"),
+                               11.5, TEXT, bold=True), 1)
+            lt = Toggle(locked)
+            lt.toggled_by_user.connect(lambda v: ctx.econ.call("rb_kart_lock", {"rid": link.rid, "lock": bool(v)},
+                                                               lambda ok, d: link.got_state(d) if ok else ctx.toast(tr(str(d)), "warn")))
+            lr.addWidget(lt)
+            lay.addLayout(lr)
+            invited = [str(x).lower() for x in (st.get("invited") or [])]
+            friends = getattr(ctx, "room_friends", None)
+            if friends is None:
+                ctx.room_friends = []
+
+                def got(ok: bool, d) -> None:
+                    if ok and isinstance(d, list):
+                        ctx.room_friends = [f for f in d if f.get("state") == "friend"]
+                        ctx.reload_page("games")
+                ctx.online.ask("rb_friends_list", {}, got)
+                friends = []
+            inside = {str(x.get("name", "")).lower() for x in players}
+            shown = [f for f in friends if str(f.get("username", "")).lower() not in inside][:8]
+            if shown:
+                lay.addWidget(Label(tr("Invite friends"), 11, TEXT_DIM, bold=True))
+            for f in shown:
+                fr = hbox(spacing=8)
+                nm = str(f.get("username", "?"))
+                fr.addWidget(Label(("● " if f.get("online") else "○ ") + nm, 11.5, TEXT), 1)
+                done_ = nm.lower() in invited
+                ib = Button(tr("Invited") if done_ else tr("Invite"), "ghost" if done_ else "primary", 28)
+                ib.setFixedWidth(S(90))
+                ib.setEnabled(not done_)
+                ib.clicked.connect(lambda _c=False, nm=nm: ctx.econ.call("rb_kart_invite", {"rid": link.rid, "name": nm},
+                                                                       lambda ok, d: link.got_state(d) if ok else ctx.toast(tr(str(d)), "warn")))
+                fr.addWidget(ib)
+                lay.addLayout(fr)
         for bi, e in enumerate(belos[:3]):
             r = hbox(spacing=8)
             r.addWidget(Label("●", 14, bot_col(e)).fit())
