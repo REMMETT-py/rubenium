@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.15.2"   # the version people see
-BUILD = "2026.11.30.12"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.15.3"   # the version people see
+BUILD = "2026.11.30.13"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13090,6 +13090,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.15.3', [
+        'Karting: one badge that gets cooler with your rank (wings, then a flame crown, then a ruby), and the tutorials open at the right size',
+        'R-Extraction: the Plains and Farmlands bots never start with guns, low areas start mostly unarmed and find weapons later, and fewer armed bots when you have no weapon',
+        'R-Extraction: a Chronometer shows the exact time and when night and dawn fall, the normal clock is just a face, and 3 mobility items give a short burst of speed',
+        "R-Extraction: Ammo sits next to Weapons in the Shop, Ctrl+wheel picks how many of a stack to take and right click takes one, the Plains are no longer 'not recommended', the drop map has blue sea on its sides, and the Frozen Ridge is stonier",
+        "Rubenium's ball can no longer stay hidden if opening or closing the menu fails",
+        "Admin > Ranks: new SQL for editing players' rating, wins, losses and shield",
+    ]),
     ('11.15.2', [
         'R-Extraction: Esc opens a pause menu (language, QWERTY/AZERTY, and sound sliders for master, weapons, footsteps, you and ambience) instead of leaving. ZQSD and the arrows now move you',
         'R-Extraction: 3 ammo-only and 3 meds-only bag slots, and utilities (max 3): tokens, maps and clocks',
@@ -70943,7 +70951,24 @@ class MainWindow(QWidget):
         self._retime()
 
     def toggle(self) -> None:
-        self.collapse() if self.expanded else self.expand()
+        try:
+            self.collapse() if self.expanded else self.expand()
+        except Exception:  # noqa: BLE001
+            log.exception("toggle failed: putting the ball back")
+            self._rescue()
+
+    def _rescue(self) -> None:
+        """11.15.2: if opening or closing the card ever fails half way, the ball must not stay hidden: put it back."""
+        try:
+            self.morph.jump(0.0)
+            self.expanded = False
+            self.hide()
+            self.ball.appear.jump(1.0)
+            self.ball.show()
+            self.ball.raise_()
+            self.ctx.on_visibility()
+        except Exception:  # noqa: BLE001
+            log.exception("rescue failed")
 
     def expand(self) -> None:
         """Open the card where it lives. If the ball is parked in a corner it first flies back there."""
@@ -70965,6 +70990,13 @@ class MainWindow(QWidget):
         self._expand_now()
 
     def _expand_now(self) -> None:
+        try:
+            self._expand_now_inner()
+        except Exception:  # noqa: BLE001
+            log.exception("expand failed: putting the ball back")
+            self._rescue()
+
+    def _expand_now_inner(self) -> None:
         if self.expanded or self.morph.busy:
             return
         self.chrome.jump(1.0)
@@ -85806,6 +85838,37 @@ def kart_rank_draw_emblem(p: QPainter, r: QRectF, fam: int, tier: int = 1, t: fl
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(rg)
         p.drawEllipse(QPointF(0, 0), 52, 52)
+    fam_ = max(0, int(fam))
+    if fam_ >= 1:                                                      # 11.15.2: one badge that grows with the rank
+        p.scale(0.82, 0.82)                                            # (room for the wings and the crown)
+        wc = col.lighter(130)
+        p.setPen(QPen(col.darker(170), 1.0))
+        for side in (-1, 1):                                           # Challenger: wings; more feathers at Master and Rubenite
+            for k in range(2 + fam_):
+                ang = math.radians(-8 + k * 17)
+                ln = 22 - k * 2.5 + fam_ * 2.5
+                x0_, y0_ = side * 38, -14 + k * 9
+                path = QPainterPath()
+                path.moveTo(x0_, y0_ - 4)
+                path.lineTo(x0_ + side * ln * math.cos(ang), y0_ - 16 + k * 4)
+                path.lineTo(x0_ + side * (ln - 4) * math.cos(ang), y0_ + 8)
+                path.closeSubpath()
+                p.setBrush(wc if k % 2 == 0 else col)
+                p.drawPath(path)
+    if fam_ >= 2:                                                      # Master: a crown of flames on top of the tyre
+        for k in (-1, 0, 1):
+            path = QPainterPath()
+            h_ = 24 if k == 0 else 17
+            path.moveTo(k * 14 - 8, -42)
+            path.quadTo(k * 14 - 3, -42 - h_ * 0.5, k * 14, -42 - h_)
+            path.quadTo(k * 14 + 3, -42 - h_ * 0.5, k * 14 + 8, -42)
+            path.closeSubpath()
+            fg = QLinearGradient(QPointF(0, -42), QPointF(0, -42 - h_))
+            fg.setColorAt(0, QColor("#FFB02E") if fam_ < 3 else QColor("#FF2E63"))
+            fg.setColorAt(1, QColor("#FFF1B8"))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(fg)
+            p.drawPath(path)
     _kart_tyre(p, t, ruby)
     g = QLinearGradient(QPointF(-34, -34), QPointF(34, 34))
     g.setColorAt(0, col.lighter(150))
@@ -88959,10 +89022,26 @@ class TutorLink(QObject):
         self.rid = None
         self.ranked = False
         self.win = (KartStage if game == "kart" else HoopsStage)(self)
+        self.view = None
         self.win.open()
-        self.view = KartTutorView(self) if game == "kart" else HoopsTutorView(self)
-        self.win.set_view(self.view)
         self.win.title.set_text(tr("Tutorial") + "  ·  " + (tr("Karting") if game == "kart" else tr("Hoops")))
+        # 11.15.2: the menu first grows to the full size, then the tutorial is built (it used to start at the small size)
+        QTimer.singleShot(int(640 * max(0.2, ui.motion)), self._mount)
+
+    def _mount(self) -> None:
+        if self.closed or self.win is None:
+            return
+        try:
+            self.win.place()
+        except (RuntimeError, AttributeError):
+            pass
+        self.view = KartTutorView(self) if self.game == "kart" else HoopsTutorView(self)
+        self.win.set_view(self.view)
+        try:
+            self.win.place()
+            self.view.setFocus()
+        except (RuntimeError, AttributeError):
+            pass
 
     def racing(self) -> bool:
         return not self.closed
@@ -89837,6 +89916,7 @@ FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'Buy {what} for {c}?': 'Acheter {what} pour {c} ?', 'Buy {n} for {c}?': 'Acheter {n} pour {c} ?', 'Buy {n} × {w}?': 'Acheter {n} × {w} ?', 'Move {a} {u}?': 'Déplacer {a} {u} ?', 'coins into R$': 'pièces en R$', 'R$ out into coins': 'R$ en pièces', 'Sell {n} × {w} at the shop price?': 'Vendre {n} × {w} au prix boutique ?', 'Confirm': 'Confirmer', 'Sell': 'Vendre', 'Buy': 'Acheter', 'admin · test only · nothing is saved': 'admin · test seulement · rien n’est sauvegardé', 'Godmode': 'Mode dieu', 'Fly (x3)': 'Vol (x3)', 'Noclip': 'Traverser les murs', 'No stamina': 'Sans endurance', '+10 000 R$': '+10 000 R$', 'Full ammo + meds': 'Munitions + soins'})
+FR.update({'night 18:00': 'nuit 18:00', 'dawn 06:00': 'aube 06:00', 'day': 'jour', 'dusk': 'crépuscule', 'night': 'nuit', 'dawn': 'aube', '{n}: boost on': '{n} : boost activé', 'Chronometer': 'Chronomètre', 'Spring Shoes': 'Chaussures à ressorts', 'Rocket Skates': 'Patins fusée', 'Hover Scooter': 'Trottinette volante'})
 FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 1.8% off, up to 50 keys.': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 1,8 %, jusqu’à 50 clés.', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
 
 
@@ -90260,7 +90340,7 @@ RX_HOT = 3                       # hotbar slots
 RX_BAG = 15                      # 5 rows of 3 (11.15: three more slots)
 RX_INV = 21                      # 11.15.2: + 3 ammo-only slots (15-17) and 3 meds-only slots (18-20)
 RX_MAX_TOKENS = 3                # "utilities": tokens, a map, a watch
-RX_UTIL_KEYS = ("tmap", "watch")
+RX_UTIL_KEYS = ("tmap", "chrono")
 
 
 def rx_is_util(key: str) -> bool:
@@ -90378,6 +90458,11 @@ _it("whisper", "Whisper PDW", "gun", "special", 2100, 820, 2, dmg=14, rpm=700, m
     reload=1.6, pellets=1, spd=1.0, auto=True, quiet=0.35)
 # 11.13: tools. Without a map you have no map and no minimap: you go by the compass, the sun and your ears.
 _it("tmap", "Trail Map", "tool", "rare", 350, 110, 0, use_desc="Map (M) and minimap while it is in your bags")
+_it("chrono", "Chronometer", "tool", "rare", 240, 80, 0, use_desc="Shows the exact time and when night and dawn fall, while it is in your bags")
+# 11.15.2: mini mobility: use one for a short burst of speed (little fuel, hard to find)
+_it("springs", "Spring Shoes", "boost", "rare", 420, 140, 0, boost=1.35, fuel=40, use_desc="Speed ×1.35 for 40 s")
+_it("skates", "Rocket Skates", "boost", "special", 900, 300, 1, boost=1.6, fuel=25, use_desc="Speed ×1.6 for 25 s")
+_it("hover", "Hover Scooter", "boost", "epic", 1800, 600, 2, boost=1.8, fuel=18, use_desc="Speed ×1.8 for 18 s")
 _it("torch", "Torch", "light", "standard", 140, 45, 0, cone=62, reach=20.0,
     use_desc="Hold it and press F: a wide beam. Bots see the beam too")
 # grenades: thrown with a left click towards the crosshair, 2 s fuse, stopped by walls
@@ -90581,12 +90666,14 @@ RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
      ("fleece", 2, 1, 1), ("hunter", 2, 1, 1), ("crop_suit", 1, 1, 1),
      ("shieldpack", 1, 1, 1), ("frag", 2, 1, 1), ("m_laser", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("carbine", 1, 1, 1), ("trekker", 2, 1, 1), ("tvest", 1, 1, 1), ("winterboots", 1, 1, 1),
-     ("ammo_r", 8, 15, 40), ("bow", 7, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1)],
+     ("ammo_r", 8, 15, 40), ("bow", 7, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1),
+     ("springs", 1, 1, 1), ("chrono", 1, 1, 1)],
     [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
      ("watch", 4, 1, 1), ("tea", 4, 1, 2), ("frag", 3, 1, 2), ("m_supp", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("volt", 1, 1, 1), ("composite", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("tachelm", 1, 1, 1), ("carbine", 1, 1, 1),
-     ("ammo_r", 10, 20, 50), ("crossbow", 2, 1, 1), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1), ("bolts", 5, 8, 20), ("bolts_m", 3, 5, 14)],
+     ("ammo_r", 10, 20, 50), ("crossbow", 2, 1, 1), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1), ("bolts", 5, 8, 20), ("bolts_m", 3, 5, 14),
+     ("springs", 1, 1, 1), ("skates", 1, 1, 1), ("chrono", 1, 1, 1), ("tmap", 1, 1, 1)],
     [("expboots", 1, 1, 1), ("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
      ("expedition", 1, 1, 1), ("arctic", 1, 1, 1), ("jugger", 1, 1, 1), ("summit_hood", 1, 1, 1),
      ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160), ("frag", 3, 1, 2),
@@ -90834,7 +90921,7 @@ class RxWorld:
                 elif b == 2:
                     t = T_PINE if n < 0.62 else T_ROCK
                 elif b == 3:
-                    t = T_SNOW if n < 0.6 else (T_ROCK if s < 0.45 else T_ICE if n > 0.72 else T_SNOW)
+                    t = T_SNOW if n < 0.4 else (T_ROCK if s < 0.58 else T_ICE if n > 0.8 else T_SNOW)   # 11.15.2: a stony ridge, unlike the Summit
                 else:
                     t = T_DEEP if n < 0.55 else (T_SNOW if n < 0.75 else T_ROCK if s < 0.5 else T_ICE)
                 self.grid[j * RX_GW + i] = t
@@ -91047,9 +91134,9 @@ class RxWorld:
             scatter("bush", 60, 0.9, 1.4, solid=False, hide=0.55)
             scatter("log", 30, 1.5, 2.2, shape="r")
         elif b == 3:
-            scatter("rock", 120, 1.0, 3.2)
-            scatter("pine", 90, 0.45, 0.6, hide=0.55)
-            scatter("log", 18, 1.5, 2.2, shape="r")
+            scatter("rock", 240, 1.0, 4.2)                  # 11.15.2: many more boulders, fewer pines
+            scatter("pine", 45, 0.45, 0.6, hide=0.55)
+            scatter("log", 12, 1.5, 2.2, shape="r")
             scatter("barrier", 16, 1.4, 1.8, shape="r")
         else:
             scatter("rock", 120, 1.2, 3.6)
@@ -91393,6 +91480,7 @@ class RxActor:
         self.storm_t = 0.0
         self.pocket = None                                  # the golden safe pocket: kept on death once locked
         self.pocket_locked = False
+        self.boost_t, self.boost_m = 0.0, 1.0
         self.hot = [None] * RX_HOT
         self.inv = [None] * RX_INV
         self.sel = 0
@@ -91478,6 +91566,8 @@ class RxActor:
         g = self.gun()
         if g is not None:
             m *= rx_item(g[0]).get("spd", 1.0)
+        if self.boost_t > 0:
+            m *= self.boost_m
         return m * self.fx.get("speed", 1.0)
 
     def light(self):
@@ -91700,12 +91790,26 @@ class RxGame:
         roll = rnd.random()
         bt.role = "hunter" if roll < 0.28 + 0.04 * b else "camper" if roll < 0.40 + 0.04 * b else "looter"
         g = rnd.choice(BOT_GUNS[b])
-        bt.hot[0] = [g, 1, rx_item(g)["mag"], []]
+        # 11.15.2: the low areas start mostly unarmed (they find weapons as the raid goes on); the Plains and Farmlands never
+        # start with a gun at all: a bow, arrows or a knife at most. Facing a bare-handed player makes more of them unarmed.
+        me_armed = any(s_ and rx_item(s_[0])["kind"] == "gun" for s_ in (self.me.hot + self.me.inv)) if getattr(self, "me", None) else True
+        p_bare = (0.6, 0.45, 0.25, 0.08, 0.0)[b] + (0.0 if me_armed else 0.3)
+        unarmed = rnd.random() < p_bare
+        if b <= 1:
+            g = "bow" if rnd.random() < 0.6 else "knife"
+        if unarmed:
+            bt.hot[0] = None
+            bt.__dict__["arm_at"] = rnd.uniform(90, 420) if b < 4 else 0.0
+        elif g == "knife":
+            bt.hot[0] = ["knife", 1]
+        else:
+            bt.hot[0] = [g, 1, rx_item(g)["mag"], []]
         # attachments: more and better higher up (lights matter at night: you see them coming)
-        for m, ch in (("m_light", (0.05, 0.12, 0.28, 0.48, 0.7)[b]), ("m_laser", 0.08 * b), ("m_mag", 0.07 * b), ("m_supp", 0.05 * (b - 1))):
-            if rnd.random() < ch:
-                rx_attach(bt.hot[0], m)
-        bt.hot[0][2] = rx_mag(bt.hot[0])
+        if bt.hot[0] is not None and rx_item(g)["kind"] == "gun":
+            for m, ch in (("m_light", (0.05, 0.12, 0.28, 0.48, 0.7)[b]), ("m_laser", 0.08 * b), ("m_mag", 0.07 * b), ("m_supp", 0.05 * (b - 1))):
+                if rnd.random() < ch:
+                    rx_attach(bt.hot[0], m)
+            bt.hot[0][2] = rx_mag(bt.hot[0])
         bt.hot[1] = ["medkit" if b >= 2 else "bandage", rnd.randint(1, 2)]
         if b >= 3:
             bt.hot[2] = ["tea", 1]
@@ -91713,7 +91817,8 @@ class RxGame:
             bt.hot[2] = ["frag", 1]
         if b >= 3 and rnd.random() < 0.35:
             bt.inv[1] = ["frag", 1]
-        bt.inv[0] = [rx_ammo_of(g), 90]
+        if bt.hot[0] is not None and rx_item(g)["kind"] == "gun":
+            bt.inv[0] = [rx_ammo_of(g), 90 if b > 1 else 24]
         body = rnd.choice(BOT_BODY[b])
         head = rnd.choice(BOT_HEAD[b])
         bt.body = [body, 1] if body else None
@@ -91829,6 +91934,8 @@ class RxGame:
             me.hp, me.warm, me.wet = 100.0, me.warm_max, 0.0
         if self.adm.get("stam"):
             me.stam = 100.0
+        if me.boost_t > 0:
+            me.boost_t = max(0.0, me.boost_t - dt)
         me.biome = rx_biome_at(me.y)
         self.deepest = max(self.deepest, me.biome)
         if self.extract_t > 0:
@@ -92103,6 +92210,17 @@ class RxGame:
             a.using = (st, it["use"], it["use"])
             if a is self.me or (a.x - self.me.x) ** 2 + (a.y - self.me.y) ** 2 < 400:
                 self.sfx.append(("heal", a.x, a.y, 0.5))
+        elif it["kind"] == "boost" and a.boost_t <= 0:
+            a.boost_t, a.boost_m = float(it["fuel"]), float(it["boost"])
+            self.sfx.append(("heal", a.x, a.y, 0.5))
+            st[1] -= 1
+            if st[1] <= 0:
+                for bag in (a.hot, a.inv):
+                    for i, s_ in enumerate(bag):
+                        if s_ is st:
+                            bag[i] = None
+            if a is self.me:
+                self.say(tr("{n}: boost on").format(n=tr(it["name"])), "#7CE08A")
         elif it["kind"] == "rod" and a is self.me:
             self.fish()
 
@@ -92688,6 +92806,13 @@ class RxGame:
         if bt.state == "check" and bt.sus <= 0.05:
             bt.state = "loot"
         # wants
+        aa_ = bt.__dict__.get("arm_at")
+        if aa_ is not None and self.t >= aa_ and bt.hot[0] is None:      # 11.15.2: it found a weapon
+            ng_ = "bow" if bt.home_b <= 1 else rnd.choice(BOT_GUNS[bt.home_b])
+            bt.hot[0] = [ng_, 1, rx_item(ng_)["mag"], []]
+            bt.hot[0][2] = rx_mag(bt.hot[0])
+            bt.inv[0] = [rx_ammo_of(ng_), 40]
+            bt.__dict__["arm_at"] = None
         g = bt.gun()
         if bt.hp < 45 and bt.using is None and bt.state != "fight" or (bt.hp < 35 and bt.seen_t > 1.5 and bt.using is None):
             for i, s in enumerate(bt.hot):
@@ -95327,6 +95452,17 @@ def rx_item_icon(p, key, r: QRectF):
         _ic_cloak(p, key, col)
     elif k in ("heal", "shield", "warm"):
         _ic_med(p, key, col)
+    elif k == "boost":
+        p.setPen(QPen(QColor(0, 0, 0, 150), 0.012))
+        p.setBrush(QColor(col))
+        _ic_poly(p, [(-0.3, -0.05), (0.05, -0.05), (0.1, 0.1), (0.32, 0.16), (0.32, 0.3), (-0.3, 0.3)])
+        p.setBrush(QColor("#2B2F3A"))
+        p.drawRect(QRectF(-0.3, 0.26, 0.62, 0.08))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#FF9A3C"))
+        _ic_poly(p, [(-0.32, 0.12), (-0.5, 0.2), (-0.32, 0.28)])
+        p.setBrush(QColor("#FFE08A"))
+        _ic_poly(p, [(-0.32, 0.18), (-0.42, 0.2), (-0.32, 0.24)])
     elif k == "valuable":
         _ic_valuable(p, key, col)
     elif k == "fish":
@@ -96190,7 +96326,7 @@ class RxView(QWidget):
         st = me.hot[me.sel]
         if st is not None and self.phase == "raid":
             kind = rx_item(st[0])["kind"]
-            if kind in ("heal", "shield", "warm", "rod"):
+            if kind in ("heal", "shield", "warm", "rod", "boost"):
                 g.use_selected(me)
             elif kind == "melee":
                 wx, wy = self.s2w(e.position().x(), e.position().y())
@@ -96830,7 +96966,20 @@ class RxView(QWidget):
         if self.zoom < 0.55:
             ox, oy = self.w2s(0, 0)
             mp = self.map_img.pixmap()
-            p.fillRect(self.rect(), QColor("#3A3B40"))
+            try:                                         # 11.15.2: the sides are the same blue sea as in the flight, never grey
+                fa_ = self._flight_assets()
+                size_ = 100.0 * k
+                offx_ = (-(me.x * k)) % size_
+                offy_ = (-(me.y * k)) % size_
+                yy_ = -size_ + offy_
+                while yy_ < H:
+                    xx_ = -size_ + offx_
+                    while xx_ < W:
+                        p.drawPixmap(QRectF(xx_, yy_, size_ + 1, size_ + 1), fa_["ocean"], QRectF(0, 0, fa_["ts"], fa_["ts"]))
+                        xx_ += size_
+                    yy_ += size_
+            except Exception:  # noqa: BLE001
+                p.fillRect(self.rect(), QColor("#1B5A88"))
             if mp is not None:
                 p.drawPixmap(QRectF(ox, oy, RX_W * k, RX_H * k), mp, QRectF(0, 0, mp.width(), mp.height()))
             else:
@@ -97851,9 +98000,18 @@ class RxView(QWidget):
             st_col = "#FF7A6A" if gap < 60 else RX_ACC if gap < 160 else "#8B95A8"
         y = r.bottom() + S(4)
         rx_label(p, tr(RX_BIOMES[b]["name"]), r.left(), y, RX_BIOMES[b]["col"], 8, "l", S(160))
-        rx_text(p, rx_fmt_time(g.t), r.center().x(), y - S(2), 11, "#FFFFFF", True, "c", S(80))
-        self._paint_clock(p, QPointF(r.center().x() - S(64), y + S(8)), S(11), tod)
-        rx_text(p, light, r.center().x() - S(82), y - S(1), 8.5, "#9FB2D0" if g.night() > 0.5 else "#E0C888", False, "r", S(110))
+        chrono = any(s_ is not None and s_[0] == "chrono" for s_ in me.hot + me.inv) or (me.pocket is not None and me.pocket[0] == "chrono")
+        full_ = RX_DAY + RX_NIGHT
+        if chrono:                                           # 11.15.2: the Chronometer: the exact time, and when night and dawn fall
+            hh = (6.0 + 24.0 * tod / full_) % 24.0 if tod < RX_DAY else (18.0 + 12.0 * (tod - RX_DAY) / RX_NIGHT) % 24.0
+            hh = (6.0 + 12.0 * tod / RX_DAY) if tod < RX_DAY else (18.0 + 12.0 * (tod - RX_DAY) / RX_NIGHT) % 24.0
+            rx_text(p, f"{int(hh):02d}:{int((hh % 1) * 60):02d}", r.center().x(), y - S(2), 11, "#FFFFFF", True, "c", S(80))
+            rx_text(p, light + "  ·  " + (tr("night 18:00") if tod < RX_DAY else tr("dawn 06:00")), r.center().x() - S(82), y - S(1), 8.5,
+                    "#9FB2D0" if g.night() > 0.5 else "#E0C888", False, "r", S(190))
+        else:                                                # without it: just the clock face and a word
+            rx_text(p, tr("day") if tod < RX_DAY * 0.8 else tr("dusk") if tod < RX_DAY else tr("night") if tod < RX_DAY + RX_NIGHT * 0.85 else tr("dawn"),
+                    r.center().x(), y - S(2), 9.5, "#C9D1DE", True, "c", S(80))
+        self._paint_clock(p, QPointF(r.center().x() - S(64) if chrono else r.center().x() - S(40), y + S(8)), S(11), tod)
         rx_text(p, st_txt, r.right(), y - S(1), 8.5, st_col, True, "r", S(170))
         if g.in_storm(me.y) and int(g.t * 3) % 2 == 0:
             rx_text(p, tr("THE ZONE IS CLOSED: NOWHERE LEFT TO RUN") if g.flood_y() <= g.storm_y() + 1 else
@@ -98524,6 +98682,8 @@ def rx_advice(lo: dict, b: int):
         out.append(tr("No light: nights are pitch dark. Bring a torch or a weapon light."))
     if b >= 3:
         out.append(tr("The storm forms on the peak at 6:00 and rolls down: the pads are at the bottom."))
+    if b == 0:                                       # 11.15.2: the Plains are where you start from nothing: never "not recommended"
+        lvl = 0
     if lvl == 0 and not out:
         out.append(tr("Good to go."))
     return lvl, out
@@ -98669,6 +98829,7 @@ class RxHub(QWidget):
         self.tab = "raid"
         self.cat = "gun"
         self.lo = {"body": None, "head": None, "cloak": None, "feet": None, "pocket": None, "hot": [None] * RX_HOT, "inv": [None] * RX_INV, "tokens": []}
+        self.take_n: dict = {}
         self.view = None
         self.picking = False
         self.pick = 0
@@ -98820,7 +98981,7 @@ class RxHub(QWidget):
                 pk[1] = min(pk[1], s[pk[0]])
         self.lo["tokens"] = [t for t in self.lo["tokens"] if s.get(t, 0) > 0]
 
-    def add_to_loadout(self, key: str, pocket: bool = False) -> None:
+    def add_to_loadout(self, key: str, pocket: bool = False, amt: int = 0) -> None:
         if self.practice or self.starter:
             return
         free = self.free()
@@ -98851,7 +99012,7 @@ class RxHub(QWidget):
             rx_attach(target, key)
             self.ctx.toast(tr("{m} fitted to the {g}").format(m=tr(it["name"]), g=tr(rx_item(target[0])["name"])), "ok")
         else:
-            take = min(n, it["stack"])
+            take = min(n, it["stack"], amt) if amt > 0 else min(n, it["stack"])
             for bag in ((self.lo["hot"], self.lo["inv"]) if k in ("gun", "heal", "shield", "warm", "rod") else
                         (self.lo["inv"], self.lo["hot"])):
                 for st in bag:
@@ -99044,6 +99205,15 @@ class RxHub(QWidget):
         self.update()
 
     def wheelEvent(self, e) -> None:
+        hk = getattr(self, "_hov_key", None)
+        if hk and (e.modifiers() & Qt.KeyboardModifier.ControlModifier) and self.tab == "raid":
+            mx_ = min(self.free().get(hk, 1), rx_item(hk)["stack"])
+            cur = self.take_n.get(hk, 0) or mx_
+            step = 1 if mx_ <= 20 else 5 if mx_ <= 100 else 10
+            cur = max(1, min(mx_, cur + (step if e.angleDelta().y() > 0 else -step)))
+            self.take_n[hk] = cur if cur < mx_ else 0
+            self.update()
+            return
         self.scroll = max(0, self.scroll + (S(60) if e.angleDelta().y() < 0 else -S(60)))
         self.update()
 
@@ -99394,6 +99564,7 @@ class RxHub(QWidget):
         maxs = max(0, ((len(keys) + cols - 1) // cols) * (sz + gap) - int(area.height()))
         self.scroll = min(self.scroll, maxs)
         hover_st = None
+        self._hov_key = None
         for i, k in enumerate(keys):
             r = QRectF(area.left() + (i % cols) * (sz + gap), area.top() + (i // cols) * (sz + gap) - self.scroll, sz, sz)
             if r.bottom() < area.top() or r.top() > area.bottom():
@@ -99403,8 +99574,15 @@ class RxHub(QWidget):
             rx_slot(p, r, st, hov)
             if hov:
                 hover_st = st
+            if hov:
+                self._hov_key = k
+            if free[k] > 1:                                  # 11.15.2: Ctrl + wheel picks how many; right click takes one
+                amt_ = self.take_n.get(k, 0)
+                if hov or amt_:
+                    rx_text(p, "×" + str(amt_ if amt_ else min(free[k], rx_item(k)["stack"])), r.right() - S(3), r.top() + S(2), 9,
+                            "#FFC94A", True, "r", int(sz - S(6)))
             if area.contains(r.center()):
-                self._hit(r, lambda _r, sh, k=k: self.add_to_loadout(k, pocket=sh))
+                self._hit(r, lambda right, sh, k=k: self.add_to_loadout(k, pocket=sh and not right, amt=1 if right else self.take_n.get(k, 0)))
         p.restore()
         if not keys:
             rx_text(p, tr("Nothing here. Buy gear in the Shop, or bring it back from a raid.") if not self.practice else
@@ -99521,8 +99699,8 @@ class RxHub(QWidget):
         if self.starter:
             self.pick = 0
 
-    SHOP_CATS = [("gun", "Weapons"), ("mod", "Attachments"), ("body", "Armour"), ("head", "Headgear"), ("feet", "Boots"),
-                 ("cloak", "Cloaks"), ("heal", "Health & shields"), ("warm", "Warmth"), ("ammo", "Ammo"), ("rod", "Tools"),
+    SHOP_CATS = [("gun", "Weapons"), ("ammo", "Ammo"), ("mod", "Attachments"), ("body", "Armour"), ("head", "Headgear"), ("feet", "Boots"),
+                 ("cloak", "Cloaks"), ("heal", "Health & shields"), ("warm", "Warmth"), ("rod", "Tools"),
                  ("token", "Tokens")]
 
     def taxed(self, price: int) -> int:
@@ -99593,7 +99771,7 @@ class RxHub(QWidget):
             rx_text(p, tr(nm), r.center().x(), r.top(), 10.5, RX_ACC if on else "#C9D1DE", True, "c", int(w), int(r.height()))
             self._hit(r, lambda _r, _s, key=key: self._set_cat(key))
             x += w + S(6)
-        cats = {"heal": ("heal", "shield"), "rod": ("rod", "tool", "light", "throw", "melee"), "gun": ("gun", "melee")}.get(self.cat, (self.cat,))
+        cats = {"heal": ("heal", "shield"), "rod": ("rod", "tool", "light", "throw", "melee", "boost"), "gun": ("gun", "melee")}.get(self.cat, (self.cat,))
         items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
         items.sort(key=lambda it: (it["price"], RX_TIERS.index(it["tier"])))
         tax = float((self.data or {}).get("tax") or 0)
