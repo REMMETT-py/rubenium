@@ -20748,20 +20748,100 @@ def paint_cosmetic(p: QPainter, item: str, rect: QRectF, now: float = 0.0, effec
         p.setPen(QColor("#AEB8C2") if var == "black" else colour_of(item))
         p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), "Aa")
     elif kind == "theme":
-        look = next((t for t in THEME_LOOKS if t[0] == base), THEME_LOOKS[0])
-        g = QLinearGradient(box.topLeft(), box.bottomRight())
-        g.setColorAt(0.0, QColor(look[2]))
-        g.setColorAt(1.0, QColor(look[3]))
-        tile = box.adjusted(d * 0.08, d * 0.16, -d * 0.08, -d * 0.16)
-        p.setPen(QPen(g, max(1.4, d * 0.06)))
-        p.setBrush(QColor("#0B0E10"))
-        p.drawRoundedRect(tile, d * 0.14, d * 0.14)
-        p.setPen(Qt.PenStyle.NoPen)
-        for k, (fx, fy, s) in enumerate(((0.3, 0.42, 0.05), (0.52, 0.6, 0.035), (0.7, 0.38, 0.045), (0.42, 0.68, 0.03))):
-            p.setBrush(QColor(look[2 + k % 2]))
-            tw = 0.7 + 0.3 * math.sin(now * 2 + k) if effects else 1.0
-            p.drawEllipse(QPointF(box.left() + fx * d, box.top() + fy * d), s * d * tw, s * d * tw)
+        paint_theme_preview(p, base, box, now, effects)
     p.restore()
+
+
+def paint_theme_preview(p: QPainter, base: str, box: QRectF, now: float = 0.0, effects: bool = True) -> None:
+    """11.11: a theme's preview is a small Rubenium window in that theme: its own sky (stars, aurora, links, comets,
+    in its two colours), the side panel with the picked entry, a card and a button in its gradient. Every theme looks
+    different at a glance (it used to be the same icon with four dots)."""
+    look = next((t for t in THEME_LOOKS if t[0] == base), THEME_LOOKS[0])
+    c1, c2, fx = QColor(look[2]), QColor(look[3]), look[4] if len(look) > 4 else {}
+    d = min(box.width(), box.height())
+    win_ = QRectF(box.center().x() - d * 0.48, box.center().y() - d * 0.36, d * 0.96, d * 0.72)
+    rad = d * 0.09
+    path = QPainterPath()
+    path.addRoundedRect(win_, rad, rad)
+    p.save()
+    p.setClipPath(path)
+    p.fillRect(win_, QColor("#07090C"))
+    for col, cx, cy, rr, a in ((c1, 0.25, 0.15, 0.75, 0.42 + 0.06 * int(fx.get("glow", 2))),
+                               (c2, 0.85, 0.95, 0.7, 0.30 + 0.05 * int(fx.get("glow", 2)))):
+        g = QRadialGradient(QPointF(win_.left() + cx * win_.width(), win_.top() + cy * win_.height()), win_.width() * rr)
+        g.setColorAt(0, alpha(col, min(0.75, a)))
+        g.setColorAt(1, alpha(col, 0.0))
+        p.fillRect(win_, g)
+    rnd = random.Random(sum(ord(ch) for ch in base))
+    if fx.get("aurora"):
+        band = QPainterPath()
+        band.moveTo(win_.left(), win_.top() + win_.height() * 0.35)
+        for k in range(1, 9):
+            x = win_.left() + win_.width() * k / 8
+            y = win_.top() + win_.height() * (0.35 + 0.08 * math.sin(k * 1.3 + now * (0.8 if effects else 0)))
+            band.lineTo(x, y)
+        p.setPen(QPen(alpha(c2, 0.55), max(1.2, d * 0.05), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(band)
+    stars = [(win_.left() + rnd.random() * win_.width(), win_.top() + rnd.random() * win_.height(), rnd.random())
+             for _ in range(min(26, int(fx.get("stars", 12)) // 2 + 4))]
+    if fx.get("links"):
+        p.setPen(QPen(alpha(c1, 0.35), max(0.6, d * 0.008)))
+        for a_, b_ in zip(stars, stars[1:int(fx["links"]) // 2 + 2]):
+            p.drawLine(QPointF(a_[0], a_[1]), QPointF(b_[0], b_[1]))
+    p.setPen(Qt.PenStyle.NoPen)
+    for x, y, k in stars:
+        tw = (0.55 + 0.45 * math.sin(now * 2.2 + k * 9)) if effects else 0.9
+        p.setBrush(alpha(c1 if k < 0.5 else c2, 0.5 + 0.5 * tw))
+        p.drawEllipse(QPointF(x, y), d * (0.008 + 0.012 * k), d * (0.008 + 0.012 * k))
+    for k in range(int(fx.get("comets", 0)) // 2):
+        y = win_.top() + win_.height() * (0.2 + 0.25 * k)
+        x = win_.left() + win_.width() * ((0.3 + 0.37 * k + (now * 0.15 if effects else 0)) % 1.0)
+        cg = QLinearGradient(QPointF(x, y), QPointF(x - d * 0.22, y - d * 0.08))
+        cg.setColorAt(0, alpha("#FFFFFF", 0.9))
+        cg.setColorAt(1, alpha(c2, 0.0))
+        p.setPen(QPen(cg, max(1.0, d * 0.018), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(x, y), QPointF(x - d * 0.22, y - d * 0.08))
+    # the side panel, with the picked entry in the theme's gradient
+    rail = QRectF(win_.left(), win_.top(), win_.width() * 0.2, win_.height())
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(alpha("#000000", 0.45))
+    p.drawRect(rail)
+    for k in range(4):
+        r_ = QRectF(rail.left() + rail.width() * 0.18, rail.top() + win_.height() * (0.12 + 0.2 * k), rail.width() * 0.64, win_.height() * 0.13)
+        if k == 1:
+            gg = QLinearGradient(r_.topLeft(), r_.bottomRight())
+            gg.setColorAt(0, c1)
+            gg.setColorAt(1, c2)
+            p.setBrush(gg)
+        else:
+            p.setBrush(alpha("#FFFFFF", 0.16))
+        p.drawRoundedRect(r_, r_.height() * 0.3, r_.height() * 0.3)
+    # a card and a button
+    card = QRectF(rail.right() + win_.width() * 0.07, win_.top() + win_.height() * 0.14, win_.width() * 0.66, win_.height() * 0.42)
+    p.setBrush(alpha("#FFFFFF", 0.07))
+    p.setPen(QPen(alpha(c1, 0.55), max(0.8, d * 0.01)))
+    p.drawRoundedRect(card, d * 0.04, d * 0.04)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(alpha("#FFFFFF", 0.35))
+    p.drawRoundedRect(QRectF(card.left() + card.width() * 0.08, card.top() + card.height() * 0.22, card.width() * 0.5, card.height() * 0.14),
+                      d * 0.02, d * 0.02)
+    p.setBrush(alpha("#FFFFFF", 0.16))
+    p.drawRoundedRect(QRectF(card.left() + card.width() * 0.08, card.top() + card.height() * 0.52, card.width() * 0.75, card.height() * 0.12),
+                      d * 0.02, d * 0.02)
+    btn = QRectF(card.left(), card.bottom() + win_.height() * 0.1, card.width() * 0.7, win_.height() * 0.17)
+    bg_ = QLinearGradient(btn.topLeft(), btn.bottomRight())
+    bg_.setColorAt(0, c1)
+    bg_.setColorAt(1, c2)
+    p.setBrush(bg_)
+    p.drawRoundedRect(btn, btn.height() / 2, btn.height() / 2)
+    p.restore()
+    edge = QLinearGradient(win_.topLeft(), win_.bottomRight())
+    edge.setColorAt(0, c1)
+    edge.setColorAt(1, c2)
+    p.setPen(QPen(edge, max(1.2, d * 0.03 if fx.get("edge") else d * 0.022)))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(win_, rad, rad)
 
 
 # --------------------------------------------------------------------------- #
@@ -30234,20 +30314,20 @@ def build_inventory(page, lay) -> None:
     raw = getattr(ctx, "inv_tab", 0)
     tab = 8 if raw == "levels" else int(raw or 0)
     ctx.inv_tab = tab
-    picker = GamePicker([tr("All"), tr("Badges"), tr("Balls"), tr("Lines"), tr("Fonts"), tr("Themes"), tr("Profile"),
-                         tr("Animations"), tr("Reward Badges")], tab)
+    if tab in (7, 8):                                    # 11.11: Animations and Reward Badges live in Customise now
+        ctx.inv_tab = tab = 0
+        QTimer.singleShot(0, lambda: open_customise(ctx, "anim" if raw == 7 else "badge"))
+    picker = GamePicker([tr("All"), tr("Badges"), tr("Balls"), tr("Lines"), tr("Fonts"), tr("Themes"), tr("Profile")], tab)
 
     def switch(i: int) -> None:
         ctx.inv_tab, ctx.inv_pick = i, ""
         ctx.reload_page()
     picker.changed.connect(switch)
     lay.addWidget(picker)
+    cust = Button(tr("Customise: wear, show and style"), "primary", 38, icon="spark")      # 11.11: one place for that
+    cust.clicked.connect(lambda: open_customise(ctx))
+    lay.addWidget(cust)
     lay.addWidget(WalletRow(page))                       # 3.2: keys and cases are yours too
-    if tab == 8:                                         # 4.0: your level, badges and XP coupons
-        pass
-        return build_levels(page, lay)
-    if tab == 7:                                         # 6.9: animations
-        return build_animations(page, lay, False)
     if tab == 6:                                         # 6.9: the coin history moved here
         _inventory_items(page, lay, tab)
         return _coin_history(page, lay)
@@ -39965,8 +40045,11 @@ class MiniTile(QWidget):
         room = r.right() - x - S(8)
         p.setPen(QColor(TEXT))
         p.setFont(font(12.5, QFont.Weight.ExtraBold))
-        p.drawText(QRectF(x, r.top() + S(14), room, S(22)), int(Qt.AlignmentFlag.AlignVCenter),
+        p.drawText(QRectF(x, r.top() + (S(14) if self.note else 0), room, S(22) if self.note else r.height()),
+                   int(Qt.AlignmentFlag.AlignVCenter),
                    p.fontMetrics().elidedText(tr(self.name), Qt.TextElideMode.ElideRight, int(room)))
+        if not self.note:
+            return
         p.setPen(QColor(GOLD_TEXT) if self.note == "Pays by skill" else QColor(TEXT_DIM))
         p.setFont(font(10, QFont.Weight.DemiBold))
         p.drawText(QRectF(x, r.top() + S(36), room, S(18)), int(Qt.AlignmentFlag.AlignVCenter),
@@ -40422,6 +40505,9 @@ class GamesPage(Page):
             if sub == "hoops":                                       # 9.3: Hoops
                 build_hoops(self, lay)
                 return
+            if sub == "ranked_home":                                 # 11.11: the Ranked rail entry
+                build_ranked_home(self, lay)
+                return
             if sub == "ranked":                                      # 11.0: the Ranked area
                 build_ranked(self, lay)
                 return
@@ -40482,27 +40568,28 @@ class GamesPage(Page):
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
-        games = [(n, "Pays by skill", (lambda i=self.NAMES.index(n): self.enter(i))) for n in SKILL_GAMES if n != "Connect 4"]
-        games += [("Beat Tap", "Free coins", lambda: open_games_part(ctx, None, "mini_open", back="games")),
-                  ("Parking", "Free coins", lambda: open_games_part(ctx, None, "park_open", back="games")),
-                  ("Memory", "Free coins", lambda: open_games_part(ctx, "memory", back="games")),
-                  ("Block Blast", "Free coins", lambda: open_games_part(ctx, "blocks", back="games")),
-                  ("Minesweeper", "Free coins", lambda: open_games_part(ctx, "sweeper", back="games")),
-                  ("Wave Rush", "Free coins", lambda: open_games_part(ctx, "wave", back="games"))]     # 9.4: solo only
+        # 11.11: no line under each tile any more ("Pays by skill", "Free coins"...): the heading already says it
+        games = [(n, "", (lambda i=self.NAMES.index(n): self.enter(i))) for n in SKILL_GAMES if n != "Connect 4"]
+        games += [("Beat Tap", "", lambda: open_games_part(ctx, None, "mini_open", back="games")),
+                  ("Parking", "", lambda: open_games_part(ctx, None, "park_open", back="games")),
+                  ("Memory", "", lambda: open_games_part(ctx, "memory", back="games")),
+                  ("Block Blast", "", lambda: open_games_part(ctx, "blocks", back="games")),
+                  ("Minesweeper", "", lambda: open_games_part(ctx, "sweeper", back="games")),
+                  ("Wave Rush", "", lambda: open_games_part(ctx, "wave", back="games"))]     # 9.4: solo only
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(games)], 3))
         # 9.2: board games, each once, against a bot or a player
         lay.addWidget(help_row(tr("Duels"), tr("Board games 1 v 1. Against a bot (free, pays by how well you win) or "
                                                "against a player, for fun or for the same bet each: the winner takes "
                                                "the pot (less a small fee).")))
-        duels = [("Connect 4", "Bot or player", lambda: open_arena(ctx, "c4", "duel")),
-                 ("Battleships", "Bot or player", lambda: open_arena(ctx, "ships", "bot")),
-                 ("Mazelock", "Bot or player", lambda: open_arena(ctx, "maze", "bot")),
-                 ("Trifade", "Bot or player", lambda: open_arena(ctx, "tri", "bot"))]
+        duels = [("Connect 4", "", lambda: open_arena(ctx, "c4", "duel")),
+                 ("Battleships", "", lambda: open_arena(ctx, "ships", "bot")),
+                 ("Mazelock", "", lambda: open_arena(ctx, "maze", "bot")),
+                 ("Trifade", "", lambda: open_arena(ctx, "tri", "bot"))]
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(duels)], 2))
         lay.addWidget(help_row(tr("Multiplayer"), tr("Play with up to 4 players at once, for fun or for a bet.")))
-        multi = [("Mini Golf", "Up to 4 players", lambda: open_games_part(ctx, "duels", back="games")),
-                 ("Karting", "Up to 4 karts", lambda: open_games_part(ctx, "kart", back="games")),
-                 ("Hoops", "2 v 2 against bots", lambda: open_games_part(ctx, "hoops", back="games"))]
+        multi = [("Mini Golf", "", lambda: open_games_part(ctx, "duels", back="games")),
+                 ("Karting", "", lambda: open_games_part(ctx, "kart", back="games")),
+                 ("Hoops", "", lambda: open_games_part(ctx, "hoops", back="games"))]
         lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(multi)], 2))
 
     def _hall(self, lay) -> None:
@@ -44179,7 +44266,7 @@ def profile_numbers(prof: dict, width: int) -> QWidget:
             (coins_text(int(st.get("skill") or 0)), tr("Mini game coins"))], width)
 
 
-class FriendsPage(Page):
+class FriendsPage(StylePart, Page):
     """The Social tab."""
     key = "friends"
 
@@ -44220,7 +44307,7 @@ class FriendsPage(Page):
         card.picture.connect(self._picture_menu)
         self.lay.addWidget(card)
         line = hbox(spacing=6)                       # 4.0: one row, the three things you do with your profile
-        edit = Button(tr("Edit Profile"), "primary", 30, icon="spark")
+        edit = Button(tr("Customise"), "primary", 30, icon="spark")
 
         def open_edit() -> None:
             ctx.social_edit = True
@@ -44367,8 +44454,22 @@ class FriendsPage(Page):
             self.ctx.reload_page()
         back.clicked.connect(leave)
         top.addWidget(back)
-        top.addWidget(Label(tr("Edit Profile"), 16, bold=True), 1)
+        top.addWidget(Label(tr("Customise"), 16, bold=True), 1)
         self.lay.addLayout(top)
+        # 11.11: everything you can change about how you and Rubenium look, in one place
+        tabs = [("profile", "Profile"), ("badge", "Reward Badge"), ("anim", "Animations"), ("style", "App style")]
+        cur = getattr(self.ctx, "custom_tab", "profile")
+        if cur not in dict(tabs):
+            cur = "profile"
+        seg = Segmented([tr(n) for _k, n in tabs], [k for k, _n in tabs].index(cur))
+        seg.changed.connect(lambda i: (setattr(self.ctx, "custom_tab", tabs[i][0]), self.ctx.reload_page()))
+        self.lay.addWidget(seg)
+        if cur == "badge":
+            return build_levels(self, self.lay)
+        if cur == "anim":
+            return build_animations(self, self.lay, False)
+        if cur == "style":
+            return self.build_style(self.lay)
         line = hbox(spacing=6)
         pic = Button(tr("Change Picture"), "ghost", 30)
         pic.setToolTip(tr("PNG or JPG"))
@@ -62399,14 +62500,16 @@ class GoldButton(QWidget):
 
 # 9.0: the online menu is one focused page at a time, picked from a rail on the left. Each rail entry opens a page
 # (and, for Shop / Collection, which part of it). Coins, keys and the level live in the top bar on every page.
-NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("rewards", "gift", "Rewards"), ("stats", "chart", "Stats"),
+NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Ranked"), ("rewards", "gift", "Rewards"),
+       ("stats", "chart", "Stats"),
        ("leaders", "trophy", "Leaderboards"),
        ("shop", "gem", "Shop"),
-       ("collection", "folder", "Collection"), ("trophies", "medal", "Trophies"), ("friends", "users", "Social"),
+       ("collection", "folder", "Collection"), ("custom", "spark", "Customise"), ("trophies", "medal", "Trophies"),
+       ("friends", "users", "Social"),
        ("settings", "cog", "Settings")]
 NAV_PAGE = {"shop": "themes", "collection": "themes"}
 SHOP_GET = (1, 7, 3)            # Shop, Deals, Cases (the player market is gone in 9.0)
-SHOP_MINE = (5, 2, 8, 0, 6)     # Inventory, Collection, Style, Notifications, Sets
+SHOP_MINE = (5, 2, 0, 6)        # Inventory, Collection, Notifications, Sets (11.11: Style is in Customise)
 RAIL_W = 92
 
 
@@ -62425,6 +62528,11 @@ def nav_of(ctx, page_key: str) -> str:
         if int(getattr(ctx, "shop_tab", 1) or 0) == 2 and getattr(ctx, "coll_trophies", False):
             return "trophies"                                     # 9.2: Trophies have their own rail entry
         return "collection" if int(getattr(ctx, "shop_tab", 1) or 0) in SHOP_MINE else "shop"
+    if page_key == "friends" and getattr(ctx, "social_edit", False) and not getattr(ctx, "friends_profile", None):
+        return "custom"                                           # 11.11
+    if page_key == "games" and getattr(ctx, "games_sub", None) in ("ranked", "kart_ranked", "ranked_home", "rquests") \
+            and not ctx.casino:
+        return "ranked"                                           # 11.11
     if page_key == "games":
         sub = getattr(ctx, "games_sub", None)
         if (ctx.casino and ctx.cfg["game"] == GamesPage.PICKER) or sub == "scratch" \
@@ -63095,6 +63203,24 @@ def _make_class():
                     self.body.rail.update()
                     return self.reload_page("themes")
                 key = "themes"
+            if key == "ranked":                                # 11.11: straight to the ranked games
+                ctx.casino = False
+                ctx.quests_open = ctx.mini_open = ctx.park_open = False
+                ctx.games_sub = "ranked_home"
+                if self.current == "games":
+                    sfx.play("pick")
+                    return self.reload_page("games")
+                key = "games"
+            elif key == "custom":                              # 11.11: everything you can customise
+                ctx.social_edit, ctx.friends_profile = True, None
+                if self.current == "friends":
+                    sfx.play("pick")
+                    return self.reload_page("friends")
+                key = "friends"
+            elif key == "friends":
+                ctx.social_edit = False
+            elif key == "games" and getattr(ctx, "games_sub", None) == "ranked_home":
+                ctx.games_sub = None
             ctx.back_to = None
             if key != "games" and self.current == "games" and nav_of(ctx, "games") == "rewards":
                 ctx.games_sub = None                           # a reward was open in the games page: closed
@@ -87819,6 +87945,35 @@ def top_players_panel(page, lay, game: str, rows: list) -> None:
             eye.clicked.connect(lambda _c=False, nm=name: SpecLink.open(ctx, nm, game))
             line.addWidget(eye)
         lay.addLayout(line)
+
+
+
+
+# ================================================================================================== 11.11: shortcuts
+def open_customise(ctx, tab: str = None) -> None:
+    """Social > Customise: profile, reward badge, animations and the app's style, in one place."""
+    if tab:
+        ctx.custom_tab = tab
+    try:
+        ctx.window.nav("custom")
+    except Exception:  # noqa: BLE001
+        ctx.social_edit = True
+        ctx.window.goto("friends")
+
+
+def build_ranked_home(page, lay) -> None:
+    """The Ranked rail entry: both ranked games, with their quests and garages one click away."""
+    ctx = page.ctx
+    lay.addWidget(Label(tr("Ranked"), 16, bold=True))
+    lay.addWidget(RankedHub(ctx, lambda: open_games_part(ctx, "ranked", back="games"),
+                            lambda: open_games_part(ctx, "kart_ranked", back="games")))
+    for game, title in (("hoops", "Hoops"), ("kart", "Karting")):
+        row = hbox(spacing=8)
+        row.addWidget(Label(tr(title), 12, TEXT, bold=True).fit())
+        row.addStretch(1)
+        row.addWidget(quests_button(ctx, page, game))
+        row.addWidget(garage_button(ctx, page, game, "ranked_home"))
+        lay.addLayout(row)
 
 
 if __name__ == "__main__":
