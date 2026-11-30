@@ -45048,7 +45048,7 @@ class FormDialog(QWidget):
         self.note = Label("", 11, DANGER, wrap_w=inner)
         lay.addWidget(self.note)
         line = hbox(spacing=6)
-        cancel = Button(tr("Cancel"), "ghost", 32)
+        cancel = Button("Cancel" if getattr(ctx, "window", None) is not None and getattr(ctx.window, "current", "") == "admin" else tr("Cancel"), "ghost", 32)   # 11.11: the admin panel stays English
         cancel.clicked.connect(self.close)
         go = Button(button, "primary", 32)
         go.clicked.connect(self._go)
@@ -45461,8 +45461,8 @@ class AdminPage(Page):
     """4.4: the admin panel, rebuilt to be clicked, not typed: pick players and things from lists, see the result
     in the list. English only."""
     key = "admin"
-    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev"]   # 11.4: Live, Economy, Cases, Log and Replays are gone
-    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown"]
+    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev", "Balance"]   # 11.11: Balance
+    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown", "chart"]
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
@@ -45472,11 +45472,11 @@ class AdminPage(Page):
             return
         tab = int(getattr(ctx, "admin_tab", 0) or 0)
         tab = tab if 0 <= tab < len(self.SECTIONS) else 0
-        pick = NavTiles(list(zip(self.SECTIONS, self.ICONS)), tab, per_row=4)       # 11.4: 4 + 4
+        pick = NavTiles(list(zip(self.SECTIONS, self.ICONS)), tab, per_row=5)       # 11.11: 5 + 4
         pick.changed.connect(self._section)
         lay.addWidget(pick)
         self._lockdown_row(lay)
-        [self._players, self._give, self._rig, self._flips, self._bots, self._swaps, self._locks, self._dev][tab](lay)
+        [self._players, self._give, self._rig, self._flips, self._bots, self._swaps, self._locks, self._dev, self._balance][tab](lay)
 
     # -- helpers
     def state(self, name: str) -> dict:
@@ -45977,6 +45977,35 @@ class AdminPage(Page):
             row.addWidget(t)
             lay.addLayout(row)
             lay.addWidget(Label(note, 10, TEXT_DIM, wrap_w=self.W))
+        if (self.ctx.online.username() or "").lower() == "ruben":      # 11.11: two more drop-downs, for Ruben only
+            for game, title, cheats in (
+                    ("hoops", "Hoops", (("legs", "Quick feet", "a little faster than everyone"),
+                                        ("aim", "Steady hands", "a much bigger green on every shot"),
+                                        ("hands", "Sticky hands", "nobody takes the ball off you, your swipes always work"),
+                                        ("swish", "Every shot in", "every shot is a swish"))),
+                    ("kart", "Karting", (("launch", "Clean launch", "every start is perfect"),
+                                         ("grip", "Fresh tyres", "10 % more grip"),
+                                         ("boost", "Endless boost", "the boost never runs out"),
+                                         ("rocket", "Rocket engine", "20 % more top speed and acceleration")))):
+                on = ADMIN_CHEATS[game]
+                key = "cheat_open_" + game
+                opened = bool(getattr(self.ctx, key, False))
+                hb = Button(f"{title} cheats  {'▾' if opened else '▸'}" + (f"   ·   {len(on)} on" if on else ""), "ghost", 34)
+                hb.clicked.connect(lambda _=False, key=key, opened=opened: (setattr(self.ctx, key, not opened), self.ctx.reload_page("admin")))
+                lay.addWidget(hb)
+                if not opened:
+                    continue
+                for ck, label, note in cheats:
+                    row = hbox(spacing=8)
+                    row.addWidget(Label(label, 11.5, TEXT, bold=True), 0)
+                    row.addWidget(Label(note, 10, TEXT_DIM), 1)
+                    t = Toggle(ck in on)
+                    t.toggled_by_user.connect(lambda v, game=game, ck=ck: (ADMIN_CHEATS[game].add(ck) if v else ADMIN_CHEATS[game].discard(ck),
+                                                                         self.ctx.reload_page("admin")))
+                    row.addWidget(t)
+                    lay.addLayout(row)
+                lay.addWidget(Label("Least to most obvious. This PC only, off again when Rubenium closes. Starts with the next race or match.",
+                                    10, TEXT_FAINT, wrap_w=self.W))
         lay.addWidget(heading("Quick tools"))
         for label, fn, args, ok in (("Free spin + scratch card ready", "rb_admin_reset_timers", {"name": me}, "Ready"),):
             qb = Button(label, "ghost", 34)
@@ -45989,6 +46018,50 @@ class AdminPage(Page):
             else:
                 qb.clicked.connect(lambda _=False, add=add: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(self.ctx.econ.coins) + add, "new_keys": int(self.ctx.econ.keys)}, "+1 000 000 coins"))
             lay.addWidget(qb)
+
+    # -- 11.11: Balance: how the ranked games are going
+    def _balance(self, lay) -> None:
+        days = int(getattr(self.ctx, "admin_bal_days", 30) or 30)
+        seg = Segmented(["7 days", "30 days", "90 days"], {7: 0, 30: 1, 90: 2}.get(days, 1))
+        seg.changed.connect(lambda i: (setattr(self.ctx, "admin_bal_days", (7, 30, 90)[i]), self.ctx.reload_page("admin")))
+        lay.addWidget(seg)
+        d = self.fetch("rb_admin_balance", {"days": days})
+        if d is None:
+            return self._loading(lay)
+        if not isinstance(d, dict) or not d:
+            return lay.addWidget(Label("Balance needs the 11.11 server update (08_admin_balance.sql).", 11, TEXT_DIM, wrap_w=self.W))
+        names = ["Bay", "Pine", "Snow"]
+        lay.addWidget(heading("Ranked karting · circuits"))
+        rows = [(names[int(r["track"]) % 3] if str(r.get("track", "")).isdigit() else str(r.get("track")),
+                 f"{r.get('races', 0)} races · avg place {r.get('avg_place', '-')}",
+                 f"{r.get('win', 0)}% wins · {r.get('vs_wc') or '-'}× World Champ", "#4FC3FF") for r in d.get("kart_tracks") or []]
+        lay.addWidget(Table(rows or [("No ranked races yet", "", "", TEXT_DIM)], self.W))
+        lay.addWidget(heading("Ranked karting · bot pairs"))
+        rows = [(f"{bot_level_name(r['slow'])} + {bot_level_name(r['fast'])}", f"{r.get('races', 0)} races",
+                 f"beat slow {r.get('beat_slow', 0)}% · beat both {r.get('beat_fast', 0)}%",
+                 "#3DDC84" if 25 <= float(r.get("beat_fast") or 0) <= 60 else "#FFC94A") for r in d.get("kart_bots") or []]
+        lay.addWidget(Table(rows or [("No ranked races yet", "", "", TEXT_DIM)], self.W))
+        lay.addWidget(heading("Ranked Hoops · opponents"))
+        rows = [(str(r.get("level")), f"{r.get('games', 0)} games", f"{r.get('win', 0)}% wins · margin {r.get('margin') if r.get('margin') is not None else '-'}",
+                 "#3DDC84" if 35 <= float(r.get("win") or 0) <= 65 else "#FFC94A") for r in d.get("hoops_levels") or []]
+        lay.addWidget(Table(rows or [("No ranked matches yet", "", "", TEXT_DIM)], self.W))
+        lay.addWidget(Label("Green: a fair fight (wins between about a third and two thirds). Gold: too easy or too hard.",
+                            10, TEXT_FAINT, wrap_w=self.W))
+        for key, title in (("kart_ranks", "Players by karting rank"), ("hoops_ranks", "Players by Hoops rank")):
+            lay.addWidget(heading(title))
+            rows = [(rank_name(RANK_FLOORS.index(int(r["floor"]))) if int(r["floor"]) in RANK_FLOORS else str(r["floor"]),
+                     "", f"{r.get('players', 0)} players", "#B07CFF") for r in d.get(key) or []]
+            lay.addWidget(Table(rows or [("Nobody placed yet", "", "", TEXT_DIM)], self.W))
+        lv = d.get("leaves") or {}
+        gar = d.get("garage") or {}
+        lay.addWidget(heading("Leaves and garage"))
+        ka, ha = gar.get("kart_avg") or {}, gar.get("hoops_avg") or {}
+        lay.addWidget(Table([("Ranked races left", "", str(lv.get("kart", 0)), "#FF6B78"),
+                             ("Ranked matches left", "", str(lv.get("hoops", 0)), "#FF6B78"),
+                             ("Karts tuned", f"{gar.get('kart_players', 0)} players",
+                              " · ".join(f"{k} {v}" for k, v in ka.items()) or "-", "#F5C04A"),
+                             ("Hoops players tuned", f"{gar.get('hoops_players', 0)} players",
+                              " · ".join(f"{k} {v}" for k, v in ha.items()) or "-", "#F5C04A")], self.W))
 
     @staticmethod
     def dict_name(kind: str) -> str:
@@ -72766,7 +72839,7 @@ class Kart:
                  "slip_t", "slip", "done", "finish_t", "lap_t0", "laps", "blowups", "hits", "wall_hits", "top",
                  "smoke", "throttle", "reverse", "wrong", "checks", "best_lap", "max_check", "drift_turbos", "boost_used",
                  "boost_waste", "clean_t", "on_line", "line_n", "ev", "start_pen", "start_bonus", "stuck_t", "reset_t", "resets", "off", "pw", "gp",
-                 "wc", "tm", "am", "bm")
+                 "wc", "tm", "am", "bm", "ch")
 
     def __init__(self, seat, x, y, h):
         self.seat = seat
@@ -72777,6 +72850,7 @@ class Kart:
         self.gp = 1.0
         self.wc = False                  # 11.0: the World Champion bot
         self.tm = self.am = self.bm = 1.0  # 11.11: the garage: top speed, acceleration, brakes (grip is in gp)
+        self.ch = ()                     # 11.11: the admin's test cheats (Admin > Dev), on the admin's own kart only
         self.hp = KART_HP
         self.boost = 100.0
         self.boost_idle = 99.0
@@ -72883,7 +72957,9 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
     # boost
     can_boost = opts.get("boost", True)
     k.boosting = bool(inp.boost and can_boost and k.boost > 0.5 and race_on and inp.up > 0)
-    if k.boosting:
+    if k.boosting and "boost" in k.ch:
+        k.boost_idle = 0.0
+    elif k.boosting:
         k.boost = max(0.0, k.boost - BOOST_DRAIN * dt)
         k.boost_idle = 0.0
         k.boost_used += BOOST_DRAIN * dt
@@ -73251,6 +73327,12 @@ def garage_mult(part: str, v) -> float:
     gain, loss = GARAGE_FX.get(part, (0.0, 0.0))
     d = (clamp(float(v), GARAGE_MIN, GARAGE_MAX) - 100.0) / 50.0
     return 1.0 + d * (gain if d > 0 else loss)
+
+
+def garage_apply_hoops(p, setup) -> None:
+    s = garage_clean("hoops", setup)
+    p.spd_m = garage_mult("speed", s["speed"])
+    p.aim_m = garage_mult("aim", s["aim"])
 
 
 def garage_apply_kart(k, setup) -> None:
@@ -73665,6 +73747,12 @@ class KartRace:
 def launch(k, inp, t):
     """The start: throttle held before the lights go out means a wheelspin at the start; pressing it within 0.15 s of
     the lights going out is a perfect launch with a short turbo."""
+    if "launch" in k.ch:                         # 11.11: admin cheat: every start is perfect
+        if t < 0:
+            return
+        if k.start_bonus <= 0.0 and inp.up > 0:
+            k.start_bonus = 0.0
+            t = 0.0
     if t < 0:
         if inp.up > 0 and t > -1.0:
             k.start_bonus = -1.0                   # jumped the start
@@ -74337,6 +74425,14 @@ class KartView(QWidget):
         self.kart = self.race.karts[me]
         if not self.seats.get(me, {}).get("bot"):           # 11.11: my garage setup
             garage_apply_kart(self.kart, GARAGE_NOW.get("kart"))
+            ch = tuple(ADMIN_CHEATS.get("kart", ()))           # 11.11: the admin's test cheats
+            if ch:
+                self.kart.ch = ch
+                if "grip" in ch:
+                    self.kart.gp *= 1.10
+                if "rocket" in ch:
+                    self.kart.tm *= 1.2
+                    self.kart.am *= 1.2
         self.line_elo = int(line_elo)
         self.line_pace = bot_params(line_elo)["corner"] if line_elo else 0.0
         self.line_drift = bot_params(line_elo)["drift"] if line_elo else 0.0
@@ -77855,6 +77951,8 @@ class HoopsPlayer:
         self.kid_seen = 0         # ... the last key press already used
         self.key_now = ""         # ... a key pressed this step
         self.hang = 0.0           # ... hanging on the rim after a dunk
+        self.spd_m = 1.0          # 11.11: the garage: running speed and the shot meter's green
+        self.aim_m = 1.0
         self.st = {"pts": 0, "fg": 0, "fga": 0, "three": 0, "threea": 0, "ast": 0, "stl": 0, "blk": 0, "reb": 0,
                    "to": 0, "perfect": 0, "sc": 0.0}
 
@@ -77882,9 +77980,10 @@ class HoopsBall:
 
 
 class HoopsGame:
-    """One match: 2 v 2 (or 1 v 1 for tests). HoopsPlayer 0 is blue's human (if any). Steps at 120 Hz."""
+    """One match: 3 v 3 (11.11; 2 v 2 online together, 1 v 1 head to head). HoopsPlayer 0 is blue's human (if any).
+    Steps at 120 Hz."""
 
-    def __init__(self, level="National", mins=3.0, seed=1, humans=(0,), team_size=2, mate_level=None, free=False):
+    def __init__(self, level="National", mins=3.0, seed=1, humans=(0,), team_size=3, mate_level=None, free=False):
         self.rng = random.Random(seed)
         self.free = bool(free)                 # 11.0: free play: you and your team-mate, nobody else, no clock
         self.seed = seed
@@ -77940,6 +78039,15 @@ class HoopsGame:
         self.press = False         # ... past their level's limit: the defenders rush the ball
         self.press_lim = HOOPS_PRESS.get(level, 5.0)
         self.locked = {}           # 9.6: online with a friend: player index -> the input it always takes (no switching)
+        self.pass_pick = {}        # 11.11: passer -> the team-mate the pass goes to (3 v 3: there is a choice)
+        self.cheats = set(ADMIN_CHEATS.get("hoops", ())) if (0 in humans and team_size > 1) else set()   # 11.11: Admin > Dev
+        for q in self.players:     # 11.11: the garage: yours, and the top bots' (by their role)
+            if q.i == 0 and q.human:
+                garage_apply_hoops(q, GARAGE_NOW.get("hoops"))
+            elif not q.human and q.level in ("Professional", "NBA"):
+                garage_apply_hoops(q, HOOPS_BOT_SETUP[[x.i for x in self.team(q.team)].index(q.i) % len(HOOPS_BOT_SETUP)])
+        if "legs" in self.cheats and self.players:
+            self.players[0].spd_m *= 1.12
         self.reset_positions()
 
     # ---------------------------------------------------------------------------------------------- helpers
@@ -77949,9 +78057,75 @@ class HoopsGame:
     def team(self, t):
         return [p for p in self.players if p.team == t]
 
+    def def_assign(self, team):
+        """11.11: man to man for a whole team: defender index -> attacker index. The human's player (if they are on
+        someone, within 3.5 m) keeps them; the others are shared out by the shortest total distance, keeping last
+        step's pairs unless a swap saves a lot, and the ball carrier is always guarded."""
+        key = (team, round(self.t, 4))
+        cache = getattr(self, "_asg_cache", None)
+        if cache and cache[0] == key:
+            return cache[1]
+        defs = [q for q in self.team(team) if not q.gone and q.exit <= 0]
+        atts = [q for q in self.team(1 - team) if not q.gone and q.exit <= 0]
+        out = {}
+        if not defs or not atts:
+            self._asg_cache = (key, out)
+            return out
+        c = self.carrier()
+        fixed = {}
+        free_defs = []
+        for q in defs:
+            if q.human and self.ctrl.get(team) == q.i:
+                mh = min(atts, key=lambda a: hyp(a.x - q.x, a.z - q.z))
+                if hyp(mh.x - q.x, mh.z - q.z) <= 3.5:
+                    fixed[q.i] = mh.i
+                continue                                # a human far from everyone: out of the share-out
+            free_defs.append(q)
+        left = [a for a in atts if a.i not in fixed.values()]
+        prev = getattr(self, "_asg_prev", {}).get(team, {})
+        best, best_c = {}, 1e18
+        import itertools
+        n = min(len(free_defs), len(left))
+        for combo in itertools.permutations(left, n):
+            cost = 0.0
+            pairs = {}
+            for d, a in zip(free_defs[:n], combo):
+                cost += hyp(d.x - a.x, d.z - a.z) - (2.0 if prev.get(d.i) == a.i else 0.0)
+                pairs[d.i] = a.i
+            if c is not None and c.team != team and c.i not in pairs.values() and c.i not in fixed.values():
+                cost += 25.0
+            if cost < best_c:
+                best, best_c = pairs, cost
+        # more bots than attackers left (someone is off the court): the spare one doubles the ball
+        for d in free_defs[n:]:
+            best[d.i] = c.i if (c is not None and c.team != team) else atts[0].i
+        out = dict(fixed)
+        out.update(best)
+        if not hasattr(self, "_asg_prev"):
+            self._asg_prev = {}
+        self._asg_prev[team] = out
+        self._asg_cache = (key, out)
+        return out
+
+    def mates(self, p):
+        return [q for q in self.players if q.team == p.team and q is not p and not q.gone and q.exit <= 0]
+
     def mate(self, p):
-        m = [q for q in self.players if q.team == p.team and q is not p and not q.gone and q.exit <= 0]
-        return m[0] if m else None
+        """The team-mate a pass from p goes to. 11.11 (3 v 3): the one picked when the pass was wound up; otherwise,
+        for a human, the one nearest the mouse; for a bot, the nearest."""
+        ms = self.mates(p)
+        if not ms:
+            return None
+        if len(ms) == 1:
+            return ms[0]
+        pick = self.pass_pick.get(p.i)
+        for q in ms:
+            if q.i == pick:
+                return q
+        aim = getattr(p.prev, "aim", None) if (p.ctrl or p.human) else None
+        if aim:
+            return min(ms, key=lambda q: hyp(q.x - aim[0], q.z - aim[1]))
+        return min(ms, key=lambda q: hyp(q.x - p.x, q.z - p.z))
 
     def opps(self, p):
         return [q for q in self.players if q.team != p.team]
@@ -77976,8 +78150,10 @@ class HoopsGame:
             k = [q.i for q in self.team(p.team)].index(p.i)
             if k == 0:
                 p.x, p.z = side * 8.6, HOOP_Z + (-0.4 if p.team == 0 else 0.4)
-            else:
+            elif k == 1:
                 p.x, p.z = side * 3.2, HOOP_Z + (-2.6 if p.team == 0 else 2.6)
+            else:                                            # 11.11: the third player, on the other wing
+                p.x, p.z = side * 4.6, HOOP_Z + (3.4 if p.team == 0 else -3.4)
             p.vx = p.vz = p.h = p.vh = 0.0
             p.fx, p.fz = (1.0 if p.team == 0 else -1.0), 0.0
             p.act, p.act_t, p.stun, p.arms_up = "free", 0.0, 0.0, 0.0
@@ -78489,6 +78665,7 @@ class HoopsGame:
             want_v *= HOOPS_BOT[p.level]["speed"]
         if p.act == "steal":
             want_v *= 0.5
+        want_v *= p.spd_m                    # 11.11: the garage (and the admin's cheat)
         # move
         tvx, tvz = mx * want_v, mz * want_v
         if p.h > 0:                                  # in the air you keep your speed
@@ -78636,6 +78813,10 @@ class HoopsGame:
             self._pass(p, "chest", 0.55, None)
             return 0.0
         if lmb_down and not inp.shift:
+            self.pass_pick.pop(p.i, None)
+            m = self.mate(p)                              # 11.11: the receiver is fixed when the pass is wound up
+            if m is not None:
+                self.pass_pick[p.i] = m.i
             p.act, p.act_t = "passwind", 0.0
             p.pass_c = 0.0
             return 0.0
@@ -78837,6 +79018,11 @@ class HoopsGame:
             if b.mode == "loose" and hyp(b.x - hx, b.z - hz) < STEAL_REACH and b.h < 2.0:
                 self._take(p)
             return
+        if c.i == 0 and "hands" in self.cheats:          # 11.11: admin cheat: nobody takes it off you
+            p.stun = OFF_BAL
+            return
+        if p.i == 0 and "hands" in self.cheats and hyp(c.x - p.x, c.z - p.z) < 2.0 and c.act != "shoot":
+            return self._strip(p, c)
         d_ball = hyp(b.x - hx, b.z - hz)
         if d_ball > STEAL_REACH + 0.25:
             p.stun = OFF_BAL
@@ -78907,7 +79093,10 @@ class HoopsGame:
         if reb:
             p.st["reb"] += 1
         b.owner, b.mode, b.f = p.i, "held", None
+        self.pass_pick.clear()
         old = self.poss
+        if old != p.team:
+            self.poss_t = self.t                     # 11.11: when the ball last changed team
         if old != p.team or reb:
             self.poss_id += 1
         if reb:
@@ -79030,6 +79219,7 @@ class HoopsGame:
         b.last_team = p.team
         p.act, p.act_t = "free", 0.0
         self.last_pass = (p.i, p.team, self.t)
+        self.pass_pick.pop(p.i, None)
         self.ev("pass", p=p.i, kind=kind, to=f["to"])
 
     # ---------------------------------------------------------------------------------------------- shots
@@ -79059,6 +79249,16 @@ class HoopsGame:
             g *= 1.35
         if p.level == "NBA" and not p.ctrl and not p.human:
             g *= HOOPS_NBA_GREEN
+        g *= p.aim_m                                 # 11.11: the garage
+        # 11.11: no more catching a turnover under the basket and throwing it straight in from behind it: behind the
+        # backboard a shot is almost impossible, and right after the ball changes team the shot needs a moment
+        if abs(x) > abs(hx) - 0.05 and x * hx > 0:
+            g *= 0.2
+        since = self.t - getattr(self, "poss_t", -9.0)
+        if since < 0.9:
+            g *= 0.45 + 0.55 * since / 0.9
+        if "aim" in self.cheats and p.i == 0:
+            g *= 2.2
         return g, d, c, make_chance(g)
 
     def _release(self, p):
@@ -79081,6 +79281,8 @@ class HoopsGame:
         if perfect:
             chance = 0.995 if d < 9 else 0.98
             p.st["perfect"] += 1
+        if "swish" in self.cheats and p.i == 0:      # 11.11: the admin's most obvious test cheat
+            zone, chance, perfect = "green", 1.0, True
         made = self.rng.random() < chance
         three = is_three(p.team, p.x, p.z)
         hx = hoop_of(p.team)
@@ -79639,7 +79841,7 @@ class HoopsBot:
         hx = hoop_of(p.team)
         lag = k["react"]
         opps = g.opps(p)
-        mate = g.mate(p)
+        mate = None
         self.plan = {}
         if p.act in ("fake", "gather"):
             inp.space = p.act == "gather" and self.plan.get("drive", True)
@@ -79651,12 +79853,18 @@ class HoopsBot:
         # the nearest defender, as this bot sees them
         seen = [(g.past(q.i, lag), q) for q in opps]
         near_d, near = min(((hyp(s[0] - p.x, s[1] - p.z), q) for s, q in seen), key=lambda t: t[0])
-        # how good a shot would the team-mate have, and is the pass safe?
+        # how good a shot would each team-mate have, and is the pass to them safe? 11.11 (3 v 3): the better bots
+        # look at every team-mate and pass to the best one; the weaker ones mostly see the nearest
         mate_pct, mate_pts, risk, kind = 0.0, 2, 1.0, "chest"
-        if mate is not None:
-            mg, md, mc, _m = g.shot_window(mate)
-            mate_pct = make_chance(mg, max(k["sigma"], 0.02) * 1.1 + 0.012)
-            mate_pts = 3 if is_three(mate.team, mate.x, mate.z) else 2
+        ms = g.mates(p)
+        if ms and k["space"] < 0.5 and rng.random() > k["space"] * 1.6:
+            ms = [min(ms, key=lambda q: hyp(q.x - p.x, q.z - p.z))]
+        best_m = None
+        for cand in ms:
+            g.pass_pick[p.i] = cand.i
+            mg, md, mc, _m = g.shot_window(cand)
+            c_pct = make_chance(mg, max(k["sigma"], 0.02) * 1.1 + 0.012)
+            c_pts = 3 if is_three(cand.team, cand.x, cand.z) else 2
             kinds = ["chest"] + (["bounce", "lob", "curve_l", "curve_r"] if rng.random() < 0.3 + 0.7 * k["fancy"]
                                  else [])
             best = None
@@ -79665,7 +79873,14 @@ class HoopsBot:
                 r = r * (1 - k["risk"]) + rng.uniform(0, k["risk"]) * 0.4       # the weaker bots misjudge it
                 if best is None or r < best[0] - 0.02:
                     best = (r, kd)
-            risk, kind = best
+            c_ev = c_pct * c_pts * (1 - best[0])
+            if best_m is None or c_ev > best_m[0]:
+                best_m = (c_ev, cand, c_pct, c_pts, best[0], best[1])
+        if best_m is not None:
+            _ev, mate, mate_pct, mate_pts, risk, kind = best_m
+            g.pass_pick[p.i] = mate.i
+        else:
+            g.pass_pick.pop(p.i, None)
         ev_shoot = pct * pts
         ev_pass = mate_pct * mate_pts * (1 - risk) * 0.92
         clock = g.shot_clock
@@ -79857,6 +80072,12 @@ class HoopsBot:
                     v += 1.6
             if self.spot and hyp(sx - self.spot[0], sz - self.spot[1]) < 0.5:
                 v += 0.6                                      # don't dither
+            for q in g.mates(p):                              # 11.11: 3 v 3: spread out, don't stand on a team-mate
+                if q is c:
+                    continue
+                qb = g.bots.get(q.i)
+                qs = qb.spot if (qb is not None and qb.spot) else (q.x, q.z)
+                v -= max(0.0, 3.2 - hyp(sx - qs[0], sz - qs[1])) * (0.5 + 0.9 * k["space"])
             if v > bestv:
                 best, bestv = (sx, sz), v
         # a back-door cut: my defender is watching the ball and is between me and the hoop... go behind them
@@ -79891,36 +80112,11 @@ class HoopsBot:
             if p.steal_cd <= 0 and p.stun <= 0 and hyp(b.x - (p.x + p.fx * 0.45), b.z - (p.z + p.fz * 0.45)) < STEAL_REACH:
                 self.plan["lmb_once"] = True
             return
-        # who do I guard? the human's controlled player always guards whoever they like; a bot picks the attacker
-        # that its team-mate isn't guarding (man to man, the nearer one)
-        attackers = g.team(1 - p.team)
-        if mate is not None and len(attackers) > 1:
-            a0, a1 = attackers
-            cost_keep = hyp(p.x - a0.x, p.z - a0.z) + hyp(mate.x - a1.x, mate.z - a1.z)
-            cost_swap = hyp(p.x - a1.x, p.z - a1.z) + hyp(mate.x - a0.x, mate.z - a0.z)
-            if mate.human and g.ctrl.get(mate.team) == mate.i:
-                # the human chooses: take the attacker nearest to them... the other one is mine. 9.5: only when the
-                # human is really on them (within 3.5 m); otherwise I take the ball (the human is out of the play)
-                mh = min(attackers, key=lambda a: hyp(a.x - mate.x, a.z - mate.z))
-                if hyp(mh.x - mate.x, mh.z - mate.z) > 3.5 and c is not None and c.team != p.team:
-                    man = c
-                else:
-                    man = a1 if mh is a0 else a0
-            else:
-                pref = a0 if cost_keep <= cost_swap else a1
-                if self.assign >= 0 and self.assign in (a0.i, a1.i):
-                    cur = g.players[self.assign]
-                    other = a1 if cur is a0 else a0
-                    cur_cost = cost_keep if cur is a0 else cost_swap
-                    alt_cost = cost_swap if cur is a0 else cost_keep
-                    pref = cur if cur_cost < alt_cost + 2.0 else other
-                # both bots: the one with the lower index decides, the other takes the rest
-                if not mate.human and mate.i < p.i and g.bots.get(mate.i) and g.bots[mate.i].assign >= 0:
-                    taken = g.bots[mate.i].assign
-                    pref = a1 if taken == a0.i else a0
-                man = pref
-        else:
-            man = attackers[0]
+        # who do I guard? 11.11 (3 v 3): the whole team is matched man to man at once (the game works it out once a
+        # step): the human guards whoever they like, the bots share out the rest, nobody leaves the ball carrier free
+        attackers = [q for q in g.team(1 - p.team) if not q.gone and q.exit <= 0] or g.team(1 - p.team)
+        asg = g.def_assign(p.team)
+        man = g.players[asg[p.i]] if p.i in asg else (c if c is not None and c.team != p.team else attackers[0])
         self.assign = man.i
         if c is not None and man is c:
             # on the ball: between them and the hoop, a step off; stance; swipe when the ball is on my side and low
@@ -80922,8 +81118,9 @@ class HoopsView(QWidget):
     AFK_WARN, AFK_KICK = 30.0, 45.0          # 9.5: no input this long: a warning, then disqualified
 
     def __init__(self, level: str = "National", mins: float = 3.0, seed: int = 0, name: str = "", replays: int = 1,
-                 free: bool = False) -> None:
+                 free: bool = False, mate_level: str = None) -> None:
         super().__init__()
+        self.mate_level = mate_level             # 11.11: ranked from Challenger up: team-mates at the opponents' level
         self.free = bool(free)                   # 11.0: free play: you and your team-mate, no opponents, no clock
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -80934,7 +81131,7 @@ class HoopsView(QWidget):
         self.last_perfect = False
         self.seed = seed or random.randrange(1, 10 ** 9)
         self.name = name or tr("You")
-        self.g = HoopsGame(level=level, mins=mins, seed=self.seed, humans=(0,), free=self.free)
+        self.g = HoopsGame(level=level, mins=mins, seed=self.seed, humans=(0,), free=self.free, mate_level=mate_level)
         self.cam = HoopsCam()
         self.fx = HoopsFx()
         self.audio = HoopsAudio.get()
@@ -80963,7 +81160,7 @@ class HoopsView(QWidget):
         self.dq = False
         self.board = False                   # 9.5: Tab held: the scoreboard
         self.squeak_cd = 0.0
-        self.skins = [random.Random(self.seed + i).randrange(len(HOOPS_SKIN)) for i in range(4)]
+        self.skins = [random.Random(self.seed + i).randrange(len(HOOPS_SKIN)) for i in range(8)]
         self._frame = time.monotonic()
         self._acc = 0.0
         self.T = 0.0                         # the view's own clock (for animations)
@@ -81008,7 +81205,7 @@ class HoopsView(QWidget):
             self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1), team_size=1)
             self.g.ctrl[1] = 1
         else:                                             # 2 v 2 together: you and the other player against two bots
-            self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1))
+            self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0, 1), team_size=2)
             self.g.locked = {1: "g"}
         self.g.online = True
         if role == "guest":
@@ -81329,7 +81526,7 @@ class HoopsView(QWidget):
 
     def restart(self) -> None:
         self.seed = random.randrange(1, 10 ** 9)
-        self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0,))
+        self.g = HoopsGame(level=self.level, mins=self.mins, seed=self.seed, humans=(0,), mate_level=self.mate_level)
         self.g.ev("flip", team=self.g.flip_team)
         self.fx.clear()
         self.msgs = []
@@ -81568,12 +81765,14 @@ class HoopsView(QWidget):
                 p = g.players[d["p"]]
                 self.audio.play("steal", 0.8)
                 self._msg(tr("STEAL!"), HOOPS_TEAM[p.team]["light"])
+                self._callout(p.i, tr("STEAL"), HOOPS_TEAM[p.team]["main"])
                 self.hype = min(1.0, self.hype + 0.5)
                 self.fx.burst(g.ball.x, g.ball.z, 0.8, HOOPS_TEAM[p.team]["main"], 18, 3)
             elif kind == "intercept":
                 p = g.players[d["p"]]
                 self.audio.play("steal", 0.8)
                 self._msg(tr("INTERCEPTED!"), HOOPS_TEAM[p.team]["light"])
+                self._callout(p.i, tr("PICKED OFF"), HOOPS_TEAM[p.team]["main"])
                 self.hype = min(1.0, self.hype + 0.5)
             elif kind == "deflect":
                 self.audio.play("catch", 0.6)
@@ -81615,6 +81814,7 @@ class HoopsView(QWidget):
                 p = g.players[d["p"]]
                 self.audio.play("block", 1.0)
                 self._msg(tr("REJECTED!"), HOOPS_TEAM[p.team]["light"], 1.8)
+                self._callout(p.i, tr("BLOCK"), HOOPS_TEAM[p.team]["main"])
                 self.shake = 0.9
                 self.hype = 1.0
                 self.audio.play("ooh", 0.9)
@@ -81623,6 +81823,7 @@ class HoopsView(QWidget):
                 p = g.players[d["p"]]
                 self.audio.play("block", 1.0)
                 self._msg(tr("BLOCKED!"), HOOPS_TEAM[p.team]["light"], 1.6)
+                self._callout(p.i, tr("BLOCK"), HOOPS_TEAM[p.team]["main"])
                 self.shake = 0.5
                 self.hype = min(1.0, self.hype + 0.8)
                 self.audio.play("ooh", 0.6)
@@ -82294,6 +82495,41 @@ class HoopsView(QWidget):
             p.setBrush(fill)
             self._ellipse(p, me.zx, me.zz, ZONE_R)
 
+    def _callout(self, i: int, text: str, col: str) -> None:
+        """11.11: a steal, a block or a turnover, written over the player who did it (it follows them a moment), with a
+        ring on the floor: much easier to follow than a line in the middle of the screen."""
+        if not hasattr(self, "callouts"):
+            self.callouts = []
+        self.callouts = [c for c in self.callouts if self.T - c[3] < 1.6 and c[0] != i] + [[i, text, col, self.T]]
+        try:
+            pl = self.g.players[i]
+            self.fx.ring(pl.x, pl.z, 0.03, col, 1.3)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _paint_callouts(self, p: QPainter, players) -> None:
+        for i, text, col, t0 in list(getattr(self, "callouts", [])):
+            age = self.T - t0
+            if age > 1.6 or i >= len(players):
+                continue
+            d = players[i]
+            top = self.cam.pt(d[0], d[1], d[2] + 2.25)
+            a = min(1.0, age / 0.12) * (1.0 if age < 1.1 else max(0.0, 1 - (age - 1.1) / 0.5))
+            pop = 1.0 + 0.35 * max(0.0, 1 - age / 0.18)
+            p.save()
+            p.setOpacity(a)
+            p.translate(top.x(), top.y() - S(52) - age * S(14))
+            p.scale(pop, pop)
+            p.setFont(font(13, QFont.Weight.Black, 1.2))
+            w = p.fontMetrics().horizontalAdvance(text) + S(22)
+            box = QRectF(-w / 2, -S(13), w, S(26))
+            p.setPen(QPen(QColor("#FFFFFF"), S(2)))
+            p.setBrush(QColor(col))
+            p.drawRoundedRect(box, S(13), S(13))
+            p.setPen(ink_on(QColor(col)))
+            p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), text)
+            p.restore()
+
     def _over_heads(self, p: QPainter, players, ball) -> None:
         """Above heads: my marker; my team-mate's pass badge when I have the ball; the bots' levels on the red side."""
         if self.replay is not None or self.g.phase in ("intro",):
@@ -82301,6 +82537,7 @@ class HoopsView(QWidget):
         g = self.g
         cam = self.cam
         me_i = g.ctrl.get(0, 0)
+        self._paint_callouts(p, players)
         for i, d in enumerate(players):
             pl = g.players[i]
             top = cam.pt(d[0], d[1], d[2] + 2.25)
@@ -85214,7 +85451,11 @@ class HoopsRankedLink(HoopsLink):
         if self.win is None:
             self.win = HoopsStage(self)
             self.win.open()
-        view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", 1)
+        # 11.11: from Challenger up no win is free: your two bot team-mates play at the opponents' level (under it,
+        # one level above, as before)
+        mmr = int(self.info.get("mmr") or 0)
+        same = int(self.info.get("placements") or 0) >= 3 and rank_info(mmr)["index"] >= 3
+        view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", 1, mate_level=self.level if same else None)
         view.no_restart = True                              # 11.3: ranked has no restart in the pause menu
         view.court_i = int(self.info.get("court") or 0)
         view.finished.connect(self._finished)
@@ -85730,6 +85971,7 @@ FR.update({   # 11.10: ranked karting, podiums, Reward Badges
 # spends them; Save is only possible once every point is placed again. The same setup is used in every race or match
 # you play (solo, online and ranked). Bots from Expert (karting) or Professional (Hoops) up pick their own.
 GARAGE_NOW = {"kart": garage_default("kart"), "hoops": garage_default("hoops")}
+ADMIN_CHEATS = {"kart": set(), "hoops": set()}      # 11.11: Admin > Dev (Ruben only), never saved
 # the setup the karting bots from Expert up use on each circuit (found by racing every setup and keeping the fastest)
 KART_BOT_SETUP = {0: {"grip": 110, "top": 150, "accel": 90, "brake": 50},
                   1: {"grip": 150, "top": 120, "accel": 80, "brake": 50},
@@ -85815,7 +86057,7 @@ class GarageCanvas(QWidget):
         """Each part's place on the drawing, in widget pixels."""
         c = QRectF(self.rect()).center()
         if self.game == "kart":
-            k = min(self.width() / 120.0, self.height() / 62.0)          # 38 x 22 world units, drawn big
+            k = self._kscale()                                            # 38 x 22 world units, drawn big
             L, W_ = KART_LEN / 2, KART_WID / 2
             pt = lambda x, y: QPointF(c.x() + x * k, c.y() + y * k)     # noqa: E731
             # the four corners of the kart: brakes and acceleration on the front wheels, grip and the engine's top
@@ -85823,6 +86065,9 @@ class GarageCanvas(QWidget):
             return {"brake": pt(L - 7, -W_ - 1), "accel": pt(L - 7, W_ + 1), "grip": pt(-L + 7, -W_ - 2), "top": pt(-L + 7, W_ + 2)}
         u = self.height() / 260.0
         return {"speed": QPointF(c.x(), c.y() + 90 * u), "aim": QPointF(c.x() + 4 * u, c.y() - 96 * u)}
+
+    def _kscale(self) -> float:
+        return min(self.width() / 64.0, self.height() / 52.0)
 
     def _at(self, pos) -> str:
         for k, q in self.spots().items():
@@ -85885,9 +86130,11 @@ class GarageCanvas(QWidget):
             p.setFont(font(9.5, QFont.Weight.Black))
             tag = tr(dict(GARAGE_PARTS[self.game]).get(key, "")) + f"  {v}%"
             tw = p.fontMetrics().horizontalAdvance(tag) + S(12)
-            box = QRectF(q.x() - tw / 2, q.y() + rad + S(4), tw, S(18))
-            if box.bottom() > r.bottom() - S(4):
-                box.moveBottom(q.y() - rad - S(4))
+            up = q.y() < r.center().y() if self.game == "kart" else key == "aim"
+            box = QRectF(q.x() - tw / 2, q.y() - rad - S(24) if up else q.y() + rad + S(6), tw, S(18))
+            if self.game == "hoops" and key == "aim":
+                box.moveLeft(q.x() + rad + S(8))
+                box.moveTop(q.y() - S(9))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(alpha("#000000", 0.7))
             p.drawRoundedRect(box, S(9), S(9))
@@ -85897,7 +86144,7 @@ class GarageCanvas(QWidget):
     def _kart(self, p: QPainter, r: QRectF, t: float) -> None:
         k = Kart(0, 0.0, 0.0, 0.0)
         k.steer = 0.35 * math.sin(t * 0.8)
-        sc = min(r.width() / 120.0, r.height() / 62.0)
+        sc = self._kscale()
         p.save()
         p.translate(r.center())
         p.scale(sc, sc)
@@ -86141,7 +86388,7 @@ def garage_button(ctx, page, game: str, back: str) -> "Button":
 # picked by the server for each player from a pool (a new mix every period). Only ranked games count.
 RQ_TEXT = {
     ("kart", "play"): "Finish {n} ranked races", ("kart", "win"): "Win {n} ranked races (beat both bots)",
-    ("kart", "top2"): "Beat the slower bot {n} times", ("kart", "gain"): "Gain {n} rating in races you win",
+    ("kart", "top2"): "Beat the slower bot {n} times", ("kart", "gain"): "Gain {n} rating in ranked races",
     ("kart", "close"): "Finish {n} races within 15% of the World Champion's time",
     ("kart", "streak"): "Win {n} ranked races in a row",
     ("hoops", "play"): "Play {n} ranked matches", ("hoops", "win"): "Win {n} ranked matches",
@@ -86274,7 +86521,8 @@ def build_rquests(page, lay) -> None:
         if not qs:
             continue
         left = int(qs[0].get("left") or 0)
-        lay.addWidget(heading(tr(RQ_KIND[kind]) + "  ·  " + tr("new in {t}", t=clock_text(left))))
+        when = tr("{d} d {h} h", d=left // 86400, h=left % 86400 // 3600) if left >= 86400 else clock_text(left)
+        lay.addWidget(heading(tr(RQ_KIND[kind]) + "  ·  " + tr("new in {t}", t=when)))
         for q in qs:
             lay.addWidget(RankedQuestRow(ctx, game, q, claim))
     lay.addWidget(_Poll(15000, lambda: load_rquests(ctx, game, lambda: ctx.reload_page("games")
