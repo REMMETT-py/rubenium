@@ -26745,7 +26745,9 @@ class ShopPage(StylePart, Page):
                     grid_.set_kind(cur, 72)
                 lay.addWidget(grid_)
             drops = DropList(self, case)
-            if drops.rows:
+            if drops.rows and len(drops.rows) > 300:          # 11.11.1: the Crown cases have over a thousand rewards: no "See all" button
+                drops.deleteLater()
+            elif drops.rows:
                 open_pool = getattr(ctx, "case_pool", "") == case["id"]
                 more = Button(tr("Hide the rewards") if open_pool else tr("See all {n} rewards", n=len(drops.rows)),
                               "ghost", 30, icon="search")
@@ -30762,7 +30764,7 @@ def build_animations(page, lay, shop: bool) -> None:
             price = ec.shop_price(item)
             b = Button(tr("Buy for {n} coins", n=coins_text(price)) + (f"  (-{ec.sale(item)}%)" if ec.sale(item) else ""), "primary", 36)
 
-            def buy(it=item, pr=price, bt=b) -> None:
+            def buy(_c=False, it=item, pr=price, bt=b) -> None:      # 11.11.1: clicked sends a bool: it used to land in `it`
                 if pr > ec.coins:
                     return ctx.toast(tr("Not enough coins: {n} more needed", n=coins_text(pr - ec.coins)), "warn")
 
@@ -83624,6 +83626,8 @@ PLACEMENT_GAMES = 3
 
 def placing(info) -> bool:
     """11.9: a player who has not finished their 3 placement games is UNRANKED (an older server sends nothing: placed)."""
+    if not info:                                           # 11.11.1: not loaded yet: show UNRANKED, never a rank that is not yours
+        return True
     try:
         return int((info or {}).get("placements", PLACEMENT_GAMES)) < PLACEMENT_GAMES
     except (TypeError, ValueError):
@@ -83908,6 +83912,8 @@ class RankedBanner(QWidget):
         self._anim = QTimer(self)
         self._anim.setInterval(60)
         self._anim.timeout.connect(self.update)
+        if ctx is not None and not ranked_cached(ctx):         # 11.11.1: load the rank now, not when Hoops is opened
+            load_ranked(ctx)
 
     def enterEvent(self, _e) -> None:
         self._hover = True
