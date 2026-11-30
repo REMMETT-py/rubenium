@@ -16948,7 +16948,10 @@ TUTORIAL = [      # 9.1: the guide follows the app as it is now (Play, mini game
     ("alerts", "Notifications and sounds", "Small pop-ups tell you about trades, gifts, keys found and level ups. Choose what you want:"),
     ("coins", "Coins and keys", "Coins and keys come in just by having Rubenium open. Keys open cases in the Shop. Rewards has a free spin, a scratch card, a daily reward and quests."),
     ("online", "ONLINE mode", "The ONLINE button opens the big menu, with Play, Rewards, Stats, the Shop, trading and your friends."),
-    ("play", "Play", "Mini games are free and pay by how well you do. The casino is behind its doors: there you bet coins."),
+    ("panel", "The side panel", "On the left of the big menu, one click takes you anywhere: Play, Ranked, Rewards, the Shop, your Collection, Customise and your friends."),
+    ("play", "Play", "Mini games are free and pay by how well you do. The casino is behind its doors: there you bet coins. Karting and Hoops start with a short tutorial."),
+    ("ranked", "Ranked", "Hoops (3 v 3) and Karting against bots, from Rookie to Rubenite. Each has quests every hour, day and week, a garage to tune your kart or player, and an eye to watch others live."),
+    ("custom", "Customise", "Your picture, banner, frame and badges, the Reward Badge on your profile, animations and the app's style: all in one place."),
     ("tiers", "Tiers and Stats", "What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Stats shows graphs of everything you play."),
     ("done", "You're all set!", "Everything you chose can be changed any time in Settings. Have fun!"),
 ]
@@ -17289,6 +17292,47 @@ class Tutorial(QWidget):
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(QColor.fromHsvF(i / 12, 0.6, 1.0, max(0.0, 1 - (cyc - 1.2))))
                     p.drawEllipse(c + QPointF(math.cos(ang), math.sin(ang)) * d, S(3), S(3))
+        elif kind == "panel":                            # 11.11: the side panel, its entries lighting up in turn
+            names = [("home", "Home"), ("dice", "Play"), ("trophy", "Ranked"), ("gift", "Rewards"), ("gem", "Shop"),
+                     ("spark", "Customise"), ("users", "Social")]
+            box = QRectF(c.x() - u * 0.62, r.top() + u * 0.04, u * 0.62, u * 0.92)
+            c1, c2 = cta_colors()
+            ink = ink_on(mix(c1, c2, 0.5))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(20, 26, 30))
+            p.drawRoundedRect(box, S(10), S(10))
+            on = int(now * 1.2) % len(names)
+            hh = box.height() / len(names)
+            for i, (ic, nm) in enumerate(names):
+                rr = QRectF(box.left() + S(4), box.top() + i * hh + S(2), box.width() - S(8), hh - S(4))
+                if i == on:
+                    gg = QLinearGradient(rr.topLeft(), rr.bottomRight())
+                    gg.setColorAt(0, c1)
+                    gg.setColorAt(1, c2)
+                    p.setBrush(gg)
+                    p.drawRoundedRect(rr, S(6), S(6))
+                p.save()
+                p.translate(rr.left() + S(14), rr.center().y())
+                p.scale(S(12) / 20, S(12) / 20)
+                draw_icon(p, ic, ink if i == on else QColor(TEXT_DIM))
+                p.restore()
+                p.setPen(ink if i == on else QColor(TEXT_DIM))
+                p.setFont(font(9.5, QFont.Weight.Bold))
+                p.drawText(QRectF(rr.left() + S(28), rr.top(), rr.width() - S(30), rr.height()), int(Qt.AlignmentFlag.AlignVCenter), tr(nm))
+                p.setPen(Qt.PenStyle.NoPen)
+            page_ = QRectF(box.right() + S(10), box.top(), u * 0.62, box.height())
+            p.setBrush(QColor(16, 20, 24))
+            p.drawRoundedRect(page_, S(10), S(10))
+        elif kind == "ranked":                           # 11.11: the ranks, one after another
+            i = int(now * 0.9) % len(RANK_LIST)
+            fam, tier = RANK_LIST[i]
+            rank_draw_emblem(p, QRectF(c.x() - u * 0.34, c.y() - u * 0.4, u * 0.68, u * 0.68), fam, tier, 0, now)
+            p.setPen(QColor(RANK_FAMILIES[fam][1]))
+            p.setFont(font(13, QFont.Weight.Black, 1.5))
+            p.drawText(QRectF(r.left(), c.y() + u * 0.3, r.width(), u * 0.16), int(Qt.AlignmentFlag.AlignCenter), tr(rank_name(i)).upper())
+        elif kind == "custom":                           # 11.11: the themes, one after another
+            look = THEME_LOOKS[int(now * 0.8) % len(THEME_LOOKS)]
+            paint_theme_preview(p, look[0], QRectF(c.x() - u * 0.5, c.y() - u * 0.45, u, u * 0.9), now, True)
         elif kind == "online":                           # the garage doors open on the online menu
             k = (math.sin(now * 1.4) + 1) / 2
             box = QRectF(c.x() - r.width() * 0.32, r.top() + u * 0.1, r.width() * 0.64, u * 0.8)
