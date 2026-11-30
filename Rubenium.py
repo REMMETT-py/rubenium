@@ -89126,14 +89126,22 @@ RX_GW, RX_GH = int(RX_W / RX_CELL), int(RX_H / RX_CELL)
 RX_DAY = 420.0                   # 7 min of day
 RX_NIGHT = 180.0                 # 3 min of night
 RX_MIN_RUN = 180.0               # extraction never opens before 3 min
-RX_MAX_RUN = 1200.0              # 20 min: the storm takes everyone still up there
+RX_MAX_RUN = 1260.0              # 21 min: by then the storm covers the whole mountain
+RX_STORM_START = 360.0           # 6 min: the storm forms on the peak...
+RX_STORM_END = 1200.0            # ...and has rolled down to the very bottom at 20 min
+RX_STORM_SPEED = RX_BH * 5 / (RX_STORM_END - RX_STORM_START)
+RX_EVAC = 900.0                  # from 15 min every pad stays open
+# what your loadout must be worth (shop prices) to drop into each biome: no free runs into the danger zones
+RX_MIN_KIT = [0, 300, 1200, 2800, 5500]
 RX_HOT = 3                       # hotbar slots
 RX_INV = 12                      # 4 rows of 3
 RX_MAX_TOKENS = 2
 
 # terrain kinds
 T_GRASS, T_PATH, T_CROP, T_WATER, T_MUD, T_PINE, T_ROCK, T_SNOW, T_ICE, T_DEEP, T_CLIFF, T_FLOOR = range(12)
-RX_SLOW = {T_WATER: 0.6, T_MUD: 0.8, T_DEEP: 0.75, T_CROP: 0.92}
+# how much each ground slows you with bare feet (boots take some or all of it away)
+RX_SLOW = {T_WATER: 0.58, T_MUD: 0.68, T_DEEP: 0.6, T_SNOW: 0.88, T_CROP: 0.92}
+RX_FIRM = (T_GRASS, T_PATH, T_FLOOR, T_PINE, T_ROCK)
 
 RX_BIOMES = [
     {"key": "plains", "name": "Plains", "danger": 1, "cold": 0.0, "col": "#6FBF5A",
@@ -89141,7 +89149,8 @@ RX_BIOMES = [
      "dangers": ["Open ground: little cover", "Light rain now and then"], "bots": 5, "loot": 1.0, "houses": 6},
     {"key": "farm", "name": "Farmlands", "danger": 2, "cold": 0.05, "col": "#C9B04A",
      "about": "Crops to hide in, flooded fields and streams that slow you and soak you.",
-     "dangers": ["Water slows you and makes you wet (wet = colder)", "Bots hide in the crops too", "Rain"], "bots": 6,
+     "dangers": ["Mud everywhere: mud or rubber boots", "Water slows you and makes you wet (wet = colder)",
+                 "Bots hide in the crops too", "Rain"], "bots": 6,
      "loot": 1.7, "houses": 8},
     {"key": "hills", "name": "Misty Foothills", "danger": 3, "cold": 0.35, "col": "#5E8F7A",
      "about": "Pine forest, rocky paths and fog that cuts how far anyone sees.",
@@ -89149,12 +89158,13 @@ RX_BIOMES = [
      "loot": 2.8, "houses": 6},
     {"key": "ridge", "name": "Frozen Ridge", "danger": 4, "cold": 0.75, "col": "#9FC3D9",
      "about": "Snow, rocks, icy patches you slide on, and old mountain cabins.",
-     "dangers": ["Real cold: dress warm or freeze", "Ice: you slide", "Snowfall", "Well armed bots"], "bots": 7,
+     "dangers": ["Real cold: dress warm or freeze", "Ice: you slide without crampons", "Snow: snow boots",
+                 "Well armed bots"], "bots": 7,
      "loot": 4.4, "houses": 6},
     {"key": "summit", "name": "Blizzard Summit", "danger": 5, "cold": 1.3, "col": "#E8F1FA",
      "about": "Snowstorms, deep snow and fortified radar stations with the best loot.",
-     "dangers": ["Blizzards: almost no sight and freezing cold", "Deep snow slows you", "The best armed bots",
-                 "Radar vaults"], "bots": 8, "loot": 7.0, "houses": 5},
+     "dangers": ["Blizzards: almost no sight and freezing cold", "Deep snow: snow or expedition boots",
+                 "The storm starts here at 6:00", "The best armed bots", "Radar vaults"], "bots": 8, "loot": 7.0, "houses": 5},
 ]
 
 # rarity: the same five tiers as the rest of Rubenium (Common, Rare, Epic, Legendary, Mythic)
@@ -89230,6 +89240,18 @@ for k, n, t, pr, se, prot, ins, sight, lvl in [
 _it("crop_suit", "Crop Costume", "cloak", "rare", 520, 190, 1, hide=0.65, on=[T_CROP], ins=0)
 _it("ghillie", "Ghillie Wrap", "cloak", "rare", 540, 200, 0, hide=0.5, on=[T_GRASS, T_PINE], ins=0)
 _it("snow_cloak", "Snow Cloak", "cloak", "special", 1150, 430, 3, hide=0.45, on=[T_SNOW, T_DEEP, T_ICE], ins=6)
+# boots: each ground has its boot. mud / snow / ice / water = share of that ground's penalty they remove (ice: grip),
+# firm = speed on firm ground (grass, paths, rock, floors), dry = how much less you get soaked
+for k, n, t, pr, se, mud, snow, ice, water, firm, ins, dry, lvl in [
+        ("sneakers", "Trail Sneakers", "standard", 90, 30, 0.0, 0.0, 0.0, 0.0, 1.05, 0, 0.0, 0),
+        ("rubber", "Rubber Boots", "standard", 130, 45, 0.5, 0.1, 0.0, 0.35, 0.97, 2, 0.5, 0),
+        ("hiking", "Hiking Boots", "rare", 480, 170, 0.35, 0.3, 0.15, 0.1, 1.04, 6, 0.2, 0),
+        ("mudboots", "Mud Boots", "rare", 520, 190, 1.0, 0.15, 0.0, 0.6, 0.97, 4, 0.8, 1),
+        ("snowboots", "Snow Boots", "special", 1350, 500, 0.3, 0.85, 0.3, 0.2, 0.95, 12, 0.5, 2),
+        ("crampons", "Crampons", "special", 1450, 540, 0.2, 0.5, 1.0, 0.0, 0.94, 6, 0.2, 2),
+        ("expboots", "Expedition Boots", "epic", 3100, 1180, 0.6, 1.0, 0.8, 0.4, 0.97, 18, 0.7, 3),
+        ("treads", "Summit Treads", "exotic", 6600, 2550, 0.9, 1.0, 1.0, 0.7, 1.0, 22, 0.9, 4)]:
+    _it(k, n, "feet", t, pr, se, lvl, mud=mud, snow=snow, ice=ice, water=water, firm=firm, ins=ins, dry=dry)
 # valuables (sell only) and fish
 for k, n, t, se, lvl in [("scrap", "Scrap Metal", "standard", 18, 0), ("wire", "Copper Wire", "standard", 35, 0),
                          ("watch", "Old Watch", "rare", 90, 1), ("lens", "Camera Lens", "rare", 140, 1),
@@ -89272,22 +89294,22 @@ for _k, _n, _t, _d, _fx in RX_TOKENS:
     _it(_k, _n, "token", _t, RX_TOKEN_PRICE[_t], 0, 99, desc=_d, fx=_fx)
 
 # loot tables per biome: (item, weight, min, max). Rarer things only higher up (lvl in the catalogue).
-RX_LOOT_COMMON = [("ammo", 30, 20, 60), ("bandage", 14, 1, 2), ("cash", 22, 10, 40), ("scrap", 18, 1, 2),
+RX_LOOT_COMMON = [("ammo", 30, 20, 60), ("bandage", 14, 1, 2), ("sneakers", 2, 1, 1), ("rubber", 2, 1, 1), ("cash", 22, 10, 40), ("scrap", 18, 1, 2),
                   ("wire", 12, 1, 1), ("wood", 10, 1, 2), ("warmers", 7, 1, 2), ("medkit", 5, 1, 1),
                   ("cell", 5, 1, 1), ("p9", 3, 1, 1), ("beanie", 3, 1, 1), ("vest_f", 2, 1, 1), ("sweater", 2, 1, 1),
                   ("rod", 1, 1, 1)]
 RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
     [],
-    [("scout", 2, 1, 1), ("watch", 6, 1, 1), ("lens", 4, 1, 1), ("tea", 4, 1, 1), ("breacher", 2, 1, 1), ("ranger", 1, 1, 1),
+    [("scout", 2, 1, 1), ("mudboots", 2, 1, 1), ("hiking", 1, 1, 1), ("watch", 6, 1, 1), ("lens", 4, 1, 1), ("tea", 4, 1, 1), ("breacher", 2, 1, 1), ("ranger", 1, 1, 1),
      ("fleece", 2, 1, 1), ("hunter", 2, 1, 1), ("crop_suit", 1, 1, 1),
      ("shieldpack", 1, 1, 1)],
-    [("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
+    [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
      ("watch", 4, 1, 1), ("tea", 4, 1, 2)],
-    [("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
+    [("expboots", 1, 1, 1), ("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
      ("expedition", 1, 1, 1), ("arctic", 1, 1, 1), ("jugger", 1, 1, 1), ("summit_hood", 1, 1, 1),
      ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160)],
-    [("chip", 7, 1, 2), ("idol", 5, 1, 1), ("relic", 1, 1, 1), ("warden", 2, 1, 1), ("longbow", 3, 1, 1),
+    [("treads", 1, 1, 1), ("chip", 7, 1, 2), ("idol", 5, 1, 1), ("relic", 1, 1, 1), ("warden", 2, 1, 1), ("longbow", 3, 1, 1),
      ("exo", 1, 1, 1), ("arctic", 2, 1, 1), ("expedition", 2, 1, 1), ("summit_hood", 2, 1, 1), ("trauma", 5, 1, 1),
      ("shieldpack", 4, 1, 1), ("tea", 8, 1, 2), ("cash", 14, 120, 300)],
 ]
@@ -89336,6 +89358,39 @@ def rx_roll_loot(rnd, biome: int, n: int, luck: float = 1.0) -> list:
 def rx_fmt_time(s: float) -> str:
     s = max(0, int(s))
     return f"{s // 60}:{s % 60:02d}"
+
+
+def rx_boot_lines(it: dict) -> list:
+    """What a pair of boots does, in words."""
+    out = []
+    for f, nm in (("mud", "mud"), ("snow", "snow"), ("ice", "ice"), ("water", "water")):
+        v = it.get(f, 0)
+        if v >= 0.95:
+            out.append(tr("No slow-down in {g}").format(g=tr(nm)) if f != "ice" else tr("Full grip on ice"))
+        elif v > 0:
+            out.append(tr("{g}: {p}% less slow-down").format(g=tr(nm).capitalize(), p=int(v * 100)) if f != "ice" else
+                       tr("Ice: {p}% better grip").format(p=int(v * 100)))
+    fm = it.get("firm", 1.0)
+    if fm != 1.0:
+        out.append(tr("Firm ground: speed ×{s}").format(s=f"{fm:.2f}"))
+    if it.get("ins"):
+        out.append(tr("Insulation {i}").format(i=it["ins"]))
+    if it.get("dry"):
+        out.append(tr("Feet stay dry {p}% longer").format(p=int(it["dry"] * 100)))
+    return out
+
+
+def rx_kit_value(lo: dict) -> int:
+    """What a loadout is worth at shop prices (tokens and the safe pocket don't count): the entry ticket for the
+    higher biomes."""
+    v = 0
+    for k in ("body", "head", "cloak", "feet"):
+        if lo.get(k):
+            v += rx_item(lo[k])["price"]
+    for st in (lo.get("hot") or []) + (lo.get("inv") or []):
+        if st:
+            v += rx_item(st[0])["price"] * int(st[1])
+    return v
 
 
 # ---------------------------------------------------------------------------------------------------- the world
@@ -89474,7 +89529,7 @@ class RxWorld:
                 if b == 0:
                     t = T_GRASS if n < 0.78 else T_MUD if n > 0.86 else T_GRASS
                 elif b == 1:
-                    t = T_GRASS
+                    t = T_MUD if (n > 0.6 and s > 0.35) or s > 0.8 else T_GRASS     # farmland: mud everywhere
                 elif b == 2:
                     t = T_PINE if n < 0.62 else T_ROCK
                 elif b == 3:
@@ -89728,24 +89783,40 @@ class RxWorld:
         return out
 
     def _pads(self) -> None:
+        """Extraction is at the bottom of the mountain: one pad in each bottom corner and one near the bottom middle.
+        Whoever climbs high has to come all the way back down, ahead of the storm."""
         rnd = self.rnd
-        for b in range(RX_NB):
-            t0 = rx_biome_top(b)
-            for k in range(240):
-                x, y = rnd.uniform(25, RX_W - 25), t0 + rnd.uniform(30, RX_BH - 30)
-                if k == 239:                                  # never without a pad: on the track
-                    x, y = min(self.road, key=lambda q: abs(q[1] - (t0 + RX_BH / 2)))
-                elif self.g(x, y) in (T_WATER, T_CLIFF, T_ICE) or not self._free_pad(x, y):
-                    continue
-                first = rnd.uniform(RX_MIN_RUN, 300.0)
-                sched = []
-                t = first
-                while t < RX_MAX_RUN + 60:
-                    on = rnd.uniform(60, 90)
-                    sched.append((t, t + on))
-                    t += on + rnd.uniform(60, 120)
-                self.pads.append({"x": x, "y": y, "b": b, "sched": sched, "name": "ABCDE"[b]})
-                break
+        spots = [("A", 22, 55, RX_H - 60, RX_H - 18), ("B", RX_W - 55, RX_W - 22, RX_H - 60, RX_H - 18),
+                 ("C", RX_W / 2 - 30, RX_W / 2 + 30, RX_H - 130, RX_H - 80)]
+        for name, x0, x1, y0, y1 in spots:
+            pos = None
+            for k in range(300):
+                x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
+                if self.g(x, y) not in (T_WATER, T_CLIFF) and self._free_pad(x, y):
+                    pos = (x, y)
+                    break
+            if pos is None:                     # clear a spot: nothing may block a pad
+                x, y = (x0 + x1) / 2, (y0 + y1) / 2
+                self.objs = [o for o in self.objs if (o.x - x) ** 2 + (o.y - y) ** 2 > 64]
+                self.hash = {}
+                for i, o in enumerate(self.objs):
+                    self._hash_add(i, o)
+                for jj in range(int((y - 5) / RX_CELL), int((y + 5) / RX_CELL) + 1):
+                    for ii in range(int((x - 5) / RX_CELL), int((x + 5) / RX_CELL) + 1):
+                        if 0 <= ii < RX_GW and 0 <= jj < RX_GH and self.grid[jj * RX_GW + ii] in (T_WATER, T_CLIFF):
+                            self.grid[jj * RX_GW + ii] = T_GRASS
+                pos = (x, y)
+            first = rnd.uniform(RX_MIN_RUN, 300.0)
+            sched = []
+            t = first
+            while t < RX_MAX_RUN + 60:
+                if t >= RX_EVAC:
+                    sched.append((t, RX_MAX_RUN + 600))
+                    break
+                on = rnd.uniform(75, 120)
+                sched.append((t, t + on))
+                t += on + rnd.uniform(40, 75)
+            self.pads.append({"x": pos[0], "y": pos[1], "b": 0, "sched": sched, "name": name})
 
     def _free_pad(self, x, y) -> bool:
         for o in self.near(x, y, 7):
@@ -89786,6 +89857,26 @@ class RxWorld:
         for x, y, b in [(o.x, o.y, o.b) for o in self.objs if o.kind == "crate_big"]:
             if rnd.random() < 0.4:
                 self.cont.append(self._container("crate", x + 1.8, y, b, -1))
+        # small finds on the ground, tucked away: by rocks, under bushes and trees, in the crops. Few, and small.
+        hide_spots = [o for o in self.objs if o.kind in ("rock", "bush", "tree", "pine", "log", "hay") and o.bld < 0
+                      and 14 < o.x < RX_W - 14]
+        for b in range(RX_NB):
+            spots = [o for o in hide_spots if o.b == b]
+            for kind, n in (("ground", 6), ("ammo_box", 5), ("med_box", 4), ("case", 2)):
+                for _ in range(n):
+                    for _try in range(25):
+                        if spots and rnd.random() < 0.85:
+                            o = rnd.choice(spots)
+                            a = rnd.uniform(0, 6.283)
+                            d = (o.r if o.shape == "c" else max(o.w, o.h) / 2) + 0.6
+                            x, y = o.x + _rxm.cos(a) * d, o.y + _rxm.sin(a) * d
+                        else:
+                            t0 = rx_biome_top(b)
+                            x, y = rnd.uniform(15, RX_W - 15), t0 + rnd.uniform(10, RX_BH - 10)
+                        if rx_biome_at(y) == b and self.g(x, y) not in (T_WATER, T_CLIFF) and not self.solid_at(x, y, 0.5) \
+                                and self.building_at(x, y) is None:
+                            self.cont.append(self._small(kind, x, y, b))
+                            break
         # firewood: almost every cabin has some
         for bd in self.bld:
             if bd.kind == "cabin" and rnd.random() < 0.7:
@@ -89793,6 +89884,28 @@ class RxWorld:
                     if c["bld"] == bd.idx:
                         c["items"].append(["wood", rnd.randint(1, 2)])
                         break
+
+    def _small(self, kind, x, y, b) -> dict:
+        """A small find: one piece of gear lying on the ground, an ammo or med crate, or a locked case."""
+        rnd = self.rnd
+        if kind == "ammo_box":
+            items = [["ammo", rnd.randint(25, 60 + 15 * b)]]
+        elif kind == "med_box":
+            pool = [("bandage", 1, 3), ("medkit", 1, 2), ("cell", 1, 1)] + ([("trauma", 1, 1), ("shieldpack", 1, 1)] if b >= 2 else []) \
+                + ([("tea", 1, 1), ("warmers", 1, 2)] if b >= 2 else [])
+            k, lo, hi = rnd.choice(pool)
+            items = [[k, rnd.randint(lo, hi)]]
+        elif kind == "case":
+            items = rx_roll_loot(rnd, min(RX_NB - 1, b + 1), 1, 1.4)
+            items += [["cash", rnd.randint(30, 90) * (1 + b)]]
+        else:
+            gear = [k for k, it in RX_ITEMS.items() if it["kind"] in ("gun", "body", "head", "feet", "cloak", "rod")
+                    and it["lvl"] <= b and it["price"] > 0]
+            weights = [{"standard": 8, "rare": 4, "special": 2, "epic": 1, "exotic": 0.3}[rx_item(k)["tier"]] for k in gear]
+            k = rnd.choices(gear, weights=weights)[0]
+            items = [[k, 1]]
+        return {"kind": kind, "x": x, "y": y, "b": b, "bld": -1, "items": items, "open": False,
+                "search": {"ground": 0.6, "ammo_box": 1.0, "med_box": 1.0, "case": 2.6}[kind], "id": len(self.cont)}
 
     def _container(self, kind, x, y, b, bld) -> dict:
         rnd = self.rnd
@@ -89966,7 +90079,10 @@ class RxActor:
         self.wet = 0.0
         self.stam = 100.0
         self.alive = True
-        self.body = self.head = self.cloak = None          # stacks [key, 1]
+        self.body = self.head = self.cloak = self.feet = None          # stacks [key, 1]
+        self.storm_t = 0.0
+        self.pocket = None                                  # the golden safe pocket: kept on death once locked
+        self.pocket_locked = False
         self.hot = [None] * RX_HOT
         self.inv = [None] * RX_INV
         self.sel = 0
@@ -90023,7 +90139,10 @@ class RxActor:
         return min(0.7, p / 100.0)
 
     def ins(self) -> float:
-        return sum(rx_item(g[0]).get("ins", 0) for g in (self.body, self.head, self.cloak) if g is not None)
+        return sum(rx_item(g[0]).get("ins", 0) for g in (self.body, self.head, self.cloak, self.feet) if g is not None)
+
+    def boot(self, field, default=0.0):
+        return rx_item(self.feet[0]).get(field, default) if self.feet is not None else default
 
     def speed_mult(self) -> float:
         m = 1.0
@@ -90084,7 +90203,9 @@ class RxActor:
 
     def all_stacks(self) -> list:
         out = [s for s in self.hot + self.inv if s is not None]
-        out += [g for g in (self.body, self.head, self.cloak) if g is not None]
+        out += [g for g in (self.body, self.head, self.cloak, self.feet) if g is not None]
+        if self.pocket is not None:
+            out.append(self.pocket)
         return out
 
 
@@ -90102,6 +90223,8 @@ BOT_GUNS = [["p9", "p9", "scout"], ["p9", "scout", "breacher"], ["scout", "breac
             ["ranger", "breacher", "longbow"], ["ranger", "longbow", "warden"]]
 BOT_BODY = [["vest_f", "sweater", None], ["vest_f", "hunter", "fleece"], ["hunter", "fleece", "alpine", "parka"],
             ["parka", "alpine", "expedition", "arctic"], ["expedition", "arctic", "exo", "arctic"]]
+BOT_FEET = [[None, "sneakers", "rubber"], ["rubber", "mudboots", "hiking"], ["hiking", "mudboots", "snowboots"],
+            ["snowboots", "crampons", "expboots"], ["expboots", "snowboots", "treads", "expboots"]]
 BOT_HEAD = [[None, "beanie"], ["beanie", "helmet"], ["furhat", "helmet", "beanie"], ["furhat", "insul_helm", "goggles"],
             ["summit_hood", "insul_helm", "goggles"]]
 
@@ -90141,18 +90264,23 @@ class RxGame:
         me.fx = fx
         me.warm_max = 100.0 + fx.get("warm_max", 0)
         me.warm = me.warm_max
-        for k in ("body", "head", "cloak"):
+        for k in ("body", "head", "cloak", "feet"):
             if loadout.get(k):
                 setattr(me, k, [loadout[k], 1])
         for i, st in enumerate(loadout.get("hot", [])[:RX_HOT]):
             me.hot[i] = list(st) if st else None
         for i, st in enumerate(loadout.get("inv", [])[:RX_INV]):
             me.inv[i] = list(st) if st else None
+        if loadout.get("pocket"):
+            me.pocket = list(loadout["pocket"])
+            if rx_item(me.pocket[0])["kind"] == "gun" and len(me.pocket) < 3:
+                me.pocket.append(rx_item(me.pocket[0])["mag"])
         for s in me.hot:
             if s is not None and rx_item(s[0])["kind"] == "gun" and len(s) < 3:
                 s.append(rx_item(s[0])["mag"])
         self.loadout_stacks = [list(s[:2]) for s in me.all_stacks()]
         self.adren_used = False
+        self.storm_hit = 0.0
         self.second_used = False
         self.bots: list = []
         self._make_bots()
@@ -90160,7 +90288,7 @@ class RxGame:
     # -- setup
     def landing_spot(self, b: int):
         w = self.world
-        pad = next((p for p in w.pads if p["b"] == b), {"x": RX_W / 2, "y": rx_biome_top(b) + 20})
+        pad = {"x": RX_W / 2, "y": RX_H}
         t0 = rx_biome_top(b)
         rnd = _rxr.Random(self.seed + 5)
         best = None
@@ -90168,10 +90296,13 @@ class RxGame:
             x, y = rnd.uniform(25, RX_W - 25), t0 + rnd.uniform(40, RX_BH - 40)
             if w.g(x, y) in (T_WATER, T_CLIFF) or w.solid_at(x, y, 1.0) or w.building_at(x, y):
                 continue
+            # never land on top of a bot: at least 45 m from every bot of that biome
+            if any((bt.x - x) ** 2 + (bt.y - y) ** 2 < 45 * 45 for bt in self.bots):
+                continue
             d = _rxm.hypot(x - pad["x"], y - pad["y"])
-            if d > 120 or best is None or d > best[2]:
+            if d > 140 or best is None or d > best[2]:
                 best = (x, y, d)
-                if d > 120:
+                if d > 140:
                     break
         if best is None:
             return RX_W / 2, rx_biome_top(b) + RX_BH / 2
@@ -90203,6 +90334,8 @@ class RxGame:
                 head = rnd.choice(BOT_HEAD[b])
                 bt.body = [body, 1] if body else None
                 bt.head = [head, 1] if head else None
+                feet = rnd.choice(BOT_FEET[b])
+                bt.feet = [feet, 1] if feet else None
                 if b >= 3 and rnd.random() < 0.3:
                     bt.cloak = ["snow_cloak", 1]
                 if b == 1 and rnd.random() < 0.3:
@@ -90246,6 +90379,20 @@ class RxGame:
         cyc = (t % 95.0)
         return 1.0 if cyc < 30 else 0.45 if cyc > 35 else 1.0 - (cyc - 30) / 5 * 0.55
 
+    def storm_y(self) -> float:
+        """Everything above this line (towards the peak) is inside the storm. -1 = not formed yet."""
+        if self.t < RX_STORM_START:
+            return -1.0
+        return min(RX_H + 10, (self.t - RX_STORM_START) * RX_STORM_SPEED)
+
+    def in_storm(self, y: float) -> bool:
+        return y < self.storm_y()
+
+    def storm_tick(self) -> float:
+        """Seconds between two storm hits: the damage never grows, it comes faster and faster."""
+        age = max(0.0, self.t - RX_STORM_START)
+        return max(0.1, 1.0 * (0.9965 ** age))
+
     def sight(self, b: int) -> float:
         """How far anyone sees here, as a share of a clear day."""
         w = self.weather(b)
@@ -90282,15 +90429,30 @@ class RxGame:
             for dj in range(-4, 5):
                 if di * di + dj * dj <= 16 and 0 <= i + di < W5 and 0 <= j + dj < RX_GH // 5 + 1:
                     self.reveal[(j + dj) * W5 + i + di] = 1
-        if self.t >= RX_MAX_RUN:
+        self.storm_hit = max(0.0, self.storm_hit - dt)
+        if self.t >= RX_MAX_RUN and me.alive:
             self._die(me, tr("the storm"), "storm")
 
     def say(self, text, col=None) -> None:
         self.events.append((text, col or "#E9EDF4", self.t))
 
+    def _storm(self, a: RxActor, dt: float) -> None:
+        if not self.in_storm(a.y):
+            a.storm_t = 0.0
+            return
+        a.storm_t += dt
+        tick = self.storm_tick()
+        while a.storm_t >= tick and a.alive:
+            a.storm_t -= tick
+            self._hurt(a, 1.0, None, tr("the storm"), raw=True)
+            if a is self.me:
+                self.storm_hit = 0.12
+
     def _cold(self, a: RxActor, dt: float) -> None:
         b = rx_biome_at(a.y)
         base = RX_BIOMES[b]["cold"]
+        if self.in_storm(a.y):
+            base = max(base, 0.6) * 1.8
         if a.wet > 0:
             base = max(base, 0.12) * 1.9
         base *= 1.0 + 0.5 * self.night()
@@ -90306,20 +90468,27 @@ class RxGame:
         if base < 0.05 and a.wet <= 0:
             heat = max(heat, 0.6)
         a.warm = max(0.0, min(a.warm_max, a.warm - base * dt + heat * dt))
-        a.wet = max(0.0, a.wet - dt)
+        a.wet = max(0.0, a.wet - dt * (1.0 + 2.0 * a.boot("dry")))
         if a.warm <= 0:
             self._hurt(a, 2.2 * dt, None, tr("the cold"), raw=True)
 
     def _move(self, a: RxActor, ax: float, ay: float, speed: float, dt: float) -> None:
         w = self.world
         t = w.g(a.x, a.y)
-        speed *= RX_SLOW.get(t, 1.0)
+        slow = RX_SLOW.get(t, 1.0)
+        if slow < 1.0:
+            res = {T_MUD: "mud", T_WATER: "water", T_DEEP: "snow", T_SNOW: "snow"}.get(t)
+            if res:
+                slow = 1.0 - (1.0 - slow) * (1.0 - a.boot(res))
+            speed *= slow
+        elif t in RX_FIRM:
+            speed *= a.boot("firm", 1.0)
         if a.warm <= 0:
             speed *= 0.85
         if rx_biome_at(a.y) == 4 and self.weather(4) > 0.9:
             speed *= 0.92
         tx_, ty_ = ax * speed, ay * speed
-        grip = 2.2 if t == T_ICE else 14.0           # ice: you keep sliding
+        grip = (2.2 + 11.8 * a.boot("ice")) if t == T_ICE else 14.0      # ice: you slide unless your boots grip
         k = min(1.0, grip * dt)
         a.vx += (tx_ - a.vx) * k
         a.vy += (ty_ - a.vy) * k
@@ -90329,7 +90498,7 @@ class RxGame:
         a.x, a.y = nx, ny
         a.moving = moved / max(dt, 1e-6)
         if t == T_WATER:
-            a.wet = 30.0
+            a.wet = max(a.wet, 30.0 * (1.0 - a.boot("dry") * 0.8))
         bd = w.building_at(a.x, a.y)
         a.inside = bd.idx if bd is not None else None
 
@@ -90364,6 +90533,7 @@ class RxGame:
         if me.sprint and self.rnd.random() < dt * 2:
             self.sounds.append((me.x, me.y, 9.0, self.t))
         self._cold(me, dt)
+        self._storm(me, dt)
         self._gear_tick(me, dt)
         # using a medkit etc.
         if me.using is not None:
@@ -90564,7 +90734,7 @@ class RxGame:
         v.hp = 0
         v.killer = name
         if v is self.me:
-            self.done = why
+            self.done = "storm" if name == tr("the storm") else why
             return
         v.dead_t = self.t
         items = [list(s) for s in v.all_stacks()]
@@ -90639,11 +90809,44 @@ class RxGame:
     # -- bots
     def _bot_far(self, bt: RxActor, dt: float) -> None:
         """Asleep (far from you): no fights, but it still loots its biome now and then so the map empties out."""
+        sy = self.storm_y()
+        w = self.world
+        # late in the raid, or with the storm close: head down to a pad and leave like a player would
+        if self.t > 560 + bt.home_b * 45 or (sy > 0 and bt.y < sy + 120):
+            pad = min(w.pads, key=lambda q: abs(q["x"] - bt.x) + abs(q["y"] - bt.y))
+            dx, dy = pad["x"] - bt.x, pad["y"] - bt.y
+            d = _rxm.hypot(dx, dy) or 1.0
+            if d < 4.0:
+                if w.pad_open(pad, self.t)[0]:
+                    bt.search_t += dt
+                    if bt.search_t > 12:
+                        bt.alive = False
+                        bt.extracted = True
+                return
+            sp = RX_WALK * 0.9 * dt
+            ux, uy = dx / d, dy / d
+            if bt.detour > 0:                    # stuck on a rock or a wall: walk around it for a moment
+                bt.detour -= dt
+                ux, uy = _rxm.cos(bt.detour_a), _rxm.sin(bt.detour_a)
+            ox, oy = bt.x, bt.y
+            bt.x, bt.y = w.push_out(bt.x + ux * sp, bt.y + uy * sp, bt.R)
+            if _rxm.hypot(bt.x - ox, bt.y - oy) < sp * 0.3 and bt.detour <= 0:
+                bt.detour = 1.5
+                bt.detour_a = _rxm.atan2(dy, dx) + self.rnd.choice((-1, 1)) * self.rnd.uniform(1.2, 1.9)
+            self._storm(bt, dt)
+            self._cold(bt, dt)
+            return
+        if sy > 0 and bt.y < sy + 50:
+            bt.y = min(RX_H - 30, bt.y + RX_WALK * 0.9 * dt)
+            bt.x, bt.y = self.world.push_out(bt.x, bt.y, bt.R)
+            self._storm(bt, dt)
+            if not bt.alive:
+                return
         bt.path_t -= dt
         if bt.path_t <= 0:
             bt.path_t = self.rnd.uniform(70, 110)
-            cs = [c for c in self.world.cont if c["b"] == bt.home_b and not c["open"] and c["kind"] != "body"
-                  and abs(c["y"] - self.me.y) > self.ACTIVE]
+            cs = [c for c in self.world.cont if c["b"] == rx_biome_at(bt.y) and not c["open"] and c["kind"] != "body"
+                  and abs(c["y"] - self.me.y) > self.ACTIVE and abs(c["y"] - bt.y) < 120 and not self.in_storm(c["y"] - 40)]
             if cs and self.rnd.random() < 0.3:
                 c = self.rnd.choice(cs)
                 c["open"] = True
@@ -90660,7 +90863,7 @@ class RxGame:
         dx, dy = v.x - bt.x, v.y - bt.y
         d = _rxm.hypot(dx, dy)
         b = rx_biome_at(bt.y)
-        rng = 36.0 * self.sight(b) * bt.sight_bonus()
+        rng = 36.0 * self.sight(b) * bt.sight_bonus() * (0.45 if self.in_storm(bt.y) else 1.0)
         if d > rng:
             return 0.0
         ang = abs((_rxm.atan2(dy, dx) - bt.face + _rxm.pi) % (2 * _rxm.pi) - _rxm.pi)
@@ -90695,6 +90898,7 @@ class RxGame:
         bt.biome = rx_biome_at(bt.y)
         bt.loud = max(0.0, bt.loud - dt)
         self._cold(bt, dt)
+        self._storm(bt, dt)
         self._gear_tick(bt, dt)
         if bt.using is not None:
             st, left, tot = bt.using
@@ -90749,7 +90953,13 @@ class RxGame:
                     break
         speed = RX_WALK * bt.speed_mult()
         tx_, ty_ = None, None
-        if bt.state == "fight":
+        sy = self.storm_y()
+        fleeing = sy > 0 and bt.y < sy + 70 and not (bt.state == "fight" and bt.seen_t < 1.0)
+        if fleeing:
+            tx_, ty_ = max(20, min(RX_W - 20, bt.x + _rxm.sin(bt.skill * 40) * 10)), min(RX_H - 30, max(bt.y, sy) + 60)
+            bt.face = _rxm.atan2(ty_ - bt.y, tx_ - bt.x)
+            speed = RX_SPRINT * bt.speed_mult() if bt.y < sy + 20 else speed
+        elif bt.state == "fight":
             d = _rxm.hypot(me.x - bt.x, me.y - bt.y)
             if bt.seen_t < 0.3:
                 bt.face = _rxm.atan2(me.y - bt.y, me.x - bt.x)
@@ -90797,9 +91007,9 @@ class RxGame:
                 bt.sus = max(0.0, bt.sus - 0.12 * dt)
         else:
             # loot: walk to an unopened container in this biome, search it; extract once it has enough or late
-            late = self.t > 420 + (bt.home_b * 40)
+            late = self.t > 560 + (bt.home_b * 45)
             if late or len([s for s in bt.inv if s is not None]) >= 8:
-                pads = [p for p in w.pads if w.pad_open(p, self.t)[0] or w.pad_open(p, self.t)[1] < 60]
+                pads = w.pads
                 if pads:
                     p = min(pads, key=lambda p: (p["x"] - bt.x) ** 2 + (p["y"] - bt.y) ** 2)
                     tx_, ty_ = p["x"], p["y"]
@@ -90889,6 +91099,18 @@ class RxGame:
     def haul(self) -> list:
         return [list(s[:2]) for s in self.me.all_stacks()]
 
+    def lock_pocket(self) -> bool:
+        me = self.me
+        if me.pocket is None or me.pocket_locked or not me.alive:
+            return False
+        me.pocket_locked = True
+        self.say(tr("Safe pocket locked: {i} is yours even if you die").format(i=tr(rx_item(me.pocket[0])["name"])), "#FFC94A")
+        return True
+
+    def kept_on_death(self) -> list:
+        me = self.me
+        return [list(me.pocket[:2])] if me.pocket is not None and me.pocket_locked else []
+
     def haul_value(self) -> int:
         return sum(rx_value(s) for s in self.haul())
 
@@ -90904,9 +91126,9 @@ class RxGame:
 
 # ---------------------------------------------------------------------------------------------------- drawing the world
 RX_TCOL = {
-    T_PATH: "#A68A5B", T_CROP: "#CDB24C", T_WATER: "#3D7FB2", T_MUD: "#6B5537", T_PINE: "#41603D", T_ROCK: "#7C7F84",
+    T_PATH: "#A68A5B", T_CROP: "#CDB24C", T_WATER: "#3D7FB2", T_MUD: "#5B4631", T_PINE: "#41603D", T_ROCK: "#7C7F84",
     T_SNOW: "#E3ECF4", T_ICE: "#BCE2F3", T_DEEP: "#F3F7FB", T_CLIFF: "#4B4C52", T_FLOOR: "#8A6A48"}
-RX_GRASS = ["#6DAE4F", "#7FAF4C", "#55804A", "#9AAE96", "#C9D4DB"]
+RX_GRASS = ["#6DAE4F", "#5E8A3B", "#55804A", "#9AAE96", "#C9D4DB"]
 RX_ROOFS = ["#9B4B3B", "#5B6E8C", "#6E5B45", "#4F7A5A"]
 
 
@@ -91210,8 +91432,39 @@ def _rx_draw_obj_raw(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, la
 
 def rx_draw_container(p, c, sx, sy, ppm, al=1.0) -> None:
     p.setOpacity(al * (0.45 if c["open"] and not c["items"] else 1.0))
-    s = ppm * {"crate": 0.95, "cabinet": 0.9, "bag": 0.7, "vault": 1.3, "body": 0.8, "drop": 0.55}[c["kind"]]
+    s = ppm * {"crate": 0.95, "cabinet": 0.9, "bag": 0.7, "vault": 1.3, "body": 0.8, "drop": 0.55, "ground": 0.7,
+               "ammo_box": 0.55, "med_box": 0.55, "case": 0.62}.get(c["kind"], 0.6)
     k = c["kind"]
+    if k == "ground":
+        if c["items"]:
+            rx_item_icon(p, c["items"][0][0], QRectF(sx - s, sy - s, 2 * s, 2 * s))
+        if not c["open"]:
+            tw = 0.5 + 0.5 * _rxm.sin(time.perf_counter() * 3 + c["x"])
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, int(120 * tw)))
+            p.drawEllipse(QPointF(sx + s * 0.4, sy - s * 0.4), s * 0.15, s * 0.15)
+        p.setOpacity(1.0)
+        return
+    if k in ("ammo_box", "med_box", "case"):
+        col = {"ammo_box": "#6E7A3A", "med_box": "#D8DCE2", "case": "#2C3038"}[k]
+        p.setPen(QPen(QColor(0, 0, 0, 140), max(1.0, ppm * 0.06)))
+        p.setBrush(QColor(col))
+        r = QRectF(sx - s / 2, sy - s * 0.36, s, s * 0.72)
+        p.drawRoundedRect(r, s * 0.1, s * 0.1)
+        if k == "med_box":
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#E25555"))
+            p.drawRect(QRectF(sx - s * 0.07, sy - s * 0.24, s * 0.14, s * 0.48))
+            p.drawRect(QRectF(sx - s * 0.24, sy - s * 0.07, s * 0.48, s * 0.14))
+        elif k == "ammo_box":
+            p.setPen(QPen(QColor("#D9B65A"), max(1.0, ppm * 0.06)))
+            p.drawLine(QPointF(r.left() + s * 0.15, sy), QPointF(r.right() - s * 0.15, sy))
+        else:
+            p.setPen(QPen(QColor("#FFC94A"), max(1.0, ppm * 0.07)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(s * 0.08, s * 0.08, -s * 0.08, -s * 0.08), s * 0.06, s * 0.06)
+        p.setOpacity(1.0)
+        return
     if k == "crate":
         p.setPen(QPen(QColor("#4B3A1F"), max(1.0, ppm * 0.08)))
         p.setBrush(QColor("#9A7444"))
@@ -91352,6 +91605,18 @@ def rx_item_icon(p, key, r: QRectF):
         p.setBrush(QColor("#D9B65A"))
         for t in range(3):
             p.drawRoundedRect(QRectF(cx - s * 0.22 + t * s * 0.16, cy - s * 0.2, s * 0.1, s * 0.4), 2, 2)
+    elif k == "feet":
+        p.setBrush(col.darker(110))
+        for dx in (-0.2, 0.06):
+            path = QPainterPath()
+            path.moveTo(cx + s * dx, cy - s * 0.26)
+            path.lineTo(cx + s * (dx + 0.12), cy - s * 0.26)
+            path.lineTo(cx + s * (dx + 0.14), cy + s * 0.1)
+            path.lineTo(cx + s * (dx + 0.24), cy + s * 0.18)
+            path.lineTo(cx + s * (dx + 0.24), cy + s * 0.27)
+            path.lineTo(cx + s * dx, cy + s * 0.27)
+            path.closeSubpath()
+            p.drawPath(path)
     elif k in ("body", "head", "cloak"):
         p.setBrush(col.darker(115))
         if k == "head":
@@ -91417,6 +91682,33 @@ def rx_slot(p, r: QRectF, st, hot=False, label="", dim=False):
             rx_text(p, f"{st[1]}", r.right() - S(4), r.bottom() - S(17), 10, "#E9EDF4", True, "r", int(r.width()))
     if label:
         rx_text(p, label, r.left() + S(5), r.top() + S(1), 9, "#8B95A8", True, "l", int(r.width()))
+
+
+def rx_pocket_slot(p, r: QRectF, st, locked: bool, hot: bool) -> None:
+    """The golden safe pocket: whatever is locked in here survives death."""
+    p.setPen(QPen(QColor("#FFC94A"), S(2.4) if locked or hot else S(1.6)))
+    g = QLinearGradient(r.topLeft(), r.bottomRight())
+    g.setColorAt(0, QColor(90, 70, 20, 235))
+    g.setColorAt(1, QColor(40, 30, 10, 235))
+    p.setBrush(g)
+    p.drawRoundedRect(r, S(8), S(8))
+    if st:
+        rx_item_icon(p, st[0], r.adjusted(S(6), S(4), -S(6), -S(14)))
+        if st[1] > 1:
+            rx_text(p, f"{st[1]}", r.right() - S(4), r.bottom() - S(17), 10, "#FFFFFF", True, "r", int(r.width()))
+    else:
+        rx_text(p, tr("safe"), r.center().x(), r.center().y() - S(8), 9.5, "#FFC94A", True, "c", int(r.width()))
+    # the padlock
+    lx, ly = r.left() + S(10), r.top() + S(9)
+    p.setPen(QPen(QColor("#FFC94A"), S(1.6)))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    if locked:
+        p.drawArc(QRectF(lx - S(4), ly - S(6), S(8), S(8)), 0, 180 * 16)
+    else:
+        p.drawArc(QRectF(lx - S(1), ly - S(8), S(8), S(8)), 0, 180 * 16)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#FFC94A"))
+    p.drawRoundedRect(QRectF(lx - S(5), ly - S(2), S(10), S(8)), S(2), S(2))
 
 
 class RxView(QWidget):
@@ -91698,6 +91990,9 @@ class RxView(QWidget):
         return True
 
     # -- input
+    def focusNextPrevChild(self, _next) -> bool:
+        return False                                        # Tab opens the backpack, it never moves the focus
+
     def keyPressEvent(self, e) -> None:
         k = e.key()
         if e.isAutoRepeat():
@@ -91779,6 +92074,9 @@ class RxView(QWidget):
         if e.button() != Qt.MouseButton.LeftButton:
             return
         if self.inv_open:
+            if self._lock_rect().contains(e.position()):
+                self._ask_lock()
+                return
             ref = self._inv_hit(e.position())
             if ref is not None:
                 if self._get(ref) is not None:
@@ -91804,6 +92102,9 @@ class RxView(QWidget):
             self.drag = None
             dst = self._inv_hit(e.position())
             if dst is None:
+                if src[0] == "pocket" and self.game.me.pocket_locked:
+                    self.game.say(tr("The safe pocket is locked: its item can't be dropped"), "#FFC94A")
+                    return
                 if not self._panel_rect().contains(e.position()):
                     st = self._get(src)
                     if st is not None:
@@ -91823,6 +92124,8 @@ class RxView(QWidget):
             return me.inv[i]
         if k == "gear":
             return getattr(me, i)
+        if k == "pocket":
+            return me.pocket
         if k == "cont":
             c = self.cont_open
             return c["items"][i] if c is not None and i < len(c["items"]) else None
@@ -91837,6 +92140,8 @@ class RxView(QWidget):
             me.inv[i] = st
         elif k == "gear":
             setattr(me, i, st)
+        elif k == "pocket":
+            me.pocket = st
         elif k == "cont" and self.cont_open is not None:
             items = self.cont_open["items"]
             if st is None:
@@ -91857,6 +92162,9 @@ class RxView(QWidget):
     def _move(self, src, dst) -> None:
         a, b = self._get(src), self._get(dst)
         if a is None:
+            return
+        if self.game.me.pocket_locked and "pocket" in (src[0], dst[0]):
+            self.game.say(tr("The safe pocket is locked: its item can't be moved"), "#FFC94A")
             return
         me = self.game.me
         if dst[0] == "cont" and b is None:
@@ -91893,10 +92201,18 @@ class RxView(QWidget):
         st = self._get(ref)
         if st is None:
             return
+        if ref[0] == "pocket":
+            if self.game.me.pocket_locked:
+                self.game.say(tr("The safe pocket is locked: its item can't be moved"), "#FFC94A")
+                return
+            if None in self.game.me.inv:
+                self.game.me.inv[self.game.me.inv.index(None)] = st
+                self.game.me.pocket = None
+            return
         me = self.game.me
         kind = rx_item(st[0])["kind"]
         if ref[0] == "cont":
-            if kind in ("body", "head", "cloak") and getattr(me, kind) is None:
+            if kind in ("body", "head", "cloak", "feet") and getattr(me, kind) is None:
                 setattr(me, kind, st)
                 self._set(ref, None)
                 return
@@ -91912,15 +92228,33 @@ class RxView(QWidget):
             if None in me.inv:
                 me.inv[me.inv.index(None)] = st
                 self._set(ref, None)
-        elif kind in ("body", "head", "cloak"):
+        elif kind in ("body", "head", "cloak", "feet"):
             old = getattr(me, kind)
             setattr(me, kind, st)
             self._set(ref, old)
 
+    def _lock_rect(self) -> QRectF:
+        r = [q for q, ref in self._inv_slots() if ref[0] == "pocket"][0]
+        return QRectF(r.right() + S(10), r.top() + S(8), S(150), S(46))
+
+    def _ask_lock(self) -> None:
+        g, me = self.game, self.game.me
+        if me.pocket_locked:
+            return
+        if me.pocket is None:
+            g.say(tr("Put an item in the golden safe pocket first"), "#FFC94A")
+            return
+        if getattr(self, "_lock_armed", 0) > time.perf_counter():
+            g.lock_pocket()
+            self._lock_armed = 0
+        else:
+            self._lock_armed = time.perf_counter() + 3.0
+            g.say(tr("Click again to lock it for good: it can't be moved, used or swapped after"), "#FFC94A")
+
     def _panel_rect(self) -> QRectF:
         W, H = self.width(), self.height()
-        pw = S(820) if self.cont_open is not None else S(500)
-        ph = S(430)
+        pw = S(900) if self.cont_open is not None else S(570)
+        ph = S(470)
         return QRectF((W - pw) / 2, (H - ph) / 2 - S(20), pw, ph)
 
     def _inv_slots(self):
@@ -91928,12 +92262,13 @@ class RxView(QWidget):
         sz, gap = S(62), S(8)
         out = []
         x0, y0 = r.left() + S(20), r.top() + S(56)
-        for k, nm in enumerate(("body", "head", "cloak")):
+        for k, nm in enumerate(("body", "head", "cloak", "feet")):
             out.append((QRectF(x0 + k * (sz + gap), y0, sz, sz), ("gear", nm)))
         y1 = y0 + sz + S(34)
         for i in range(RX_HOT):
             out.append((QRectF(x0 + i * (sz + gap), y1, sz, sz), ("hot", i)))
-        x2 = x0 + 3 * (sz + gap) + S(28)
+        out.append((QRectF(x0, y1 + sz + S(34), sz, sz), ("pocket", 0)))
+        x2 = x0 + 4 * (sz + gap) + S(28)
         for i in range(RX_INV):
             out.append((QRectF(x2 + (i % 3) * (sz + gap), y0 + (i // 3) * (sz + gap), sz, sz), ("inv", i)))
         if self.cont_open is not None:
@@ -92129,6 +92464,11 @@ class RxView(QWidget):
             if c["bld"] >= 0 and c["bld"] != ib:
                 continue
             al = 1.0 if c["bld"] == ib and ib is not None else out_a
+            if c["kind"] in ("ground", "ammo_box", "med_box", "case"):
+                d = _rxm.hypot(c["x"] - me.x, c["y"] - me.y)
+                if d > 16 or (not c["items"] and c["open"]):
+                    continue
+                al *= min(1.0, (16 - d) / 4)
             sx, sy = self.w2s(c["x"], c["y"])
             rx_draw_container(p, c, sx, sy, k, al)
         # shots
@@ -92232,6 +92572,7 @@ class RxView(QWidget):
             fc = QColor("#DCE3E8") if b == 2 else QColor("#F2F6FA")
             img = self._overlay("fog" + str(b), W, H, [(0, alpha(fc, 0.15)), (0.4, alpha(fc, 0.55)), (1, alpha(fc, 0.95))])
             self._draw_overlay(p, img, fog * 1.1, W, H)
+        self._paint_storm(p, W, H)
         for q in self.particles:
             if q[4] == "rain":
                 p.setPen(QPen(QColor(200, 220, 255, 110), 1))
@@ -92277,6 +92618,109 @@ class RxView(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.drawImage(QRectF(0, 0, W, H), img)
         p.setOpacity(1.0)
+
+    def _storm_tex(self) -> QImage:
+        """Soft blizzard smoke, painted once and tiled (it scrolls down the mountain)."""
+        if getattr(self, "_stex", None) is None:
+            n = 256
+            img = QImage(n, n, QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            q = QPainter(img)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            rnd = _rxr.Random(9)
+            q.setPen(Qt.PenStyle.NoPen)
+            for _ in range(70):
+                x, y, r = rnd.uniform(0, n), rnd.uniform(0, n), rnd.uniform(18, 60)
+                for ox in (-n, 0, n):
+                    for oy in (-n, 0, n):
+                        rg = QRadialGradient(QPointF(x + ox, y + oy), r)
+                        rg.setColorAt(0, QColor(235, 244, 252, rnd.randint(50, 110)))
+                        rg.setColorAt(1, QColor(235, 244, 252, 0))
+                        q.setBrush(rg)
+                        q.drawEllipse(QPointF(x + ox, y + oy), r, r)
+            q.end()
+            self._stex = img
+        return self._stex
+
+    def _paint_storm(self, p, W, H) -> None:
+        g = self.game
+        sy = g.storm_y()
+        me = g.me
+        if sy <= 0:
+            # the storm forming on the peak: a warning glow on the top edge when you are close
+            return
+        _, fy = self.w2s(0, sy)
+        if fy <= 0 and not g.in_storm(me.y):
+            return
+        t = g.t
+        k = self.ppm()
+        top = 0.0
+        bot = min(float(H), fy)
+        # the wall: a wavy front, dense white just behind it
+        path = QPainterPath()
+        path.moveTo(0, top)
+        path.lineTo(W, top)
+        steps = 64
+        for i in range(steps, -1, -1):
+            x = W * i / steps
+            wx, _ = self.s2w(x, 0)
+            wob = (_rxm.sin(wx / 9.0 + t * 0.9) * 1.1 + _rxm.sin(wx / 3.7 - t * 1.7) * 0.35) * k
+            path.lineTo(x, min(float(H) + k * 3, fy + wob))
+        path.closeSubpath()
+        p.save()
+        p.setClipPath(path)
+        p.fillRect(QRectF(0, top, W, bot + k * 3), QColor(200, 222, 240, 120))
+        tex = self._storm_tex()
+        tw = tex.width()
+        for layer, (spd, al, sc) in enumerate(((60, 0.9, 1.6), (130, 0.7, 1.0))):
+            ox = (-(t * spd * 0.6) - self.cam[0] * k) % (tw * sc)
+            oy = ((t * spd) - self.cam[1] * k) % (tw * sc)
+            p.setOpacity(al)
+            y = oy - tw * sc
+            while y < bot + k * 3:
+                x = ox - tw * sc
+                while x < W:
+                    p.drawImage(QRectF(x, y, tw * sc, tw * sc), tex)
+                    x += tw * sc
+                y += tw * sc
+        p.setOpacity(1.0)
+        grd = QLinearGradient(0, fy - k * 10, 0, fy)
+        grd.setColorAt(0, QColor(240, 248, 255, 0))
+        grd.setColorAt(1, QColor(240, 248, 255, 200))
+        p.fillRect(QRectF(0, fy - k * 10, W, k * 12), grd)
+        p.restore()
+        # ice shards blown down the mountain
+        shards = self.__dict__.setdefault("_shards", [])
+        inside = g.in_storm(me.y)
+        want = 140 if inside else 70
+        rnd = self.prnd
+        while len(shards) < want:
+            shards.append([rnd.uniform(-W * 0.2, W), rnd.uniform(-H, H), rnd.uniform(0.6, 1.5)])
+        del shards[want:]
+        dt = 1 / 60
+        age = max(0.0, t - RX_STORM_START)
+        wind = 1.0 + min(2.0, age / 300.0)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for sh in shards:
+            sh[0] += S(260) * sh[2] * wind * dt
+            sh[1] += S(520) * sh[2] * wind * dt
+            limit = H if inside else bot
+            if sh[1] > limit or sh[0] > W:
+                sh[0] = rnd.uniform(-W * 0.3, W)
+                sh[1] = rnd.uniform(-S(60), max(0.0, min(limit, float(H))) * 0.3) if limit > 0 else -S(40)
+            if not inside and sh[1] > bot:
+                continue
+            L = S(18) * sh[2]
+            p.setPen(QPen(QColor(210, 238, 255, 200), max(1.0, S(1.6) * sh[2])))
+            p.drawLine(QPointF(sh[0], sh[1]), QPointF(sh[0] - L * 0.45, sh[1] - L))
+            p.setPen(QPen(QColor(255, 255, 255, 240), max(1.0, S(2.2) * sh[2])))
+            p.drawPoint(QPointF(sh[0], sh[1]))
+        if inside:
+            img = self._overlay("storm", W, H, [(0, QColor(225, 238, 250, 90)), (0.5, QColor(225, 238, 250, 170)),
+                                                (1, QColor(235, 245, 255, 235))], rad=0.7)
+            self._draw_overlay(p, img, 0.6, W, H)
+            if g.storm_hit > 0:
+                p.fillRect(self.rect(), QColor(120, 200, 255, int(70 * g.storm_hit / 0.12)))
 
     def _paint_pad(self, p, pad, k) -> None:
         g = self.game
@@ -92402,8 +92846,12 @@ class RxView(QWidget):
                     tr("Fire: {s} s of warmth left").format(s=int(f["until"] - g.t))
             elif c is not None:
                 names = {"crate": tr("crate"), "cabinet": tr("cabinet"), "bag": tr("bag"), "vault": tr("vault"),
-                         "body": c.get("name", tr("body")), "drop": tr("dropped items")}
-                hint = (tr("E  Open {c}") if c["open"] else tr("E  Search {c}")).format(c=names[c["kind"]])
+                         "body": c.get("name", tr("body")), "drop": tr("dropped items"), "ammo_box": tr("ammo crate"),
+                         "med_box": tr("med crate"), "case": tr("case"),
+                         "ground": tr(rx_item(c["items"][0][0])["name"]) if c["items"] else tr("item")}
+                hint = (tr("E  Open {c}") if c["open"] else tr("E  Search {c}")).format(c=names.get(c["kind"], tr("crate")))
+                if c["kind"] == "ground" and not c["open"]:
+                    hint = tr("E  Pick up {c}").format(c=names["ground"])
             elif g.fishing is not None:
                 hint = tr("A bite! Click!") if g.fishing["state"] == "bite" else tr("Waiting for a bite… (moving cancels)")
             else:
@@ -92428,10 +92876,19 @@ class RxView(QWidget):
         else:
             light = tr("Night: dawn in {t}").format(t=rx_fmt_time(RX_DAY + RX_NIGHT - tod))
         rx_text(p, light, W / 2 - S(196), S(40), 11, "#9FB2D0" if n > 0.5 else "#FFE08A", False, "l", S(220))
-        left = RX_MAX_RUN - g.t
         rx_text(p, rx_fmt_time(g.t), W / 2 + S(196), S(14), 17, "#FFFFFF", True, "r", S(150))
-        rx_text(p, tr("storm in {t}").format(t=rx_fmt_time(left)), W / 2 + S(196), S(40), 10.5,
-                "#FF7A6A" if left < 120 else "#8B95A8", False, "r", S(170))
+        sy = g.storm_y()
+        if sy < 0:
+            st_txt, st_col = tr("storm forms in {t}").format(t=rx_fmt_time(RX_STORM_START - g.t)), "#8B95A8"
+        elif g.in_storm(me.y):
+            st_txt, st_col = tr("IN THE STORM: GO DOWN"), "#7FD4FF"
+        else:
+            gap = me.y - sy
+            st_txt = tr("storm {m} m above you").format(m=int(gap))
+            st_col = "#FF7A6A" if gap < 60 else "#FFC94A" if gap < 160 else "#8B95A8"
+        rx_text(p, st_txt, W / 2 + S(196), S(40), 10.5, st_col, True, "r", S(200))
+        if g.in_storm(me.y) and int(g.t * 3) % 2 == 0:
+            rx_text(p, tr("THE STORM IS ON YOU: HEAD DOWN THE MOUNTAIN"), W / 2, S(80), 14, "#FFFFFF", True, "c", S(600))
         # events
         y = S(14)
         for text, col, t in g.events[-4:]:
@@ -92472,6 +92929,10 @@ class RxView(QWidget):
         for i in range(RX_HOT):
             rr_ = QRectF(bx + i * (sz + gap), H - sz - S(16), sz, sz)
             rx_slot(p, rr_, me.hot[i], i == me.sel, str(i + 1))
+        pr_ = QRectF(bx + RX_HOT * (sz + gap) + S(10), H - sz - S(16), sz, sz)
+        rx_pocket_slot(p, pr_, me.pocket, me.pocket_locked, False)
+        if me.pocket is not None and not me.pocket_locked:
+            rx_text(p, tr("not locked"), pr_.center().x(), pr_.top() - S(18), 9, "#FF8A8A", True, "c", S(90))
         st = me.hot[me.sel]
         if st is not None:
             it = rx_item(st[0])
@@ -92491,14 +92952,30 @@ class RxView(QWidget):
         # top-right: minimap and pads
         self._paint_minimap(p, QRectF(W - S(196), S(12), S(182), S(182)))
         y = S(200)
+        near = min(g.world.pads, key=lambda q: (q["x"] - me.x) ** 2 + (q["y"] - me.y) ** 2)
+        d = _rxm.hypot(near["x"] - me.x, near["y"] - me.y)
+        rr_ = QRectF(W - S(196), y, S(182), S(22))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(10, 13, 18, 190))
+        p.drawRoundedRect(rr_, S(6), S(6))
+        rx_text(p, tr("Nearest pad: {n}  {d} m").format(n=near["name"], d=int(d)), rr_.left() + S(8), y + S(1), 9.5,
+                "#FFFFFF", True, "l", S(170))
+        a = _rxm.atan2(near["y"] - me.y, near["x"] - me.x)
+        cx_, cy_ = rr_.right() - S(14), y + S(11)
+        p.setBrush(QColor("#4ADE80"))
+        p.drawPolygon(QPolygonF([QPointF(cx_ + _rxm.cos(a) * S(7), cy_ + _rxm.sin(a) * S(7)),
+                                 QPointF(cx_ + _rxm.cos(a + 2.5) * S(5), cy_ + _rxm.sin(a + 2.5) * S(5)),
+                                 QPointF(cx_ + _rxm.cos(a - 2.5) * S(5), cy_ + _rxm.sin(a - 2.5) * S(5))]))
+        y += S(25)
         for pad in g.world.pads:
             on, lft = g.world.pad_open(pad, g.t)
             rr_ = QRectF(W - S(196), y, S(182), S(22))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(10, 13, 18, 190))
             p.drawRoundedRect(rr_, S(6), S(6))
-            rx_text(p, tr("PAD {n}").format(n=pad["name"]) + " · " + tr(RX_BIOMES[pad["b"]]["name"]), rr_.left() + S(8),
-                    y + S(1), 9.5, RX_BIOMES[pad["b"]]["col"], True, "l", S(140))
+            rx_text(p, tr("PAD {n}").format(n=pad["name"]) + " · " + {"A": tr("bottom left"), "B": tr("bottom right"),
+                                                                       "C": tr("bottom")}.get(pad["name"], ""),
+                    rr_.left() + S(8), y + S(1), 9.5, "#C9D1DE", True, "l", S(140))
             rx_text(p, tr("OPEN") + " " + rx_fmt_time(lft) if on else rx_fmt_time(lft), rr_.right() - S(8), y + S(1), 9.5,
                     "#4ADE80" if on else "#8B95A8", True, "r", S(80))
             y += S(25)
@@ -92563,6 +93040,7 @@ class RxView(QWidget):
         ox, oy = inner.center().x() - me.x * sc, inner.center().y() - me.y * sc
         p.drawPixmap(QRectF(ox, oy, RX_W * sc, RX_H * sc), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
         self._paint_fog(p, ox, oy, sc, inner)
+        self._paint_storm_map(p, ox, oy, sc, inner)
         for pad in g.world.pads:
             on = g.world.pad_open(pad, g.t)[0]
             px_, py_ = ox + pad["x"] * sc, oy + pad["y"] * sc
@@ -92612,6 +93090,18 @@ class RxView(QWidget):
         p.drawImage(QRectF(ox, oy, img.width() * 10.0 * sc, img.height() * 10.0 * sc), img)
         p.restore()
 
+    def _paint_storm_map(self, p, ox, oy, sc, clip) -> None:
+        sy = self.game.storm_y()
+        if sy <= 0:
+            return
+        p.save()
+        p.setClipRect(clip)
+        r = QRectF(ox, oy, RX_W * sc, sy * sc)
+        p.fillRect(r, QColor(200, 225, 245, 150))
+        p.setPen(QPen(QColor("#7FD4FF"), S(2)))
+        p.drawLine(QPointF(ox, oy + sy * sc), QPointF(ox + RX_W * sc, oy + sy * sc))
+        p.restore()
+
     def _paint_inv(self, p, W, H) -> None:
         g = self.game
         me = g.me
@@ -92622,15 +93112,16 @@ class RxView(QWidget):
         rx_text(p, tr("Drag to move · right click: quick move · drag outside to drop · the raid keeps going"),
                 r.left() + S(20), r.bottom() - S(30), 10, "#8B95A8", False, "l", int(r.width() - S(40)))
         slots = self._inv_slots()
-        labels = {"body": tr("Body"), "head": tr("Head"), "cloak": tr("Cloak")}
+        labels = {"body": tr("Body"), "head": tr("Head"), "cloak": tr("Cloak"), "feet": tr("Feet")}
         x0 = slots[0][0].left()
         rx_text(p, tr("WEARING"), x0, slots[0][0].top() - S(18), 9.5, "#8B95A8", True)
-        rx_text(p, tr("HOTBAR (1 2 3)"), x0, slots[3][0].top() - S(18), 9.5, "#8B95A8", True)
-        rx_text(p, tr("BAG"), slots[6][0].left(), slots[6][0].top() - S(18), 9.5, "#8B95A8", True)
+        rx_text(p, tr("HOTBAR (1 2 3)"), x0, slots[4][0].top() - S(18), 9.5, "#8B95A8", True)
+        rx_text(p, tr("BAG"), slots[7][0].left(), slots[7][0].top() - S(18), 9.5, "#8B95A8", True)
         if self.cont_open is not None:
             c = self.cont_open
             nm = c.get("name") or {"crate": tr("Crate"), "cabinet": tr("Cabinet"), "bag": tr("Bag"), "vault": tr("Vault"),
-                                   "drop": tr("On the ground"), "body": tr("Body")}[c["kind"]]
+                                   "drop": tr("On the ground"), "body": tr("Body"), "ammo_box": tr("Ammo crate"),
+                                   "med_box": tr("Med crate"), "case": tr("Case"), "ground": tr("On the ground")}.get(c["kind"], tr("Crate"))
             cs = [s for s in slots if s[1][0] == "cont"]
             rx_text(p, nm.upper(), cs[0][0].left(), cs[0][0].top() - S(18), 9.5, "#FFC94A", True)
         hover = self._inv_hit(self.mouse)
@@ -92638,9 +93129,27 @@ class RxView(QWidget):
             st = self._get(ref)
             if self.drag == ref:
                 st = None
+            if ref[0] == "pocket":
+                rx_pocket_slot(p, rr_, st, me.pocket_locked, ref == hover)
+                continue
             rx_slot(p, rr_, st, ref == hover, labels.get(ref[1], "") if ref[0] == "gear" else "")
+        pr = [q for q, ref in slots if ref[0] == "pocket"][0]
+        rx_text(p, tr("SAFE POCKET"), pr.left(), pr.top() - S(18), 9.5, "#FFC94A", True)
+        lr = self._lock_rect()
+        if me.pocket_locked:
+            rx_text(p, tr("LOCKED: kept even if you die"), lr.left(), lr.top() + S(4), 10.5, "#FFC94A", True, "l", S(260))
+            rx_text(p, tr("It can't be moved, used or swapped now."), lr.left(), lr.top() + S(24), 9.5, "#C9D1DE", False, "l", S(260))
+        else:
+            armed = getattr(self, "_lock_armed", 0) > time.perf_counter()
+            p.setPen(QPen(QColor("#FFC94A"), S(1.5)))
+            p.setBrush(QColor(255, 201, 74, 90 if armed else 30))
+            p.drawRoundedRect(lr, S(10), S(10))
+            rx_text(p, tr("CLICK AGAIN TO LOCK") if armed else tr("LOCK IT IN"), lr.center().x(), lr.top() + S(4), 11, "#FFC94A",
+                    True, "c", int(lr.width()))
+            rx_text(p, tr("not locked: lost if you die"), lr.center().x(), lr.top() + S(24), 9, "#FF8A8A", False, "c",
+                    int(lr.width()))
         # stats
-        y = slots[3][0].bottom() + S(16)
+        y = pr.bottom() + S(14)
         rx_text(p, tr("Protection {p}%   Insulation {i}   Speed ×{s}").format(
             p=int(me.prot() * 100), i=int(me.ins()), s=f"{me.speed_mult():.2f}"), x0, y, 10.5, "#C9D1DE", False, "l", S(400))
         val = sum(rx_value(s) for s in me.all_stacks())
@@ -92670,6 +93179,8 @@ class RxView(QWidget):
                 lines.append(tr("See {s}% further in weather").format(s=it["sight"]))
         elif k == "cloak":
             lines.append(tr("Much harder to spot on matching ground"))
+        elif k == "feet":
+            lines += rx_boot_lines(it)
         elif k in ("heal", "shield", "warm"):
             lines.append(tr("+{a} · {u} s to use").format(a=it["amount"], u=it["use"]))
         elif k == "rod":
@@ -92697,6 +93208,7 @@ class RxView(QWidget):
         strip = QRectF(S(40), S(50), sw, sh)
         p.drawPixmap(strip, self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
         self._paint_fog(p, strip.left(), strip.top(), sc, strip)
+        self._paint_storm_map(p, strip.left(), strip.top(), sc, strip)
         for b in range(RX_NB):
             y = strip.top() + rx_biome_top(b) * sc
             rx_text(p, tr(RX_BIOMES[b]["name"]), strip.right() + S(8), y + RX_BH * sc / 2 - S(9), 10.5,
@@ -92715,6 +93227,7 @@ class RxView(QWidget):
         p.fillRect(big, QColor("#15181F"))
         p.drawPixmap(QRectF(ox, oy, RX_W * sc2, RX_H * sc2), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
         self._paint_fog(p, ox, oy, sc2, big)
+        self._paint_storm_map(p, ox, oy, sc2, big)
         for pad in g.world.pads:
             on, lft = g.world.pad_open(pad, g.t)
             px_, py_ = ox + pad["x"] * sc2, oy + pad["y"] * sc2
@@ -92774,7 +93287,7 @@ class RxView(QWidget):
 # ---------------------------------------------------------------------------------------------------- stash, shop, bank
 def rx_advice(lo: dict, b: int):
     """How sensible this loadout is for that biome: (0 good, 1 risky, 2 bad, [reasons])."""
-    keys = [lo.get(k) for k in ("body", "head", "cloak") if lo.get(k)]
+    keys = [lo.get(k) for k in ("body", "head", "cloak", "feet") if lo.get(k)]
     ins = sum(rx_item(k).get("ins", 0) for k in keys)
     prot = sum(rx_item(k).get("prot", 0) for k in keys if rx_item(k)["kind"] in ("body", "head"))
     stacks = [s for s in (lo.get("hot") or []) + (lo.get("inv") or []) if s]
@@ -92814,9 +93327,34 @@ def rx_advice(lo: dict, b: int):
         out.append(tr("No healing or shields."))
     if b >= 3 and warm == 0 and ins < 70:
         out.append(tr("Tip: hand warmers or tea help when a fire is far away."))
+    feet = rx_item(lo["feet"]) if lo.get("feet") else {}
+    need = {1: ("mud", tr("Mud everywhere: mud or rubber boots keep you fast.")),
+            3: ("ice", tr("Ice: without crampons or good boots you slide.")),
+            4: ("snow", tr("Deep snow: without snow boots you crawl."))}.get(b)
+    if need and feet.get(need[0], 0) < 0.5:
+        lvl = max(lvl, 1)
+        out.append(need[1])
+    kit = rx_kit_value(lo)
+    if kit < RX_MIN_KIT[b]:
+        lvl = 2
+        out.insert(0, tr("Not allowed: your loadout must be worth {n} R$ to drop here (yours: {v} R$).").format(
+            n=f"{RX_MIN_KIT[b]:,}", v=f"{kit:,}"))
+    if b >= 3:
+        out.append(tr("The storm forms on the peak at 6:00 and rolls down: the pads are at the bottom."))
     if lvl == 0 and not out:
         out.append(tr("Good to go."))
     return lvl, out
+
+
+def rx_practice_kit(b: int) -> dict:
+    """Practice raids: a fair free kit for the chosen biome."""
+    kits = [("vest_f", "beanie", "sneakers", "scout"), ("hunter", "beanie", "mudboots", "ranger"),
+            ("alpine", "furhat", "hiking", "ranger"), ("expedition", "insul_helm", "crampons", "longbow"),
+            ("arctic", "summit_hood", "expboots", "ranger")]
+    body, head, feet, gun = kits[b]
+    return {"body": body, "head": head, "cloak": None, "feet": feet,
+            "hot": [[gun, 1], ["medkit", 3], ["tea", 2] if b >= 2 else ["bandage", 4]],
+            "inv": [["ammo", 150], ["cell", 2]] + [None] * (RX_INV - 2), "tokens": []}
 
 
 class RxHub(QWidget):
@@ -92834,7 +93372,7 @@ class RxHub(QWidget):
         self.msg = ""
         self.tab = "raid"
         self.cat = "gun"
-        self.lo = {"body": None, "head": None, "cloak": None, "hot": [None] * RX_HOT, "inv": [None] * RX_INV, "tokens": []}
+        self.lo = {"body": None, "head": None, "cloak": None, "feet": None, "pocket": None, "hot": [None] * RX_HOT, "inv": [None] * RX_INV, "tokens": []}
         self.view = None
         self.picking = False
         self.pick = 0
@@ -92872,7 +93410,7 @@ class RxHub(QWidget):
                 self.practice = True
                 self.data = None
                 self.msg = tr("The server isn't ready for R-Extraction yet: practice raids only (free kit, no rewards).")
-                self.lo = {"body": "hunter", "head": "beanie", "cloak": None,
+                self.lo = {"body": "hunter", "head": "beanie", "cloak": None, "feet": "hiking",
                            "hot": [["ranger", 1], ["medkit", 2], ["warmers", 2]], "inv": [["ammo", 120]] + [None] * 11,
                            "tokens": []}
             self.update()
@@ -92897,6 +93435,8 @@ class RxHub(QWidget):
                 msg = str(data)
                 if "rb_ext_cap" in msg:
                     msg = tr("Daily limit reached: you can take out more coins tomorrow.")
+                elif "rb_ext_kit" in msg:
+                    msg = tr("Your loadout is too light for this biome")
                 elif "rb_not_enough" in msg:
                     msg = tr("Not enough")
                 self.ctx.toast(msg, "warn")
@@ -92912,10 +93452,10 @@ class RxHub(QWidget):
     def free(self) -> dict:
         """The stash minus what is already in the loadout."""
         s = self.stash()
-        for k in ("body", "head", "cloak"):
+        for k in ("body", "head", "cloak", "feet"):
             if self.lo[k]:
                 s[self.lo[k]] = s.get(self.lo[k], 0) - 1
-        for st in self.lo["hot"] + self.lo["inv"]:
+        for st in self.lo["hot"] + self.lo["inv"] + [self.lo.get("pocket")]:
             if st:
                 s[st[0]] = s.get(st[0], 0) - st[1]
         for t in self.lo["tokens"]:
@@ -92927,7 +93467,7 @@ class RxHub(QWidget):
         if self.practice:
             return
         s = self.stash()
-        for k in ("body", "head", "cloak"):
+        for k in ("body", "head", "cloak", "feet"):
             if self.lo[k]:
                 if s.get(self.lo[k], 0) > 0:
                     s[self.lo[k]] -= 1
@@ -92942,9 +93482,15 @@ class RxHub(QWidget):
                     else:
                         st[1] = min(st[1], have)
                         s[st[0]] = have - st[1]
+        pk = self.lo.get("pocket")
+        if pk:
+            if s.get(pk[0], 0) <= 0:
+                self.lo["pocket"] = None
+            else:
+                pk[1] = min(pk[1], s[pk[0]])
         self.lo["tokens"] = [t for t in self.lo["tokens"] if s.get(t, 0) > 0]
 
-    def add_to_loadout(self, key: str) -> None:
+    def add_to_loadout(self, key: str, pocket: bool = False) -> None:
         if self.practice:
             return
         free = self.free()
@@ -92953,7 +93499,9 @@ class RxHub(QWidget):
             return
         it = rx_item(key)
         k = it["kind"]
-        if k == "token":
+        if pocket and k != "token":
+            self.lo["pocket"] = [key, min(n, it["stack"])]
+        elif k == "token":
             if len(self.lo["tokens"]) >= RX_MAX_TOKENS:
                 self.ctx.toast(tr("At most {n} tokens per raid").format(n=RX_MAX_TOKENS), "warn")
                 return
@@ -92961,7 +93509,7 @@ class RxHub(QWidget):
                 self.ctx.toast(tr("Only one of each token per raid"), "warn")
                 return
             self.lo["tokens"].append(key)
-        elif k in ("body", "head", "cloak"):
+        elif k in ("body", "head", "cloak", "feet"):
             self.lo[k] = key
         else:
             take = min(n, it["stack"])
@@ -92983,13 +93531,14 @@ class RxHub(QWidget):
         self.update()
 
     def loadout_json(self) -> dict:
-        return {"body": self.lo["body"], "head": self.lo["head"], "cloak": self.lo["cloak"],
+        return {"body": self.lo["body"], "head": self.lo["head"], "cloak": self.lo["cloak"], "feet": self.lo["feet"],
                 "hot": [list(s) if s else None for s in self.lo["hot"]],
-                "inv": [list(s) if s else None for s in self.lo["inv"]]}
+                "inv": [list(s) if s else None for s in self.lo["inv"]],
+                "pocket": list(self.lo["pocket"]) if self.lo.get("pocket") else None}
 
     def loadout_value(self) -> int:
         v = 0
-        for k in ("body", "head", "cloak"):
+        for k in ("body", "head", "cloak", "feet"):
             if self.lo[k]:
                 v += rx_item(self.lo[k])["price"]
         for st in self.lo["hot"] + self.lo["inv"]:
@@ -93000,6 +93549,9 @@ class RxHub(QWidget):
     # -- deploy
     def deploy(self) -> None:
         b = self.pick
+        if not self.practice and rx_kit_value(self.loadout_json()) < RX_MIN_KIT[b]:
+            self.ctx.toast(tr("Your loadout is too light for this biome"), "warn")
+            return
         if self.practice:
             run = {"seed": _rxr.randint(1, 2 ** 31 - 1), "biome": b, "loadout": self.loadout_json(), "tokens": [],
                    "practice": True}
@@ -93011,7 +93563,7 @@ class RxHub(QWidget):
 
         def go(d) -> None:
             run = {"seed": int(d.get("seed") or 1), "biome": b, "loadout": lo, "tokens": toks, "run": d.get("run")}
-            self.lo = {"body": None, "head": None, "cloak": None, "hot": [None] * RX_HOT, "inv": [None] * RX_INV,
+            self.lo = {"body": None, "head": None, "cloak": None, "feet": None, "pocket": None, "hot": [None] * RX_HOT, "inv": [None] * RX_INV,
                        "tokens": []}
             self._start(run)
         self._call("rb_ext_deploy", {"biome": b, "loadout": lo, "tokens": toks}, go)
@@ -93035,8 +93587,11 @@ class RxHub(QWidget):
         if run.get("practice"):
             view.result = [(tr("Practice raid: nothing is kept"), "#FFC94A")] if ok else \
                 [(tr("Practice raid: nothing was lost"), "#8B95A8")]
+            if not ok and game.kept_on_death():
+                view.result.append((tr("(In a real raid your safe pocket would keep: {i})").format(
+                    i=tr(rx_item(game.kept_on_death()[0][0])["name"])), "#FFC94A"))
             return
-        haul = game.haul() if ok else []
+        haul = game.haul() if ok else game.kept_on_death()
         tries = [0]
 
         def back(ok_, data) -> None:
@@ -93055,6 +93610,9 @@ class RxHub(QWidget):
                         view.result.append((tr("Fortune's Favour: +{b} R$").format(b=data["bonus"]), "#FFC94A"))
                 else:
                     view.result = []
+                    kept = game.kept_on_death()
+                    if kept:
+                        view.result = [(tr("Your safe pocket kept: {i}").format(i=tr(rx_item(kept[0][0])["name"])), "#FFC94A")]
             else:
                 tries[0] += 1
                 if tries[0] < 8:
@@ -93200,10 +93758,10 @@ class RxHub(QWidget):
         sz, gap = S(64), S(8)
         x0 = S(22)
         rx_text(p, tr("YOUR RAID LOADOUT"), x0, top, 11, "#8B95A8", True)
-        rx_text(p, tr("Click an item in the stash to bring it; click it here to put it back."), x0, top + S(18), 10.5,
+        rx_text(p, tr("Click a stash item to bring it, Shift+click for the safe pocket; click it here to put it back."), x0, top + S(18), 10.5,
                 "#6B7385", False, "l", S(460))
         y = top + S(48)
-        for k, (nm, lab) in enumerate((("body", tr("Body")), ("head", tr("Head")), ("cloak", tr("Cloak")))):
+        for k, (nm, lab) in enumerate((("body", tr("Body")), ("head", tr("Head")), ("cloak", tr("Cloak")), ("feet", tr("Feet")))):
             r = QRectF(x0 + k * (sz + gap), y, sz, sz)
             st = [self.lo[nm], 1] if self.lo[nm] else None
             rx_slot(p, r, st, r.contains(self.mouse), lab)
@@ -93223,8 +93781,22 @@ class RxHub(QWidget):
             rx_slot(p, r, self.lo["inv"][i], r.contains(self.mouse))
             if self.lo["inv"][i] and not self.practice:
                 self._hit(r, lambda _r, _s, i=i: self._remove("inv", i))
+        # the safe pocket
+        xp = x0 + 3 * (sz + gap) + S(6)
+        pr = QRectF(xp, y2, sz, sz)
+        rx_pocket_slot(p, pr, self.lo.get("pocket"), False, pr.contains(self.mouse))
+        rx_text(p, tr("SAFE POCKET"), xp, y2 - S(18), 9.5, "#FFC94A", True)
+        if self.lo.get("pocket") and not self.practice:
+            self._hit(pr, lambda _r, _s: self.lo.__setitem__("pocket", None))
+        tr_ = QRectF(x0 + 3 * (sz + gap) + S(6), y2 + sz + S(12), S(300), S(82))
+        rx_panel(p, tr_, 0.6, S(10), "#6B5A2A")
+        p.setFont(font(10))
+        p.setPen(QColor("#E0C888"))
+        p.drawText(tr_.adjusted(S(12), S(10), -S(12), -S(8)), int(Qt.TextFlag.TextWordWrap),
+                   tr("Shift+click a stash item to put it in the golden safe pocket. In the raid, open your backpack and lock it in: "
+                      "once locked you keep it even if you die, but it can't be moved, used or swapped."))
         # tokens
-        xt = x0 + 3 * (sz + gap) + S(24)
+        xt = x0 + 4 * (sz + gap) + S(24)
         rx_text(p, tr("TOKENS (max 2, used up)"), xt, y - S(18), 9.5, "#8B95A8", True)
         for i in range(RX_MAX_TOKENS):
             r = QRectF(xt, y + i * (sz + gap), sz, sz)
@@ -93239,7 +93811,7 @@ class RxHub(QWidget):
         # summary + go
         yb = y3 + 4 * (sz + gap) + S(6)
         lo = self.loadout_json()
-        ins = sum(rx_item(k).get("ins", 0) for k in (lo["body"], lo["head"], lo["cloak"]) if k)
+        ins = sum(rx_item(k).get("ins", 0) for k in (lo["body"], lo["head"], lo["cloak"], lo["feet"]) if k)
         prot = sum(rx_item(k).get("prot", 0) for k in (lo["body"], lo["head"]) if k)
         rx_text(p, tr("Protection {p}%  ·  Insulation {i}  ·  Worth {v} R$").format(p=prot, i=ins, v=f"{self.loadout_value():,}"),
                 x0, yb, 11, "#C9D1DE", True, "l", S(460))
@@ -93248,15 +93820,15 @@ class RxHub(QWidget):
         self._btn(p, QRectF(x0, yb + S(46), S(300), S(46)), tr("CHOOSE DROP ZONE") if not self.practice else
                   tr("PRACTICE: CHOOSE DROP ZONE"), "gold", True, self._open_pick, 14)
         # stash on the right
-        sx = S(520)
+        sx = S(600)
         if W - sx < S(300):
             return
         rx_text(p, tr("STASH") + ("" if self.practice else f"  ·  {len(self.stash())} / {int((self.data or {}).get('slots') or 80)}"),
                 sx, top, 11, "#8B95A8", True)
         free = self.free()
-        keys = sorted(free, key=lambda k: (["gun", "body", "head", "cloak", "heal", "shield", "warm", "ammo", "rod", "token",
+        keys = sorted(free, key=lambda k: (["gun", "body", "head", "feet", "cloak", "heal", "shield", "warm", "ammo", "rod", "token",
                                              "wood", "cash", "valuable", "fish"].index(rx_item(k)["kind"])
-                                            if rx_item(k)["kind"] in ("gun", "body", "head", "cloak", "heal", "shield", "warm",
+                                            if rx_item(k)["kind"] in ("gun", "body", "head", "feet", "cloak", "heal", "shield", "warm",
                                                                       "ammo", "rod", "token", "wood", "cash", "valuable", "fish") else 99,
                                             -RX_TIERS.index(rx_item(k)["tier"])))
         cols = max(1, int((W - sx - S(22)) // (sz + gap)))
@@ -93276,7 +93848,7 @@ class RxHub(QWidget):
             if hov:
                 hover_st = st
             if area.contains(r.center()):
-                self._hit(r, lambda _r, _s, k=k: self.add_to_loadout(k))
+                self._hit(r, lambda _r, sh, k=k: self.add_to_loadout(k, pocket=sh))
         p.restore()
         if not keys:
             rx_text(p, tr("Your stash is empty: buy gear in the Shop."), sx, top + S(40), 12, "#8B95A8", False, "l", S(400))
@@ -93296,6 +93868,8 @@ class RxHub(QWidget):
                 lines.append(tr("Speed ×{s}").format(s=it["spd"]))
         elif k == "cloak":
             lines.append(tr("Hides you {h}% better on matching ground").format(h=int(it["hide"] * 100)))
+        elif k == "feet":
+            lines += rx_boot_lines(it)
         elif k == "token":
             lines.append(tr(it["desc"]))
         elif k in ("heal", "shield", "warm"):
@@ -93327,7 +93901,7 @@ class RxHub(QWidget):
         self.picking = True
         self.preview = None
 
-    SHOP_CATS = [("gun", "Weapons"), ("body", "Armour"), ("head", "Headgear"), ("cloak", "Cloaks"),
+    SHOP_CATS = [("gun", "Weapons"), ("body", "Armour"), ("head", "Headgear"), ("feet", "Boots"), ("cloak", "Cloaks"),
                  ("heal", "Health & shields"), ("warm", "Warmth"), ("rod", "Tools & ammo"), ("token", "Tokens")]
 
     def _paint_shop(self, p, W, H, top) -> None:
@@ -93389,6 +93963,8 @@ class RxHub(QWidget):
                 info = tr(it["desc"])
             elif k == "cloak":
                 info = tr("Hide {h}% on its ground").format(h=int(it["hide"] * 100))
+            elif k == "feet":
+                info = " · ".join(rx_boot_lines(it)[:2])
             elif k in ("heal", "shield", "warm"):
                 info = tr("+{a} in {u} s").format(a=it["amount"], u=it["use"])
             else:
@@ -93550,6 +94126,8 @@ class RxHub(QWidget):
         rx_text(p, tr(bm["name"]).upper(), r.left() + S(20), r.top() + S(16), 18, bm["col"], True, "l", int(rw))
         rx_text(p, tr("Danger {d} / 5").format(d=bm["danger"]), r.right() - S(20), r.top() + S(20), 12, "#FF7A6A", True, "r", S(140))
         rx_text(p, tr(bm["about"]), r.left() + S(20), r.top() + S(50), 11, "#C9D1DE", False, "l", int(rw - S(40)))
+        if self.practice:
+            self.lo = rx_practice_kit(self.pick)
         lvl, lines = rx_advice(self.loadout_json(), self.pick)
         verdict = [(tr("GOOD IDEA"), "#4ADE80"), (tr("RISKY"), "#FFA726"), (tr("BAD IDEA"), "#FF5A5F")][lvl]
         y = r.top() + S(84)
@@ -93570,9 +94148,12 @@ class RxHub(QWidget):
         rx_text(p, tr("Cold {c} · loot ×{l} · {n} bots").format(c=["none", "low", "medium", "high", "extreme"][self.pick],
                                                               l=bm["loot"], n=bm["bots"]), r.left() + S(20), y, 10.5,
                 "#8B95A8", False, "l", int(rw))
-        self._btn(p, QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48)),
-                  tr("DEPLOY TO {b}").format(b=tr(bm["name"]).upper()) if not self.busy else tr("Deploying…"),
-                  "gold", not self.busy, self.deploy, 14)
+        allowed = self.practice or rx_kit_value(self.loadout_json()) >= RX_MIN_KIT[self.pick]
+        label = tr("DEPLOY TO {b}").format(b=tr(bm["name"]).upper()) if not self.busy else tr("Deploying…")
+        if not allowed:
+            label = tr("NEEDS A {n} R$ LOADOUT").format(n=f"{RX_MIN_KIT[self.pick]:,}")
+        self._btn(p, QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48)), label, "gold",
+                  not self.busy and allowed, self.deploy, 14)
         if self.preview is not None:
             self._paint_preview(p, W, H, self.preview)
 
@@ -93826,6 +94407,39 @@ FR.update({   # 11.13: R-Extraction
     'Cold drain -25%': 'Perte de chaleur -25 %', 'Containers within 25 m show on the map': 'Les conteneurs à moins de 25 m apparaissent sur la carte',
     'Spread -20%, recoil -15%': 'Dispersion -20 %, recul -15 %', 'Once: a killing hit leaves you on 1 health': 'Une fois : un coup mortel te laisse à 1 de santé',
     "Sell value of this raid's haul +15%": 'Valeur du butin de ce raid +15 %',
+    'Feet': 'Pieds', 'Boots': 'Bottes', 'mud': 'boue', 'snow': 'neige', 'ice': 'glace', 'water': 'eau',
+    'No slow-down in {g}': 'Aucun ralentissement dans : {g}', 'Full grip on ice': 'Adhérence totale sur la glace',
+    '{g}: {p}% less slow-down': '{g} : {p} % de ralentissement en moins', 'Ice: {p}% better grip': 'Glace : adhérence +{p} %',
+    'Firm ground: speed ×{s}': 'Sol ferme : vitesse ×{s}', 'Insulation {i}': 'Isolation {i}',
+    'Feet stay dry {p}% longer': 'Pieds au sec {p} % plus longtemps',
+    'Mud everywhere: mud or rubber boots keep you fast.': 'De la boue partout : des bottes de boue ou en caoutchouc te gardent rapide.',
+    'Ice: without crampons or good boots you slide.': 'Glace : sans crampons ni bonnes bottes, tu glisses.',
+    'Deep snow: without snow boots you crawl.': 'Neige profonde : sans bottes de neige, tu rampes.',
+    'Not allowed: your loadout must be worth {n} R$ to drop here (yours: {v} R$).': 'Interdit : ton équipement doit valoir {n} R$ pour sauter ici (le tien : {v} R$).',
+    'The storm forms on the peak at 6:00 and rolls down: the pads are at the bottom.': 'La tempête se forme au sommet à 6:00 et descend : les zones d’extraction sont en bas.',
+    'NEEDS A {n} R$ LOADOUT': 'IL FAUT UN ÉQUIPEMENT DE {n} R$', 'Your loadout is too light for this biome': 'Ton équipement est trop léger pour ce biome',
+    'storm forms in {t}': 'tempête dans {t}', 'IN THE STORM: GO DOWN': 'DANS LA TEMPÊTE : DESCENDS',
+    'storm {m} m above you': 'tempête {m} m au-dessus', 'THE STORM IS ON YOU: HEAD DOWN THE MOUNTAIN': 'LA TEMPÊTE T’A RATTRAPÉ : DESCENDS LA MONTAGNE',
+    'Nearest pad: {n}  {d} m': 'Zone la plus proche : {n}  {d} m', 'bottom left': 'en bas à gauche', 'bottom right': 'en bas à droite',
+    'bottom': 'en bas', 'Mud everywhere: mud or rubber boots': 'Boue partout : bottes de boue ou en caoutchouc',
+    'Ice: you slide without crampons': 'Glace : tu glisses sans crampons', 'Snow: snow boots': 'Neige : bottes de neige',
+    'Deep snow: snow or expedition boots': 'Neige profonde : bottes de neige ou d’expédition',
+    'The storm starts here at 6:00': 'La tempête commence ici à 6:00',
+    'SAFE POCKET': 'POCHE SÉCURISÉE', 'safe': 'sûr', 'not locked': 'pas verrouillé', 'LOCK IT IN': 'VERROUILLER',
+    'CLICK AGAIN TO LOCK': 'CLIQUE ENCORE POUR VERROUILLER', 'not locked: lost if you die': 'pas verrouillé : perdu si tu meurs',
+    'LOCKED: kept even if you die': 'VERROUILLÉ : gardé même si tu meurs',
+    "It can't be moved, used or swapped now.": 'Il ne peut plus être déplacé, utilisé ni échangé.',
+    'Put an item in the golden safe pocket first': 'Mets d’abord un objet dans la poche dorée sécurisée',
+    "Click again to lock it for good: it can't be moved, used or swapped after": 'Clique encore pour le verrouiller pour de bon : il ne pourra plus être déplacé, utilisé ni échangé',
+    'Safe pocket locked: {i} is yours even if you die': 'Poche verrouillée : {i} reste à toi même si tu meurs',
+    "The safe pocket is locked: its item can't be moved": 'La poche sécurisée est verrouillée : son objet ne peut pas être déplacé',
+    "The safe pocket is locked: its item can't be dropped": 'La poche sécurisée est verrouillée : son objet ne peut pas être jeté',
+    'Your safe pocket kept: {i}': 'Ta poche sécurisée a gardé : {i}',
+    '(In a real raid your safe pocket would keep: {i})': '(Dans un vrai raid, ta poche sécurisée garderait : {i})',
+    'Click a stash item to bring it, Shift+click for the safe pocket; click it here to put it back.': 'Clique sur un objet de la réserve pour l’emporter, Maj+clic pour la poche sécurisée ; clique ici pour le reposer.',
+    "Shift+click a stash item to put it in the golden safe pocket. In the raid, open your backpack and lock it in: once locked you keep it even if you die, but it can't be moved, used or swapped.": 'Maj+clic sur un objet de la réserve pour le mettre dans la poche dorée. En raid, ouvre ton sac et verrouille-le : une fois verrouillé, tu le gardes même si tu meurs, mais il ne peut plus être déplacé, utilisé ni échangé.',
+    'ammo crate': 'caisse de munitions', 'med crate': 'caisse de soins', 'case': 'mallette', 'item': 'objet',
+    'Ammo crate': 'Caisse de munitions', 'Med crate': 'Caisse de soins', 'Case': 'Mallette', 'E  Pick up {c}': 'E  Ramasser : {c}',
 })
 
 

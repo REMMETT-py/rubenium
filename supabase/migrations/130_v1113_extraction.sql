@@ -59,6 +59,14 @@ insert into public.rb_ext_items (item, kind, tier, price, sell, lvl, stack) valu
     ('crop_suit', 'cloak', 'rare', 520, 190, 1, 1),
     ('ghillie', 'cloak', 'rare', 540, 200, 0, 1),
     ('snow_cloak', 'cloak', 'special', 1150, 430, 3, 1),
+    ('sneakers', 'feet', 'standard', 90, 30, 0, 1),
+    ('rubber', 'feet', 'standard', 130, 45, 0, 1),
+    ('hiking', 'feet', 'rare', 480, 170, 0, 1),
+    ('mudboots', 'feet', 'rare', 520, 190, 1, 1),
+    ('snowboots', 'feet', 'special', 1350, 500, 2, 1),
+    ('crampons', 'feet', 'special', 1450, 540, 2, 1),
+    ('expboots', 'feet', 'epic', 3100, 1180, 3, 1),
+    ('treads', 'feet', 'exotic', 6600, 2550, 4, 1),
     ('scrap', 'valuable', 'standard', 0, 18, 0, 5),
     ('wire', 'valuable', 'standard', 0, 35, 0, 5),
     ('watch', 'valuable', 'rare', 0, 90, 1, 5),
@@ -282,7 +290,7 @@ end $$;
 create or replace function public.rb_ext_deploy(biome integer, loadout jsonb, tokens jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare w public.rb_ext_wallet%rowtype; e jsonb; k text; cnt integer; need jsonb := '{}'::jsonb; r public.rb_ext_runs%rowtype;
-        slots integer := 0; it public.rb_ext_items%rowtype; t text;
+        slots integer := 0; it public.rb_ext_items%rowtype; t text; kit integer;
 begin
     perform public.rb_need_feature('extraction');
     w := public.rb_ext_me();
@@ -292,7 +300,7 @@ begin
      where owner = w.owner and state = 'live';
     if biome is null or biome < 0 or biome > 4 then raise exception 'rb_bad_choice'; end if;
     -- count what the loadout holds
-    foreach k in array array['body', 'head', 'cloak'] loop
+    foreach k in array array['body', 'head', 'cloak', 'feet'] loop
         if coalesce(loadout ->> k, '') <> '' then
             select * into it from public.rb_ext_items x where x.item = loadout ->> k;
             if not found or it.kind <> k then raise exception 'rb_bad_choice'; end if;
@@ -308,6 +316,18 @@ begin
         need := jsonb_set(need, array[k], to_jsonb(coalesce((need ->> k)::int, 0) + cnt));
     end loop;
     if slots > 15 then raise exception 'rb_bad_choice'; end if;
+    -- the higher biomes need a real loadout (shop prices; tokens and the safe pocket don't count)
+    select coalesce(sum(x.price * (n.value #>> '{}')::int), 0) into kit
+      from jsonb_each(need) n join public.rb_ext_items x on x.item = n.key where x.kind <> 'token';
+    if kit < (array[0, 300, 1200, 2800, 5500])[biome + 1] then raise exception 'rb_ext_kit'; end if;
+    -- the golden safe pocket: one stack, taken from the stash like the rest
+    e := loadout -> 'pocket';
+    if e is not null and jsonb_typeof(e) = 'array' then
+        k := e ->> 0; cnt := (e ->> 1)::int;
+        select * into it from public.rb_ext_items x where x.item = k;
+        if not found or it.kind = 'token' or cnt is null or cnt <= 0 or cnt > it.stack then raise exception 'rb_bad_choice'; end if;
+        need := jsonb_set(need, array[k], to_jsonb(coalesce((need ->> k)::int, 0) + cnt));
+    end if;
     if jsonb_array_length(coalesce(tokens, '[]'::jsonb)) > 2 then raise exception 'rb_bad_choice'; end if;
     for t in select jsonb_array_elements_text(coalesce(tokens, '[]'::jsonb)) loop
         if not exists (select 1 from public.rb_ext_items x where x.item = t and x.kind = 'token') then raise exception 'rb_bad_choice'; end if;
@@ -338,8 +358,25 @@ begin
     if r.state <> 'live' then return public.rb_ext_view(w.owner) || jsonb_build_object('paid', 0, 'already', true); end if;
     secs := extract(epoch from now() - r.started);
     if outcome <> 'extract' then
-        update public.rb_ext_runs set state = 'dead', ended = now(), result = jsonb_build_object('why', outcome, 'kills', kills) where id = r.id;
-        return public.rb_ext_view(w.owner) || jsonb_build_object('paid', 0);
+        -- dead: only the locked safe pocket comes home (one stack, worth at most 2,500 R$, found where you went)
+        cash := 0;
+        if jsonb_array_length(coalesce(haul, '[]'::jsonb)) = 1 then
+            e := haul -> 0; k := e ->> 0; cnt := (e ->> 1)::int;
+            select * into it from public.rb_ext_items x where x.item = k;
+            if found and it.kind <> 'token' and cnt > 0 and cnt <= it.stack and it.sell * cnt <= 2500
+               and (it.lvl <= least(4, r.biome + floor(greatest(secs - 30, 0) / 80)::int)
+                    or coalesce(r.loadout -> 'pocket' ->> 0, '') = k) then
+                if k = 'cash' then
+                    update public.rb_ext_wallet set dollars = dollars + cnt where owner = w.owner;
+                else
+                    perform public.rb_ext_stash_add(w.owner, k, cnt);
+                end if;
+                cash := 1;
+            end if;
+        end if;
+        update public.rb_ext_runs set state = 'dead', ended = now(),
+               result = jsonb_build_object('why', outcome, 'kills', kills, 'kept', case when cash = 1 then haul else null end) where id = r.id;
+        return public.rb_ext_view(w.owner) || jsonb_build_object('paid', 0, 'kept', cash = 1);
     end if;
     -- extraction never opens before 3 minutes (plus the flight); a raid lasts at most 20 minutes
     if secs < 170 or secs > 1680 then
@@ -350,12 +387,13 @@ begin
     deepest := least(coalesce(deepest, r.biome), reach);
     deepest := greatest(deepest, r.biome);
     -- what came in
-    foreach k in array array['body', 'head', 'cloak'] loop
+    foreach k in array array['body', 'head', 'cloak', 'feet'] loop
         if coalesce(r.loadout ->> k, '') <> '' then
             brought := jsonb_set(brought, array[r.loadout ->> k], to_jsonb(coalesce((brought ->> (r.loadout ->> k))::int, 0) + 1));
         end if;
     end loop;
-    for e in select * from jsonb_array_elements(coalesce(r.loadout -> 'hot', '[]'::jsonb) || coalesce(r.loadout -> 'inv', '[]'::jsonb)) loop
+    for e in select * from jsonb_array_elements(coalesce(r.loadout -> 'hot', '[]'::jsonb) || coalesce(r.loadout -> 'inv', '[]'::jsonb)
+                                                 || case when jsonb_typeof(r.loadout -> 'pocket') = 'array' then jsonb_build_array(r.loadout -> 'pocket') else '[]'::jsonb end) loop
         if e is null or jsonb_typeof(e) = 'null' then continue; end if;
         brought := jsonb_set(brought, array[e ->> 0], to_jsonb(coalesce((brought ->> (e ->> 0))::int, 0) + (e ->> 1)::int));
     end loop;
@@ -370,7 +408,7 @@ begin
         slots := slots + 1;
         have := jsonb_set(have, array[k], to_jsonb(coalesce((have ->> k)::int, 0) + cnt));
     end loop;
-    if slots > 18 then
+    if slots > 19 then
         update public.rb_ext_runs set state = 'void', ended = now(), result = jsonb_build_object('why', 'slots') where id = r.id;
         return public.rb_ext_view(w.owner) || jsonb_build_object('paid', 0, 'rejected', true);
     end if;
