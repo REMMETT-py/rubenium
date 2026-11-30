@@ -40417,6 +40417,12 @@ class GamesPage(Page):
             if sub == "kart_ranked":                                 # 11.10: ranked karting
                 build_kart_ranked(self, lay)
                 return
+            if sub == "garage":                                      # 11.11: the garage (Karting and Hoops)
+                build_garage(self, lay)
+                return
+            if sub == "rquests":                                     # 11.11: the ranked quests
+                build_rquests(self, lay)
+                return
             if sub == "kart":                                        # 9.2: Karting
                 build_kart(self, lay)
                 return
@@ -72760,7 +72766,7 @@ class Kart:
                  "slip_t", "slip", "done", "finish_t", "lap_t0", "laps", "blowups", "hits", "wall_hits", "top",
                  "smoke", "throttle", "reverse", "wrong", "checks", "best_lap", "max_check", "drift_turbos", "boost_used",
                  "boost_waste", "clean_t", "on_line", "line_n", "ev", "start_pen", "start_bonus", "stuck_t", "reset_t", "resets", "off", "pw", "gp",
-                 "wc")
+                 "wc", "tm", "am", "bm")
 
     def __init__(self, seat, x, y, h):
         self.seat = seat
@@ -72770,6 +72776,7 @@ class Kart:
         self.pw = 1.0                    # 9.5: engine and tyres (1 for every player; the two top bots get more)
         self.gp = 1.0
         self.wc = False                  # 11.0: the World Champion bot
+        self.tm = self.am = self.bm = 1.0  # 11.11: the garage: top speed, acceleration, brakes (grip is in gp)
         self.hp = KART_HP
         self.boost = 100.0
         self.boost_idle = 99.0
@@ -72891,7 +72898,7 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
     vmax = V_BOOST if k.boosting else (V_TURBO if k.turbo > 0 else V_MAX)
     if k.slip:
         vmax *= 1.06
-    vmax *= k.pw
+    vmax *= k.pw * k.tm
     if k.off:                                             # 9.3.2: grass or sand past the kerb: slow, less grip
         vmax = min(vmax, V_MAX * OFF_VMAX)
     # engine, brake, reverse
@@ -72900,13 +72907,13 @@ def kart_step(k, inp, track, dt, t, race_on, opts):
     k.reverse = False
     acc = 0.0
     if inp.up > 0 and vf > -20:
-        top = (ACCEL + (BOOST_ACCEL if k.boosting else (220.0 if k.turbo > 0 else 0.0))) * k.pw
+        top = (ACCEL + (BOOST_ACCEL if k.boosting else (220.0 if k.turbo > 0 else 0.0))) * k.pw * k.am
         acc = inp.up * (top * max(0.0, 1 - vf / vmax) + (40 if vf < vmax else 0))
         if vf > vmax:
             acc = -min(260.0, (vf - vmax) * 2.2)       # coming down from a boost: smooth, not a wall
     if inp.down > 0:
         if vf > 15:
-            acc = -BRAKE * inp.down
+            acc = -BRAKE * inp.down * k.bm
             k.braking = True
         else:
             k.reverse = True
@@ -73181,16 +73188,23 @@ BOT_LEVELS = [(100, "Rookie"), (300, "Novice"), (500, "Amateur"), (750, "Club Ra
               (1500, "Expert"), (1750, "Ace"), (2000, "Elite"), (2250, "Virtuoso"), (2500, "Professional"),
               (2750, "Grand Prix"), (3000, "World Champion")]             # 11.10: World Champion is 3000 (same skill); 6 new levels
 KART_ELOS = [e for e, _n in BOT_LEVELS]                                   # 11.0: the only levels you can pick
-#            elo    pace   wobble react  brake_late mistakes drift  boost  avoid  start  corner look0 lookk  gain  damp  pw    gp
-_BOT_TABLE = [(100, 0.675, 13.0, 0.16, 0.12, 0.014, 0.35, 0.75, 0.55, 0.32, 0.43, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
-              (500, 0.74, 9.0, 0.11, 0.07, 0.008, 0.60, 0.85, 0.75, 0.20, 0.50, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
-              (1000, 0.80, 5.0, 0.07, 0.03, 0.003, 0.85, 0.95, 0.90, 0.12, 0.60, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
-              (1500, 1.0, 0.0, 0.0, 0.0, 0.0, 1.00, 1.00, 1.00, 0.0, 1.0, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00),
-              (2000, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.218, 34.8, 0.384, 8.0, 0.288, 1.04, 1.15),
-              (2500, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35),
-              (3000, 1.0, 0.0, 0.0, 0.00, 0.0, 1.00, 1.00, 1.00, 0.0, WC_CORNER, 34.8, 0.384, 8.0, 0.288, WC_PW, WC_GP)]
+# 11.11: the levels under Expert drive like real players, not like a perfect driver who stamps on the brakes: they
+# take a line between the middle of the road and the racing line ("line"), brake earlier and more gently ("soft"),
+# lift off before they brake, and a mistake makes them run wide instead of braking hard. Their pace was set again so
+# every level still finishes in the same time as before (see KART_BOT_TIMES).
+#            elo    pace   wobble react  brake_late mistakes drift  boost  avoid  start  corner look0 lookk  gain  damp  pw    gp    line  soft
+_BOT_TABLE = [(100, 0.649, 7.0, 0.16, 0.0, 0.010, 0.35, 0.75, 0.55, 0.32, 0.62, 30.0, 0.32, 3.0, 0.24, 1.00, 1.00, 0.35, 0.42),
+              (300, 0.651, 6.0, 0.13, 0.0, 0.008, 0.45, 0.80, 0.65, 0.26, 0.66, 30.0, 0.32, 3.0, 0.24, 1.00, 1.00, 0.45, 0.47),
+              (500, 0.679, 5.0, 0.11, 0.0, 0.006, 0.60, 0.85, 0.75, 0.20, 0.70, 29.0, 0.31, 3.1, 0.23, 1.00, 1.00, 0.55, 0.52),
+              (750, 0.671, 4.0, 0.09, 0.0, 0.004, 0.72, 0.90, 0.82, 0.16, 0.75, 29.0, 0.31, 3.1, 0.23, 1.00, 1.00, 0.65, 0.58),
+              (1000, 0.701, 3.0, 0.07, 0.0, 0.003, 0.85, 0.95, 0.90, 0.12, 0.80, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 0.75, 0.65),
+              (1250, 0.876, 1.5, 0.035, 0.0, 0.0015, 0.92, 0.98, 0.95, 0.06, 0.90, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 0.88, 0.80),
+              (1500, 1.0, 0.0, 0.0, 0.0, 0.0, 1.00, 1.00, 1.00, 0.0, 1.0, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 1.0, 1.0),
+              (2000, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.218, 34.8, 0.384, 8.0, 0.288, 1.04, 1.15, 1.0, 1.0),
+              (2500, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35, 1.0, 1.0),
+              (3000, 1.0, 0.0, 0.0, 0.00, 0.0, 1.00, 1.00, 1.00, 0.0, WC_CORNER, 34.8, 0.384, 8.0, 0.288, WC_PW, WC_GP, 1.0, 1.0)]
 _BOT_KEYS = ("elo", "pace", "wobble", "react", "late", "mistakes", "drift", "boost", "avoid", "start", "corner",
-             "look0", "lookk", "gain", "damp", "pw", "gp")
+             "look0", "lookk", "gain", "damp", "pw", "gp", "line", "soft")
 
 
 def bot_level_name(elo):
@@ -73200,6 +73214,52 @@ def bot_level_name(elo):
         if elo >= e - 1:
             best = nm
     return best
+
+
+# 11.11: the garage. Each part of the kart (or the Hoops player) is set from 50 % to 150 % in steps of 5; the parts
+# always add up to 100 % each (400 for a kart, 200 for a player), so every gain is paid for somewhere else. The effects
+# are small on purpose: a part at 150 % is only a few percent better, and what you take away costs more than what you
+# get, so no setup is better everywhere; it only suits a circuit or a way of playing.
+GARAGE_PARTS = {"kart": [("grip", "Grip"), ("top", "Top speed"), ("accel", "Acceleration"), ("brake", "Brakes")],
+                "hoops": [("speed", "Speed"), ("aim", "Shot accuracy")]}
+GARAGE_MIN, GARAGE_MAX, GARAGE_STEP = 50, 150, 5
+#                 at 150 %   at 50 %
+GARAGE_FX = {"grip": (0.06, 0.10), "top": (0.035, 0.06), "accel": (0.10, 0.20), "brake": (0.14, 0.30),
+             "speed": (0.05, 0.07), "aim": (0.10, 0.14)}
+
+
+def garage_default(game: str) -> dict:
+    return {k: 100 for k, _n in GARAGE_PARTS.get(game, [])}
+
+
+def garage_clean(game: str, setup) -> dict:
+    """A setup that follows the rules (parts known, steps of 5, 50 to 150, the right total), or the default."""
+    keys = [k for k, _n in GARAGE_PARTS.get(game, [])]
+    if not isinstance(setup, dict):
+        return garage_default(game)
+    try:
+        out = {k: int(setup.get(k, 100)) for k in keys}
+    except (TypeError, ValueError):
+        return garage_default(game)
+    if any(v % GARAGE_STEP or not GARAGE_MIN <= v <= GARAGE_MAX for v in out.values()) or sum(out.values()) != 100 * len(keys):
+        return garage_default(game)
+    return out
+
+
+def garage_mult(part: str, v) -> float:
+    """What a part at v % does: 1.0 at 100, a little more above, a little more lost below."""
+    gain, loss = GARAGE_FX.get(part, (0.0, 0.0))
+    d = (clamp(float(v), GARAGE_MIN, GARAGE_MAX) - 100.0) / 50.0
+    return 1.0 + d * (gain if d > 0 else loss)
+
+
+def garage_apply_kart(k, setup) -> None:
+    """Put a kart setup on a kart (on top of what the bots already have: their engine pw and grip gp)."""
+    s = garage_clean("kart", setup)
+    k.gp *= garage_mult("grip", s["grip"])
+    k.tm = garage_mult("top", s["top"])
+    k.am = garage_mult("accel", s["accel"])
+    k.bm = garage_mult("brake", s["brake"])
 
 
 def bot_params(elo):
@@ -73225,10 +73285,12 @@ class KartBot:
         self.wc = int(elo) >= 3000                   # 11.0: the World Champion (11.10: 3000)
         kart.wc = self.wc
         self.pw0 = kart.pw
+        self.gp0 = kart.gp                           # 11.11: before a garage setup (the setup's grip is gp / gp0)
         self.rng = random.Random(seed * 7919 + int(elo))
         self.wob_phase = self.rng.random() * 6.28
         self.mistake = 0.0
         self.avoid = 0.0
+        self.wide = self.wide_to = 0.0               # 11.11: running wide after a mistake
         self.react_q = []
         self.boost_plan = self._plan_boost()
         self.drift_plan = self._plan_drift()
@@ -73319,7 +73381,12 @@ class KartBot:
         look = p["look0"] + sp * p["lookk"]
         j = (i + int(look / tr.STEP)) % tr.n
         wob = p["wobble"] * math.sin(t * 0.9 + self.wob_phase) + p["wobble"] * 0.5 * math.sin(t * 2.3)
-        off = tr.line_off[j] + wob + self.avoid
+        natural = p["line"] < 0.999                  # 11.11: the levels under Expert
+        if natural:
+            self.wide += (self.wide_to - self.wide) * min(1.0, dt * 2.5)
+            if self.mistake <= 0:
+                self.wide_to *= 0.98
+        off = tr.line_off[j] * p["line"] + wob + self.avoid + (self.wide if natural else 0.0)
         off = clamp(off, -tr.hw + 4, tr.hw - 4)
         tx, ty = tr.cx[j] + off * tr.nx[j], tr.cy[j] + off * tr.ny[j]
         ang = math.atan2(ty - k.y, tx - k.x)
@@ -73331,16 +73398,30 @@ class KartBot:
             self.mistake -= dt
         elif p["mistakes"] and tr.corner[(i + 25) % tr.n] and not tr.corner[i] and self.rng.random() < p["mistakes"] * dt * 6:
             self.mistake = 0.35 + p["late"] * 2.0
-        cf = p["corner"] * (1.18 if self.mistake > 0 else 1.0)
+            if natural:                              # 11.11: it runs a little wide, out towards the outside of the bend
+                c = tr.lcurv[(i + 25) % tr.n]
+                self.wide_to = -(1 if c > 0 else -1) * tr.hw * 0.45
+                self.mistake = 0.9
+        cf = p["corner"] * ((1.05 if natural else 1.18) if self.mistake > 0 else 1.0)
+        if k.gp != self.gp0:                         # 11.11: a garage setup's grip: a little more speed in the corners
+            cf *= math.sqrt(k.gp / self.gp0)
         if self.elo >= 2000 and abs(self.avoid) > 10:
             cf *= 1 - min(0.08, abs(self.avoid) * 0.0012)     # 9.5: off the ideal line to pass: a little less speed
-        want = self.target(i, cf,
-                           (V_BOOST if k.boosting or k.turbo > 0 else V_MAX * min(1.0, 0.5 + 0.5 * pace)) * k.pw,
-                           BOT_BRAKE * BRAKE * (1.0 + (0.6 if self.mistake > 0 else 0.0)) * (1 - p["late"]))
-        if sp < want:
-            inp.up = 1.0
-        elif sp > want + 8:
-            inp.down = clamp((sp - want) / 50, 0.3, 1.0)
+        top = (V_BOOST if k.boosting or k.turbo > 0 else V_MAX * min(1.0, 0.5 + 0.5 * pace)) * k.pw * k.tm
+        if natural:
+            want = self.target(i, cf, top, BOT_BRAKE * BRAKE * p["soft"] * k.bm)
+            if sp < want:
+                inp.up = 1.0
+            elif sp > want + 26:                     # well over: a gentle, early brake
+                inp.down = clamp((sp - want) / 110, 0.15, 0.75)
+            # just over: lift off and let it roll (no brake at all)
+        else:
+            want = self.target(i, cf, top,
+                               BOT_BRAKE * BRAKE * (1.0 + (0.6 if self.mistake > 0 else 0.0)) * (1 - p["late"]) * k.bm)
+            if sp < want:
+                inp.up = 1.0
+            elif sp > want + 8:
+                inp.down = clamp((sp - want) / 50, 0.3, 1.0)
         # steer in the bot's reaction time
         self.react_q.append(steer)
         lag = int(min(0.07, p["react"] * 0.25) / dt)
@@ -73490,6 +73571,8 @@ class KartRace:
 
     def add_bot(self, seat, slot, elo, seed=1):
         k = self.add(seat, slot)
+        if int(elo) >= KART_BOT_SETUP_FROM:               # 11.11: the top bots set their karts up for the circuit
+            garage_apply_kart(k, KART_BOT_SETUP.get(self.tr.index))
         self.bots[seat] = KartBot(k, self.tr, elo, seed)
         self.go_press[seat] = self.bots[seat].start_reaction()
         return k
@@ -73837,11 +73920,9 @@ class KartTiles:
         tar = QPen(QColor(th["tar"]), 2 * tr.hw, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
         p.setPen(tar)
         p.drawPath(self.centre)
-        # tarmac grain and a darker driven line
+        # tarmac grain (11.11: no darker driven line any more: it gave the racing line away)
         p.setPen(QPen(alpha(th["tar2"], 0.9), 2 * tr.hw - 40, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.drawPath(self.centre)
-        p.setPen(QPen(QColor(0, 0, 0, 38), 46, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawPath(self.line)
         p.setPen(Qt.PenStyle.NoPen)
         for _ in range(140):
             x, y = ix * KART_TW + rng.uniform(0, KART_TW), iy * KART_TW + rng.uniform(0, KART_TW)
@@ -74254,6 +74335,8 @@ class KartView(QWidget):
                 if seat != me:
                     self.race.remote.add(seat)
         self.kart = self.race.karts[me]
+        if not self.seats.get(me, {}).get("bot"):           # 11.11: my garage setup
+            garage_apply_kart(self.kart, GARAGE_NOW.get("kart"))
         self.line_elo = int(line_elo)
         self.line_pace = bot_params(line_elo)["corner"] if line_elo else 0.0
         self.line_drift = bot_params(line_elo)["drift"] if line_elo else 0.0
@@ -75948,6 +76031,7 @@ def build_kart(page, lay) -> None:
     how.clicked.connect(lambda: open_guide(ctx, "kart", force=True))
     prow = hbox(spacing=8)
     prow.addWidget(how)
+    prow.addWidget(garage_button(ctx, page, "kart", "kart"))   # 11.11
     prow.addWidget(go, 1)
     hl.addLayout(prow)
     QTimer.singleShot(450, lambda: open_guide(ctx, "kart"))
@@ -77033,12 +77117,10 @@ class KartOverlay(QWidget):
         cl = vbox(card, 12, (S(24), S(20), S(24), S(20)))
         cl.addWidget(results)
         btns = hbox(spacing=8)
-        again = Button(tr("Race again"), "primary", 42, icon="play")
-        again.clicked.connect(link.again)
-        back = Button(tr("Back to Karting"), "ghost", 42)
+        # 11.11: no "Race again": it started the next race in the small window. One way back, to the menu.
+        back = Button(tr("Back to Karting"), "primary", 42)
         back.clicked.connect(link.close)
         btns.addWidget(back, 1)
-        btns.addWidget(again, 1)
         cl.addLayout(btns)
         self.card = card
         row.addWidget(card)
@@ -77135,6 +77217,7 @@ class KartLink(QObject):
                 bmap[3 + i] = e
         go_in = float(st.get("go_in") or 7.0)
         go_at = time.monotonic() + go_in - self.rtt / 2
+        garage_get(self.ctx, "kart")
         try:
             view = KartView(int(st.get("track") or 0), int(st.get("laps") or 3), seats, me,
                             bot_seat=3 if st.get("bot") else -1, bot_elo=int(st.get("bot_elo") or 1000),
@@ -83595,6 +83678,10 @@ def build_ranked(page, lay) -> None:
         lay.addWidget(Label(tr("Teams you play at this rank: {t}", t=tr(HOOPS_RANK_TEAMS[rk["index"]])), 10.5, TEXT, wrap_w=page.W))
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
     lay.addWidget(play)
+    tools = hbox(spacing=8)                                  # 11.11: the garage and the ranked quests
+    tools.addWidget(garage_button(ctx, page, "hoops", "ranked"), 1)
+    tools.addWidget(quests_button(ctx, page, "hoops"), 1)
+    lay.addLayout(tools)
     status = Label("", 10.5, TEXT_DIM, align=Qt.AlignmentFlag.AlignCenter, wrap_w=page.W)
     status.setFixedHeight(S(36))
     lay.addWidget(status)
@@ -84256,6 +84343,7 @@ class KartRankedLink(KartLink):
         seats = [{"seat": 4, "slot": 0, "bot": True, "seed": random.randint(1, 999)},       # the faster bot on pole
                  {"seat": 0, "slot": 1, "name": name},
                  {"seat": 3, "slot": 2, "bot": True, "seed": random.randint(1, 999)}]
+        garage_get(self.ctx, "kart")
         view = KartView(track, 3, seats, 0, bot_seat=3, bot_elo=self.slow, bot_here=True,
                         bot_elos={3: self.slow, 4: self.fast},
                         opts={"collide": True, "boost": True, "damage": True}, go_at=time.monotonic() + KART_COUNT + 0.5)
@@ -84440,6 +84528,10 @@ def build_kart_ranked(page, lay) -> None:
     play = Button(tr("Play ranked"), "primary", 46, icon="play")
     play.clicked.connect(lambda: kart_ranked_play(ctx))
     lay.addWidget(play)
+    tools = hbox(spacing=8)                                  # 11.11: the garage and the ranked quests
+    tools.addWidget(garage_button(ctx, page, "kart", "kart_ranked"), 1)
+    tools.addWidget(quests_button(ctx, page, "kart"), 1)
+    lay.addLayout(tools)
     lay.addWidget(Label(tr("Leaving a ranked race counts as a loss, and a race never restarts."), 10, TEXT_FAINT, wrap_w=page.W))
     lay.addWidget(heading(tr("Your rating")))
     lay.addWidget(KartRankGraph(getattr(ctx, "kart_hist", None) or [], page.W))
@@ -84920,14 +85012,9 @@ class HoopsOverlay(KartOverlay):
         cl = vbox(card, 12, (S(24), S(20), S(24), S(20)))
         cl.addWidget(results)
         btns = hbox(spacing=8)
-        back = Button(tr("Back to Hoops"), "ghost", 42)
+        back = Button(tr("Back to Hoops"), "primary", 42)
         back.clicked.connect(link.close)
-        again = Button(tr("Play again"), "primary", 42, icon="play")
-        again.clicked.connect(link.again)
-        btns.addWidget(back, 1)
-        btns.addWidget(again, 1)
-        if getattr(link, "rid", None) or getattr(link, "ranked", False):   # 9.6: online duels, 11.0: ranked: back to the page
-            again.hide()
+        btns.addWidget(back, 1)                 # 11.11: no "Play again" (it left you in the small window)
         if getattr(link, "ranked", False):
             back.set_text(tr("Back to Ranked"))
         cl.addLayout(btns)
@@ -85635,6 +85722,578 @@ FR.update({   # 11.10: ranked karting, podiums, Reward Badges
     "Reward Badges (was Levels): show one badge on your profile: your XP level, your karting rank or your Hoops rank. Karting ranks look different from Hoops ranks": "Badges de récompense (anciennement Niveaux) : affiche un badge sur ton profil : ton niveau d’XP, ton rang de karting ou ton rang de Hoops. Les rangs de karting ont un look différent de ceux de Hoops",
     "Admin (Dev tab): karting rating (exact, with decimals), placements, wins and losses": "Admin (onglet Dev) : classement karting (exact, avec décimales), placements, victoires et défaites",
 })
+
+
+# ================================================================================================== 11.11: the garage
+# One page for Karting and one for Hoops (Play > Karting / Hoops, and the ranked pages): the kart (or the player) seen
+# from above, its parts glowing; pick a part, then move its bar. Lowering a part frees points; raising another one
+# spends them; Save is only possible once every point is placed again. The same setup is used in every race or match
+# you play (solo, online and ranked). Bots from Expert (karting) or Professional (Hoops) up pick their own.
+GARAGE_NOW = {"kart": garage_default("kart"), "hoops": garage_default("hoops")}
+# the setup the karting bots from Expert up use on each circuit (found by racing every setup and keeping the fastest)
+KART_BOT_SETUP = {0: {"grip": 110, "top": 150, "accel": 90, "brake": 50},
+                  1: {"grip": 150, "top": 120, "accel": 80, "brake": 50},
+                  2: {"grip": 120, "top": 150, "accel": 80, "brake": 50}}
+KART_BOT_SETUP_FROM = 1500
+# Hoops bots from Professional up: shooters take accuracy, the others speed (they set their player by their role)
+HOOPS_BOT_SETUP = ({"speed": 85, "aim": 115}, {"speed": 115, "aim": 85}, {"speed": 100, "aim": 100})
+
+
+def garage_get(ctx, game: str) -> dict:
+    """The setup saved on this PC (and on the account, when the server has it)."""
+    try:
+        s = garage_clean(game, ctx.cfg.get("garage_" + game))
+    except Exception:  # noqa: BLE001
+        s = garage_default(game)
+    GARAGE_NOW[game] = s
+    return s
+
+
+def garage_save(ctx, game: str, setup: dict) -> None:
+    s = garage_clean(game, setup)
+    GARAGE_NOW[game] = s
+    try:
+        ctx.cfg["garage_" + game] = dict(s)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        ctx.online.ask("rb_garage_set", {"game": game, "setup": s}, lambda _ok, _d: None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def garage_sync(ctx) -> None:
+    """At sign-in: the account's setups win over this PC's (so they follow you to another PC)."""
+    def got(ok: bool, d) -> None:
+        if ok and isinstance(d, dict):
+            for game in ("kart", "hoops"):
+                if isinstance(d.get(game), dict):
+                    s = garage_clean(game, d[game])
+                    GARAGE_NOW[game] = s
+                    try:
+                        ctx.cfg["garage_" + game] = dict(s)
+                    except Exception:  # noqa: BLE001
+                        pass
+    try:
+        ctx.online.ask("rb_garage_get", {}, got)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def garage_fx_text(part: str, v: int) -> str:
+    d = (garage_mult(part, v) - 1.0) * 100
+    if abs(d) < 0.05:
+        return tr("standard")
+    return f"{d:+.1f} %".replace(".", "," if lang() == "fr" else ".")
+
+
+GARAGE_COL = {"grip": "#35E0A1", "top": "#FF5A6E", "accel": "#F5C04A", "brake": "#4FC3FF",
+              "speed": "#35E0A1", "aim": "#F5C04A"}
+
+
+class GarageCanvas(QWidget):
+    """The kart (or the player) from above, big, with a glowing ring on each part you can tune. Click a part to pick it."""
+    picked = pyqtSignal(str)
+
+    def __init__(self, game: str, setup: dict, sel: str, width: int) -> None:
+        super().__init__()
+        self.game, self.setup, self.sel = game, setup, sel
+        self.hover = None
+        self.setFixedSize(width, S(250) if game == "kart" else S(290))
+        self.setMouseTracking(True)
+        self._t = QTimer(self)
+        self._t.setInterval(33)
+        self._t.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def spots(self) -> dict:
+        """Each part's place on the drawing, in widget pixels."""
+        c = QRectF(self.rect()).center()
+        if self.game == "kart":
+            k = min(self.width() / 120.0, self.height() / 62.0)          # 38 x 22 world units, drawn big
+            L, W_ = KART_LEN / 2, KART_WID / 2
+            pt = lambda x, y: QPointF(c.x() + x * k, c.y() + y * k)     # noqa: E731
+            # the four corners of the kart: brakes and acceleration on the front wheels, grip and the engine's top
+            # speed on the rear ones (the ones that drive it)
+            return {"brake": pt(L - 7, -W_ - 1), "accel": pt(L - 7, W_ + 1), "grip": pt(-L + 7, -W_ - 2), "top": pt(-L + 7, W_ + 2)}
+        u = self.height() / 260.0
+        return {"speed": QPointF(c.x(), c.y() + 90 * u), "aim": QPointF(c.x() + 4 * u, c.y() - 96 * u)}
+
+    def _at(self, pos) -> str:
+        for k, q in self.spots().items():
+            if math.hypot(pos.x() - q.x(), pos.y() - q.y()) < S(30):
+                return k
+        return None
+
+    def mouseMoveEvent(self, e) -> None:
+        h = self._at(e.position())
+        if h != self.hover:
+            self.hover = h
+            self.setCursor(Qt.CursorShape.PointingHandCursor if h else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+        k = self._at(e.position())
+        if k:
+            sfx.play("pick")
+            self.picked.emit(k)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        t = time.monotonic()
+        g = QRadialGradient(r.center(), r.width() * 0.55)
+        g.setColorAt(0, QColor(40, 46, 58))
+        g.setColorAt(1, QColor(14, 16, 22))
+        p.setPen(QPen(alpha("#FFFFFF", 0.1), 1))
+        p.setBrush(g)
+        p.drawRoundedRect(r, S(18), S(18))
+        # the floor: a few lines of a garage bay
+        p.setPen(QPen(alpha("#FFFFFF", 0.05), S(1)))
+        for i in range(1, 8):
+            x = r.left() + r.width() * i / 8
+            p.drawLine(QPointF(x, r.top() + S(10)), QPointF(x, r.bottom() - S(10)))
+        p.setPen(QPen(alpha("#F5C04A", 0.35), S(2), Qt.PenStyle.DashLine))
+        p.drawRoundedRect(r.adjusted(S(26), S(22), -S(26), -S(22)), S(12), S(12))
+        if self.game == "kart":
+            self._kart(p, r, t)
+        else:
+            self._player(p, r, t)
+        # the glowing parts
+        for key, q in self.spots().items():
+            col = QColor(GARAGE_COL.get(key, GOLD))
+            on = key == self.sel
+            pulse = 0.5 + 0.5 * math.sin(t * 4 + hash(key) % 7)
+            rad = S(17) + (S(4) if on else 0) + S(2) * pulse
+            glow = QRadialGradient(q, rad * 2.2)
+            glow.setColorAt(0, alpha(col, 0.55 if on else 0.32))
+            glow.setColorAt(1, alpha(col, 0.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(glow)
+            p.drawEllipse(q, rad * 2.2, rad * 2.2)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(alpha(col, 1.0 if on or key == self.hover else 0.75), S(3 if on else 2)))
+            p.drawEllipse(q, rad, rad)
+            v = int(self.setup.get(key, 100))
+            p.setFont(font(9.5, QFont.Weight.Black))
+            tag = tr(dict(GARAGE_PARTS[self.game]).get(key, "")) + f"  {v}%"
+            tw = p.fontMetrics().horizontalAdvance(tag) + S(12)
+            box = QRectF(q.x() - tw / 2, q.y() + rad + S(4), tw, S(18))
+            if box.bottom() > r.bottom() - S(4):
+                box.moveBottom(q.y() - rad - S(4))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#000000", 0.7))
+            p.drawRoundedRect(box, S(9), S(9))
+            p.setPen(col)
+            p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), tag)
+
+    def _kart(self, p: QPainter, r: QRectF, t: float) -> None:
+        k = Kart(0, 0.0, 0.0, 0.0)
+        k.steer = 0.35 * math.sin(t * 0.8)
+        sc = min(r.width() / 120.0, r.height() / 62.0)
+        p.save()
+        p.translate(r.center())
+        p.scale(sc, sc)
+        kart_paint(p, k, QColor("#FF3D6E"), t)
+        p.restore()
+
+    def _player(self, p: QPainter, r: QRectF, t: float) -> None:
+        """A player from the front: shoes and legs (speed), arms up with the ball (shot accuracy)."""
+        c = r.center()
+        u = self.height() / 260.0
+        T = HOOPS_TEAM[0]
+        p.save()
+        p.translate(c.x(), c.y() + 8 * u)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 90))
+        p.drawEllipse(QPointF(0, 92 * u), 46 * u, 9 * u)
+        skin = QColor(HOOPS_SKIN[1])
+        bob = math.sin(t * 3) * 2 * u
+        # legs and shoes
+        for sx in (-1, 1):
+            p.setBrush(skin)
+            p.drawRoundedRect(QRectF(sx * 16 * u - 7 * u, 22 * u, 14 * u, 58 * u), 6 * u, 6 * u)
+            p.setBrush(QColor("#F2F2F2"))
+            p.drawRoundedRect(QRectF(sx * 16 * u - 11 * u, 76 * u, 22 * u, 12 * u), 5 * u, 5 * u)
+        # shorts and jersey
+        p.setBrush(QColor(T["dark"]))
+        p.drawRoundedRect(QRectF(-30 * u, 4 * u + bob, 60 * u, 30 * u), 8 * u, 8 * u)
+        p.setBrush(QColor(T["main"]))
+        p.drawRoundedRect(QRectF(-28 * u, -50 * u + bob, 56 * u, 60 * u), 12 * u, 12 * u)
+        p.setPen(QColor(T["trim"]))
+        p.setFont(font(16, QFont.Weight.Black))
+        p.drawText(QRectF(-28 * u, -42 * u + bob, 56 * u, 40 * u), int(Qt.AlignmentFlag.AlignCenter), "7")
+        p.setPen(Qt.PenStyle.NoPen)
+        # arms up, the ball over the head
+        p.setBrush(skin)
+        for sx in (-1, 1):
+            p.save()
+            p.translate(sx * 26 * u, -44 * u + bob)
+            p.rotate(-sx * 150)
+            p.drawRoundedRect(QRectF(-6 * u, 0, 12 * u, 50 * u), 6 * u, 6 * u)
+            p.restore()
+        p.drawEllipse(QPointF(0, -66 * u + bob), 15 * u, 15 * u)
+        p.setBrush(QColor("#E8742A"))
+        bc = QPointF(4 * u, -104 * u + bob)
+        p.drawEllipse(bc, 14 * u, 14 * u)
+        p.setPen(QPen(QColor(60, 20, 0, 160), 1.6 * u))
+        p.drawLine(QPointF(bc.x() - 14 * u, bc.y()), QPointF(bc.x() + 14 * u, bc.y()))
+        p.drawLine(QPointF(bc.x(), bc.y() - 14 * u), QPointF(bc.x(), bc.y() + 14 * u))
+        p.restore()
+
+    def resizeEvent(self, _e) -> None:
+        self.update()
+
+
+class GarageBar(QWidget):
+    """One part's bar from 50 % to 150 %, in steps of 5: drag it, or click either side. It can only go up by the points
+    still free (taken from the other parts)."""
+    changed = pyqtSignal(int)
+
+    def __init__(self, part: str, value: int, free: int, width: int) -> None:
+        super().__init__()
+        self.part, self.value, self.free = part, int(value), int(free)
+        self.setFixedSize(width, S(46))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._drag = False
+
+    def _track(self) -> QRectF:
+        return QRectF(S(14), S(18), self.width() - S(28), S(10))
+
+    def _x(self, v: float) -> float:
+        tr_ = self._track()
+        return tr_.left() + tr_.width() * (v - GARAGE_MIN) / (GARAGE_MAX - GARAGE_MIN)
+
+    def _set_from(self, x: float) -> None:
+        tr_ = self._track()
+        v = GARAGE_MIN + (x - tr_.left()) / max(1.0, tr_.width()) * (GARAGE_MAX - GARAGE_MIN)
+        v = int(round(v / GARAGE_STEP) * GARAGE_STEP)
+        v = int(clamp(v, GARAGE_MIN, min(GARAGE_MAX, self.value + self.free)))
+        if v != self.value:
+            self.free -= v - self.value
+            self.value = v
+            sfx.play("tick")
+            self.changed.emit(v)
+            self.update()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+        self._drag = True
+        self._set_from(e.position().x())
+
+    def mouseMoveEvent(self, e) -> None:
+        if self._drag:
+            self._set_from(e.position().x())
+
+    def mouseReleaseEvent(self, _e) -> None:
+        self._drag = False
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        tr_ = self._track()
+        col = QColor(GARAGE_COL.get(self.part, GOLD))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.08))
+        p.drawRoundedRect(tr_, tr_.height() / 2, tr_.height() / 2)
+        # how far it could go with the free points
+        reach = min(GARAGE_MAX, self.value + self.free)
+        if reach > self.value:
+            p.setBrush(alpha(col, 0.18))
+            p.drawRoundedRect(QRectF(self._x(self.value), tr_.top(), self._x(reach) - self._x(self.value), tr_.height()),
+                              tr_.height() / 2, tr_.height() / 2)
+        x100 = self._x(100)
+        a, b = sorted((x100, self._x(self.value)))
+        p.setBrush(col if self.value >= 100 else alpha(col, 0.55))
+        p.drawRoundedRect(QRectF(a, tr_.top(), max(S(2), b - a), tr_.height()), tr_.height() / 2, tr_.height() / 2)
+        p.setPen(QPen(alpha("#FFFFFF", 0.55), S(2)))
+        p.drawLine(QPointF(x100, tr_.top() - S(5)), QPointF(x100, tr_.bottom() + S(5)))
+        kx = self._x(self.value)
+        p.setPen(QPen(QColor("#0B0D12"), S(2)))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QPointF(kx, tr_.center().y()), S(9), S(9))
+        p.setPen(QColor(TEXT_FAINT))
+        p.setFont(font(9, QFont.Weight.DemiBold))
+        for v, al in ((GARAGE_MIN, Qt.AlignmentFlag.AlignLeft), (100, Qt.AlignmentFlag.AlignHCenter), (GARAGE_MAX, Qt.AlignmentFlag.AlignRight)):
+            x = self._x(v)
+            box = QRectF(x - S(40) if al != Qt.AlignmentFlag.AlignLeft else x - S(6), S(31), S(80) if al == Qt.AlignmentFlag.AlignHCenter else S(46), S(14))
+            if al == Qt.AlignmentFlag.AlignRight:
+                box = QRectF(x - S(40), S(31), S(46), S(14))
+            p.drawText(box, int(al | Qt.AlignmentFlag.AlignVCenter), f"{v}%")
+
+
+def build_garage(page, lay) -> None:
+    """11.11: Play > Karting / Hoops > Garage (and the same from the ranked pages)."""
+    ctx = page.ctx
+    game = getattr(ctx, "garage_game", "kart")
+    back_to = getattr(ctx, "garage_back", "kart")
+    saved = garage_get(ctx, game)
+    work = getattr(ctx, "garage_work", None)
+    if not isinstance(work, dict) or getattr(ctx, "garage_work_game", None) != game:
+        work = ctx.garage_work = dict(saved)
+        ctx.garage_work_game = game
+    parts = GARAGE_PARTS[game]
+    sel = getattr(ctx, "garage_sel", None)
+    if sel not in work:
+        sel = ctx.garage_sel = parts[0][0]
+    free = 100 * len(parts) - sum(work.values())
+    top = hbox(spacing=8)
+    back = IconButton("back", 32, tip=tr("Back"))
+
+    def go_back() -> None:
+        ctx.garage_work = None
+        page.open_sub(back_to)
+    back.clicked.connect(go_back)
+    top.addWidget(back)
+    top.addWidget(Label(tr("Garage") + "  ·  " + (tr("Karting") if game == "kart" else tr("Hoops")), 16, bold=True), 1)
+    lay.addLayout(top)
+    lay.addWidget(Label(tr("Click a glowing part, then move its bar. Taking from one part frees points for another: "
+                           "every part starts at 100 %, goes from 50 % to 150 %, and the small gains always cost a little "
+                           "more somewhere else."), 10.5, TEXT_DIM, wrap_w=page.W))
+    cv = GarageCanvas(game, work, sel, page.W)
+    cv.picked.connect(lambda k: (setattr(ctx, "garage_sel", k), ctx.reload_page("games")))
+    lay.addWidget(cv)
+    # the part tabs (the same as clicking the drawing)
+    tabs = Segmented([tr(n) for _k, n in parts], [k for k, _n in parts].index(sel))
+    tabs.changed.connect(lambda i: (setattr(ctx, "garage_sel", parts[i][0]), ctx.reload_page("games")))
+    lay.addWidget(tabs)
+    name = dict(parts)[sel]
+    row = hbox(spacing=8)
+    row.addWidget(Label(tr(name), 14, GARAGE_COL.get(sel, TEXT), bold=True), 1)
+    val = Label(f"{work[sel]} %  ·  {garage_fx_text(sel, work[sel])}", 12.5, TEXT, bold=True)
+    row.addWidget(val)
+    lay.addLayout(row)
+    bar = GarageBar(sel, work[sel], free, page.W)
+    pool = Label("", 11.5, GOLD, bold=True)
+    save = Button(tr("Save setup"), "primary", 44, icon="check")
+
+    def refresh_pool() -> None:
+        f = 100 * len(parts) - sum(work.values())
+        pool.set_text(tr("Points to place: {n} %", n=f) if f else tr("Every point is placed"))
+        save.setEnabled(f == 0 and work != garage_get(ctx, game))
+
+    def moved(v: int) -> None:
+        work[sel] = v
+        val.set_text(f"{v} %  ·  {garage_fx_text(sel, v)}")
+        cv.setup = work
+        cv.update()
+        refresh_pool()
+    bar.changed.connect(moved)
+    lay.addWidget(bar)
+    lay.addWidget(Label(GARAGE_HINT.get(sel, ""), 10.5, TEXT_DIM, wrap_w=page.W))
+    lay.addWidget(pool)
+    btns = hbox(spacing=8)
+    reset = Button(tr("Back to 100 %"), "ghost", 44)
+
+    def do_reset() -> None:
+        ctx.garage_work = garage_default(game)
+        ctx.reload_page("games")
+    reset.clicked.connect(do_reset)
+
+    def do_save() -> None:
+        garage_save(ctx, game, work)
+        sfx.play("on")
+        ctx.toast(tr("Setup saved: it is used in every race") if game == "kart" else tr("Setup saved: it is used in every match"))
+        ctx.reload_page("games")
+    save.clicked.connect(do_save)
+    btns.addWidget(reset)
+    btns.addWidget(save, 1)
+    lay.addLayout(btns)
+    refresh_pool()
+    lay.addWidget(Label(tr("The bots from Expert up set up their karts too, for each circuit.") if game == "kart" else
+                        tr("Professional and NBA bots set up their players too, by their role."), 10, TEXT_FAINT, wrap_w=page.W))
+
+
+GARAGE_HINT = {
+    "grip": "More grip: faster through the corners and drifts that hold. Less: the kart slides wide.",
+    "top": "Top speed on the straights (and with the boost). Costs nothing in the corners, but the straights must be long.",
+    "accel": "How quickly you get back up to speed after a corner, a bump or a crash.",
+    "brake": "Shorter braking: brake later into the corners. Less: brake earlier or you run wide.",
+    "speed": "How fast your player runs, with and without the ball.",
+    "aim": "The green part of the shot meter is a little bigger (or smaller).",
+}
+
+
+def garage_button(ctx, page, game: str, back: str) -> "Button":
+    """A small Garage button for the karting and Hoops pages."""
+    s = garage_get(ctx, game)
+    tuned = s != garage_default(game)
+    b = Button(tr("Garage") + ("  ·  " + tr("tuned") if tuned else ""), "ghost", 40, icon="cog")
+
+    def go() -> None:
+        ctx.garage_game, ctx.garage_back = game, back
+        ctx.garage_work = None
+        page.open_sub("garage")
+    b.clicked.connect(go)
+    return b
+
+
+
+# ================================================================================================== 11.11: ranked quests
+# Each ranked page (Hoops and Karting) has a Quests button: 1 quest for the hour, 2 for the day and 3 for the week,
+# picked by the server for each player from a pool (a new mix every period). Only ranked games count.
+RQ_TEXT = {
+    ("kart", "play"): "Finish {n} ranked races", ("kart", "win"): "Win {n} ranked races (beat both bots)",
+    ("kart", "top2"): "Beat the slower bot {n} times", ("kart", "gain"): "Gain {n} rating in races you win",
+    ("kart", "close"): "Finish {n} races within 15% of the World Champion's time",
+    ("kart", "streak"): "Win {n} ranked races in a row",
+    ("hoops", "play"): "Play {n} ranked matches", ("hoops", "win"): "Win {n} ranked matches",
+    ("hoops", "pts"): "Score {n} points yourself", ("hoops", "three"): "Make {n} three-pointers",
+    ("hoops", "ast"): "Make {n} assists", ("hoops", "big"): "Win {n} matches by 10 points or more",
+}
+RQ_KIND = {"hour": "This hour", "day": "Today", "week": "This week"}
+
+
+def load_rquests(ctx, game: str, done=None) -> None:
+    def got(ok: bool, d) -> None:
+        if ok and isinstance(d, list):
+            cache = getattr(ctx, "rq_cache", None)
+            if not isinstance(cache, dict):
+                cache = ctx.rq_cache = {}
+            cache[game] = d
+            ctx.rq_missing = False
+        elif not ok and ("rb_ranked_quests" in str(d) or "schema cache" in str(d).lower()):
+            ctx.rq_missing = True
+        if done:
+            done()
+    try:
+        ctx.online.ask("rb_ranked_quests", {"game": game}, got)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def rq_ready(ctx, game: str) -> int:
+    rows = (getattr(ctx, "rq_cache", None) or {}).get(game) or []
+    return sum(1 for q in rows if not q.get("claimed") and int(q.get("progress") or 0) >= int(q.get("goal") or 1))
+
+
+def rq_prize_text(prize: dict) -> str:
+    parts = ["+" + coins_text(int(prize.get("coins") or 0))]
+    k = int(prize.get("keys") or 0)
+    if k:
+        parts.append(f"+{k} " + tr("key" if k == 1 else "keys"))
+    if prize.get("case"):
+        parts.append("+" + tr(CASE_NAMES.get(prize["case"], "Case")))
+    return "  ".join(parts)
+
+
+class RankedQuestRow(QWidget):
+    """One ranked quest: what to do, a bar, and the prize (or Claim)."""
+
+    def __init__(self, ctx, game: str, q: dict, on_claim) -> None:
+        super().__init__()
+        self.ctx, self.game, self.q = ctx, game, q
+        self.setFixedHeight(S(50))
+        lay = hbox(self, 0, (0, 0, 8, 0))
+        lay.addStretch(1)
+        done = int(q.get("progress") or 0) >= int(q.get("goal") or 1)
+        if done and not q.get("claimed"):
+            b = Button(tr("Claim"), "primary", 32, icon="gift")
+            b.setFixedWidth(max(S(100), b.sizeHint().width()))
+            b.clicked.connect(lambda: on_claim(q))
+            lay.addWidget(b)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q = self.q
+        r = QRectF(self.rect()).adjusted(0.5, 2, -0.5, -2)
+        goal, prog = int(q.get("goal") or 1), int(q.get("progress") or 0)
+        done, claimed = prog >= goal, bool(q.get("claimed"))
+        paint_surface(p, r, S(12), 0.04, edge=alpha(GOLD_TEXT, 0.55) if (done and not claimed) else None)
+        p.setOpacity(0.45 if claimed else 1.0)
+        prize = rq_prize_text(q.get("prize") or {})
+        p.setFont(font(11, QFont.Weight.Bold))
+        pw = p.fontMetrics().horizontalAdvance(prize) + S(24)
+        if done and not claimed:
+            pw = max(pw, S(116))
+        room = max(S(80), r.width() - pw - S(24))
+        p.setPen(QColor(TEXT))
+        p.setFont(font(12, QFont.Weight.DemiBold))
+        text = tr(RQ_TEXT.get((self.game, q.get("metric")), "?"), n=coins_text(goal))
+        p.drawText(QRectF(r.left() + S(12), r.top() + S(6), room, S(18)), int(Qt.AlignmentFlag.AlignVCenter),
+                   p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(room)))
+        bar = QRectF(r.left() + S(12), r.bottom() - S(14), max(S(40), room - S(72)), S(5))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.08))
+        p.drawRoundedRect(bar, S(2.5), S(2.5))
+        p.setBrush(QColor(GOLD_TEXT) if done else ui.accent)
+        p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(bar.height(), bar.width() * min(1.0, prog / max(1, goal))),
+                                 bar.height()), S(2.5), S(2.5))
+        p.setPen(QColor(TEXT_DIM))
+        p.setFont(font(10, QFont.Weight.DemiBold))
+        p.drawText(QRectF(bar.right() + S(6), bar.top() - S(6), S(66), S(16)), int(Qt.AlignmentFlag.AlignVCenter),
+                   f"{coins_text(prog)} / {coins_text(goal)}")
+        if claimed or not done:
+            right = r.adjusted(0, 0, -S(12), 0)
+            p.setPen(QColor(TEXT_DIM) if claimed else QColor(GOLD_TEXT))
+            p.setFont(font(11, QFont.Weight.Bold))
+            p.drawText(right, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                       tr("Done") if claimed else prize)
+
+
+def build_rquests(page, lay) -> None:
+    """11.11: the ranked quests of one game (from the Quests button on its ranked page)."""
+    ctx = page.ctx
+    game = getattr(ctx, "rq_game", "kart")
+    back_to = "kart_ranked" if game == "kart" else "ranked"
+    top = hbox(spacing=8)
+    back = IconButton("back", 32, tip=tr("Back"))
+    back.clicked.connect(lambda: page.open_sub(back_to))
+    top.addWidget(back)
+    top.addWidget(Label(tr("Ranked quests") + "  ·  " + (tr("Karting") if game == "kart" else tr("Hoops")), 16, bold=True), 1)
+    lay.addLayout(top)
+    rows = (getattr(ctx, "rq_cache", None) or {}).get(game)
+    if rows is None:
+        if getattr(ctx, "rq_missing", False):
+            lay.addWidget(Label(tr("Ranked quests need the server update. They are on their way."), 11, TEXT_DIM, wrap_w=page.W))
+            return
+        load_rquests(ctx, game, lambda: ctx.reload_page("games") if getattr(ctx, "games_sub", None) == "rquests" else None)
+        lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        return
+    lay.addWidget(Label(tr("Only ranked games count. New quests every hour, day and week."), 10.5, TEXT_DIM, wrap_w=page.W))
+
+    def claim(q: dict) -> None:
+        def done(ok: bool, d) -> None:
+            if not ok:
+                return ctx.toast(tr(str(d)), "warn")
+            sfx.play("coin")
+            ctx.econ.refresh()
+            ctx.toast(tr("Quest done: {p}", p=rq_prize_text(q.get("prize") or {})))
+            load_rquests(ctx, game, lambda: ctx.reload_page("games"))
+        ctx.econ.call("rb_ranked_quest_claim", {"game": game, "kind": q.get("kind"), "quest": q.get("quest")}, done)
+    for kind in ("hour", "day", "week"):
+        qs = [q for q in rows if q.get("kind") == kind]
+        if not qs:
+            continue
+        left = int(qs[0].get("left") or 0)
+        lay.addWidget(heading(tr(RQ_KIND[kind]) + "  ·  " + tr("new in {t}", t=clock_text(left))))
+        for q in qs:
+            lay.addWidget(RankedQuestRow(ctx, game, q, claim))
+    lay.addWidget(_Poll(15000, lambda: load_rquests(ctx, game, lambda: ctx.reload_page("games")
+                                                    if getattr(ctx, "games_sub", None) == "rquests" else None)))
+
+
+def quests_button(ctx, page, game: str) -> "Button":
+    """The Quests button on a ranked page (with how many are ready to claim)."""
+    if (getattr(ctx, "rq_cache", None) or {}).get(game) is None and not getattr(ctx, "rq_missing", False):
+        load_rquests(ctx, game)
+    n = rq_ready(ctx, game)
+    b = Button(tr("Quests") + (f"  ·  {n} " + tr("ready") if n else ""), "primary" if n else "ghost", 40, icon="flag")
+
+    def go() -> None:
+        ctx.rq_game = game
+        page.open_sub("rquests")
+    b.clicked.connect(go)
+    return b
+
 
 if __name__ == "__main__":
     sys.exit(main())
