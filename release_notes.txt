@@ -1,4 +1,10 @@
-Rubenium 11.11
+Rubenium 11.11.2
+
+- Ranked quests: Back and Claim work again (the page kept reloading itself, which stopped clicks)
+- The ranked tiles are only in the side menu now (Ranked), not in the Play page
+- Animations can be bought in the Shop again
+- A new player sees UNRANKED until their Hoops rank has loaded, instead of a rank that is not theirs
+- Gold crown cases no longer show a button that lists all 1400 rewards
 
 - Hoops is 3 v 3: a third player on each team, and the bots play as a team (they share out who to guard, spread out in attack, find the open man and help when you are under pressure). In ranked from Challenger up your team-mates play at the opponents' level: no win is free
 - Ranked Hoops has a checkpoint at Master 1: once you reach it you cannot fall below it
