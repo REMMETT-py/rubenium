@@ -1,12 +1,8 @@
-Rubenium 11.15
+Rubenium 11.15.1
 
-- Case Explosives (Rewards, under the Key Forge): open every case you own at once with no keys. The price depends on your cases, and keys you throw in make it cheaper. You read a notice first, then see everything you won, grouped by case with the best items first
-- Keys: the free hourly keys are gone, the Key Forge is much cheaper, and the Spin Wheel and Scratch Cards give more keys. The Golden Wheel now always pays what it shows
-- R-Extraction: deploy by plane over a real ocean and clouds, with a much better flight; a clock instead of the night timer; no spawning at night; the dawn flicker is fixed
-- R-Extraction: one extraction point in the middle of each biome (30 seconds, just stand in the circle, with a fade-out), and the storm now closes from the top (snow) and the bottom (flood) at once, with smoke where they meet. A zone panel tells you where the safe ground is
-- R-Extraction: 8 new weapons (bow, crossbow, military crossbow, Hornet, Hammer, Eagle, Reaper, Whisper), five kinds of ammunition sold in the Shop, 3 more inventory slots, chests open with one E, hold F to light a fire
-- R-Extraction: smarter enemies (they lose you when you break away, flashlights only for the better equipped, a bigger ? and a flashing ! when they attack), natural spawning, more info when you hit or kill, and the starter case can no longer be farmed
-- Sound: the sound bars work in game, everyone's sound is reset to a quiet 10 to 25%, ambient sounds are far quieter, and the plane, wind and rain no longer crackle or repeat
-- Ranked: a win in a placement game is worth double, your rating updates the instant a game ends, and the Ranked tab lists the top Hoops and Karting players with their rank badge (click one for their rating and last matches). Performance and Garage sit side by side
-- Hoops: right click a team-mate to become him, a flashing red curve shows where to stand to block a shooter, the team with the ball glows on the scoreboard, weaker bots spread out and miss dunks more, and the tutorial no longer stalls when you pass in the shooting step
-- Settings: UPDATE is now RUBENIUM, and General has a QWERTY / AZERTY switch. Many French translations were added or fixed, and the tutorial cards no longer overlap the court
+- Fixed: the App style page (and Friends) no longer breaks with 'could not open'
+- Fixed: the top players' details in Ranked no longer overlap
+- R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong
+- Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General
+- Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read
+- R-Extraction: coins taken out per day is now 50 000

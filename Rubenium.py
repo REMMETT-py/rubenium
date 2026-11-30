@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.15"   # the version people see
-BUILD = "2026.11.30.10"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.15.1"   # the version people see
+BUILD = "2026.11.30.11"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2425,7 +2425,8 @@ class Config(QObject):
         d["opacity"] = 100
         if not d["v53_fresh"]:                           # 5.3: a true fresh start: every setting back to its default
             keep = {k: copy.deepcopy(d[k]) for k in ("schema", "rl", "autostart", "source", "usage_s", "backup_at",
-                                                    "reset_rid", "reset_name", "crosshair_presets", "update_check")}
+                                                    "reset_rid", "reset_name", "crosshair_presets", "update_check",
+                                                    "tutorials", "tutorial_done") if k in d}
             self.d = d = copy.deepcopy(DEFAULTS)
             d.update(keep)
             d["v5_fresh"] = d["v53_fresh"] = d["online_door_v5"] = False
@@ -13089,6 +13090,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.15.1', [
+        "Fixed: the App style page (and Friends) no longer breaks with 'could not open'",
+        "Fixed: the top players' details in Ranked no longer overlap",
+        'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong',
+        'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General',
+        'Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read',
+        'R-Extraction: coins taken out per day is now 50 000',
+    ]),
     ('11.15', [
         'Case Explosives (Rewards, under the Key Forge): open every case you own at once with no keys. The price depends on your cases, and keys you throw in make it cheaper. You read a notice first, then see everything you won, grouped by case with the best items first',
         'Keys: the free hourly keys are gone, the Key Forge is much cheaper, and the Spin Wheel and Scratch Cards give more keys. The Golden Wheel now always pays what it shows',
@@ -25774,6 +25783,14 @@ class SettingsPage(StylePart, Page):
             kb.changed.connect(pick_kb)
             lay.addWidget(row(tr("Keyboard"), kb))
             note(tr("Shows ZQSD or WASD in the games. Both always work."))
+            tbtn = hbox(spacing=6)                          # 11.15.1: tutorials are forced once, then replayed from here
+            for _g, _n in (("hoops", "Hoops"), ("kart", "Karting")):
+                _b = Button(tr(_n), "ghost", 30)
+                _b.clicked.connect(lambda _=False, g=_g: (not game_busy_say(ctx)) and TutorLink.open(ctx, g))
+                tbtn.addWidget(_b)
+            _tw = QWidget()
+            _tw.setLayout(tbtn)
+            lay.addWidget(row(tr("Replay a tutorial"), _tw))
             lay.addWidget(heading(tr("Opening")))           # 4.7: hold to open and the keys live in the game mode window
             gm_btn = Button(tr("Open"), "ghost", 30, icon="pad")
             pass
@@ -44518,6 +44535,7 @@ class FriendsPage(StylePart, Page):
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
+        self.cards, self.unlocks, self.c1 = [], [], None
         self.lay = vbox(self, 6)
         self.friends = getattr(ctx, "friends_cache", None)
         self._poll = QTimer(self)
@@ -54522,7 +54540,7 @@ class ExplosiveWindow(FloatWindow):
     after a few seconds), the price (with keys you can donate to lower it), the blast, and the loot, grouped by case with the
     best items first. Everything is drawn by hand with hit boxes, so nothing can overlap or flash."""
     W, H = 470, 590
-    READ_FIRST, READ_AFTER = 9.0, 3.0
+    READ_FIRST, READ_AFTER = 5.0, 5.0
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx, self.W)
@@ -54566,11 +54584,11 @@ class ExplosiveWindow(FloatWindow):
     def _price(self) -> int:
         q = self.q or {}
         full = int(q.get("full", 0) or 0)
-        return 0 if not full else max(200, int(round(full * (1 - 0.05 * self.donate) / 10)) * 10)
+        return 0 if not full else max(200, int(round(full * (1 - 0.018 * self.donate) / 10)) * 10)
 
     def _max_donate(self) -> int:
         q = self.q or {}
-        return max(0, min(14, int(q.get("max_donate", 0) or 0), int(self.ctx.econ.keys)))
+        return max(0, min(50, int(q.get("max_donate", 0) or 0), int(self.ctx.econ.keys)))
 
     def _read_left(self) -> float:
         return max(0.0, self.read_for - (time.monotonic() - self.t0))
@@ -54714,7 +54732,7 @@ class ExplosiveWindow(FloatWindow):
                                         "exactly like opening the cases one by one.")),
                  (tr("What it costs"), tr("A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. "
                                          "The more cases you have, the more it costs, and the more keys it saves you.")),
-                 (tr("Cheaper with keys"), tr("On the next screen you can throw keys into the blast. Each key takes 5% off, up to 14 keys.")),
+                 (tr("Cheaper with keys"), tr("On the next screen you can throw keys into the blast. Each key takes 1.8% off, up to 50 keys.")),
                  (tr("What you see after"), tr("A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.")),
                  (tr("Good to know"), tr("It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases."))]
         for i, (h, t) in enumerate(steps):
@@ -54805,7 +54823,7 @@ class ExplosiveWindow(FloatWindow):
         p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Price without keys"))
         p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, coins_text(full))
         y += S(24)
-        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Keys thrown in") + f"  ({self.donate} × 5%)")
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Keys thrown in") + f"  ({self.donate} × 1.8%)")
         p.setPen(QColor("#5BD47A"))
         p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "− " + coins_text(max(0, full - price)))
         y += S(32)
@@ -89799,7 +89817,8 @@ def open_customise(ctx, tab: str = None) -> None:
         ctx.window.goto("friends")
 
 
-FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 5% off, up to 14 keys.': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 5 %, jusqu’à 14 clés.', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
+FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
+FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 1.8% off, up to 50 keys.': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 1,8 %, jusqu’à 50 clés.', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
 
 
 FR.update({'Click to buy 10 · Shift+click to buy 50':'Clic pour en acheter 10 · Maj+clic pour en acheter 50'})
@@ -89913,8 +89932,23 @@ class PlayerRankWindow(FloatWindow):
             line.addWidget(Label(what, 11, TEXT), 1)
             line.addWidget(Label(dtxt, 11, "#3DDC84" if delta >= 0 else "#FF6B78", bold=True).fit())
             self.lay.addLayout(line)
-        self.adjustSize()
-        self.centre()
+        self._refit()
+        QTimer.singleShot(0, self._refit)
+        QTimer.singleShot(120, self._refit)
+
+    def _refit(self) -> None:
+        """Inside the menu the sheet is laid out by the page: lay it out again once the rows exist."""
+        try:
+            self.lay.invalidate()
+            self.lay.activate()
+            if getattr(self, "_embedded", False):
+                self.setMinimumHeight(self.lay.sizeHint().height())
+                self.ctx.window.reload_page()
+            else:
+                self.adjustSize()
+                self.centre()
+        except (RuntimeError, AttributeError):
+            pass
 
 
 def load_ranked_tops(ctx) -> None:
@@ -98511,6 +98545,9 @@ class RxHub(QWidget):
                     msg = tr("The starter case is only for Plains, and you can't use it again for a few minutes.")
                 elif "rb_feature_locked" in msg or "rb_lockdown" in msg:
                     msg = tr("R-Extraction is locked by the admins right now.")
+                elif "rb_bad_choice" in msg:
+                    msg = tr("The server does not know one of these items yet. Take it out or try again soon.")
+                    self._fit_loadout()
                 self.ctx.toast(msg, "warn")
             self.update()
         self.ctx.econ.call(fn, args, back)
@@ -98784,6 +98821,33 @@ class RxHub(QWidget):
                 return
         if self.preview is not None:
             self.preview = None
+            self.update()
+
+    def _hold_start(self) -> None:
+        """11.15.1: deploying takes a 3 second hold, so a stray click never sends you into a raid."""
+        self._hold_t0 = time.monotonic()
+        if getattr(self, "_hold_tm", None) is None:
+            self._hold_tm = QTimer(self)
+            self._hold_tm.setInterval(30)
+            self._hold_tm.timeout.connect(self._hold_tick)
+        self._hold_tm.start()
+
+    def _hold_tick(self) -> None:
+        t0 = getattr(self, "_hold_t0", None)
+        if t0 is None:
+            self._hold_tm.stop()
+            return
+        if time.monotonic() - t0 >= 3.0:
+            self._hold_t0 = None
+            self._hold_tm.stop()
+            self.deploy()
+        self.update()
+
+    def mouseReleaseEvent(self, e) -> None:
+        if getattr(self, "_hold_t0", None) is not None:
+            self._hold_t0 = None
+            if getattr(self, "_hold_tm", None) is not None:
+                self._hold_tm.stop()
             self.update()
 
     def keyPressEvent(self, e) -> None:
@@ -99817,7 +99881,16 @@ class RxHub(QWidget):
         label = tr("DEPLOY TO {b}").format(b=tr(bm["name"]).upper()) if not self.busy else tr("Deploying…")
         if not allowed:
             label = tr("NEEDS A {n} R$ LOADOUT").format(n=f"{RX_MIN_KIT[self.pick]:,}") if not self.starter else tr("STARTER CASE: PLAINS ONLY")
-        self._btn(p, QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48)), label, "gold", not self.busy and allowed, self.deploy, 13.5)
+        dr = QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48))
+        on_ = not self.busy and allowed
+        if on_ and not self.practice:
+            label = tr("HOLD TO DEPLOY") + " · " + tr(bm["name"]).upper()
+        self._btn(p, dr, label, "gold", on_, (lambda: self._hold_start()) if (on_ and not self.practice) else self.deploy, 13.5)
+        if on_ and not self.practice and getattr(self, "_hold_t0", None) is not None:
+            f = min(1.0, (time.monotonic() - self._hold_t0) / 3.0)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(11, 14, 20, 120))
+            p.drawRoundedRect(QRectF(dr.left(), dr.top(), dr.width() * f, dr.height()), S(4), S(4))
         if self.preview is not None:
             self._paint_preview(p, W, H, self.preview)
 

@@ -2,7 +2,7 @@
 -- Safe to run more than once.
 
 -- ------------------------------------------------------------------ Case Explosives
--- Price = 30% of the shop price of every case you own + 60 coins per case; every donated key takes 5% off (at most 14 keys, 70%).
+-- Price = 30% of the shop price of every case you own + 60 coins per case; every donated key takes 1.8% off (at most 50 keys, 90%).
 create or replace function public.rb_explosive_quote(donate integer default 0) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := auth.uid(); n_all integer; n_keys integer; base bigint; full_ bigint; d integer; price bigint; k integer;
@@ -14,11 +14,11 @@ begin
       from public.rb_case_stock s join public.rb_cases c on c.id = s.case_id where s.owner = me and s.n > 0;
     full_ := case when n_all = 0 then 0 else greatest(200, round((base * 0.30 + 60.0 * n_all) / 10) * 10) end;
     select keys into k from public.profiles where id = me;
-    d := greatest(0, least(coalesce(donate, 0), 14, coalesce(k, 0)));
-    price := case when n_all = 0 then 0 else greatest(200, round(full_ * (1 - 0.05 * d) / 10) * 10) end;
+    d := greatest(0, least(coalesce(donate, 0), 50, coalesce(k, 0)));
+    price := case when n_all = 0 then 0 else greatest(200, round(full_ * (1 - 0.018 * d) / 10) * 10) end;
     return jsonb_build_object('cases', n_all, 'kinds', (select count(*) from public.rb_case_stock where owner = me and n > 0),
-                              'keys_saved', n_keys, 'full', full_, 'price', price, 'donated', d, 'max_donate', least(14, coalesce(k, 0)),
-                              'per_key', round(full_ * 0.05), 'limit', 300);
+                              'keys_saved', n_keys, 'full', full_, 'price', price, 'donated', d, 'max_donate', least(50, coalesce(k, 0)),
+                              'per_key', round(full_ * 0.018), 'limit', 300);
 end $$;
 
 create or replace function public.rb_explosive_use(donate integer, req text) returns jsonb
