@@ -7,14 +7,13 @@ create or replace function public.rb_kart_level_ok(e integer)
 returns boolean language sql immutable set search_path to ''
 as $$ select e = any (array[100, 300, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 2750, 3000]) $$;
 
--- B. The room column accepts any level from 100 to 3000 (rb_kart_create checks the exact list).
+-- B. The old room check goes, rooms that still say 5000 (the World Champion) become 3000, then the new check
+--    (any level from 100 to 3000; rb_kart_create checks the exact list) goes on.
 alter table public.rb_kart_rooms drop constraint if exists rb_kart_rooms_bot_elo_check;
-alter table public.rb_kart_rooms add constraint rb_kart_rooms_bot_elo_check check (bot_elo between 100 and 3000);
-
--- C. Rooms that still say 5000 are the World Champion: they become 3000 (B runs first, so the new check accepts it).
 update public.rb_kart_rooms set bot_elo = 3000 where bot_elo = 5000;
 update public.rb_kart_rooms set bot_elos = array_replace(bot_elos, 5000, 3000)
  where bot_elos is not null and 5000 = any (bot_elos);
+alter table public.rb_kart_rooms add constraint rb_kart_rooms_bot_elo_check check (bot_elo between 100 and 3000);
 
 -- D. Reference race times per level and track (seconds, 3 laps alone on the circuit).
 create table if not exists public.rb_kart_bot_ref (

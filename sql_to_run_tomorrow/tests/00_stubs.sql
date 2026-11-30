@@ -21,6 +21,8 @@ create table public.rb_kart_rooms (id uuid primary key default gen_random_uuid()
     state text default 'open', why text, bot_ms int, bot_place int, bot_prog real, bot_laps int[], done_at timestamptz);
 alter table public.rb_kart_rooms add constraint rb_kart_rooms_bot_elo_check
     check ((bot_elo >= 100 and bot_elo <= 2500) or bot_elo = 5000);
+-- like the live database: old World Champion rooms at 5000 (file 01 must convert them before its new check)
+insert into public.rb_kart_rooms (bot_elo, bot_elos, state) values (5000, null, 'done'), (2500, array[5000, 2500], 'done');
 
 create or replace function public.rb_rate(who uuid, bucket text, per_min integer) returns void language plpgsql as $$ begin end $$;
 create or replace function public.rb_need_feature(f text) returns void language plpgsql as $$ begin end $$;

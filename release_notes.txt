@@ -1,6 +1,10 @@
-Rubenium 11.9
+Rubenium 11.10
 
-- Ranked Hoops: new players start UNRANKED with a grey ? badge and play 3 placement games. In those games your rating moves a lot, by how you actually play: points, shots and misses, assists, steals, blocks, rebounds, turnovers and the score
-- Hoops: your bot team-mate now plays one level above the team you face
+- Ranked karting is open: you race two bots on a random circuit, 3 laps, a slower one and a faster one, and climb the same ranks as Hoops. Your rating shows one decimal.
+- Ranked karting: 3 placement games first, checkpoints at Challenger 1 and Master 1 (none between Master and Rubenite, which has no top), and leaving a race is an instant loss
+- Karting: the World Champion is at 3000 rating now (it was 5000), with the same skill, and six new bots: Novice, Club Racer, Veteran, Ace, Virtuoso and Grand Prix
+- Podiums: after a ranked karting race or a ranked Hoops game, a podium with gold, silver and bronze stalls shows your rating change
+- Reward Badges (was Levels): show one badge on your profile: your XP level, your karting rank or your Hoops rank. Karting ranks look different from Hoops ranks
+- Admin (Dev tab): karting rating (exact, with decimals), placements, wins and losses
 
 Already have Rubenium? It updates by itself. New here? Download RubeniumSetup.exe below.
