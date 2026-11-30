@@ -234,3 +234,21 @@ Choices made where the request left room, newest last.
 - The economy reset is a separate, run-once server function (077) so it can be checked and backed up first. It
   keeps a full copy in rb_bak90_* tables.
 - Rig now covers Plinko (the box), Roulette (the pocket) and Rocket (the crash point) too.
+
+## 11.11
+- Garage: each part 50-150 % in steps of 5, the parts always total 100 % each. Effects are small and every gain is
+  at most what any other part loses (a part at 150 %: +3.5 % to +6 %; at 50 %: -6 % to -30 %). Saved on the PC and
+  on the account; the server checks the rules. Karting bots from Expert (1500) up use the fastest setup for each
+  circuit (found by racing every setup); Hoops Professional and NBA bots pick by role.
+- Karting bots under Expert: a line between the middle of the road and the racing line, earlier and softer braking,
+  lifting before braking, running wide on a mistake. Their pace was set again so each level averages its old time;
+  every level was then measured again (client table and server reference times).
+- Hoops is 3 v 3 for matches against bots and ranked. Online together with a friend stays 2 v 2 (network change too
+  risky for one evening). Ranked from Challenger up: team-mates at the opponents' level. Checkpoint at Master 1.
+- Time trial ghosts are kept on this PC only (no server change), from any finished 3 lap race.
+- Tutorials are needed once per PC before the first race / match (hold Skip 5 s). Existing players get them too.
+- Spectating: the player's PC sends ~6 frames a second; the watcher draws them ~0.45 s late with the online smoothing.
+  Anyone can watch; there is no limit on watchers (each one asks the server ~6 times a second).
+- Customise (Social) holds the profile, the Reward Badge, animations and the app's style; Inventory keeps the items
+  and links there. The side panel gained Ranked and Customise. The Style tab left Collection.
+- Admin is English only; the Hoops and Karting test cheats are in Dev for Ruben only and are never saved.
