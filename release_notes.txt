@@ -1,6 +1,3 @@
-Rubenium 12.8
+Rubenium 12.8.1
 
-- R-Extraction: anyone can drop in any zone: a light loadout only gets a clear warning and a confirmation about the risk
-- R-Extraction: the Loadout bag is a full 18 slots, and clicking a picked item again puts it back (shop and Merchant)
-- R-Extraction: the Merchant's Haggle is now Negotiate; the Bank only turns R-Dollars into coins (1,000 R$ = 2,500 coins)
-- R-Extraction: bots no longer start with only a knife: the early zones' bots carry bows
+- Raid: fixed getting stuck slow and unable to sprint: Ctrl now crouches only while held (C still toggles), and holding Shift always stands you up

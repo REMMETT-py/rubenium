@@ -1,4 +1,8 @@
 {
+ "2026.12.01.13": {
+  "name": "2026.12.01.13 - Rubenium 12.8.1",
+  "body": "Rubenium 12.8.1\n\n- Raid: fixed getting stuck slow and unable to sprint: Ctrl now crouches only while held (C still toggles), and holding Shift always stands you up\n"
+ },
  "2026.12.01.12": {
   "name": "2026.12.01.12 - Rubenium 12.8",
   "body": "Rubenium 12.8\n\n- R-Extraction: anyone can drop in any zone: a light loadout only gets a clear warning and a confirmation about the risk\n- R-Extraction: the Loadout bag is a full 18 slots, and clicking a picked item again puts it back (shop and Merchant)\n- R-Extraction: the Merchant's Haggle is now Negotiate; the Bank only turns R-Dollars into coins (1,000 R$ = 2,500 coins)\n- R-Extraction: bots no longer start with only a knife: the early zones' bots carry bows\n"
