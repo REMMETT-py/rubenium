@@ -1,4 +1,8 @@
 {
+ "2026.12.01.3": {
+  "name": "2026.12.01.3 - Rubenium 11.15.6",
+  "body": "Rubenium 11.15.6\n\n- Case Explosives: each key takes 3% off (up to 50 keys, and the discount stops at 90%)\n- Cosmetic items (banners, frames, themes, fonts, lines and balls) show their own picture everywhere instead of a star\n- R-Extraction: the free starter case is now the Rookie Kit, with no cooldown and no message when you pick it. Starting a raid now tells you the real reason when it fails\n- R-Extraction: 8 new pieces of gear (2 armours, 2 helmets, 2 pairs of boots, 2 cloaks) to fill the gaps in the price ladder\n- R-Extraction: Spring Shoes, Rocket Skates and the Hover Scooter are no longer in the Shop: you can only find them in a raid\n- R-Extraction: Bronze, Silver and Gold Bars. They cannot be bought: you find them in raids (bronze in the lower areas, silver in the forest and above, gold on the snowy peaks) and sell them to the Merchant for good money\n"
+ },
  "2026.12.01.1": {
   "name": "2026.12.01.1 - Rubenium 11.15.4",
   "body": "Rubenium 11.15.4\n\n- R-Extraction: item tooltips now show what a weapon uses and its magazine, which guns an ammo fits, how mobility items work, and which slots meds, ammo and utilities go in\n"

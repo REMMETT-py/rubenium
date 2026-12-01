@@ -40,14 +40,9 @@ begin
     update public.rb_ext_runs set state = 'dead', ended = now(), result = jsonb_build_object('why', 'abandoned')
      where owner = w.owner and state = 'live';
     if biome is null or biome < 0 or biome > 4 then raise exception 'rb_bad_choice'; end if;
-    -- the free starter case: Plains only, a fixed kit that costs nothing and never comes back, once every 5 minutes
+    -- the free Rookie Kit (starter): Plains only, a fixed kit that costs nothing and never comes back; no cooldown
     if coalesce(starter, false) then
         if biome <> 0 then raise exception 'rb_ext_starter'; end if;
-        select max(x.started) into last_starter from public.rb_ext_runs x where x.owner = w.owner and x.loadout ? 'starter';
-        if last_starter is not null and last_starter > now() - interval '10 minutes' then raise exception 'rb_ext_starter'; end if;
-        if (select count(*) from public.rb_ext_runs x where x.owner = w.owner and x.loadout ? 'starter' and x.started > now() - interval '24 hours') >= 3 then
-            raise exception 'rb_ext_starter';   -- three starter cases a day
-        end if;
         loadout := jsonb_build_object('body', null, 'head', 'cap', 'cloak', null, 'feet', 'sneakers', 'starter', true,
             'hot', jsonb_build_array(jsonb_build_array('bow', 1, 1, '[]'::jsonb), jsonb_build_array('knife', 1), jsonb_build_array('basic_kit', 1)),
             'inv', jsonb_build_array(jsonb_build_array('warmers', 1), null, null, null, null, null, null, null, null, null, null, null, null, null, null,

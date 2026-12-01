@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.15.4"   # the version people see
-BUILD = "2026.12.01.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "11.15.6"   # the version people see
+BUILD = "2026.12.01.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -3357,6 +3357,14 @@ ERRORS.update({"rb_ranked_open": "Your last ranked race is not over: finish it o
                "rb_bad_time": "That race time was not accepted", "rb_glitch": "That race result was not accepted",
                "rb_bad_choice": "The server could not pick the race: try again",
                "rb_unranked": "Play your 3 placement games first"})
+# 11.15.6: the extraction errors reached the player as "Something went wrong" because their keys were not listed here
+ERRORS.update({"rb_ext_missing": "One of these is not in your stash any more: take it out again",
+               "rb_ext_kit": "Your loadout is too light for this biome",
+               "rb_ext_starter": "The Rookie Kit is only for Plains.",
+               "rb_ext_cap": "Daily limit reached: you can take out more coins tomorrow.",
+               "rb_ext_cool": "The Merchant won't talk to you for a minute or two.",
+               "rb_ext_merchant_cap": "The Merchant has paid you all he will today. Come back tomorrow.",
+               "rb_ext_deal_gone": "That deal is off: ask him again."})
 
 
 def server_missing(data) -> bool:
@@ -13090,6 +13098,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('11.15.6', [
+        'Case Explosives: each key takes 3% off (up to 50 keys, and the discount stops at 90%)',
+        'Cosmetic items (banners, frames, themes, fonts, lines and balls) show their own picture everywhere instead of a star',
+        'R-Extraction: the free starter case is now the Rookie Kit, with no cooldown and no message when you pick it. Starting a raid now tells you the real reason when it fails',
+        'R-Extraction: 8 new pieces of gear (2 armours, 2 helmets, 2 pairs of boots, 2 cloaks) to fill the gaps in the price ladder',
+        'R-Extraction: Spring Shoes, Rocket Skates and the Hover Scooter are no longer in the Shop: you can only find them in a raid',
+        'R-Extraction: Bronze, Silver and Gold Bars. They cannot be bought: you find them in raids (bronze in the lower areas, silver in the forest and above, gold on the snowy peaks) and sell them to the Merchant for good money',
+    ]),
     ('11.15.4', [
         'R-Extraction: item tooltips now show what a weapon uses and its magazine, which guns an ammo fits, how mobility items work, and which slots meds, ammo and utilities go in',
     ]),
@@ -13114,7 +13130,7 @@ NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritt
         "Fixed: the top players' details in Ranked no longer overlap",
         'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong',
         'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General',
-        'Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read',
+        'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read',
         'R-Extraction: coins taken out per day is now 50 000',
     ]),
     ('11.15', [
@@ -18475,9 +18491,14 @@ def item_animated(item: str) -> bool:
     return base in EXOTIC or var in ("black", "white", "gold")
 
 
+COSMETIC_KINDS = ("banner", "frame", "tag", "anim", "ball", "line", "font", "theme")
+
+
 def paint_item(p: QPainter, item: str, rect: QRectF, now: float = 0.0, effects: bool = True, dim: float = 1.0) -> None:
     """Draw a server badge. The five Exotic designs get a turning light frame and drifting sparks; their first
     form ("prime") shimmers through every colour."""
+    if parts(item)[0] in COSMETIC_KINDS:                 # 11.15.5: cosmetics show their own picture, never the star badge
+        return paint_cosmetic(p, item, rect, now, effects, dim)
     base, var = badge_parts(item)
     shape = SHAPE_OF.get(base, base)
     if base not in EXOTIC:
@@ -54611,7 +54632,7 @@ class ExplosiveWindow(FloatWindow):
     def _price(self) -> int:
         q = self.q or {}
         full = int(q.get("full", 0) or 0)
-        return 0 if not full else max(200, int(round(full * (1 - 0.018 * self.donate) / 10)) * 10)
+        return 0 if not full else max(200, int(round(full * (1 - min(0.9, 0.03 * self.donate)) / 10)) * 10)
 
     def _max_donate(self) -> int:
         q = self.q or {}
@@ -54759,7 +54780,7 @@ class ExplosiveWindow(FloatWindow):
                                         "exactly like opening the cases one by one.")),
                  (tr("What it costs"), tr("A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. "
                                          "The more cases you have, the more it costs, and the more keys it saves you.")),
-                 (tr("Cheaper with keys"), tr("On the next screen you can throw keys into the blast. Each key takes 1.8% off, up to 50 keys.")),
+                 (tr("Cheaper with keys"), tr("On the next screen you can throw keys into the blast. Each key takes 3% off, up to 50 keys (the discount stops at 90%).")),
                  (tr("What you see after"), tr("A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.")),
                  (tr("Good to know"), tr("It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases."))]
         for i, (h, t) in enumerate(steps):
@@ -54850,7 +54871,7 @@ class ExplosiveWindow(FloatWindow):
         p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Price without keys"))
         p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, coins_text(full))
         y += S(24)
-        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Keys thrown in") + f"  ({self.donate} × 1.8%)")
+        p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignVCenter, tr("Keys thrown in") + f"  ({self.donate} × 3%)")
         p.setPen(QColor("#5BD47A"))
         p.drawText(QRectF(pad, y, W - 2 * pad, S(20)), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "− " + coins_text(max(0, full - price)))
         y += S(32)
@@ -85343,7 +85364,7 @@ class ExtractionTeaser(QWidget):
         p.setPen(QColor(220, 230, 240, 220))
         p.drawText(QRectF(mid.left(), r.top() + S(78), mid.width(), S(40)),
                    int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
-                   tr("Gear up, loot, get out alive.") if not self._hover else tr("Not open yet. Soon you can play it here."))
+                   tr("Gear up, loot, get out alive.") if not self._hover else tr("Click to play: gear up, loot, get out alive."))
 
 
 class RankedBanner(QWidget):
@@ -89915,13 +89936,21 @@ def open_customise(ctx, tab: str = None) -> None:
         ctx.window.goto("friends")
 
 
-FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (1.8% off each), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
+FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
+FR.update({'Your loadout is lighter than the starter kit: the free Rookie Kit is fitted for you': 'Ton équipement est plus léger que le kit de départ : le Kit Recrue gratuit t’est fourni',
+           'USING THE ROOKIE KIT ✓': 'KIT RECRUE UTILISÉ ✓', 'FREE ROOKIE KIT': 'KIT RECRUE GRATUIT', 'ROOKIE KIT: PLAINS ONLY': 'KIT RECRUE : PLAINES SEULEMENT',
+           'The Rookie Kit is only for Plains.': 'Le Kit Recrue est réservé aux Plaines.',
+           'Scrap Plate Vest': 'Gilet à plaques', 'Storm Coat': 'Manteau de tempête', 'Hard Hat': 'Casque de chantier', 'Ballistic Helmet': 'Casque balistique',
+           'Rock Camo': 'Camouflage roche', 'Pine Cloak': 'Cape de pin', 'Waders': 'Cuissardes', 'Trail Runners': 'Chaussures de trail',
+           'Bronze Bar': 'Lingot de bronze', 'Silver Bar': 'Lingot d’argent', 'Gold Bar': 'Lingot d’or'})
 FR.update({'Buy {what} for {c}?': 'Acheter {what} pour {c} ?', 'Buy {n} for {c}?': 'Acheter {n} pour {c} ?', 'Buy {n} × {w}?': 'Acheter {n} × {w} ?', 'Move {a} {u}?': 'Déplacer {a} {u} ?', 'coins into R$': 'pièces en R$', 'R$ out into coins': 'R$ en pièces', 'Sell {n} × {w} at the shop price?': 'Vendre {n} × {w} au prix boutique ?', 'Confirm': 'Confirmer', 'Sell': 'Vendre', 'Buy': 'Acheter', 'admin · test only · nothing is saved': 'admin · test seulement · rien n’est sauvegardé', 'Godmode': 'Mode dieu', 'Fly (x3)': 'Vol (x3)', 'Noclip': 'Traverser les murs', 'No stamina': 'Sans endurance', '+10 000 R$': '+10 000 R$', 'Full ammo + meds': 'Munitions + soins'})
 FR.update({'night 18:00': 'nuit 18:00', 'dawn 06:00': 'aube 06:00', 'day': 'jour', 'dusk': 'crépuscule', 'night': 'nuit', 'dawn': 'aube', '{n}: boost on': '{n} : boost activé', 'Chronometer': 'Chronomètre', 'Spring Shoes': 'Chaussures à ressorts', 'Rocket Skates': 'Patins fusée', 'Hover Scooter': 'Trottinette volante'})
 FR.update({'Uses {a} · magazine {m}': 'Utilise {a} · chargeur {m}', 'quiet': 'silencieux', "Damage drops with the target's armour; a bare-skinned target takes up to 40% more": 'Les dégâts baissent avec l’armure de la cible ; une cible sans armure en prend jusqu’à 40 % de plus', 'Fits: {g}': 'Convient à : {g}', 'Goes in the ammo-only slots · stack of {n}': 'Va dans les emplacements munitions · pile de {n}', 'Use it from the hotbar: speed ×{m} for {t} s, then it is used up': 'Utilise-le depuis la barre rapide : vitesse ×{m} pendant {t} s, puis il est épuisé', 'Goes in the meds-only slots': 'Va dans les emplacements soins · reste immobile pour l’utiliser', 'A utility: up to 3 per raid': 'Un utilitaire : 3 par raid au maximum'})
-FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 1.8% off, up to 50 keys.': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 1,8 %, jusqu’à 50 clés.', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
+FR.update({'On the next screen you can throw keys into the blast. Each key takes 3% off, up to 50 keys (the discount stops at 90%).': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 3 %, jusqu’à 50 clés (la remise s’arrête à 90 %).', 'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (3 % chacune, 90 % au maximum), et la notice se lit en 5 secondes'})
+FR.update({'Click to play: gear up, loot, get out alive.': 'Clique pour jouer : équipe-toi, pille, sors vivant.'})
+FR.update({'Sound settings are back to normal': 'Les réglages du son sont revenus à la normale', 'Create coinflip': 'Créer un pile ou face', 'Cancel search': 'Annuler la recherche', 'your speakers were muted or very low and were fixed': 'tes haut-parleurs étaient coupés ou très bas et ont été réparés', 'Case Explosives': 'Explosifs à caisses', 'Opening them one by one would cost {n} keys.': 'Les ouvrir une par une coûterait {n} clés.', 'Throw keys in to pay less': 'Jette des clés pour payer moins', 'of your {n} keys': 'de tes {n} clés', 'You have no keys to throw in': 'Tu n’as pas de clés à jeter', 'Price without keys': 'Prix sans clés', 'You pay': 'Tu paies', '{w} won · {l} lost': '{w} gagnés · {l} perdus', 'HOW YOUR COINFLIPS WENT': 'TES PILE OU FACE', 'For fun and coins: 2 min 30, any team. For a rating, go to Ranked.': 'Pour le plaisir et des pièces : 2 min 30, n’importe quelle équipe. Pour un classement, va dans Classé.', 'Over the open sea': 'Au-dessus de la mer', 'Flying up the island': 'Vol vers le haut de l’île', 'zone': 'zone', 'exits': 'sorties', 'EXTRACTING…': 'EXTRACTION…', 'altitude': 'altitude', 'climb · loot · get out': 'grimpe · pille · sors', 'worn': 'porté', 'hotbar': 'barre rapide', 'tokens · max 2': 'jetons · max 2', 'safe pocket': 'poche sûre', 'Shift+click a stash item. Lock it in the raid: it comes home even if you die.': 'Maj+clic sur un objet du stock. Verrouillé dans le raid : il rentre même si tu meurs.', 'coins taken out today': 'pièces retirées aujourd’hui', 'your stash': 'ton stock', '▲ in demand today   ▼ not wanted': '▲ demandé aujourd’hui   ▼ pas voulu', 'WHERE DO YOU DROP?': 'OÙ ATTERRIS-TU ?', 'The plane flies up the mountain. Higher means colder, deadlier and richer.': 'L’avion vole vers le sommet. Plus haut = plus froid, plus mortel et plus riche.', 'the whole map': 'toute la carte', 'with your loadout': 'avec ton équipement', 'dangers': 'dangers', 'Show or hide your badges': 'Afficher ou masquer tes badges', 'Shows ZQSD or WASD in the games. Both always work.': 'Affiche ZQSD ou WASD dans les jeux. Les deux marchent toujours.', 'The server is not answering. Try again in a moment.': 'Le serveur ne répond pas. Réessaie dans un instant.', 'What it does': 'Ce que ça fait', 'It opens every case you own at once, with no keys. Everything you win goes straight to your collection and your coins, exactly like opening the cases one by one.': 'Ça ouvre toutes tes caisses d’un coup, sans clés. Tout ce que tu gagnes va directement dans ta collection et tes pièces, exactement comme en ouvrant les caisses une par une.', 'What it costs': 'Ce que ça coûte', 'A one-time price made from your cases: 30% of what they cost in the shop, plus a little for each case. The more cases you have, the more it costs, and the more keys it saves you.': 'Un prix unique calculé sur tes caisses : 30 % de leur prix en boutique, plus un peu par caisse. Plus tu as de caisses, plus ça coûte, et plus ça t’économise de clés.', 'Cheaper with keys': 'Moins cher avec des clés', 'On the next screen you can throw keys into the blast. Each key takes 3% off, up to 50 keys (the discount stops at 90%).': 'Sur l’écran suivant, tu peux jeter des clés dans l’explosion. Chaque clé enlève 3 %, jusqu’à 50 clés (la remise s’arrête à 90 %).', 'What you see after': 'Ce que tu vois ensuite', 'A list of everything you won, one block for each case (the priciest case first), the best items at the top of each block.': 'La liste de tout ce que tu as gagné, un bloc par caisse (la plus chère d’abord), les meilleurs objets en haut de chaque bloc.', 'Good to know': 'Bon à savoir', 'It cannot be undone. Large piles open in rounds of 300 cases; the rest stays safe in your cases.': 'C’est irréversible. Les gros tas s’ouvrent par tranches de 300 caisses ; le reste reste en sécurité dans tes caisses.', 'Keep reading… {n}': 'Continue de lire… {n}', 'You have no cases to open. Buy or win some cases first, then come back.': 'Tu n’as aucune caisse à ouvrir. Achète ou gagne des caisses d’abord, puis reviens.', 'Keys thrown in': 'Clés jetées', 'Blow them all open': 'Tout faire exploser', 'Opening your cases…': 'Ouverture de tes caisses…', 'Counting the loot…': 'Comptage du butin…', 'Paid {c} coins · {n} keys thrown in': 'Payé {c} pièces · {n} clés jetées', 'Nothing to show.': 'Rien à afficher.', 'Opens every case you own in one go, with no keys. The price depends on your cases, and keys you throw in make it cheaper.': 'Ouvre toutes tes caisses d’un coup, sans clés. Le prix dépend de tes caisses, et les clés que tu jettes le baissent.', 'All your cases at once. No keys needed.': 'Toutes tes caisses d’un coup. Sans clés.', 'This part could not open': 'Cette partie n’a pas pu s’ouvrir', 'Go back and try again. If it keeps happening, press Repair in Settings.': 'Reviens en arrière et réessaie. Si ça continue, appuie sur Réparer dans les Réglages.', 'No coinflip yet': 'Pas encore de pile ou face', 'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre', 'Could not load this player.': 'Impossible de charger ce joueur.', 'Last matches': 'Derniers matchs', 'DROP ZONE': 'ZONE DE LARGAGE', 'one from the peak, one from the sea': 'une du sommet, une de la mer', 'CLOSED': 'FERMÉ', 'free': 'libre', 'STAMINA': 'ENDURANCE', 'FREEZING': 'GEL', 'empty': 'vide', 'stash': 'stock', 'protection': 'protection', 'kit worth': 'valeur du kit', 'PRACTICE RAID': 'RAID D’ENTRAÎNEMENT', 'USING THE STARTER CASE ✓': 'CAISSE DE DÉPART UTILISÉE ✓', 'FREE STARTER CASE': 'CAISSE DE DÉPART GRATUITE', 'Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back.': 'Caisse de départ : un couteau, une trousse basique et quelques bases. Gratuite, Plaines seulement, rien ne revient.', 'dmg': 'dég.', 'rate': 'cadence', 'range': 'portée', 'mag': 'char.', 'You are in the middle of a deal: take it, counter it or walk away first.': 'Tu es en pleine négociation : accepte, contre-propose ou pars d’abord.', 'Drop zone': 'Zone de largage', 'Deploy': 'Déployer', 'STARTER CASE: PLAINS ONLY': 'CAISSE DE DÉPART : PLAINES SEULEMENT', 'Keyboard': 'Clavier', 'READ THIS FIRST': 'LIS D’ABORD', 'Counting your cases…': 'Comptage de tes caisses…', 'cases': 'caisses', 'kinds': 'types', 'keys saved': 'clés économisées', 'cases opened': 'caisses ouvertes', 'items won': 'objets gagnés', 'coins won': 'pièces gagnées', 'Your side': 'Ton camp', 'Tap to pick': 'Touche pour choisir', 'FREE PLAY IS ON: nothing is scored or paid, and your best is safe. Switch it off to play the normal game.': 'LE JEU LIBRE EST ACTIVÉ : rien n’est compté ni payé, et ton record est en sécurité. Désactive-le pour jouer normalement.', 'Pick a level you have reached to start from there. Nothing is scored or paid. The switch turns on by itself.': 'Choisis un niveau atteint pour partir de là. Rien n’est compté ni payé. Le bouton s’active tout seul.', 'Choose your new password now (8 or more characters).': 'Choisis ton nouveau mot de passe maintenant (8 caractères ou plus).', '{o}   ·   jump in {s}': '{o}   ·   saute dans {s}', 'DOOR': 'PORTE', 'THE ZONE IS CLOSED: NOWHERE LEFT TO RUN': 'LA ZONE EST FERMÉE : PLUS NULLE PART OÙ FUIR', 'Nothing here. Buy gear in the Shop, or bring it back from a raid.': 'Rien ici. Achète de l’équipement en Boutique, ou rapporte-en d’un raid.', 'Practice raid: a free kit is fitted for you.': 'Raid d’entraînement : un kit gratuit t’est fourni.', 'armour': 'armure', 'speed': 'vitesse', 'selected': 'sélectionné', 'ASK HIS PRICE AND HAGGLE': 'DEMANDER SON PRIX ET MARCHANDER', 'Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask.': 'Marchander peut rapporter plus que le prix boutique, ou moins si tu pousses trop. Sa première offre reste la même, peu importe combien de fois tu demandes.', 'Pick something on the left. Click for one, Shift+click for the whole stack.': 'Choisis un objet à gauche. Clic pour un, Maj+clic pour toute la pile.', "He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander, ou vendre au prix boutique fixe.', 'needs a real loadout': 'demande un vrai équipement', 'loot': 'butin', 'danger': 'danger', 'cold': 'froid', 'bots': 'bots', 'Raid sounds': 'Sons du raid', 'No cases were opened and nothing was charged.': 'Aucune caisse n’a été ouverte et rien n’a été débité.', '{n} cases still left: use it again': 'Il reste {n} caisses : utilise-le encore', 'Coins from this case': 'Pièces de cette caisse', 'Sent to the admin. Keep Rubenium open: you choose your new password here as soon as they confirm.': 'Envoyé à l’admin. Garde Rubenium ouvert : tu choisis ton nouveau mot de passe ici dès qu’il confirme.', '{p} place': '{p} place', 'TOP PLAYERS': 'MEILLEURS JOUEURS', 'This exit needs {n} R$ of loot and gear on you (you carry {c})': 'Cette sortie demande {n} R$ de butin et d’équipement sur toi (tu portes {c})', 'Raid volume {v}%  ([ ] to change)': 'Volume du raid {v} %  ([ ] pour changer)', 'EXIT · {n}': 'SORTIE · {n}', 'storms form in {t}': 'les tempêtes se forment dans {t}', 'snow storm {m} m above': 'tempête de neige {m} m plus haut', 'flood {m} m below': 'crue {m} m plus bas', 'safe ground {m} m  ·  closed in {t}': 'terrain sûr {m} m  ·  fermé dans {t}', 'needs {n} R$': 'demande {n} R$', 'Hold F to light the fire (firewood or 30 R$)': 'Maintiens F pour allumer le feu (bois ou 30 R$)', 'THE ZONE IS CLOSED': 'LA ZONE EST FERMÉE', 'zone edge {m} m': 'bord de la zone {m} m', 'THE SNOW STORM IS ON YOU: HEAD DOWN': 'LA TEMPÊTE DE NEIGE EST SUR TOI : DESCENDS', 'THE FLOOD IS ON YOU: HEAD UP': 'LA CRUE EST SUR TOI : MONTE', 'SHIELD {n}': 'BOUCLIER {n}', 'BUY': 'ACHETER', 'NOT ENOUGH': 'PAS ASSEZ', 'R-Extraction': 'R-Extraction', 'Rank ban': 'Bannissement classé', 'Best': 'Meilleur', '{n} in a row': '{n} d’affilée', '{n} hit you: -{d}  ({w}, {m} m)': '{n} t’a touché : -{d}  ({w}, {m} m)', '{n} down  ·  {w}  ·  {m} m  ·  kill {k}': '{n} à terre  ·  {w}  ·  {m} m  ·  mort {k}', 'Stay in the circle for 30 s to extract (bots will hear it)': 'Reste dans le cercle 30 s pour extraire (les bots l’entendront)', 'This exit is closed: a storm reached it': 'Cette sortie est fermée : une tempête l’a atteinte', 'IN THE SNOW STORM: GO DOWN': 'DANS LA TEMPÊTE DE NEIGE : DESCENDS', 'IN THE FLOOD: GO UP': 'DANS LA CRUE : MONTE', 'Hide {h}%': 'Camouflage {h} %', 'Prot {p}% · Warmth {i}': 'Prot {p} % · Chaleur {i}', '{d} damage · double from behind · silent': '{d} dégâts · double par derrière · silencieux', 'hide': 'camouflage', 'you own {n}': 'tu en as {n}', 'Shop price {v} R$ · his guess today ~{g} R$': 'Prix boutique {v} R$ · son estimation du jour ~{g} R$', 'Sell at the fixed shop price: {v} R$': 'Vendre au prix boutique fixe : {v} R$', 'melee': 'mêlée', 'knife': 'couteau', 'Reset sound': 'Réinitialiser le son', 'Switches the sounds back on, sets the volumes to normal, un-mutes Rubenium in the Windows volume mixer and un-mutes your speakers if they were off.': 'Réactive les sons, remet les volumes à la normale, réactive Rubenium dans le mélangeur de volume Windows et réactive tes haut-parleurs s’ils étaient coupés.', 'Reset all sound settings': 'Réinitialiser tous les réglages du son', 'Extracting… stay in the circle  {s} s': 'Extraction… reste dans le cercle  {s} s', 'Opens in {t}': 'Ouvre dans {t}', 'Rating': 'Classement', 'blast': 'souffle', 'amount': 'quantité', "The starter case is only for Plains, and you can't use it again for a few minutes.": 'La caisse de départ est réservée aux Plaines, et tu ne peux pas la réutiliser avant quelques minutes.', 'Keep the ball: shoot it yourself': 'Garde le ballon : tire toi-même', 'Keep the ball: take it to the rim yourself': 'Garde le ballon : va au cercle toi-même', 'RUBENIUM': 'RUBENIUM', 'Loading…': 'Chargement…', 'No matches yet.': 'Aucun match pour l’instant.', 'Pistol Ammo': 'Munitions de pistolet', 'Rifle Ammo': 'Munitions de fusil', 'Shotgun Shells': 'Cartouches de fusil à pompe', 'Arrows': 'Flèches', 'Crossbow Bolts': 'Carreaux d’arbalète', 'Military Bolts': 'Carreaux militaires', "Hunter's Bow": 'Arc de chasseur', 'Crossbow': 'Arbalète', 'Military Crossbow': 'Arbalète militaire', 'Hornet Machine Pistol': 'Pistolet-mitrailleur Hornet', 'Hammer Pump Shotgun': 'Fusil à pompe Hammer', 'Eagle Sniper': 'Sniper Eagle', 'Reaper Auto-12': 'Reaper Auto-12', 'Whisper PDW': 'PDW Whisper', 'Ammo': 'Munitions', 'Tools': 'Outils', 'No {a}': 'Plus de {a}'})
 
 
 FR.update({'Click to buy 10 · Shift+click to buy 50':'Clic pour en acheter 10 · Maj+clic pour en acheter 50'})
@@ -90464,9 +90493,9 @@ _it("whisper", "Whisper PDW", "gun", "special", 2100, 820, 2, dmg=14, rpm=700, m
 _it("tmap", "Trail Map", "tool", "rare", 350, 110, 0, use_desc="Map (M) and minimap while it is in your bags")
 _it("chrono", "Chronometer", "tool", "rare", 240, 80, 0, use_desc="Shows the exact time and when night and dawn fall, while it is in your bags")
 # 11.15.2: mini mobility: use one for a short burst of speed (little fuel, hard to find)
-_it("springs", "Spring Shoes", "boost", "rare", 420, 140, 0, boost=1.35, fuel=40, use_desc="Speed ×1.35 for 40 s")
-_it("skates", "Rocket Skates", "boost", "special", 900, 300, 1, boost=1.6, fuel=25, use_desc="Speed ×1.6 for 25 s")
-_it("hover", "Hover Scooter", "boost", "epic", 1800, 600, 2, boost=1.8, fuel=18, use_desc="Speed ×1.8 for 18 s")
+_it("springs", "Spring Shoes", "boost", "rare", 0, 140, 0, boost=1.35, fuel=40, use_desc="Speed ×1.35 for 40 s")
+_it("skates", "Rocket Skates", "boost", "special", 0, 300, 1, boost=1.6, fuel=25, use_desc="Speed ×1.6 for 25 s")
+_it("hover", "Hover Scooter", "boost", "epic", 0, 600, 2, boost=1.8, fuel=18, use_desc="Speed ×1.8 for 18 s")
 _it("torch", "Torch", "light", "standard", 140, 45, 0, cone=62, reach=20.0,
     use_desc="Hold it and press F: a wide beam. Bots see the beam too")
 # grenades: thrown with a left click towards the crosshair, 2 s fuse, stopped by walls
@@ -90513,7 +90542,10 @@ for k, n, t, pr, se, prot, ins, spd, lvl in [
         ("jugger", "Juggernaut Plate", "epic", 4300, 1650, 52, 0, 0.90, 2),
         ("expedition", "Expedition Suit", "epic", 3900, 1500, 14, 86, 0.94, 3),
         ("arctic", "Arctic Combat Suit", "epic", 5300, 2050, 34, 56, 0.93, 3),
-        ("exo", "Summit Exo", "exotic", 9800, 3800, 42, 72, 0.92, 4)]:
+        ("exo", "Summit Exo", "exotic", 9800, 3800, 42, 72, 0.92, 4),
+        # 11.15.6: two more, to fill the gaps in the price ladder
+        ("scrapvest", "Scrap Plate Vest", "standard", 280, 100, 20, 2, 0.99, 0),
+        ("stormcoat", "Storm Coat", "special", 1700, 650, 20, 34, 0.97, 1)]:
     _it(k, n, "body", t, pr, se, lvl, prot=prot, ins=ins, spd=spd)
 for k, n, t, pr, se, prot, ins, sight, lvl in [
         ("cap", "Field Cap", "standard", 35, 12, 2, 2, 0, 0),
@@ -90524,12 +90556,16 @@ for k, n, t, pr, se, prot, ins, sight, lvl in [
         ("tachelm", "Tactical Helmet", "special", 1500, 560, 18, 2, 0, 1),
         ("goggles", "Storm Goggles", "special", 950, 360, 0, 10, 25, 2),
         ("insul_helm", "Insulated Helmet", "special", 1250, 470, 10, 15, 0, 2),
-        ("summit_hood", "Summit Hood", "epic", 2600, 1000, 8, 26, 15, 3)]:
+        ("summit_hood", "Summit Hood", "epic", 2600, 1000, 8, 26, 15, 3),
+        ("hardhat", "Hard Hat", "standard", 120, 42, 6, 2, 0, 0),
+        ("ballhelm", "Ballistic Helmet", "epic", 3400, 1300, 26, 4, 0, 3)]:
     _it(k, n, "head", t, pr, se, lvl, prot=prot, ins=ins, sight=sight)
 # cloaks: hide = how much less visible you are on matching ground. They do nothing anywhere else.
 _it("crop_suit", "Crop Costume", "cloak", "rare", 520, 190, 1, hide=0.65, on=[T_CROP], ins=0)
 _it("ghillie", "Ghillie Wrap", "cloak", "rare", 540, 200, 0, hide=0.5, on=[T_GRASS, T_PINE], ins=0)
 _it("snow_cloak", "Snow Cloak", "cloak", "special", 1150, 430, 3, hide=0.45, on=[T_SNOW, T_DEEP, T_ICE], ins=6)
+_it("rock_cloak", "Rock Camo", "cloak", "rare", 600, 220, 1, hide=0.5, on=[T_ROCK, T_CLIFF], ins=0)
+_it("pine_cloak", "Pine Cloak", "cloak", "special", 950, 360, 2, hide=0.6, on=[T_PINE, T_GRASS], ins=2)
 # boots: each ground has its boot. mud / snow / ice / water = share of that ground's penalty they remove (ice: grip),
 # firm = speed on firm ground (grass, paths, rock, floors), dry = how much less you get soaked
 for k, n, t, pr, se, mud, snow, ice, water, firm, ins, dry, lvl in [
@@ -90542,7 +90578,9 @@ for k, n, t, pr, se, mud, snow, ice, water, firm, ins, dry, lvl in [
         ("snowboots", "Snow Boots", "special", 1350, 500, 0.3, 0.85, 0.3, 0.2, 0.95, 12, 0.5, 2),
         ("crampons", "Crampons", "special", 1450, 540, 0.2, 0.5, 1.0, 0.0, 0.94, 6, 0.2, 2),
         ("expboots", "Expedition Boots", "epic", 3100, 1180, 0.6, 1.0, 0.8, 0.4, 0.97, 18, 0.7, 3),
-        ("treads", "Summit Treads", "exotic", 6600, 2550, 0.9, 1.0, 1.0, 0.7, 1.0, 22, 0.9, 4)]:
+        ("treads", "Summit Treads", "exotic", 6600, 2550, 0.9, 1.0, 1.0, 0.7, 1.0, 22, 0.9, 4),
+        ("waders", "Waders", "rare", 600, 220, 0.4, 0.1, 0.0, 0.9, 0.95, 3, 1.0, 1),
+        ("runners", "Trail Runners", "rare", 700, 260, 0.1, 0.05, 0.05, 0.05, 1.1, 1, 0.1, 1)]:
     _it(k, n, "feet", t, pr, se, lvl, mud=mud, snow=snow, ice=ice, water=water, firm=firm, ins=ins, dry=dry)
 # valuables (sell only) and fish
 for k, n, t, se, lvl in [("scrap", "Scrap Metal", "standard", 18, 0), ("wire", "Copper Wire", "standard", 35, 0),
@@ -90551,6 +90589,10 @@ for k, n, t, se, lvl in [("scrap", "Scrap Metal", "standard", 18, 0), ("wire", "
                          ("chip", "Radar Chip", "epic", 900, 3), ("idol", "Frozen Idol", "epic", 1300, 3),
                          ("relic", "Rubenium Relic", "exotic", 2600, 4)]:
     _it(k, n, "valuable", t, 0, se, lvl, stack=5)
+# 11.15.6: metal bars. Never sold in the shop: found in the raid, worth real money at the Merchant. The deeper, the rarer.
+for k, n, t, se, lvl in [("bar_bronze", "Bronze Bar", "rare", 320, 0), ("bar_silver", "Silver Bar", "special", 900, 2),
+                         ("bar_gold", "Gold Bar", "epic", 2400, 3)]:
+    _it(k, n, "valuable", t, 0, se, lvl, stack=3)
 for k, n, t, se, lvl in [("minnow", "Minnow", "standard", 12, 0), ("perch", "Perch", "standard", 26, 0),
                          ("trout", "Trout", "rare", 60, 1), ("salmon", "Salmon", "special", 140, 2),
                          ("char", "Arctic Char", "epic", 320, 3)]:
@@ -90663,7 +90705,8 @@ RX_LOOT_COMMON = [("ammo", 16, 20, 60), ("shells", 7, 8, 24), ("arrows", 5, 8, 2
                   ("cell", 5, 1, 1), ("p9", 3, 1, 1), ("beanie", 3, 1, 1), ("vest_f", 2, 1, 1), ("sweater", 2, 1, 1),
                   ("rod", 1, 1, 1), ("torch", 3, 1, 1), ("tmap", 2, 1, 1), ("m_light", 1, 1, 1),
                   ("knife", 2, 1, 1), ("basic_kit", 6, 1, 1), ("soup", 4, 1, 1), ("revolver", 2, 1, 1), ("coach", 1, 1, 1),
-                  ("cap", 3, 1, 1), ("poncho", 3, 1, 1), ("workjacket", 2, 1, 1), ("workboots", 2, 1, 1), ("balaclava", 1, 1, 1)]
+                  ("cap", 3, 1, 1), ("poncho", 3, 1, 1), ("workjacket", 2, 1, 1), ("workboots", 2, 1, 1), ("balaclava", 1, 1, 1),
+                  ("scrapvest", 2, 1, 1), ("hardhat", 2, 1, 1), ("bar_bronze", 2, 1, 1)]
 RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
     [],
     [("scout", 2, 1, 1), ("mudboots", 2, 1, 1), ("hiking", 1, 1, 1), ("watch", 6, 1, 1), ("lens", 4, 1, 1), ("tea", 4, 1, 1), ("breacher", 2, 1, 1), ("ranger", 1, 1, 1),
@@ -90671,21 +90714,24 @@ RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
      ("shieldpack", 1, 1, 1), ("frag", 2, 1, 1), ("m_laser", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("carbine", 1, 1, 1), ("trekker", 2, 1, 1), ("tvest", 1, 1, 1), ("winterboots", 1, 1, 1),
      ("ammo_r", 8, 15, 40), ("bow", 7, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1),
-     ("springs", 1, 1, 1), ("chrono", 1, 1, 1)],
+     ("springs", 1, 1, 1), ("chrono", 1, 1, 1), ("waders", 1, 1, 1), ("runners", 1, 1, 1), ("rock_cloak", 1, 1, 1), ("bar_bronze", 2, 1, 1)],
     [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
      ("watch", 4, 1, 1), ("tea", 4, 1, 2), ("frag", 3, 1, 2), ("m_supp", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("volt", 1, 1, 1), ("composite", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("tachelm", 1, 1, 1), ("carbine", 1, 1, 1),
      ("ammo_r", 10, 20, 50), ("crossbow", 2, 1, 1), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1), ("bolts", 5, 8, 20), ("bolts_m", 3, 5, 14),
-     ("springs", 1, 1, 1), ("skates", 1, 1, 1), ("chrono", 1, 1, 1), ("tmap", 1, 1, 1)],
+     ("springs", 1, 1, 1), ("skates", 1, 1, 1), ("chrono", 1, 1, 1), ("tmap", 1, 1, 1),
+     ("stormcoat", 1, 1, 1), ("pine_cloak", 1, 1, 1), ("bar_silver", 2, 1, 1), ("bar_bronze", 1, 1, 1)],
     [("expboots", 1, 1, 1), ("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
      ("expedition", 1, 1, 1), ("arctic", 1, 1, 1), ("jugger", 1, 1, 1), ("summit_hood", 1, 1, 1),
      ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160), ("frag", 3, 1, 2),
      ("m_supp", 1, 1, 1), ("falcon", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("volt", 1, 1, 1),
-     ("ammo_r", 12, 20, 60), ("eagle", 1, 1, 1), ("milbow", 1, 1, 1), ("bolts_m", 5, 6, 16), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1)],
+     ("ammo_r", 12, 20, 60), ("eagle", 1, 1, 1), ("milbow", 1, 1, 1), ("bolts_m", 5, 6, 16), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1),
+     ("ballhelm", 1, 1, 1), ("bar_silver", 2, 1, 1), ("bar_gold", 1, 1, 1)],
     [("treads", 1, 1, 1), ("chip", 7, 1, 2), ("idol", 5, 1, 1), ("relic", 1, 1, 1), ("warden", 2, 1, 1), ("longbow", 3, 1, 1),
      ("exo", 1, 1, 1), ("arctic", 2, 1, 1), ("expedition", 2, 1, 1), ("summit_hood", 2, 1, 1), ("trauma", 5, 1, 1),
-     ("shieldpack", 4, 1, 1), ("tea", 8, 1, 2), ("cash", 14, 120, 300), ("falcon", 2, 1, 1)],
+     ("shieldpack", 4, 1, 1), ("tea", 8, 1, 2), ("cash", 14, 120, 300), ("falcon", 2, 1, 1),
+     ("ballhelm", 1, 1, 1), ("bar_gold", 2, 1, 1)],
 ]
 # the most a raid can bring home (value of what you gained), checked again by the server
 RX_HAUL_CAP = [1500, 3000, 5000, 8000, 12000]
@@ -95053,6 +95099,20 @@ def _ic_body(p, key, col):
         p.drawEllipse(QRectF(-0.1, -0.36, 0.2, 0.14))
         p.setPen(QPen(QColor(255, 255, 255, 80), 0.014))
         p.drawLine(QPointF(0, -0.22), QPointF(0, 0.3))
+    elif k == "scrapvest":                            # a vest with bolted plates
+        _ic_torso(p, QColor("#7A6A55"), 0.0, 0.3, 0.12, 0.27)
+        p.setBrush(QColor("#9AA0A8"))
+        _ic_rr(p, -0.16, -0.06, 0.12, 0.2, 0.01)
+        _ic_rr(p, 0.04, -0.06, 0.12, 0.2, 0.01)
+        p.setBrush(QColor("#454A50"))
+        for x_, y_ in ((-0.13, -0.02), (-0.07, 0.1), (0.07, -0.02), (0.13, 0.1)):
+            p.drawEllipse(QPointF(x_, y_), 0.012, 0.012)
+    elif k == "stormcoat":                            # a hooded yellow-grey shell
+        _ic_torso(p, QColor("#C9A93A"), 0.18, 0.36, 0.1)
+        p.setBrush(QColor("#8C7524"))
+        p.drawEllipse(QRectF(-0.14, -0.37, 0.28, 0.14))
+        p.setPen(QPen(QColor(255, 255, 255, 110), 0.014))
+        p.drawLine(QPointF(0, -0.22), QPointF(0, 0.34))
     elif k == "ridgecoat":                            # a long coat with a belt
         _ic_torso(p, QColor("#46557A"), 0.18, 0.4, 0.1)
         p.setBrush(QColor("#2D3650"))
@@ -95089,6 +95149,20 @@ def _ic_head(p, key, col):
         p.setPen(QPen(QColor("#2A2E25"), 0.03))
         p.drawLine(QPointF(-0.22, 0.05), QPointF(-0.18, 0.22))
         p.drawLine(QPointF(0.22, 0.05), QPointF(0.18, 0.22))
+    elif k == "hardhat":
+        p.setBrush(QColor("#E8B84A"))
+        p.drawChord(QRectF(-0.27, -0.28, 0.54, 0.54), 0, 180 * 16)
+        p.setBrush(QColor("#C79A2E"))
+        _ic_rr(p, -0.33, 0.0, 0.66, 0.06, 0.02)
+        _ic_rr(p, -0.04, -0.27, 0.08, 0.26, 0.02)
+    elif k == "ballhelm":
+        p.setBrush(QColor("#3A4048"))
+        p.drawChord(QRectF(-0.3, -0.32, 0.6, 0.64), 0, 180 * 16)
+        p.setBrush(QColor("#1D2025"))
+        _ic_rr(p, -0.3, 0.0, 0.6, 0.1, 0.03)
+        p.setBrush(QColor("#5B636E"))
+        _ic_rr(p, -0.24, -0.16, 0.48, 0.05, 0.02)
+        _ic_rr(p, -0.08, -0.34, 0.16, 0.06, 0.02)
     elif k == "tachelm":
         p.setBrush(QColor("#2F343B"))
         _ic_poly(p, [(-0.3, 0.02), (-0.26, -0.18), (-0.1, -0.28), (0.1, -0.28), (0.26, -0.18), (0.3, 0.02), (0.22, 0.1), (-0.22, 0.1)])
@@ -95191,6 +95265,8 @@ def _ic_feet(p, key, col):
         "treads": dict(body="#242C36", sole="#35E0C8", top="#35E0C8", h=0.44, laces=QColor("#35E0C8")),
         "workboots": dict(body="#B08A52", sole="#3C3226", top="#8E6B3C", h=0.32, laces=QColor("#3C3226")),
         "winterboots": dict(body="#3D5A8A", sole="#1E2530", top="#F1EFE8", h=0.4),
+        "waders": dict(body="#4F6B3A", sole="#1F2418", top="#3A5128", h=0.52),
+        "runners": dict(body="#E85D3A", sole="#F2F2F2", top="#2B2B2B", h=0.2, laces=QColor("#FFFFFF")),
     }.get(key, dict(body="#6A727E", sole="#2A2F38", top="#555C66", h=0.35))
     for x, fl in ((-0.17, False), (0.17, True)):
         _ic_boot(p, x * (1.0 if not fl else -1.0) + (0.0 if not fl else 0.0), fl, QColor(spec["body"]), QColor(spec["sole"]),
@@ -95304,6 +95380,16 @@ def _ic_valuable(p, key, col):
         p.drawEllipse(QPointF(0, 0), 0.13, 0.13)
         p.setBrush(QColor(255, 255, 255, 150))
         p.drawEllipse(QPointF(-0.06, -0.06), 0.035, 0.035)
+    elif key in ("bar_bronze", "bar_silver", "bar_gold"):
+        top_, side_, sh_ = {"bar_bronze": ("#D08A4E", "#9A5F2C", "#F2B27A"), "bar_silver": ("#E3E8EE", "#A7B0BC", "#FFFFFF"),
+                            "bar_gold": ("#F5CB45", "#C79A1F", "#FFF0A0")}[key]
+        p.setBrush(QColor(side_))
+        _ic_poly(p, [(-0.32, 0.06), (0.32, 0.06), (0.26, 0.26), (-0.26, 0.26)])
+        p.setBrush(QColor(top_))
+        _ic_poly(p, [(-0.2, -0.2), (0.2, -0.2), (0.32, 0.06), (-0.32, 0.06)])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(sh_))
+        _ic_poly(p, [(-0.14, -0.15), (-0.04, -0.15), (-0.12, 0.02), (-0.22, 0.02)])
     elif key == "ring":
         p.setPen(QPen(QColor("#E3C25A"), 0.06))
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -95374,7 +95460,8 @@ def _ic_fish(p, key, col):
 
 def _ic_cloak(p, key, col):
     p.setPen(QPen(QColor(0, 0, 0, 130), 0.012))
-    base = {"crop_suit": "#B9A24A", "ghillie": "#4F6B3A", "snow_cloak": "#DDE6EE"}.get(key, "#5B6573")
+    base = {"crop_suit": "#B9A24A", "ghillie": "#4F6B3A", "snow_cloak": "#DDE6EE",
+            "rock_cloak": "#8A8378", "pine_cloak": "#2F5A3A"}.get(key, "#5B6573")
     path = QPainterPath()
     path.moveTo(-0.14, -0.3)
     path.lineTo(0.14, -0.3)
@@ -98936,7 +99023,7 @@ class RxHub(QWidget):
                     msg = tr("That deal is off: ask him again.")
                     self.deal = None
                 elif "rb_ext_starter" in msg:
-                    msg = tr("The starter case is only for Plains, and you can't use it again for a few minutes.")
+                    msg = tr("The Rookie Kit is only for Plains.")
                 elif "rb_feature_locked" in msg or "rb_lockdown" in msg:
                     msg = tr("R-Extraction is locked by the admins right now.")
                 elif "rb_bad_choice" in msg:
@@ -99089,7 +99176,7 @@ class RxHub(QWidget):
             try:                                               # 11.15.2: never drop with less than the starter kit: it is fitted for you
                 sk = {k: (list(v) if isinstance(v, list) else v) for k, v in self.RX_STARTER.items()}
                 if rx_kit_value(self.loadout_json()) < rx_kit_value(sk):
-                    self.ctx.toast(tr("Your loadout is lighter than the starter kit: the free starter case is fitted for you"), "warn")
+                    self.ctx.toast(tr("Your loadout is lighter than the starter kit: the free Rookie Kit is fitted for you"), "warn")
                     self._toggle_starter()
                     return
             except Exception:  # noqa: BLE001
@@ -99628,7 +99715,7 @@ class RxHub(QWidget):
         self._btn(p, QRectF(bx - S(250), rb2.top() + S(14), S(250), rb2.height() - S(28)),
                   tr("CHOOSE DROP ZONE") if not self.practice else tr("PRACTICE RAID"), "gold", True, self._open_pick, 13)
         if not self.practice:
-            lab = tr("USING THE STARTER CASE ✓") if self.starter else tr("FREE STARTER CASE")
+            lab = tr("USING THE ROOKIE KIT ✓") if self.starter else tr("FREE ROOKIE KIT")
             self._btn(p, QRectF(bx - S(250) - S(14) - S(220), rb2.top() + S(14), S(220), rb2.height() - S(28)), lab,
                       "green" if self.starter else "ghost", True, self._toggle_starter, 10.5)
         if hover_st is not None:
@@ -99649,7 +99736,6 @@ class RxHub(QWidget):
             lo["inv"] = [(list(x) if x else None) for x in lo["inv"]] + [None] * (RX_INV - len(lo["inv"]))
             self.lo = lo
             self.pick = 0
-            self.ctx.toast(tr("Starter case: a knife, a basic medkit and a few basics. Free, Plains only, nothing comes back."), "ok")
         elif self._lo_saved is not None:
             self.lo = self._lo_saved
             self._lo_saved = None
@@ -100336,7 +100422,7 @@ class RxHub(QWidget):
         allowed = self.practice or self.starter and self.pick == 0 or (not self.starter and rx_kit_value(self.loadout_json()) >= RX_MIN_KIT[self.pick])
         label = tr("DEPLOY TO {b}").format(b=tr(bm["name"]).upper()) if not self.busy else tr("Deploying…")
         if not allowed:
-            label = tr("NEEDS A {n} R$ LOADOUT").format(n=f"{RX_MIN_KIT[self.pick]:,}") if not self.starter else tr("STARTER CASE: PLAINS ONLY")
+            label = tr("NEEDS A {n} R$ LOADOUT").format(n=f"{RX_MIN_KIT[self.pick]:,}") if not self.starter else tr("ROOKIE KIT: PLAINS ONLY")
         dr = QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48))
         on_ = not self.busy and allowed
         if on_ and not self.practice:
