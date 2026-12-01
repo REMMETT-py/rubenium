@@ -1,3 +1,3 @@
-Rubenium 12.8.1
+Rubenium 12.8.2
 
-- Raid: fixed getting stuck slow and unable to sprint: Ctrl now crouches only while held (C still toggles), and holding Shift always stands you up
+- Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow

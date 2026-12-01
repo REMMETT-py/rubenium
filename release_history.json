@@ -1,4 +1,8 @@
 {
+ "2026.12.01.14": {
+  "name": "2026.12.01.14 - Rubenium 12.8.2",
+  "body": "Rubenium 12.8.2\n\n- Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow\n"
+ },
  "2026.12.01.13": {
   "name": "2026.12.01.13 - Rubenium 12.8.1",
   "body": "Rubenium 12.8.1\n\n- Raid: fixed getting stuck slow and unable to sprint: Ctrl now crouches only while held (C still toggles), and holding Shift always stands you up\n"
