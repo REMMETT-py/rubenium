@@ -1,4 +1,4 @@
-Rubenium 12.8.3
+Rubenium 12.9
 
-- Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away
-- Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows
+- Raid: the door views work: from inside you see out of the door you face (34 m, a narrow cone, drawn faintly); from outside you can look a short way in. They no longer vanish in bad weather or the higher biomes
+- Raid: nights are shorter and darker: 15 s turning to night, 1 minute of full dark, 15 s turning to day

@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.8.3"   # the version people see
-BUILD = "2026.12.01.15"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.9"   # the version people see
+BUILD = "2026.12.01.16"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.9', [
+        'Raid: the door views work: from inside you see out of the door you face (34 m, a narrow cone, drawn faintly); from outside you can look a short way in. They no longer vanish in bad weather or the higher biomes',
+        'Raid: nights are shorter and darker: 15 s turning to night, 1 minute of full dark, 15 s turning to day',
+    ]),
     ('12.8.3', [
         'Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away',
         'Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows',
@@ -90073,6 +90077,7 @@ FR.update({'Deadly: this zone is meant for loadouts worth {n} R$ or more (yours:
 FR.update({'Raid: fixed getting stuck slow and unable to sprint: Ctrl now crouches only while held (C still toggles), and holding Shift always stands you up': 'Raid : correction du blocage lent sans pouvoir sprinter : Ctrl ne fait s’accroupir que tant qu’il est maintenu (C bascule toujours), et maintenir Maj te relève toujours'})
 FR.update({'Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow': 'Raid : l’accroupissement est supprimé (Ctrl et C ne font plus rien), donc plus personne ne reste bloqué en lenteur'})
 FR.update({'Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away': 'Raid : les bots te voient à peine dans le noir (quelques mètres en pleine nuit, et ils te perdent bien plus vite) ; les torches et les flashs de tir te trahissent toujours', 'Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows': 'Raid : quand ton arme n’a plus de munitions, le viseur devient rouge avec un anneau qui pulse et affiche PLUS DE MUNITIONS ou VIDE : appuie sur R, et le curseur normal s’affiche', 'NO AMMO': 'PLUS DE MUNITIONS', 'EMPTY: press R': 'VIDE : appuie sur R'})
+FR.update({'Raid: the door views work: from inside you see out of the door you face (34 m, a narrow cone, drawn faintly); from outside you can look a short way in. They no longer vanish in bad weather or the higher biomes': 'Raid : les vues par les portes marchent : de l’intérieur tu vois dehors par la porte face à toi (34 m, cône étroit, dessiné légèrement) ; de l’extérieur tu peux regarder un peu dedans. Elles ne disparaissent plus par mauvais temps ni dans les zones hautes', 'Raid: nights are shorter and darker: 15 s turning to night, 1 minute of full dark, 15 s turning to day': 'Raid : les nuits sont plus courtes et plus sombres : 15 s pour tomber la nuit, 1 minute de noir complet, 15 s pour le jour'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -90497,7 +90502,8 @@ RX_H = RX_BH * RX_NB             # 1800 m
 RX_CELL = 2.0                    # terrain cell
 RX_GW, RX_GH = int(RX_W / RX_CELL), int(RX_H / RX_CELL)
 RX_DAY = 420.0                   # 7 min of day
-RX_NIGHT = 180.0                 # 3 min of night
+RX_NIGHT = 90.0                  # 12.9: 1 min 30: 15 s turning to night, 1 min of full dark, 15 s turning to day
+RX_RAMP = 15.0                   # 12.9: the dusk and the dawn each take 15 s
 RX_MIN_RUN = 180.0               # extraction never opens before 3 min
 RX_MAX_RUN = 1260.0              # 21 min: by then the storm covers the whole mountain
 RX_STORM_START = 360.0           # 6 min: the storm forms on the peak...
@@ -92076,13 +92082,15 @@ class RxGame:
         return (self.tod0 + self.t) % (RX_DAY + RX_NIGHT)
 
     def night(self) -> float:
-        """0 = full day, 1 = full night (30 s of dusk and dawn)."""
+        """0 = full day, 1 = full night (15 s of dusk, 60 s of full dark, 15 s of dawn)."""
         t = self.tod()
-        if t < RX_DAY - 30:
-            return 0.0                              # 11.15: it used to jump back to night here at the wrap, then fade (the dawn flicker)
         if t < RX_DAY:
-            return (t - (RX_DAY - 30)) / 30.0
-        return 1.0 if t < RX_DAY + RX_NIGHT - 30 else (RX_DAY + RX_NIGHT - t) / 30.0
+            return 0.0                              # 11.15: it used to jump back to night here at the wrap, then fade (the dawn flicker)
+        if t < RX_DAY + RX_RAMP:                    # 12.9: 15 s turning dark, 60 s of full dark, 15 s turning light
+            return (t - RX_DAY) / RX_RAMP
+        if t < RX_DAY + RX_NIGHT - RX_RAMP:
+            return 1.0
+        return max(0.0, (RX_DAY + RX_NIGHT - t) / RX_RAMP)
 
     def weather(self, b: int) -> float:
         """0 = clear, 1 = the worst the biome gets (rain, fog, snow, blizzard)."""
@@ -96353,12 +96361,15 @@ class RxView(QWidget):
             # 12.0: the outside view. From inside you see out along where you face, a long narrow cone (campers outside); from outside
             # you can look a little way in. Anything else stays hidden behind the walls.
             ang = abs((_rxm.atan2(bt.y - me.y, bt.x - me.x) - me.face + _rxm.pi) % (2 * _rxm.pi) - _rxm.pi)
+            # 12.9: the door views no longer depend on the weather or the biome's sight (they were almost always zero)
             if me.inside is not None and bt.inside is None:
                 if not (d < 34.0 and ang < _rxm.radians(32) and g.world.ray(me.x, me.y, bt.x, bt.y) > 0.98):
                     return False
+                return min(1.0, (34.0 - d) / 6.0)
             elif me.inside is None and bt.inside is not None:
                 if not (d < 8.5 and ang < _rxm.radians(40)):
                     return False
+                return min(1.0, (8.5 - d) / 2.0)
             else:
                 return False
         if g.night() > 0.45:
@@ -97915,6 +97926,22 @@ class RxView(QWidget):
             p.setBrush(QColor("#4A3B30"))
             p.drawEllipse(QPointF(sx, sy), k * 0.3, k * 0.3)
 
+    def _paint_door_cone(self, p) -> None:
+        """12.9: the door view, drawn: from inside, a long narrow cone out of the door you face; from outside, a short look in."""
+        g = self.game
+        me = g.me
+        if me.dropping > 0 or self.pause_open:
+            return
+        if me.inside is not None:
+            cone, reach, col = 64, 34.0, QColor(255, 214, 110, 60)
+        else:
+            cone, reach, col = 80, 8.5, QColor(120, 170, 255, 50)
+        pts = self._cone(me.x, me.y, me.face, cone, reach)
+        poly = QPolygonF([QPointF(*self.w2s(px_, py_)) for px_, py_ in pts])
+        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 140), S(1.2), Qt.PenStyle.DashLine))
+        p.setBrush(col)
+        p.drawPolygon(poly)
+
     def _cone(self, x, y, face, cone, reach):
         """The lit area of a beam: rays that stop on walls and rocks (world points)."""
         pts = [(x, y)]
@@ -98091,6 +98118,7 @@ class RxView(QWidget):
             self._paint_altitude(p, W, H, y)               # 11.15.2: under the zone panel, never on top of it
         # crosshair (stops at walls and rocks: you can't shoot through them)
         if not self.inv_open and not self.map_open and self.phase == "raid":
+            self._paint_door_cone(p)
             self._paint_cross(p)
 
     def _paint_zone_panel(self, p, W, y, hm) -> float:
