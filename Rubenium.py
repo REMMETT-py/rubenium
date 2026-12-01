@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.7"   # the version people see
-BUILD = "2026.12.01.11"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.8"   # the version people see
+BUILD = "2026.12.01.12"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.8', [
+        'R-Extraction: anyone can drop in any zone: a light loadout only gets a clear warning and a confirmation about the risk',
+        'R-Extraction: the Loadout bag is a full 18 slots, and clicking a picked item again puts it back (shop and Merchant)',
+        "R-Extraction: the Merchant's Haggle is now Negotiate; the Bank only turns R-Dollars into coins (1,000 R$ = 2,500 coins)",
+        "R-Extraction: bots no longer start with only a knife: the early zones' bots carry bows",
+    ]),
     ('12.7', [
         'R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all',
         'R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets',
@@ -90052,7 +90058,8 @@ FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER 
 FR.update({'Weapons': 'Armes', 'Attachments': 'Accessoires', 'Armour': 'Armure', 'Supplies': 'Fournitures', 'Gear': 'Équipement', 'Loot': 'Butin', 'Other': 'Autre', 'preset': 'préréglage', 'click: load · right-click: save': 'clic : charger · clic droit : enregistrer', 'FILL': 'REMPLIR', 'Bought {n} × {w}': 'Acheté {n} × {w}', 'Preset {n} saved': 'Préréglage {n} enregistré', 'Preset {n} loaded: what you no longer own was left out': 'Préréglage {n} chargé : ce que tu n’as plus a été laissé de côté', 'Put a gun in your hotbar first': 'Mets d’abord une arme dans ta barre rapide', 'Nothing to fill: you have no more of that ammo, or it is already in': 'Rien à remplir : tu n’as plus de ces munitions, ou elles y sont déjà', 'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar': 'R-Extraction : le stock est groupé sous des titres (Armes, Accessoires, Armure, Fournitures, Munitions, Équipement, Butin) avec des compteurs et une barre de défilement', 'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns': 'R-Extraction : 3 préréglages d’équipement (clic pour charger, clic droit pour enregistrer) et un bouton REMPLIR qui charge les munitions de tes armes', 'R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price': 'R-Extraction : les onglets apparaissent en fondu, le pointeur montre ce qui est cliquable, les touches 1-4 et les flèches changent d’onglet, / cherche dans le stock, l’achat dit ce que tu as reçu, et les cartes de la boutique ne serrent plus le prix'})
 FR.update({'Send {n} to {name}? A gift cannot be taken back.': 'Envoyer {n} à {name} ? Un cadeau ne peut pas être repris.', 'Send': 'Envoyer', 'Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen': 'Cadeaux : l’envoi d’un cadeau demande d’abord, car il ne peut pas être repris ; les textes du marchand ne sont plus coupés ; l’étiquette de la flèche de sortie reste à l’écran'})
 FR.update({'I extracted from R-Extraction with {v} R$ ({t}, {k} kills)': 'J’ai extrait de R-Extraction avec {v} R$ ({t}, {k} éliminations)', 'I was killed in R-Extraction after {t} ({k} kills)': 'J’ai été tué dans R-Extraction après {t} ({k} éliminations)', 'Copied ✓': 'Copié ✓', 'Copy summary': 'Copier le résumé', 'Starred: ': 'Favori : ', 'R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)': 'R-Extraction : une étoile sur les objets du stock les protège de VENDRE TOUS LES LINGOTS (et prévient quand tu les vends un par un)', 'R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout': 'R-Extraction : dans la Boutique, une arme affiche ▲ ou ▼ pour chaque stat par rapport à l’arme de ton équipement', 'R-Extraction: the recap has a Copy summary button to paste to a friend': 'R-Extraction : le bilan a un bouton Copier le résumé à coller à un ami'})
-FR.update({'Click a card to add it to your cart. Right-click adds more, Shift+click takes one out.': 'Clique sur une carte pour l’ajouter au panier. Le clic droit en ajoute plus, Maj+clic en retire un.', 'in cart': 'au panier', '+ add to cart': '+ ajouter au panier', 'your cart': 'ton panier', '{n} items': '{n} objets', 'and {n} more…': 'et {n} de plus…', 'Your cart is empty. Click a card to add it. Right-click adds more of the same.': 'Ton panier est vide. Clique sur une carte pour l’ajouter. Le clic droit en ajoute plus du même objet.', 'TOTAL': 'TOTAL', 'You have {d} R$': 'Tu as {d} R$', '{l} R$ left': '{l} R$ restants', 'Clear cart': 'Vider le panier', 'BUY': 'ACHETER', 'Not enough R$': 'Pas assez de R$', 'Bought {n} items': '{n} objets achetés', 'Sold {n} items': '{n} objets vendus', 'click +1 · right-click +5 · Shift+click all   ·   ▲ in demand today  ▼ not wanted': 'clic +1 · clic droit +5 · Maj+clic tout   ·   ▲ très demandé aujourd’hui  ▼ pas voulu', 'HIS PATIENCE RUNS OUT': 'SA PATIENCE S’ÉPUISE', 'your sale': 'ta vente', 'SHOP PRICE': 'PRIX BOUTIQUE', 'his guess today ~{g} R$': 'son estimation du jour ~{g} R$', 'HAGGLE': 'MARCHANDER', 'Haggle: one item': 'Marchander : un objet', 'SELL ALL': 'TOUT VENDRE', 'Sell {n} items at the shop price for {v} R$?': 'Vendre {n} objets au prix boutique pour {v} R$ ?', 'Pick what you want to sell on the left. Add as many as you like, then sell them in one go.': 'Choisis à gauche ce que tu veux vendre. Ajoutes-en autant que tu veux, puis vends tout d’un coup.', "He pays more for what is in demand today (▲) and less for what isn't (▼). One item at a time you can haggle.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander un objet à la fois.', 'R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all': 'Boutique R-Extraction : un panier : clique sur les cartes pour ajouter, clic droit pour en ajouter plus, puis un seul bouton ACHETER blanc achète tout', 'R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets': 'Marchand R-Extraction : vends plein d’objets d’un coup avec un panier de vente, et un nouveau comptoir avec une barre de patience et des tickets d’offre façon prêteur sur gages'})
+FR.update({'Click a card to pick it, click again to put it back. Right-click adds more, Shift+click takes one out.': 'Clique sur une carte pour la choisir, clique encore pour la remettre. Le clic droit en ajoute plus, Maj+clic en retire un.', 'in cart': 'au panier', '+ add to cart': '+ ajouter au panier', 'your cart': 'ton panier', '{n} items': '{n} objets', 'and {n} more…': 'et {n} de plus…', 'Your cart is empty. Click a card to pick it. Right-click adds more of the same.': 'Ton panier est vide. Clique sur une carte pour la choisir. Le clic droit en ajoute plus du même objet.', 'TOTAL': 'TOTAL', 'You have {d} R$': 'Tu as {d} R$', '{l} R$ left': '{l} R$ restants', 'Clear cart': 'Vider le panier', 'BUY': 'ACHETER', 'Not enough R$': 'Pas assez de R$', 'Bought {n} items': '{n} objets achetés', 'Sold {n} items': '{n} objets vendus', 'click: pick / put back · right-click +5 · Shift+click all   ·   ▲ in demand today  ▼ not wanted': 'clic : choisir / remettre · clic droit +5 · Maj+clic tout   ·   ▲ très demandé aujourd’hui  ▼ pas voulu', 'HIS PATIENCE RUNS OUT': 'SA PATIENCE S’ÉPUISE', 'your sale': 'ta vente', 'SHOP PRICE': 'PRIX BOUTIQUE', 'his guess today ~{g} R$': 'son estimation du jour ~{g} R$', 'NEGOTIATE': 'NÉGOCIER', 'Negotiate: one item': 'Négocier : un objet', 'SELL ALL': 'TOUT VENDRE', 'Sell {n} items at the shop price for {v} R$?': 'Vendre {n} objets au prix boutique pour {v} R$ ?', 'Pick what you want to sell on the left. Add as many as you like, then sell them in one go.': 'Choisis à gauche ce que tu veux vendre. Ajoutes-en autant que tu veux, puis vends tout d’un coup.', "He pays more for what is in demand today (▲) and less for what isn't (▼). One item at a time you can negotiate.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux négocier un objet à la fois.', 'R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all': 'Boutique R-Extraction : un panier : clique sur les cartes pour ajouter, clic droit pour en ajouter plus, puis un seul bouton ACHETER blanc achète tout', 'R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets': 'Marchand R-Extraction : vends plein d’objets d’un coup avec un panier de vente, et un nouveau comptoir avec une barre de patience et des tickets d’offre façon prêteur sur gages'})
+FR.update({'Deadly: this zone is meant for loadouts worth {n} R$ or more (yours: {v} R$). You can drop, but you will most likely die and lose it all.': 'Mortel : cette zone est faite pour des équipements d’au moins {n} R$ (le tien : {v} R$). Tu peux y aller, mais tu vas très probablement mourir et tout perdre.', 'This zone is far too dangerous for your loadout. You will most likely die and lose everything you carry. Drop anyway?': 'Cette zone est bien trop dangereuse pour ton équipement. Tu vas très probablement mourir et perdre tout ce que tu portes. Sauter quand même ?', 'Drop anyway': 'Sauter quand même', '1,000 R$ = {c} coins': '1 000 R$ = {c} pièces', 'Coins can no longer go into R-Extraction: earn R-Dollars by extracting. Coming out has a daily limit.': 'Les pièces ne peuvent plus entrer dans R-Extraction : gagne des R-Dollars en extrayant. La sortie a une limite par jour.', 'R-Extraction: anyone can drop in any zone: a light loadout only gets a clear warning and a confirmation about the risk': 'R-Extraction : tout le monde peut sauter dans n’importe quelle zone : un équipement léger donne juste un avertissement clair et une confirmation du risque', 'R-Extraction: the Loadout bag is a full 18 slots, and clicking a picked item again puts it back (shop and Merchant)': 'R-Extraction : le sac de l’Équipement fait 18 emplacements pleins, et cliquer à nouveau sur un objet choisi le remet (boutique et Marchand)', "R-Extraction: the Merchant's Haggle is now Negotiate; the Bank only turns R-Dollars into coins (1,000 R$ = 2,500 coins)": 'R-Extraction : Marchander chez le Marchand devient Négocier ; la Banque ne change que les R-Dollars en pièces (1 000 R$ = 2 500 pièces)', "R-Extraction: bots no longer start with only a knife: the early zones' bots carry bows": 'R-Extraction : les bots ne commencent plus avec seulement un couteau : ceux des premières zones ont des arcs'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -90487,11 +90494,12 @@ RX_EXTRACT_T = 30.0              # 11.15: stand in the circle for 30 s (no key t
 RX_PAD_NEED = [0, 300, 900, 2000, 4000]     # 11.15: R$ of loot and gear you must carry to use each biome's exit
 RX_EVAC = 900.0                  # from 15 min every pad stays open
 # what your loadout must be worth (shop prices) to drop into each biome: no free runs into the danger zones
-RX_MIN_KIT = [0, 300, 1200, 2800, 5500]
+RX_REC_KIT = [0, 300, 1200, 2800, 5500]      # 12.8: what each zone is meant for: it is advice now, not a rule
+RX_MIN_KIT = [0, 0, 0, 0, 0]                 # anyone can drop anywhere
 RX_HOT = 3                       # hotbar slots
-RX_BAG = 17                      # 12.0: 17 bag slots (two more)
-RX_AMMO = 2                      # 12.0: only two ammo-only slots (17-18), then three meds-only slots (19-21)
-RX_INV = 22
+RX_BAG = 18                      # 12.8: 18 bag slots (a full 3 x 6 grid)
+RX_AMMO = 2                      # 12.0: only two ammo-only slots (18-19), then three meds-only slots (20-22)
+RX_INV = 23
 RX_MAX_TOKENS = 3                # "utilities": tokens, a map, a watch
 RX_UTIL_KEYS = ("tmap", "chrono")
 
@@ -91980,7 +91988,7 @@ class RxGame:
         p_bare = (0.6, 0.45, 0.25, 0.08, 0.0)[b] + (0.0 if me_armed else 0.3)
         unarmed = rnd.random() < p_bare
         if b <= 1:
-            g = "bow" if rnd.random() < 0.6 else "knife"
+            g = "bow"                                          # 12.8: no more bots with only a knife: they carry bows
         if unarmed:
             bt.hot[0] = None
             bt.__dict__["arm_at"] = rnd.uniform(90, 420) if b < 4 else 0.0
@@ -99238,10 +99246,10 @@ def rx_advice(lo: dict, b: int):
         lvl = max(lvl, 1)
         out.append(need[1])
     kit = rx_kit_value(lo)
-    if kit < RX_MIN_KIT[b]:
+    if kit < RX_REC_KIT[b]:
         lvl = 2
-        out.insert(0, tr("Not allowed: your loadout must be worth {n} R$ to drop here (yours: {v} R$).").format(
-            n=f"{RX_MIN_KIT[b]:,}", v=f"{kit:,}"))
+        out.insert(0, tr("Deadly: this zone is meant for loadouts worth {n} R$ or more (yours: {v} R$). You can drop, but you will most likely die and lose it all.").format(
+            n=f"{RX_REC_KIT[b]:,}", v=f"{kit:,}"))
     if not any(s[0] == "tmap" for s in stacks) and not (lo.get("pocket") and lo["pocket"][0] == "tmap"):
         out.append(tr("No map: no minimap and no map screen, just the compass. A Trail Map fixes that."))
     has_light = any(rx_item(s[0])["kind"] == "light" or "m_light" in rx_mods(s) for s in stacks)
@@ -99687,8 +99695,15 @@ class RxHub(QWidget):
                     return
             except Exception:  # noqa: BLE001
                 pass
-        if not self.practice and not self.starter and rx_kit_value(self.loadout_json()) < RX_MIN_KIT[b]:
-            self.ctx.toast(tr("Your loadout is too light for this biome"), "warn")
+        if not self.practice and not self.starter and not getattr(self, "_risk_ok", False) and rx_kit_value(self.loadout_json()) < RX_REC_KIT[b]:
+            def _yes() -> None:                                # 12.8: you may drop anywhere, but you have to know the risk
+                self._risk_ok = True
+                try:
+                    self.deploy()
+                finally:
+                    self._risk_ok = False
+            self._ask(tr("This zone is far too dangerous for your loadout. You will most likely die and lose everything you carry. Drop anyway?"),
+                      _yes, tr("Drop anyway"))
             return
         if self.practice:
             run = {"seed": _rxr.randint(1, 2 ** 31 - 1), "biome": b, "loadout": self.loadout_json(), "tokens": [],
@@ -100376,7 +100391,7 @@ class RxHub(QWidget):
         kx_ = rb2.left() + S(22) + 2 * S(150)
         for i_ in range(len(RX_MIN_KIT)):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#4ADE80") if rk_ >= RX_MIN_KIT[i_] else QColor(255, 255, 255, 30))
+            p.setBrush(QColor("#4ADE80") if rk_ >= RX_REC_KIT[i_] else QColor(255, 255, 255, 30))
             p.drawRoundedRect(QRectF(kx_ + i_ * S(30), rb2.top() + S(66), S(26), S(6)), S(2), S(2))
         bx = rb2.right() - S(16)
         self._btn(p, QRectF(bx - S(250), rb2.top() + S(14), S(250), rb2.height() - S(28)),
@@ -100655,7 +100670,7 @@ class RxHub(QWidget):
         items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
         items.sort(key=lambda it: (it["price"], RX_TIERS.index(it["tier"])))
         tax = float((self.data or {}).get("tax") or 0)
-        note = (tr("Click a card to add it to your cart. Right-click adds more, Shift+click takes one out.")
+        note = (tr("Click a card to pick it, click again to put it back. Right-click adds more, Shift+click takes one out.")
                 if self.cat != "token" else
                 tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")) + \
             ("   ·   " + tr("Prices include the {t}% shop tax").format(t=int(round(tax * 100))) if tax else "")
@@ -100723,9 +100738,19 @@ class RxHub(QWidget):
         return 10 if it["kind"] == "ammo" else 1
 
     def _cart_click(self, it, right, shift) -> None:
-        """12.7: a click adds one (ammo: ten), a right click adds five times that, Shift+click takes one out."""
+        """12.8: a left click picks the item or, if it is already picked, puts it back; a right click adds five more of it (ammo: fifty);
+        Shift+click takes one out."""
         b = self._cart_base(it)
-        self._cart_add(it["key"], -b if shift else (b * 5 if right else b))
+        k = it["key"]
+        if shift:
+            self._cart_add(k, -b)
+        elif right:
+            self._cart_add(k, b * 5)
+        elif k in self.cart:
+            self.cart.pop(k, None)
+            self.update()
+        else:
+            self._cart_add(k, b)
 
     def _cart_add(self, key, d) -> None:
         n = max(0, min(99 if rx_item(key)["kind"] != "ammo" else max(rx_item(key)["stack"], 99), int(self.cart.get(key, 0)) + d))
@@ -100760,7 +100785,7 @@ class RxHub(QWidget):
             p.setFont(font(9.5))
             p.setPen(QColor("#7D8696"))
             p.drawText(QRectF(r.left() + S(18), y0 + S(10), r.width() - S(36), S(90)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop),
-                       tr("Your cart is empty. Click a card to add it. Right-click adds more of the same."))
+                       tr("Your cart is empty. Click a card to pick it. Right-click adds more of the same."))
         show = lines if len(lines) <= maxr else lines[:maxr - 1]
         for i, (it, n, lt) in enumerate(show):
             y = y0 + i * rh
@@ -100860,46 +100885,38 @@ class RxHub(QWidget):
             rx_text(p, tr("The bank opens once the server update is in."), W / 2, top + S(30), 13, "#8B95A8", True, "c", int(W))
             return
         d = self.data or {}
-        rin = float(d.get("in_rate") or 1.0)
-        rout = float(d.get("out_rate") or 1.25)
-        fee = float(d.get("out_fee") or 0.04)
+        rout = float(d.get("out_rate") or 0.4)
+        fee = float(d.get("out_fee") or 0.0)
         cap = int(d.get("out_cap") or 0)
         used = int(d.get("out_used") or 0)
-        coins = int(d.get("coins") or 0)
         dollars = int(d.get("dollars") or 0)
-        cw = min(S(470), (W - S(70)) / 2)
+        cw = min(S(520), W - S(70))
         ch = S(372)
-        x0 = (W - (2 * cw + S(20))) / 2
-        for side in (0, 1):
-            r = QRectF(x0 + side * (cw + S(20)), top + S(6), cw, ch)
-            rx_panel(p, r, 0.7, S(14))
-            col = "#E8B04A" if side == 0 else "#7CE08A"
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(col))
-            p.drawRoundedRect(QRectF(r.left(), r.top() + S(18), S(4), S(44)), S(2), S(2))
-            if side == 0:
-                rx_text(p, tr("COINS → R-DOLLARS"), r.left() + S(22), r.top() + S(16), 14, col, True, "l", int(cw))
-                rx_text(p, tr("1 coin = {r} R$ · no fee").format(r=f"{rin:g}"), r.left() + S(22), r.top() + S(42), 10, "#9AA6B8", False,
-                        "l", int(cw))
-                for i, a in enumerate((100, 250, 500, 1000, 2500)):
-                    b = QRectF(r.left() + S(22), r.top() + S(80) + i * S(56), r.width() - S(44), S(46))
-                    self._bank_row(p, b, f"{a:,}", tr("coins"), f"{int(a * rin):,}", "R$", col, coins >= a, lambda a=a: self._bank("in", a))
-            else:
-                rx_text(p, tr("R-DOLLARS → COINS"), r.left() + S(22), r.top() + S(16), 14, col, True, "l", int(cw))
-                rx_text(p, tr("{r} R$ = 1 coin · {f}% fee").format(r=f"{rout:g}", f=int(fee * 100)), r.left() + S(22), r.top() + S(42), 10,
-                        "#9AA6B8", False, "l", int(cw))
-                for i, (a, c) in enumerate(self._bank_options(rout, fee)):
-                    b = QRectF(r.left() + S(22), r.top() + S(80) + i * S(56), r.width() - S(44), S(46))
-                    ok = dollars >= a and c <= cap - used
-                    self._bank_row(p, b, f"{a:,}", "R$", f"{c:,}", tr("coins"), col, ok, lambda a=a: self._bank("out", a))
+        x0 = (W - cw) / 2
+        r = QRectF(x0, top + S(6), cw, ch)
+        rx_panel(p, r, 0.7, S(14))
+        col = "#7CE08A"
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(col))
+        p.drawRoundedRect(QRectF(r.left(), r.top() + S(18), S(4), S(44)), S(2), S(2))
+        rx_text(p, tr("R-DOLLARS → COINS"), r.left() + S(22), r.top() + S(16), 14, col, True, "l", int(cw))
+        per = int(1000 / rout) - int(_rxm.ceil(int(1000 / rout) * fee))
+        rx_text(p, tr("1,000 R$ = {c} coins").format(c=f"{per:,}") + ("" if not fee else " · " + tr("{f}% fee").format(f=int(fee * 100))),
+                r.left() + S(22), r.top() + S(42), 10, "#9AA6B8", False, "l", int(cw))
+        for i, a in enumerate((400, 1000, 2500, 5000, 10000)):
+            c = int(a / rout)
+            c -= int(_rxm.ceil(c * fee))
+            b = QRectF(r.left() + S(22), r.top() + S(80) + i * S(56), r.width() - S(44), S(46))
+            ok = dollars >= a and c <= cap - used and c > 0
+            self._bank_row(p, b, f"{a:,}", "R$", f"{c:,}", tr("coins"), col, ok, lambda a=a: self._bank("out", a))
         y = top + S(6) + ch + S(20)
-        bw = 2 * cw + S(20)
+        bw = cw
         r = QRectF(x0, y, bw, S(74))
         rx_panel(p, r, 0.6, S(12))
         rx_label(p, tr("coins taken out today"), r.left() + S(20), r.top() + S(12), RX_DIM, 8, "l", S(300))
         rx_text(p, f"{used:,} / {cap:,}", r.right() - S(20), r.top() + S(8), 12, "#FFC94A", True, "r", S(200))
         rx_bar(p, QRectF(r.left() + S(20), r.top() + S(34), bw - S(40), S(10)), used / max(1, cap), "#FFA726")
-        rx_text(p, tr("Going in is free, coming out costs a fee and has a daily limit, so R-Extraction can never print coins."),
+        rx_text(p, tr("Coins can no longer go into R-Extraction: earn R-Dollars by extracting. Coming out has a daily limit."),
                 r.left() + S(20), r.top() + S(48), 9, "#6B7385", False, "l", int(bw - S(40)))
 
     def _bank_row(self, p, b: QRectF, a_txt, a_unit, g_txt, g_unit, col, ok, act) -> None:
@@ -100927,7 +100944,7 @@ class RxHub(QWidget):
             fn()
 
     def _bank(self, d, a) -> None:
-        self._ask(tr("Move {a} {u}?").format(a=f"{a:,}", u=tr("coins into R$") if d == "in" else tr("R$ out into coins")),
+        self._ask(tr("Move {a} {u}?").format(a=f"{a:,}", u=tr("R$ out into coins")),
                   lambda: self._call("rb_ext_bank", {"dir": d, "amount": a}), tr("Confirm"))
 
     # -- the Merchant: a pawnbroker. He pays by today's demand, and you can haggle.
@@ -101004,9 +101021,12 @@ class RxHub(QWidget):
         if self.deal:
             self.ctx.toast(tr("You are in the middle of a deal: take it, counter it or walk away first."), "warn")
             return
+        if key in self.mcart and not right and not shift:        # 12.8: click it again to put it back
+            self.mcart.pop(key, None)
+            self.update()
+            return
         have = self.free().get(key, 0)
-        n = have if shift else (5 if right else 1)
-        self._m_add(key, n)
+        self._m_add(key, have if shift else (5 if right else 1))
 
     def _m_add(self, key, d) -> None:
         have = self.free().get(key, 0)
@@ -101069,7 +101089,7 @@ class RxHub(QWidget):
         rl = QRectF(x0, top, lw, H - top - S(16))
         rx_panel(p, rl, 0.62, S(12))
         rx_label(p, tr("your stash"), rl.left() + S(16), rl.top() + S(12), RX_ACC, 8.5, "l", S(200))
-        rx_text(p, tr("click +1 · right-click +5 · Shift+click all   ·   ▲ in demand today  ▼ not wanted"), rl.right() - S(16), rl.top() + S(8), 8.5,
+        rx_text(p, tr("click: pick / put back · right-click +5 · Shift+click all   ·   ▲ in demand today  ▼ not wanted"), rl.right() - S(16), rl.top() + S(8), 8.5,
                 "#7D8696", False, "r", int(rl.width() - S(120)))
         cw, ch, gap = S(146), S(98), S(8)
         cols = max(1, int((rl.width() - S(24) + gap) // (cw + gap)))
@@ -101256,7 +101276,7 @@ class RxHub(QWidget):
             rx_text(p, tr("his guess today ~{g} R$").format(g=f"{guess:,}"), x1, fy + S(32), 9, "#7D8696", False, "l", int(wid), S(16))
             one = len(lines) == 1
             bw2 = (wid - S(8)) / 2
-            self._btn(p, QRectF(x1, r.bottom() - S(76), bw2, S(52)), tr("HAGGLE") if one else tr("Haggle: one item"), "gold",
+            self._btn(p, QRectF(x1, r.bottom() - S(76), bw2, S(52)), tr("NEGOTIATE") if one else tr("Negotiate: one item"), "gold",
                       one and not self.busy, self._m_haggle_cart, 11)
             sb = QRectF(x1 + bw2 + S(8), r.bottom() - S(76), bw2, S(52))
             ok = not self.busy
@@ -101275,7 +101295,7 @@ class RxHub(QWidget):
             p.setFont(font(9.5))
             p.setPen(QColor("#7D8696"))
             p.drawText(QRectF(x1, y + S(56), wid, S(64)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
-                       tr("He pays more for what is in demand today (▲) and less for what isn't (▼). One item at a time you can haggle."))
+                       tr("He pays more for what is in demand today (▲) and less for what isn't (▼). One item at a time you can negotiate."))
             bars_ = sum(free.get(k_, 0) for k_ in ("bar_bronze", "bar_silver", "bar_gold"))
             self._btn(p, QRectF(x1, y + S(130), wid, S(40)), tr("SELL ALL BARS"), "gold",
                       bool(bars_) and not self.busy and not self.deal, self._sell_bars, 10)
@@ -101466,7 +101486,7 @@ class RxHub(QWidget):
         allowed = self.practice or self.starter and self.pick == 0 or (not self.starter and rx_kit_value(self.loadout_json()) >= RX_MIN_KIT[self.pick])
         label = tr("DEPLOY TO {b}").format(b=tr(bm["name"]).upper()) if not self.busy else tr("Deploying…")
         if not allowed:
-            label = tr("NEEDS A {n} R$ LOADOUT").format(n=f"{RX_MIN_KIT[self.pick]:,}") if not self.starter else tr("ROOKIE KIT: PLAINS ONLY")
+            label = tr("ROOKIE KIT: PLAINS ONLY")
         dr = QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48))
         on_ = not self.busy and allowed
         if on_ and not self.practice:

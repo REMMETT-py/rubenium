@@ -1,4 +1,8 @@
 {
+ "2026.12.01.12": {
+  "name": "2026.12.01.12 - Rubenium 12.8",
+  "body": "Rubenium 12.8\n\n- R-Extraction: anyone can drop in any zone: a light loadout only gets a clear warning and a confirmation about the risk\n- R-Extraction: the Loadout bag is a full 18 slots, and clicking a picked item again puts it back (shop and Merchant)\n- R-Extraction: the Merchant's Haggle is now Negotiate; the Bank only turns R-Dollars into coins (1,000 R$ = 2,500 coins)\n- R-Extraction: bots no longer start with only a knife: the early zones' bots carry bows\n"
+ },
  "2026.12.01.11": {
   "name": "2026.12.01.11 - Rubenium 12.7",
   "body": "Rubenium 12.7\n\n- R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all\n- R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets\n"
