@@ -1,3 +1,4 @@
-Rubenium 12.8.2
+Rubenium 12.8.3
 
-- Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow
+- Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away
+- Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows

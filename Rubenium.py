@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.8.2"   # the version people see
-BUILD = "2026.12.01.14"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.8.3"   # the version people see
+BUILD = "2026.12.01.15"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.8.3', [
+        'Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away',
+        'Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows',
+    ]),
     ('12.8.2', [
         'Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow',
     ]),
@@ -90068,6 +90072,7 @@ FR.update({'Click a card to pick it, click again to put it back. Right-click add
 FR.update({'Deadly: this zone is meant for loadouts worth {n} R$ or more (yours: {v} R$). You can drop, but you will most likely die and lose it all.': 'Mortel : cette zone est faite pour des équipements d’au moins {n} R$ (le tien : {v} R$). Tu peux y aller, mais tu vas très probablement mourir et tout perdre.', 'This zone is far too dangerous for your loadout. You will most likely die and lose everything you carry. Drop anyway?': 'Cette zone est bien trop dangereuse pour ton équipement. Tu vas très probablement mourir et perdre tout ce que tu portes. Sauter quand même ?', 'Drop anyway': 'Sauter quand même', '1,000 R$ = {c} coins': '1 000 R$ = {c} pièces', 'Coins can no longer go into R-Extraction: earn R-Dollars by extracting. Coming out has a daily limit.': 'Les pièces ne peuvent plus entrer dans R-Extraction : gagne des R-Dollars en extrayant. La sortie a une limite par jour.', 'R-Extraction: anyone can drop in any zone: a light loadout only gets a clear warning and a confirmation about the risk': 'R-Extraction : tout le monde peut sauter dans n’importe quelle zone : un équipement léger donne juste un avertissement clair et une confirmation du risque', 'R-Extraction: the Loadout bag is a full 18 slots, and clicking a picked item again puts it back (shop and Merchant)': 'R-Extraction : le sac de l’Équipement fait 18 emplacements pleins, et cliquer à nouveau sur un objet choisi le remet (boutique et Marchand)', "R-Extraction: the Merchant's Haggle is now Negotiate; the Bank only turns R-Dollars into coins (1,000 R$ = 2,500 coins)": 'R-Extraction : Marchander chez le Marchand devient Négocier ; la Banque ne change que les R-Dollars en pièces (1 000 R$ = 2 500 pièces)', "R-Extraction: bots no longer start with only a knife: the early zones' bots carry bows": 'R-Extraction : les bots ne commencent plus avec seulement un couteau : ceux des premières zones ont des arcs'})
 FR.update({'Raid: fixed getting stuck slow and unable to sprint: Ctrl now crouches only while held (C still toggles), and holding Shift always stands you up': 'Raid : correction du blocage lent sans pouvoir sprinter : Ctrl ne fait s’accroupir que tant qu’il est maintenu (C bascule toujours), et maintenir Maj te relève toujours'})
 FR.update({'Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow': 'Raid : l’accroupissement est supprimé (Ctrl et C ne font plus rien), donc plus personne ne reste bloqué en lenteur'})
+FR.update({'Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away': 'Raid : les bots te voient à peine dans le noir (quelques mètres en pleine nuit, et ils te perdent bien plus vite) ; les torches et les flashs de tir te trahissent toujours', 'Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows': 'Raid : quand ton arme n’a plus de munitions, le viseur devient rouge avec un anneau qui pulse et affiche PLUS DE MUNITIONS ou VIDE : appuie sur R, et le curseur normal s’affiche', 'NO AMMO': 'PLUS DE MUNITIONS', 'EMPTY: press R': 'VIDE : appuie sur R'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -92892,13 +92897,16 @@ class RxGame:
         cone = _rxm.radians(65 if bt.sus < 0.3 else 110)
         boost = 1.0
         n = self.night()
+        if n > 0.05:                                         # 12.8.3: in the dark they barely see you: a few metres at full night
+            rng *= 1.0 - 0.82 * n
+            cone = min(cone, _rxm.radians(95 - 35 * n))
         if n > 0.2:
             if v.lit():                                      # a beam in the dark is seen from far, from any side
-                rng = max(rng, 62.0)
+                rng = max(rng, 50.0)
                 cone = _rxm.radians(150)
-                boost = 2.5
+                boost = 2.2
             elif v.loud > 0:                                 # so is a muzzle flash
-                rng = max(rng, 45.0)
+                rng = max(rng, 32.0)
             lt = bt.light() if bt.light_on else None
             if lt is not None and ang < _rxm.radians(lt[0] / 2) and d < lt[1]:
                 rng = max(rng, lt[1])
@@ -92928,6 +92936,8 @@ class RxGame:
         if v.loud > 0:
             vis *= 2.0
         vis *= v.fx.get("spot", 1.0) * boost
+        if n > 0.05 and not v.lit():
+            vis *= 1.0 - 0.4 * n
         return vis * 1.6 / (0.6 + d / 10.0) * (0.85 + 0.3 * bt.skill)
 
     def _bot(self, bt: RxActor, dt: float) -> None:
@@ -92960,9 +92970,9 @@ class RxGame:
                 bt.seen_t = 0.0
                 bt.lx, bt.ly = me.x, me.y
         elif tgt is me or tgt is None:
-            bt.seen_t += dt
+            bt.seen_t += dt * (1.0 + 2.0 * self.night())          # 12.8.3: in the dark they lose you much faster
             if bt.state != "fight":
-                bt.sus = max(0.0, bt.sus - 0.22 * dt)
+                bt.sus = max(0.0, bt.sus - (0.22 + 0.3 * self.night()) * dt)
         if tgt is not None and tgt is not me:
             if self._sees(bt, tgt, dt) > 0 or (tgt.x - bt.x) ** 2 + (tgt.y - bt.y) ** 2 < 9:
                 bt.seen_t = 0.0
@@ -98666,6 +98676,24 @@ class RxView(QWidget):
                 cx, cy = (blocked if blocked is not None else (mx, my))
                 p.drawEllipse(QPointF(cx, cy), rx_item("frag")["radius"] * self.ppm(), rx_item("frag")["radius"] * self.ppm())
         col = QColor(RX_ACC)
+        noammo = ""
+        if gun is not None:                                      # 12.8.3: out of ammo is now impossible to miss
+            tot = sum(st_[1] for st_ in (list(me.hot) + list(me.inv)) if st_ and st_[0] == rx_ammo_of(gun[0]))
+            if gun[2] <= 0 and tot <= 0:
+                noammo = tr("NO AMMO")
+            elif gun[2] <= 0:
+                noammo = tr("EMPTY: press R")
+        if noammo:
+            pulse = 0.5 + 0.5 * _rxm.sin(self.game.t * 7)
+            col = QColor(255, 90, 95)
+            p.setPen(QPen(QColor(255, 90, 95, int(110 + 120 * pulse)), S(2)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(mx, my), rad + S(16), rad + S(16))
+            rx_text(p, noammo, mx, my + rad + S(22), 11, "#FF5A5F", True, "c", S(160), S(18))
+        cur_ = Qt.CursorShape.CrossCursor if noammo else Qt.CursorShape.BlankCursor
+        if getattr(self, "_cur_now", None) != cur_:
+            self._cur_now = cur_
+            self.setCursor(cur_)
         if blocked is not None:
             bx, by = blocked
             p.setPen(QPen(QColor(255, 90, 95, 110), S(1.2), Qt.PenStyle.DashLine))
@@ -98674,9 +98702,9 @@ class RxView(QWidget):
             s_ = S(6)
             p.drawLine(QPointF(bx - s_, by - s_), QPointF(bx + s_, by + s_))
             p.drawLine(QPointF(bx + s_, by - s_), QPointF(bx - s_, by + s_))
-            col = QColor(255, 255, 255, 90)
+            col = QColor(255, 255, 255, 200)
         # four ticks that open with your spread, and a dot
-        p.setPen(QPen(QColor(0, 0, 0, 140), S(3.2)))
+        p.setPen(QPen(QColor(0, 0, 0, 230), S(4.2)))                 # 12.8.3: a strong dark outline so it reads on snow
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             p.drawLine(QPointF(mx + dx * (rad + S(2)), my + dy * (rad + S(2))), QPointF(mx + dx * (rad + S(9)), my + dy * (rad + S(9))))
         p.setPen(QPen(col, S(1.6)))

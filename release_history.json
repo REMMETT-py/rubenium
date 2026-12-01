@@ -1,4 +1,8 @@
 {
+ "2026.12.01.15": {
+  "name": "2026.12.01.15 - Rubenium 12.8.3",
+  "body": "Rubenium 12.8.3\n\n- Raid: bots barely see you in the dark (a few metres at full night, and they lose you much faster); torches and muzzle flashes still give you away\n- Raid: when your gun is out of ammo, the crosshair turns red with a pulsing ring and says NO AMMO or EMPTY: press R, and the normal cursor shows\n"
+ },
  "2026.12.01.14": {
   "name": "2026.12.01.14 - Rubenium 12.8.2",
   "body": "Rubenium 12.8.2\n\n- Raid: crouching is removed (Ctrl and C no longer do anything), so nobody can get stuck slow\n"
