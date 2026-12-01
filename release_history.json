@@ -1,4 +1,8 @@
 {
+ "2026.12.01.9": {
+  "name": "2026.12.01.9 - Rubenium 12.5",
+  "body": "Rubenium 12.5\n\n- Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen\n"
+ },
  "2026.12.01.8": {
   "name": "2026.12.01.8 - Rubenium 12.4",
   "body": "Rubenium 12.4\n\n- R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar\n- R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns\n- R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price\n"

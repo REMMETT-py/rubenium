@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.4"   # the version people see
-BUILD = "2026.12.01.8"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.5"   # the version people see
+BUILD = "2026.12.01.9"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,9 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.5', [
+        'Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen',
+    ]),
     ('12.4', [
         'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar',
         'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns',
@@ -27377,6 +27380,12 @@ class GiftSheet(QWidget):
                              and (left is None or self.n <= left))
 
     def _send(self) -> None:
+        """12.5: a gift cannot be taken back, so it asks first."""
+        if not self.to or self.busy:
+            return
+        self.ctx.window.confirm(tr("Send {n} to {name}? A gift cannot be taken back.", n=self.n, name=self.to), self._send_go, yes=tr("Send"))
+
+    def _send_go(self) -> None:
         if not self.to or self.busy:
             return
         self.busy = True
@@ -90032,6 +90041,7 @@ def open_customise(ctx, tab: str = None) -> None:
 FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Weapons': 'Armes', 'Attachments': 'Accessoires', 'Armour': 'Armure', 'Supplies': 'Fournitures', 'Gear': 'Équipement', 'Loot': 'Butin', 'Other': 'Autre', 'preset': 'préréglage', 'click: load · right-click: save': 'clic : charger · clic droit : enregistrer', 'FILL': 'REMPLIR', 'Bought {n} × {w}': 'Acheté {n} × {w}', 'Preset {n} saved': 'Préréglage {n} enregistré', 'Preset {n} loaded: what you no longer own was left out': 'Préréglage {n} chargé : ce que tu n’as plus a été laissé de côté', 'Put a gun in your hotbar first': 'Mets d’abord une arme dans ta barre rapide', 'Nothing to fill: you have no more of that ammo, or it is already in': 'Rien à remplir : tu n’as plus de ces munitions, ou elles y sont déjà', 'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar': 'R-Extraction : le stock est groupé sous des titres (Armes, Accessoires, Armure, Fournitures, Munitions, Équipement, Butin) avec des compteurs et une barre de défilement', 'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns': 'R-Extraction : 3 préréglages d’équipement (clic pour charger, clic droit pour enregistrer) et un bouton REMPLIR qui charge les munitions de tes armes', 'R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price': 'R-Extraction : les onglets apparaissent en fondu, le pointeur montre ce qui est cliquable, les touches 1-4 et les flèches changent d’onglet, / cherche dans le stock, l’achat dit ce que tu as reçu, et les cartes de la boutique ne serrent plus le prix'})
+FR.update({'Send {n} to {name}? A gift cannot be taken back.': 'Envoyer {n} à {name} ? Un cadeau ne peut pas être repris.', 'Send': 'Envoyer', 'Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen': 'Cadeaux : l’envoi d’un cadeau demande d’abord, car il ne peut pas être repris ; les textes du marchand ne sont plus coupés ; l’étiquette de la flèche de sortie reste à l’écran'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -99063,7 +99073,9 @@ class RxView(QWidget):
         p.setBrush(col)
         p.drawPolygon(QPolygonF([QPointF(S(14), 0), QPointF(-S(8), -S(10)), QPointF(-S(8), S(10))]))
         p.restore()
-        rx_text(p, tr(pad["name"]) + f"  {int(d)} m", px, py - S(28), 10, col.name(), True, "c", S(220), S(20))
+        lx = min(max(px, S(150)), W - S(150))
+        ly = py - S(28) if py > S(80) else py + S(14)
+        rx_text(p, tr(pad["name"]) + f"  {int(d)} m", lx, ly, 10, col.name(), True, "c", S(220), S(20))
 
     def _paint_end(self, p, W, H) -> None:
         """11.15.6: the recap: what you brought in, what you kept, what you lost, and the loot log."""
@@ -100953,12 +100965,19 @@ class RxHub(QWidget):
             self._btn(p, QRectF(x1, y, wid, S(38)), tr("Sell at the fixed shop price: {v} R$").format(v=f"{it['sell'] * n:,}"), "ghost",
                       not self.busy, lambda: self._m_quick(self.m_sel, n), 10)
             y += S(48)
-            rx_text(p, tr("Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask."),
-                    x1, y, 8.5, "#566071", False, "l", int(wid), S(40))
+            p.setFont(font(8.5))
+            p.setPen(QColor("#6F7889"))
+            p.drawText(QRectF(x1, y, wid, S(44)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
+                       tr("Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask."))
         else:
-            rx_text(p, tr("Pick something on the left. Click for one, Shift+click for the whole stack."), x1, y, 10.5, "#9AA6B8", False, "l", int(wid), S(40))
-            rx_text(p, tr("He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price."),
-                    x1, y + S(44), 9.5, "#7D8696", False, "l", int(wid), S(50))
+            p.setFont(font(10.5))
+            p.setPen(QColor("#9AA6B8"))
+            p.drawText(QRectF(x1, y, wid, S(40)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
+                       tr("Pick something on the left. Click for one, Shift+click for the whole stack."))
+            p.setFont(font(9.5))
+            p.setPen(QColor("#7D8696"))
+            p.drawText(QRectF(x1, y + S(44), wid, S(60)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
+                       tr("He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price."))
             bars_ = sum(free.get(k_, 0) for k_ in ("bar_bronze", "bar_silver", "bar_gold"))
             self._btn(p, QRectF(x1, y + S(110), wid, S(40)), tr("SELL ALL BARS"), "gold",
                       bool(bars_) and not self.busy and not self.deal, self._sell_bars, 10)

@@ -1,5 +1,3 @@
-Rubenium 12.4
+Rubenium 12.5
 
-- R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar
-- R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns
-- R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price
+- Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen
