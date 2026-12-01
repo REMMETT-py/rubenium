@@ -1,6 +1,4 @@
-Rubenium 12.1
+Rubenium 12.2
 
-- R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone
-- R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow
-- R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer
-- R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster
+- R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame
+- R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in

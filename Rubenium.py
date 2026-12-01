@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.1"   # the version people see
-BUILD = "2026.12.01.5"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.2"   # the version people see
+BUILD = "2026.12.01.6"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.2', [
+        "R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame",
+        'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in',
+    ]),
     ('12.1', [
         'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone',
         'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow',
@@ -90020,6 +90024,7 @@ FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
+FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
 FR.update({'Killed {n}': '{n} tué', 'Opened a container': 'Conteneur ouvert', 'Took {n} from a container': '{n} pris dans un conteneur', 'Took {n} items': '{n} objets pris', 'Your bags are full': 'Tes sacs sont pleins', 'T: take all': 'T : tout prendre', 'AMMO': 'MUNITIONS', 'L · loot log': 'L · journal de butin', 'LOOT LOG': 'JOURNAL DE BUTIN', 'Nothing yet': 'Rien pour l’instant', 'Time in raid': 'Temps dans le raid', 'Kills': 'Éliminations', 'Containers': 'Conteneurs', 'Deepest biome': 'Biome le plus profond', 'Brought in': 'Apporté', 'Brought home': 'Rapporté', 'Kept': 'Gardé', 'Lost': 'Perdu', 'Net gain': 'Gain net', 'Killed by': 'Tué par', 'the storm': 'la tempête', 'nothing': 'rien', 'KEPT': 'GARDÉ', 'KEPT (SAFE POCKET)': 'GARDÉ (POCHE SÛRE)', 'LOST': 'PERDU', 'search…': 'recherche…', 'SORT: ': 'TRI : ', 'KIND': 'TYPE', 'VALUE': 'VALEUR', 'TIER': 'RARETÉ', 'NAME': 'NOM', 'TAKE ALL SHOWN': 'TOUT PRENDRE', 'Stack of {n}: sells for {v} R$ in total': 'Pile de {n} : se vend {v} R$ au total', 'SELL ALL BARS': 'VENDRE TOUS LES LINGOTS', 'Sell all your bars at the shop price?': 'Vendre tous tes lingots au prix boutique ?', 'PANIC MODE': 'MODE PANIQUE', 'Panic mode': 'Mode panique', 'Hold the show / hide key for 3 seconds: Rubenium disappears completely. Tap it again and everything comes back. Holding the key then no longer restarts Rubenium.': 'Maintiens la touche afficher / masquer 3 secondes : Rubenium disparaît complètement. Appuie de nouveau et tout revient. Maintenir la touche ne redémarre alors plus Rubenium.', 'Reset the ball position': 'Réinitialiser la position de la boule', 'More': 'Plus', 'Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back': 'Mode panique (fenêtre Mode jeu, tout en bas, désactivé par défaut) : maintiens la touche afficher / masquer 3 secondes et Rubenium disparaît complètement, puis appuie sur la touche pour le faire revenir', 'The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More': 'Le menu de la barre des tâches est plus simple : Ouvrir / fermer, Réinitialiser la position de la boule, Quitter, et le reste sous Plus', 'The ball can now be put in the top-right corner of the screen': 'La boule peut maintenant se placer dans le coin en haut à droite de l’écran', 'R-Extraction: a readiness bar for your loadout, stash search, sort and Take all, and Sell all bars at the Merchant': 'R-Extraction : une barre de préparation de ton équipement, recherche, tri et Tout prendre dans le stock, et Vendre tous les lingots chez le Marchand', 'R-Extraction: T takes everything from an open container, an exit arrow, an ammo panel, a loot log (L) and a much more detailed recap': 'R-Extraction : T prend tout d’un conteneur ouvert, une flèche vers la sortie, un panneau de munitions, un journal de butin (L) et un bilan bien plus détaillé', 'Rookie Kit': 'Kit Recrue'})   # 12.0
 FR.update({'Your loadout is lighter than the starter kit: the free Rookie Kit is fitted for you': 'Ton équipement est plus léger que le kit de départ : le Kit Recrue gratuit t’est fourni',
            'USING THE ROOKIE KIT ✓': 'KIT RECRUE UTILISÉ ✓', 'FREE ROOKIE KIT': 'KIT RECRUE GRATUIT', 'ROOKIE KIT: PLAINS ONLY': 'KIT RECRUE : PLAINES SEULEMENT',
@@ -95630,7 +95635,35 @@ def _ic_knife(p, col):
     p.drawEllipse(QPointF(-0.34, 0.0), 0.03, 0.03)
 
 
+RX_ICON_CACHE: dict = {}
+
+
 def rx_item_icon(p, key, r: QRectF):
+    """12.0: the pictures are painted once per size and then just copied: the menus repaint 30 times a second and
+    redrawing every vector icon each time was what made them slow."""
+    try:
+        dpr = max(1.0, float(p.device().devicePixelRatioF()))
+        w, h = max(1, int(round(r.width()))), max(1, int(round(r.height())))
+        ck = (key, w, h, dpr)
+        pm = RX_ICON_CACHE.get(ck)
+        if pm is None:
+            if len(RX_ICON_CACHE) > 1500:
+                RX_ICON_CACHE.clear()
+            pm = QPixmap(int(w * dpr), int(h * dpr))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            _rx_item_icon_raw(q, key, QRectF(0, 0, w, h))
+            q.end()
+            RX_ICON_CACHE[ck] = pm
+        p.drawPixmap(QPointF(r.left() + (r.width() - w) / 2, r.top() + (r.height() - h) / 2), pm)
+    except Exception:  # noqa: BLE001
+        _rx_item_icon_raw(p, key, r)
+
+
+def _rx_item_icon_raw(p, key, r: QRectF):
     """11.14: every item has a picture of its own (guns, armour, hats, boots, medicine, valuables, fish...)."""
     it = rx_item(key)
     k = it["kind"]
@@ -96256,10 +96289,18 @@ class RxView(QWidget):
             return False
         d = _rxm.hypot(bt.x - me.x, bt.y - me.y)
         rng = 44.0 * g.sight(rx_biome_at(me.y)) * me.sight_bonus()
-        if bt.inside is not None and bt.inside != me.inside:
-            return False
-        if me.inside is not None and bt.inside != me.inside:
-            return False
+        if bt.inside != me.inside:
+            # 12.0: the outside view. From inside you see out along where you face, a long narrow cone (campers outside); from outside
+            # you can look a little way in. Anything else stays hidden behind the walls.
+            ang = abs((_rxm.atan2(bt.y - me.y, bt.x - me.x) - me.face + _rxm.pi) % (2 * _rxm.pi) - _rxm.pi)
+            if me.inside is not None and bt.inside is None:
+                if not (d < 34.0 and ang < _rxm.radians(32) and g.world.ray(me.x, me.y, bt.x, bt.y) > 0.98):
+                    return False
+            elif me.inside is None and bt.inside is not None:
+                if not (d < 8.5 and ang < _rxm.radians(40)):
+                    return False
+            else:
+                return False
         if g.night() > 0.45:
             # in the dark you see what is lit: close by, in your beam, by a fire, or carrying a light
             if d < 6.5 or bt.lit() or bt.loud > 0:
@@ -97360,7 +97401,9 @@ class RxView(QWidget):
             if bt.fade <= 0.01 or not bt.alive or bt.dropping > 0 or getattr(bt, "in_plane", False):
                 continue
             sx, sy = self.w2s(bt.x, bt.y)
-            al = bt.fade * (1.0 if (ib is not None and bt.inside == ib) else out_a if ib is not None else 1.0)
+            al = bt.fade * (1.0 if (ib is not None and bt.inside == ib) else max(out_a, 0.8) if ib is not None else 1.0)
+            if ib is None and bt.inside is not None:
+                al *= 0.65                                   # 12.0: someone seen a little way inside
             rx_draw_actor(p, bt, sx, sy, k, al, QColor("#9E4A44"))
             gg = bt.gun()
             if gg is not None and "m_laser" in rx_mods(gg) and bt.state == "fight" and al > 0.3:
@@ -99358,6 +99401,37 @@ class RxHub(QWidget):
         except Exception:  # noqa: BLE001
             back(False, "offline")
 
+    def _optimistic(self, fn, args):
+        """12.0: buying and selling show their result at once; the server's answer then replaces it (or undoes it)."""
+        d = self.data
+        if not d or fn not in ("rb_ext_buy", "rb_ext_sell") or not isinstance(d.get("stash"), list):
+            return None
+        try:
+            key, n = args["item"], int(args.get("n", 1))
+            it = rx_item(key)
+            snap = ([list(x) for x in d["stash"]], d.get("dollars", 0))
+            st = [list(x) for x in d["stash"]]
+            have = next((x for x in st if x[0] == key), None)
+            if fn == "rb_ext_buy":
+                if (d.get("dollars", 0) or 0) < it["price"] * n:
+                    return None
+                if have:
+                    have[1] += n
+                else:
+                    st.append([key, n])
+                d["dollars"] = (d.get("dollars", 0) or 0) - it["price"] * n
+            else:
+                if not have or have[1] < n:
+                    return None
+                have[1] -= n
+                st = [x for x in st if x[1] > 0]
+                d["dollars"] = (d.get("dollars", 0) or 0) + it["sell"] * n
+            d["stash"] = st
+            self.update()
+            return snap
+        except Exception:  # noqa: BLE001
+            return None
+
     def _call(self, fn, args, then=None) -> None:
         if self.busy:                                         # 12.0: clicks made while the server is answering wait their turn (they were dropped)
             q = self.__dict__.setdefault("_callq", [])
@@ -99365,9 +99439,12 @@ class RxHub(QWidget):
                 q.append((fn, args, then))
             return
         self.busy = True
+        snap = self._optimistic(fn, args)
 
         def back(ok, data) -> None:
             self.busy = False
+            if snap is not None and not (ok and isinstance(data, dict)) and self.data is not None:
+                self.data["stash"], self.data["dollars"] = snap                 # the server said no: put it back
             q_ = self.__dict__.get("_callq")
             if q_ and not ok:
                 q_.clear()                                    # a failed call cancels the ones that were waiting behind it
@@ -99811,11 +99888,33 @@ class RxHub(QWidget):
 
     def _paint_back(self, p, W, H) -> None:
         """A quiet backdrop: a dark gradient, far mountains and a few embers drifting up."""
+        bk = getattr(self, "_bg_cache", None)
+        dpr = max(1.0, float(p.device().devicePixelRatioF()))
+        if bk is None or bk[0] != (W, H, dpr):
+            pm = QPixmap(int(W * dpr), int(H * dpr))
+            pm.setDevicePixelRatio(dpr)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self._paint_back_static(q, W, H)
+            q.end()
+            bk = self._bg_cache = ((W, H, dpr), pm)
+        p.drawPixmap(0, 0, bk[1])
+        p.setPen(Qt.PenStyle.NoPen)
+        rnd = _rxr.Random(7)
+        for i in range(26):
+            fx = rnd.uniform(0, 1) * W
+            sp = rnd.uniform(8, 22)
+            fy = H - ((self.t * sp + rnd.uniform(0, H)) % (H * 1.1))
+            a = int(60 * (1 - fy / H))
+            p.setBrush(QColor(232, 176, 74, max(0, a)))
+            p.drawEllipse(QPointF(fx + _rxm.sin(self.t + i) * S(6), fy), S(1.4), S(1.4))
+
+    def _paint_back_static(self, p, W, H) -> None:
         g = QLinearGradient(0, 0, 0, H)
         g.setColorAt(0, QColor("#141A26"))
         g.setColorAt(0.6, QColor("#0D1119"))
         g.setColorAt(1, QColor("#090B10"))
-        p.fillRect(self.rect(), g)
+        p.fillRect(QRectF(0, 0, W, H), g)
         p.setPen(Qt.PenStyle.NoPen)
         for layer, (col, amp, ph) in enumerate(((QColor(22, 28, 40, 150), 0.22, 0.0), (QColor(14, 18, 27, 200), 0.13, 2.1))):
             path = QPainterPath()
@@ -99829,14 +99928,6 @@ class RxHub(QWidget):
             path.closeSubpath()
             p.setBrush(col)
             p.drawPath(path)
-        rnd = _rxr.Random(7)
-        for i in range(26):
-            fx = rnd.uniform(0, 1) * W
-            sp = rnd.uniform(8, 22)
-            fy = H - ((self.t * sp + rnd.uniform(0, H)) % (H * 1.1))
-            a = int(60 * (1 - fy / H))
-            p.setBrush(QColor(232, 176, 74, max(0, a)))
-            p.drawEllipse(QPointF(fx + _rxm.sin(self.t + i) * S(6), fy), S(1.4), S(1.4))
 
     def _glyph(self, p, kind, c: QPointF, s: float, col) -> None:
         """Small icons for the tabs and the wallet."""
