@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.0"   # the version people see
-BUILD = "2026.12.01.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.1"   # the version people see
+BUILD = "2026.12.01.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.1', [
+        'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone',
+        'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow',
+        'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer',
+        'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster',
+    ]),
     ('12.0', [
         'Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back',
         'The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More',
@@ -90013,6 +90019,7 @@ def open_customise(ctx, tab: str = None) -> None:
 FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
+FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({'Killed {n}': '{n} tué', 'Opened a container': 'Conteneur ouvert', 'Took {n} from a container': '{n} pris dans un conteneur', 'Took {n} items': '{n} objets pris', 'Your bags are full': 'Tes sacs sont pleins', 'T: take all': 'T : tout prendre', 'AMMO': 'MUNITIONS', 'L · loot log': 'L · journal de butin', 'LOOT LOG': 'JOURNAL DE BUTIN', 'Nothing yet': 'Rien pour l’instant', 'Time in raid': 'Temps dans le raid', 'Kills': 'Éliminations', 'Containers': 'Conteneurs', 'Deepest biome': 'Biome le plus profond', 'Brought in': 'Apporté', 'Brought home': 'Rapporté', 'Kept': 'Gardé', 'Lost': 'Perdu', 'Net gain': 'Gain net', 'Killed by': 'Tué par', 'the storm': 'la tempête', 'nothing': 'rien', 'KEPT': 'GARDÉ', 'KEPT (SAFE POCKET)': 'GARDÉ (POCHE SÛRE)', 'LOST': 'PERDU', 'search…': 'recherche…', 'SORT: ': 'TRI : ', 'KIND': 'TYPE', 'VALUE': 'VALEUR', 'TIER': 'RARETÉ', 'NAME': 'NOM', 'TAKE ALL SHOWN': 'TOUT PRENDRE', 'Stack of {n}: sells for {v} R$ in total': 'Pile de {n} : se vend {v} R$ au total', 'SELL ALL BARS': 'VENDRE TOUS LES LINGOTS', 'Sell all your bars at the shop price?': 'Vendre tous tes lingots au prix boutique ?', 'PANIC MODE': 'MODE PANIQUE', 'Panic mode': 'Mode panique', 'Hold the show / hide key for 3 seconds: Rubenium disappears completely. Tap it again and everything comes back. Holding the key then no longer restarts Rubenium.': 'Maintiens la touche afficher / masquer 3 secondes : Rubenium disparaît complètement. Appuie de nouveau et tout revient. Maintenir la touche ne redémarre alors plus Rubenium.', 'Reset the ball position': 'Réinitialiser la position de la boule', 'More': 'Plus', 'Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back': 'Mode panique (fenêtre Mode jeu, tout en bas, désactivé par défaut) : maintiens la touche afficher / masquer 3 secondes et Rubenium disparaît complètement, puis appuie sur la touche pour le faire revenir', 'The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More': 'Le menu de la barre des tâches est plus simple : Ouvrir / fermer, Réinitialiser la position de la boule, Quitter, et le reste sous Plus', 'The ball can now be put in the top-right corner of the screen': 'La boule peut maintenant se placer dans le coin en haut à droite de l’écran', 'R-Extraction: a readiness bar for your loadout, stash search, sort and Take all, and Sell all bars at the Merchant': 'R-Extraction : une barre de préparation de ton équipement, recherche, tri et Tout prendre dans le stock, et Vendre tous les lingots chez le Marchand', 'R-Extraction: T takes everything from an open container, an exit arrow, an ammo panel, a loot log (L) and a much more detailed recap': 'R-Extraction : T prend tout d’un conteneur ouvert, une flèche vers la sortie, un panneau de munitions, un journal de butin (L) et un bilan bien plus détaillé', 'Rookie Kit': 'Kit Recrue'})   # 12.0
 FR.update({'Your loadout is lighter than the starter kit: the free Rookie Kit is fitted for you': 'Ton équipement est plus léger que le kit de départ : le Kit Recrue gratuit t’est fourni',
            'USING THE ROOKIE KIT ✓': 'KIT RECRUE UTILISÉ ✓', 'FREE ROOKIE KIT': 'KIT RECRUE GRATUIT', 'ROOKIE KIT: PLAINS ONLY': 'KIT RECRUE : PLAINES SEULEMENT',
@@ -90445,8 +90452,9 @@ RX_EVAC = 900.0                  # from 15 min every pad stays open
 # what your loadout must be worth (shop prices) to drop into each biome: no free runs into the danger zones
 RX_MIN_KIT = [0, 300, 1200, 2800, 5500]
 RX_HOT = 3                       # hotbar slots
-RX_BAG = 15                      # 5 rows of 3 (11.15: three more slots)
-RX_INV = 21                      # 11.15.2: + 3 ammo-only slots (15-17) and 3 meds-only slots (18-20)
+RX_BAG = 17                      # 12.0: 17 bag slots (two more)
+RX_AMMO = 2                      # 12.0: only two ammo-only slots (17-18), then three meds-only slots (19-21)
+RX_INV = 22
 RX_MAX_TOKENS = 3                # "utilities": tokens, a map, a watch
 RX_UTIL_KEYS = ("tmap", "chrono")
 
@@ -90460,7 +90468,7 @@ def rx_slot_ok(i: int, key: str) -> bool:
     if i < RX_BAG:
         return True
     kind = rx_item(key)["kind"]
-    return kind == "ammo" if i < RX_BAG + 3 else kind == "heal"
+    return kind == "ammo" if i < RX_BAG + RX_AMMO else kind == "heal"
 
 
 # terrain kinds
@@ -91587,6 +91595,19 @@ class RxWorld:
 
 
 # ---------------------------------------------------------------------------------------------------- people
+class _HotList(list):
+    """12.0: the hotbar. Slot 4 (index 3) is the hands: it always reads as empty and never takes anything."""
+    def __getitem__(self, i):
+        if isinstance(i, int) and i == RX_HOT:
+            return None
+        return super().__getitem__(i)
+
+    def __setitem__(self, i, v):
+        if isinstance(i, int) and i == RX_HOT:
+            return
+        super().__setitem__(i, v)
+
+
 class RxActor:
     R = 0.45
 
@@ -91606,7 +91627,7 @@ class RxActor:
         self.pocket = None                                  # the golden safe pocket: kept on death once locked
         self.pocket_locked = False
         self.boost_t, self.boost_m = 0.0, 1.0
-        self.hot = [None] * RX_HOT
+        self.hot = _HotList([None] * RX_HOT)
         self.inv = [None] * RX_INV
         self.sel = 0
         self.cool = 0.0
@@ -92439,6 +92460,8 @@ class RxGame:
     def _hurt(self, v: RxActor, dmg: float, by, name: str, raw=False) -> None:
         if not v.alive or (v is self.me and self.adm.get("god")):
             return
+        if v is self.me and by is not None and by is not self.me:
+            dmg *= 0.8                                          # 12.0: bots hit a little softer
         if not raw:
             pr_ = v.prot()
             dmg *= (1.0 - pr_) * v.fx.get("armor", 1.0) * (1.0 + 0.4 * max(0.0, 1.0 - pr_ / 0.3))   # 11.15.2: bare skin takes up to 40% more
@@ -94818,7 +94841,13 @@ def rx_text(p, s, x, y, px, col, bold=False, al="l", w=600, h=None):
         r, f = QRectF(x - w / 2, y, w, h), Qt.AlignmentFlag.AlignHCenter
     else:
         r, f = QRectF(x - w, y, w, h), Qt.AlignmentFlag.AlignRight
-    p.drawText(r, f | Qt.AlignmentFlag.AlignVCenter, s)
+    fl = f | Qt.AlignmentFlag.AlignVCenter
+    if QColor(col).lightness() > 150:                       # 12.0: light text gets a dark shadow, so it never vanishes on snow
+        p.setPen(QColor(0, 0, 0, 170))
+        for dx_, dy_ in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            p.drawText(r.translated(dx_, dy_), fl, s)
+        p.setPen(QColor(col))
+    p.drawText(r, fl, s)
 
 
 def rx_label(p, s, x, y, col=RX_DIM, px=8.5, al="l", w=300):
@@ -96290,8 +96319,8 @@ class RxView(QWidget):
                 g.say(tr("You have no map: buy a Trail Map in the shop or find one"), "#8B95A8")
         elif k in (Qt.Key.Key_C, Qt.Key.Key_Control):
             self.crouch = not self.crouch
-        elif k in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
-            me.sel = {Qt.Key.Key_1: 0, Qt.Key.Key_2: 1, Qt.Key.Key_3: 2}[k]
+        elif k in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4):
+            me.sel = {Qt.Key.Key_1: 0, Qt.Key.Key_2: 1, Qt.Key.Key_3: 2, Qt.Key.Key_4: 3}[k]
             me.reload = 0.0
             me.using = None
             g.fishing = None
@@ -96465,7 +96494,7 @@ class RxView(QWidget):
             self.map_span = max(160.0, min(700.0, getattr(self, "map_span", 300.0) * (1.15 if e.angleDelta().y() < 0 else 0.87)))
             return
         me = self.game.me
-        me.sel = (me.sel + (1 if e.angleDelta().y() < 0 else -1)) % RX_HOT
+        me.sel = (me.sel + (1 if e.angleDelta().y() < 0 else -1)) % (RX_HOT + 1)
         me.reload = 0.0
         me.using = None
 
@@ -96784,17 +96813,18 @@ class RxView(QWidget):
         for i in range(RX_HOT):
             out.append((QRectF(x0 + i * (sz + gap), y1, sz, sz), ("hot", i)))
         out.append((QRectF(x0, y1 + sz + S(34), sz, sz), ("pocket", 0)))
-        for i in range(3):                                   # 11.15.2: ammo-only and meds-only slots
+        for i in range(3):                                   # 11.15.2: ammo-only and meds-only slots (12.0: two ammo, three meds)
             ya = y1 + sz + S(34) + sz + S(82)
-            out.append((QRectF(x0 + i * (sz + gap), ya, sz, sz), ("inv", RX_BAG + i)))
-            out.append((QRectF(x0 + i * (sz + gap), ya + sz + S(26), sz, sz), ("inv", RX_BAG + 3 + i)))
+            if i < RX_AMMO:
+                out.append((QRectF(x0 + i * (sz + gap), ya, sz, sz), ("inv", RX_BAG + i)))
+            out.append((QRectF(x0 + i * (sz + gap), ya + sz + S(26), sz, sz), ("inv", RX_BAG + RX_AMMO + i)))
         x2 = x0 + 4 * (sz + gap) + S(28)
         for i in range(RX_BAG):
             out.append((QRectF(x2 + (i % 3) * (sz + gap), y0 + (i // 3) * (sz + gap), sz, sz), ("inv", i)))
         gun = self._mod_gun()
         if gun is not None:
             for i in range(rx_mod_slots(gun[0])):
-                out.append((QRectF(x2 + i * (sz + gap), y0 + 5 * (sz + gap) + S(26), sz, sz), ("mod", i)))
+                out.append((QRectF(x2 + i * (sz + gap), y0 + 6 * (sz + gap) + S(26), sz, sz), ("mod", i)))
         if self.cont_open is not None:
             x3 = x2 + 3 * (sz + gap) + S(30)
             n = max(12, len(self.cont_open["items"]) + 1)
@@ -97909,24 +97939,28 @@ class RxView(QWidget):
             a = min(1.0, (4.0 - (g.t - t)) / 0.6)
             p.setOpacity(max(0.0, a))
             fw = QFontMetrics(font(10.5, QFont.Weight.Bold)).horizontalAdvance(text) + S(26)
-            r = QRectF(S(14), y, fw, S(24))
+            r = QRectF(S(36), y, fw, S(24))
             rx_panel(p, r, 0.7)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(col))
             p.drawRect(QRectF(r.left(), r.top(), S(3), r.height()))
-            rx_text(p, text, S(26), y + S(1), 10.5, col, True, "l", fw)
+            rx_text(p, text, S(48), y + S(1), 10.5, col, True, "l", fw)
             p.setOpacity(1.0)
             y += S(28)
+        self._paint_side_bars(p, W, H)
         self._paint_ammo(p, W, H)
         self._paint_log(p, W, H)
         self._paint_vitals(p, W, H)
         # bottom-centre: hotbar and the safe pocket
         sz, gap = S(56), S(6)
-        bx = W / 2 - (RX_HOT * sz + (RX_HOT - 1) * gap + S(10) + sz) / 2
+        bx = W / 2 - ((RX_HOT + 1) * sz + RX_HOT * gap + S(10) + sz) / 2
         for i in range(RX_HOT):
             rr_ = QRectF(bx + i * (sz + gap), H - sz - S(16), sz, sz)
             rx_slot(p, rr_, me.hot[i], i == me.sel, str(i + 1))
-        pr_ = QRectF(bx + RX_HOT * (sz + gap) + S(10), H - sz - S(16), sz, sz)
+        hr_ = QRectF(bx + RX_HOT * (sz + gap), H - sz - S(16), sz, sz)       # 12.0: the hands
+        rx_slot(p, hr_, None, me.sel == RX_HOT, str(RX_HOT + 1))
+        self._paint_hand(p, hr_)
+        pr_ = QRectF(bx + (RX_HOT + 1) * (sz + gap) + S(10), H - sz - S(16), sz, sz)
         rx_pocket_slot(p, pr_, me.pocket, me.pocket_locked, False)
         if me.pocket is not None and not me.pocket_locked:
             rx_label(p, tr("not locked"), pr_.center().x(), pr_.top() - S(16), "#FF8A8A", 7.5, "c", S(90))
@@ -98220,7 +98254,6 @@ class RxView(QWidget):
         else:                                                # without it: just the clock face and a word
             rx_text(p, tr("day") if tod < RX_DAY * 0.8 else tr("dusk") if tod < RX_DAY else tr("night") if tod < RX_DAY + RX_NIGHT * 0.85 else tr("dawn"),
                     r.center().x(), y - S(2), 9.5, "#C9D1DE", True, "c", S(80))
-        self._paint_clock(p, QPointF(r.center().x() - S(64) if chrono else r.center().x() - S(40), y + S(8)), S(11), tod)
         rx_text(p, st_txt, r.right(), y - S(1), 8.5, st_col, True, "r", S(170))
         if g.in_storm(me.y) and int(g.t * 3) % 2 == 0:
             rx_text(p, tr("THE ZONE IS CLOSED: NOWHERE LEFT TO RUN") if g.flood_y() <= g.storm_y() + 1 else
@@ -98311,56 +98344,145 @@ class RxView(QWidget):
         alt = 240 + int((RX_H - me.y) * 1.35)
         rx_text(p, f"{alt} m", panel.center().x(), bar.bottom() + S(6), 9.5, "#FFFFFF", True, "c", S(62))
 
+    def _paint_side_bars(self, p, W, H) -> None:
+        """12.0: the time of day and the storm, as two thin bars down the left edge (nothing else is drawn there)."""
+        g, me = self.game, self.game.me
+        top, bot = S(14), max(S(160), H - S(300))
+        full = RX_DAY + RX_NIGHT
+        tod = g.tod()
+        x1, x2, bw = S(5), S(19), S(9)
+        for x in (x1, x2):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 150))
+            p.drawRoundedRect(QRectF(x - 1, top - 1, bw + 2, bot - top + 2), S(3), S(3))
+        h = bot - top
+        # day bar: the bright part is daylight, the dark part is night, the marker is now
+        dh = h * RX_DAY / full
+        p.setBrush(QColor("#F2C75A"))
+        p.drawRoundedRect(QRectF(x1, top, bw, dh), S(2), S(2))
+        p.setBrush(QColor("#2B3A6B"))
+        p.drawRoundedRect(QRectF(x1, top + dh, bw, h - dh), S(2), S(2))
+        my = top + h * tod / full
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRect(QRectF(x1 - S(3), my - 1, bw + S(6), 3))
+        # storm bar: the snow storm's reach from the top, the flood's from the bottom, you in between
+        sy, fl = g.zone()
+        total = float(RX_H)
+        def yy_(v): return top + h * max(0.0, min(1.0, v / total))
+        if g.t >= RX_STORM_START:
+            p.setBrush(QColor("#CFE9FF"))
+            p.drawRoundedRect(QRectF(x2, top, bw, max(0.0, yy_(sy) - top)), S(2), S(2))
+            p.setBrush(QColor("#3C7DD9"))
+            p.drawRoundedRect(QRectF(x2, yy_(fl), bw, max(0.0, bot - yy_(fl))), S(2), S(2))
+            left_ = rx_fmt_time(max(0.0, RX_STORM_END - g.t))
+        else:
+            left_ = rx_fmt_time(RX_STORM_START - g.t)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRect(QRectF(x2 - S(3), yy_(me.y) - 1, bw + S(6), 3))
+        rx_text(p, left_, S(2), bot + S(2), 7.5, "#FFFFFF", True, "l", S(40), S(12))
+        rx_text(p, rx_fmt_time(max(0.0, (RX_DAY - tod) if tod < RX_DAY else (full - tod))), S(2), bot + S(14), 7.5,
+                "#F2C75A" if tod < RX_DAY else "#9FB2D0", True, "l", S(40), S(12))
+
+    def _paint_hand(self, p, r) -> None:
+        """12.0: a hand icon for the empty-hands slot."""
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        c = r.center()
+        u = r.width() / 100.0
+        p.setPen(QPen(QColor(0, 0, 0, 150), 1.2))
+        p.setBrush(QColor("#E8C9A0"))
+        p.drawRoundedRect(QRectF(c.x() - 17 * u, c.y() - 2 * u, 34 * u, 28 * u), 9 * u, 9 * u)
+        for i, (dx, top) in enumerate(((-16, -26), (-6, -32), (4, -30), (14, -24))):
+            p.drawRoundedRect(QRectF(c.x() + dx * u - 4.5 * u, c.y() + top * u, 9 * u, (30 - top - 22) * u + 22 * u), 4.5 * u, 4.5 * u)
+        p.save()
+        p.translate(c.x() - 17 * u, c.y() + 12 * u)
+        p.rotate(-35)
+        p.drawRoundedRect(QRectF(-14 * u, -4.5 * u, 18 * u, 9 * u), 4.5 * u, 4.5 * u)
+        p.restore()
+        p.restore()
+
+    def _paint_heart(self, p, c, size, hp, cold, t) -> None:
+        """12.0: the heart. It fills with health, beats faster and harder as health drops, and frosts blue with cracks when you are cold."""
+        k = max(0.0, min(1.0, hp / 100.0))
+        rate = 1.2 + (1.0 - k) * 4.0
+        ph = (t * rate) % 1.0
+        beat = 1.0 + (0.11 + 0.08 * (1.0 - k)) * (max(0.0, _rxm.sin(ph * 6.2832 * 2)) ** 3 if ph < 0.5 else 0.0)
+        s_ = size * beat / 2.0
+        path = QPainterPath()
+        path.moveTo(0, s_ * 0.9)
+        path.cubicTo(-s_ * 1.5, -s_ * 0.1, -s_ * 0.9, -s_ * 1.1, 0, -s_ * 0.4)
+        path.cubicTo(s_ * 0.9, -s_ * 1.1, s_ * 1.5, -s_ * 0.1, 0, s_ * 0.9)
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.translate(c)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(20, 10, 14, 200))
+        p.drawPath(path)
+        red = QColor("#E23B4A") if hp > 30 else QColor("#FF2E3E")
+        blue = QColor("#9FDBFF")
+        mix = max(0.0, min(1.0, cold)) * 0.85
+        fill = QColor(int(red.red() * (1 - mix) + blue.red() * mix), int(red.green() * (1 - mix) + blue.green() * mix),
+                      int(red.blue() * (1 - mix) + blue.blue() * mix))
+        p.save()
+        p.setClipPath(path)
+        top = s_ * 0.95 - (s_ * 2.0) * k                      # the level of the health inside the heart
+        gr = QLinearGradient(0, top, 0, s_)
+        gr.setColorAt(0, fill.lighter(130))
+        gr.setColorAt(1, fill.darker(125))
+        p.setBrush(QBrush(gr))
+        p.drawRect(QRectF(-s_ * 1.6, top, s_ * 3.2, s_ * 2.0))
+        p.setBrush(QColor(255, 255, 255, 60))
+        p.drawEllipse(QPointF(-s_ * 0.5, -s_ * 0.45), s_ * 0.22, s_ * 0.14)
+        if cold > 0.05:                                       # cracks: more of them and brighter the colder you are
+            n = 2 + int(cold * 7)
+            p.setPen(QPen(QColor(215, 242, 255, int(110 + 140 * cold)), max(1.0, s_ * 0.05)))
+            rnd = _rxr.Random(7)
+            for _ in range(n):
+                x0, y0 = rnd.uniform(-s_ * 0.8, s_ * 0.8), rnd.uniform(-s_ * 0.7, s_ * 0.5)
+                pts = [QPointF(x0, y0)]
+                for _j in range(3):
+                    x0 += rnd.uniform(-s_ * 0.3, s_ * 0.3)
+                    y0 += rnd.uniform(s_ * 0.1, s_ * 0.35)
+                    pts.append(QPointF(x0, y0))
+                p.drawPolyline(QPolygonF(pts))
+        p.restore()
+        p.setPen(QPen(QColor("#FFFFFF" if cold < 0.4 else "#D7F2FF"), max(1.2, s_ * 0.05)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        p.restore()
+
     def _paint_vitals(self, p, W, H) -> None:
         me = self.game.me
         g = self.game
         r = QRectF(S(14), H - S(132), S(290), S(118))
         rx_panel(p, r, 0.8)
-        x, w = r.left() + S(14), r.width() - S(28)
-        # the bar behind health keeps the value you had a moment ago, so a hit shows as a white slice
-        gh = getattr(self, "_hp_ghost", me.hp)
-        if gh < me.hp:
-            gh = me.hp
-        self._hp_ghost = gh
-        pulse = 0.6 + 0.4 * _rxm.sin(g.t * 9)
-        rows = [
-            (tr("HEALTH"), me.hp, 100.0, "#E25555" if me.hp > 30 else "#FF3B3B", "hp"),
-            (tr("WARMTH"), me.warm, me.warm_max, "#FFA726" if me.warm > 40 else "#7FD4FF", "warm"),
-            (tr("STAMINA"), me.stam, 100.0, "#E6D36A" if me.stam > 25 else "#B09A50", "stam"),
-        ]
-        yy = r.top() + S(10)
-        for name, v, mx, col, kind in rows:
-            rx_label(p, name, x, yy, "#B7C0CE", 8, "l", S(80))
-            val = f"{int(_rxm.ceil(max(0.0, v)))}"
-            low = (kind == "hp" and v < 30) or (kind == "warm" and v < 30) or (kind == "stam" and v < 15)
-            rx_text(p, val, x + w, yy - S(3), 12, "#FFFFFF" if not low else ("#FF6A6A" if pulse > 0.8 else "#FFFFFF"), True, "r", S(60))
-            br = QRectF(x, yy + S(14), w, S(11))
+        cold = 1.0 - max(0.0, min(1.0, me.warm / max(1.0, me.warm_max)))
+        cold = max(0.0, (cold - 0.15) / 0.85)
+        hc = QPointF(r.left() + S(56), r.top() + S(54))
+        self._paint_heart(p, hc, S(78), me.hp, cold, g.t)
+        rx_text(p, f"{int(_rxm.ceil(max(0.0, me.hp)))}", hc.x(), hc.y() - S(13), 15, "#FFFFFF", True, "c", S(80))
+        if me.shield > 0:
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 22))
-            p.drawRoundedRect(br, S(3), S(3))
-            if kind == "hp" and gh - v > 0.5:                      # the slice you just lost
-                p.setBrush(QColor(255, 255, 255, 190))
-                p.drawRoundedRect(QRectF(br.left(), br.top(), br.width() * max(0.0, min(1.0, gh / mx)), br.height()), S(3), S(3))
-            fillw = br.width() * max(0.0, min(1.0, v / mx))
-            if fillw > 1:
-                g2 = QLinearGradient(br.topLeft(), br.bottomLeft())
-                c0 = QColor(col)
-                g2.setColorAt(0, c0.lighter(125))
-                g2.setColorAt(1, c0.darker(115))
-                p.setBrush(QBrush(g2))
-                p.drawRoundedRect(QRectF(br.left(), br.top(), fillw, br.height()), S(3), S(3))
-            if kind == "hp" and me.shield > 0:
-                p.setBrush(QColor("#4DA3FF"))
-                p.drawRoundedRect(QRectF(br.left(), br.bottom() + S(1), br.width() * me.shield / 100, S(3)), S(1.5), S(1.5))
-            p.setPen(QPen(QColor(0, 0, 0, 90), 1))
-            for t_ in range(1, 10):
-                xx = br.left() + br.width() * t_ / 10
-                p.drawLine(QPointF(xx, br.top() + S(7)), QPointF(xx, br.bottom()))
-            if low and pulse > 0.8:
-                p.setPen(QPen(QColor(255, 80, 80, 200), 1.5))
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawRoundedRect(br.adjusted(-1, -1, 1, 1), S(3), S(3))
-            yy += S(35)
+            p.setBrush(QColor("#4DA3FF"))
+            p.drawRoundedRect(QRectF(r.left() + S(18), r.top() + S(100), S(76) * min(1.0, me.shield / 100), S(4)), S(2), S(2))
+        # warmth: the one bar left
+        x, w = r.left() + S(118), r.width() - S(132)
+        yy = r.top() + S(34)
+        low = me.warm < 30
+        rx_label(p, tr("WARMTH"), x, yy, "#B7C0CE", 8, "l", S(80))
+        rx_text(p, f"{int(_rxm.ceil(max(0.0, me.warm)))}", x + w, yy - S(3), 12, "#FFFFFF" if not low else "#FF6A6A", True, "r", S(60))
+        br = QRectF(x, yy + S(14), w, S(11))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 22))
+        p.drawRoundedRect(br, S(3), S(3))
+        fw_ = br.width() * max(0.0, min(1.0, me.warm / max(1.0, me.warm_max)))
+        if fw_ > 1:
+            c0 = QColor("#FFA726" if me.warm > 40 else "#7FD4FF")
+            g2 = QLinearGradient(br.topLeft(), br.bottomLeft())
+            g2.setColorAt(0, c0.lighter(125))
+            g2.setColorAt(1, c0.darker(115))
+            p.setBrush(QBrush(g2))
+            p.drawRoundedRect(QRectF(br.left(), br.top(), fw_, br.height()), S(3), S(3))
         status = []
         if me.shield > 0:
             status.append(tr("SHIELD {n}").format(n=int(me.shield)))
@@ -98578,7 +98700,7 @@ class RxView(QWidget):
         bg0 = [q for q, ref in slots if ref == ("inv", 0)][0]
         rx_text(p, tr("BAG"), bg0.left(), bg0.top() - S(18), 9.5, "#8B95A8", True)
         am = [q for q, ref in slots if ref == ("inv", RX_BAG)]
-        md = [q for q, ref in slots if ref == ("inv", RX_BAG + 3)]
+        md = [q for q, ref in slots if ref == ("inv", RX_BAG + RX_AMMO)]
         if am and md:
             rx_text(p, tr("AMMO ONLY"), am[0].left(), am[0].top() - S(16), 8.5, "#8B95A8", True)
             rx_text(p, tr("MEDS ONLY"), md[0].left(), md[0].top() - S(16), 8.5, "#8B95A8", True)
@@ -98838,11 +98960,11 @@ class RxView(QWidget):
         g = self.game
         y0 = S(14) + 5 * S(28) + S(10)
         if not self.log_open:
-            rx_label(p, tr("L · loot log"), S(14), y0 - S(4), RX_DIM, 7.5, "l", S(200))
+            rx_label(p, tr("L · loot log"), S(36), y0 - S(4), RX_DIM, 7.5, "l", S(200))
             return
         rows = g.loot_log[-12:]
         h = S(26) + S(16) * max(1, len(rows))
-        r = QRectF(S(14), y0, S(340), h)
+        r = QRectF(S(36), y0, S(340), h)
         rx_panel(p, r, 0.72)
         rx_label(p, tr("LOOT LOG"), r.left() + S(10), r.top() + S(5), "#8B95A8", 8, "l", S(200))
         if not rows:
@@ -99237,12 +99359,20 @@ class RxHub(QWidget):
             back(False, "offline")
 
     def _call(self, fn, args, then=None) -> None:
-        if self.busy:
+        if self.busy:                                         # 12.0: clicks made while the server is answering wait their turn (they were dropped)
+            q = self.__dict__.setdefault("_callq", [])
+            if len(q) < 8:
+                q.append((fn, args, then))
             return
         self.busy = True
 
         def back(ok, data) -> None:
             self.busy = False
+            q_ = self.__dict__.get("_callq")
+            if q_ and not ok:
+                q_.clear()                                    # a failed call cancels the ones that were waiting behind it
+            elif q_:
+                QTimer.singleShot(0, lambda: self._call(*q_.pop(0)) if q_ and not self.busy else None)
             if ok and isinstance(data, dict):
                 self.data.update(data)
                 self._fit_loadout()
@@ -99831,6 +99961,12 @@ class RxHub(QWidget):
     def _paint_raid(self, p, W, H, top) -> None:
         if len(self.lo["inv"]) < RX_INV:                       # 11.15: an older loadout had fewer slots
             self.lo["inv"] = list(self.lo["inv"]) + [None] * (RX_INV - len(self.lo["inv"]))
+        for i_ in range(RX_BAG, RX_INV):                       # 12.0: the special slots moved: put strays back in the bag
+            st_ = self.lo["inv"][i_]
+            if st_ and not rx_slot_ok(i_, st_[0]):
+                j_ = next((q for q in range(RX_BAG) if self.lo["inv"][q] is None), None)
+                if j_ is not None:
+                    self.lo["inv"][j_], self.lo["inv"][i_] = st_, None
         sz, gap = S(58), S(7)
         CW = min(W - S(40), S(1240))
         x0 = (W - CW) / 2
@@ -99882,14 +100018,17 @@ class RxHub(QWidget):
         rx_label(p, tr("bag"), rb.left() + S(16), pr.bottom() + S(16), RX_ACC, 8.5, "l", int(bw))
         by = pr.bottom() + S(40)
         sx_ = rb.left() + S(30) + 3 * (sz + gap)
-        rx_label(p, tr("ammo only"), sx_, by - S(22), RX_ACC, 8.5, "l", int(3 * (sz + gap)))
+        rx_label(p, tr("ammo only"), sx_, by - S(22), RX_ACC, 8.5, "l", int(2 * (sz + gap)))
         rx_label(p, tr("meds only"), sx_, by + sz + gap + S(16) - S(22) + S(8), RX_ACC, 8.5, "l", int(3 * (sz + gap)))
         for i in range(RX_INV):
             if i < RX_BAG:
                 r = QRectF(rb.left() + S(16) + (i % 3) * (sz + gap), by + (i // 3) * (sz + gap), sz, sz)
             else:
                 j = i - RX_BAG
-                r = QRectF(sx_ + (j % 3) * (sz + gap), by + (j // 3) * (sz + gap + S(30)), sz, sz)
+                if j < RX_AMMO:
+                    r = QRectF(sx_ + j * (sz + gap), by, sz, sz)
+                else:
+                    r = QRectF(sx_ + (j - RX_AMMO) * (sz + gap), by + sz + gap + S(30), sz, sz)
             rx_slot(p, r, self.lo["inv"][i], r.contains(self.mouse))
             if self.lo["inv"][i] and not self.practice:
                 self._hit(r, lambda right, _s, i=i: self._remove("inv", i, right))
