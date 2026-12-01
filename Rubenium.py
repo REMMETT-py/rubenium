@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.6"   # the version people see
-BUILD = "2026.12.01.10"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.7"   # the version people see
+BUILD = "2026.12.01.11"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.7', [
+        'R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all',
+        'R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets',
+    ]),
     ('12.6', [
         'R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)',
         'R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout',
@@ -90048,6 +90052,7 @@ FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER 
 FR.update({'Weapons': 'Armes', 'Attachments': 'Accessoires', 'Armour': 'Armure', 'Supplies': 'Fournitures', 'Gear': 'Équipement', 'Loot': 'Butin', 'Other': 'Autre', 'preset': 'préréglage', 'click: load · right-click: save': 'clic : charger · clic droit : enregistrer', 'FILL': 'REMPLIR', 'Bought {n} × {w}': 'Acheté {n} × {w}', 'Preset {n} saved': 'Préréglage {n} enregistré', 'Preset {n} loaded: what you no longer own was left out': 'Préréglage {n} chargé : ce que tu n’as plus a été laissé de côté', 'Put a gun in your hotbar first': 'Mets d’abord une arme dans ta barre rapide', 'Nothing to fill: you have no more of that ammo, or it is already in': 'Rien à remplir : tu n’as plus de ces munitions, ou elles y sont déjà', 'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar': 'R-Extraction : le stock est groupé sous des titres (Armes, Accessoires, Armure, Fournitures, Munitions, Équipement, Butin) avec des compteurs et une barre de défilement', 'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns': 'R-Extraction : 3 préréglages d’équipement (clic pour charger, clic droit pour enregistrer) et un bouton REMPLIR qui charge les munitions de tes armes', 'R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price': 'R-Extraction : les onglets apparaissent en fondu, le pointeur montre ce qui est cliquable, les touches 1-4 et les flèches changent d’onglet, / cherche dans le stock, l’achat dit ce que tu as reçu, et les cartes de la boutique ne serrent plus le prix'})
 FR.update({'Send {n} to {name}? A gift cannot be taken back.': 'Envoyer {n} à {name} ? Un cadeau ne peut pas être repris.', 'Send': 'Envoyer', 'Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen': 'Cadeaux : l’envoi d’un cadeau demande d’abord, car il ne peut pas être repris ; les textes du marchand ne sont plus coupés ; l’étiquette de la flèche de sortie reste à l’écran'})
 FR.update({'I extracted from R-Extraction with {v} R$ ({t}, {k} kills)': 'J’ai extrait de R-Extraction avec {v} R$ ({t}, {k} éliminations)', 'I was killed in R-Extraction after {t} ({k} kills)': 'J’ai été tué dans R-Extraction après {t} ({k} éliminations)', 'Copied ✓': 'Copié ✓', 'Copy summary': 'Copier le résumé', 'Starred: ': 'Favori : ', 'R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)': 'R-Extraction : une étoile sur les objets du stock les protège de VENDRE TOUS LES LINGOTS (et prévient quand tu les vends un par un)', 'R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout': 'R-Extraction : dans la Boutique, une arme affiche ▲ ou ▼ pour chaque stat par rapport à l’arme de ton équipement', 'R-Extraction: the recap has a Copy summary button to paste to a friend': 'R-Extraction : le bilan a un bouton Copier le résumé à coller à un ami'})
+FR.update({'Click a card to add it to your cart. Right-click adds more, Shift+click takes one out.': 'Clique sur une carte pour l’ajouter au panier. Le clic droit en ajoute plus, Maj+clic en retire un.', 'in cart': 'au panier', '+ add to cart': '+ ajouter au panier', 'your cart': 'ton panier', '{n} items': '{n} objets', 'and {n} more…': 'et {n} de plus…', 'Your cart is empty. Click a card to add it. Right-click adds more of the same.': 'Ton panier est vide. Clique sur une carte pour l’ajouter. Le clic droit en ajoute plus du même objet.', 'TOTAL': 'TOTAL', 'You have {d} R$': 'Tu as {d} R$', '{l} R$ left': '{l} R$ restants', 'Clear cart': 'Vider le panier', 'BUY': 'ACHETER', 'Not enough R$': 'Pas assez de R$', 'Bought {n} items': '{n} objets achetés', 'Sold {n} items': '{n} objets vendus', 'click +1 · right-click +5 · Shift+click all   ·   ▲ in demand today  ▼ not wanted': 'clic +1 · clic droit +5 · Maj+clic tout   ·   ▲ très demandé aujourd’hui  ▼ pas voulu', 'HIS PATIENCE RUNS OUT': 'SA PATIENCE S’ÉPUISE', 'your sale': 'ta vente', 'SHOP PRICE': 'PRIX BOUTIQUE', 'his guess today ~{g} R$': 'son estimation du jour ~{g} R$', 'HAGGLE': 'MARCHANDER', 'Haggle: one item': 'Marchander : un objet', 'SELL ALL': 'TOUT VENDRE', 'Sell {n} items at the shop price for {v} R$?': 'Vendre {n} objets au prix boutique pour {v} R$ ?', 'Pick what you want to sell on the left. Add as many as you like, then sell them in one go.': 'Choisis à gauche ce que tu veux vendre. Ajoutes-en autant que tu veux, puis vends tout d’un coup.', "He pays more for what is in demand today (▲) and less for what isn't (▼). One item at a time you can haggle.": 'Il paie plus ce qui est demandé aujourd’hui (▲) et moins le reste (▼). Tu peux marchander un objet à la fois.', 'R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all': 'Boutique R-Extraction : un panier : clique sur les cartes pour ajouter, clic droit pour en ajouter plus, puis un seul bouton ACHETER blanc achète tout', 'R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets': 'Marchand R-Extraction : vends plein d’objets d’un coup avec un panier de vente, et un nouveau comptoir avec une barre de patience et des tickets d’offre façon prêteur sur gages'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -99413,6 +99418,9 @@ class RxHub(QWidget):
         self.deal = None                     # the Merchant's current deal (from the server)
         self.m_sel = None                    # the item you are trying to sell him
         self.m_n = 1
+        self.cart = {}                       # 12.7: the shopping cart (item -> amount) and the sale cart for the Merchant
+        self.mcart = {}
+        self._m_anger = 0.0
         self.m_ask = 0
         self.m_line = ""
         self.locked = False
@@ -100625,12 +100633,14 @@ class RxHub(QWidget):
         if self.practice:
             rx_text(p, tr("The shop opens once the server update is in."), W / 2, top + S(30), 13, "#8B95A8", True, "c", int(W))
             return
-        CW = min(W - S(40), S(1240))
+        CW = min(W - S(40), S(1280))
         x0 = (W - CW) / 2
-        # category pills, centred
+        cart_w = S(292) if CW >= S(900) else 0
+        GW = CW - (cart_w + S(14) if cart_w else 0)
+        # category pills, centred over the grid
         widths = [QFontMetrics(font(10.5, QFont.Weight.Bold)).horizontalAdvance(tr(nm)) + S(28) for _k, nm in self.SHOP_CATS]
         tot = sum(widths) + S(6) * (len(widths) - 1)
-        x = (W - tot) / 2 if tot < CW else x0
+        x = x0 + (GW - tot) / 2 if tot < GW else x0
         for (key, nm), w in zip(self.SHOP_CATS, widths):
             r = QRectF(x, top, w, S(30))
             on = self.cat == key
@@ -100645,15 +100655,15 @@ class RxHub(QWidget):
         items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
         items.sort(key=lambda it: (it["price"], RX_TIERS.index(it["tier"])))
         tax = float((self.data or {}).get("tax") or 0)
-        note = ((tr("Pick a quantity on the card: ×10, ×50 or MAX") if self.cat == "ammo" else tr("Pick a quantity on the card: ×1 or ×5"))
+        note = (tr("Click a card to add it to your cart. Right-click adds more, Shift+click takes one out.")
                 if self.cat != "token" else
                 tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")) + \
             ("   ·   " + tr("Prices include the {t}% shop tax").format(t=int(round(tax * 100))) if tax else "")
-        rx_text(p, note, W / 2, top + S(36), 9.5, "#7D8696", False, "c", int(W))
+        rx_text(p, note, x0 + GW / 2, top + S(36), 9.5, "#7D8696", False, "c", int(GW))
         cw, ch, gap = S(280), S(146), S(12)
-        cols = max(1, int((CW + gap) // (cw + gap)))
-        gx = (W - (cols * cw + (cols - 1) * gap)) / 2
-        area = QRectF(x0, top + S(62), CW, H - top - S(70))
+        cols = max(1, int((GW + gap) // (cw + gap)))
+        gx = x0 + (GW - (cols * cw + (cols - 1) * gap)) / 2
+        area = QRectF(x0, top + S(62), GW, H - top - S(70))
         p.save()
         p.setClipRect(area.adjusted(-S(10), 0, S(10), 0))
         maxs = max(0, ((len(items) + cols - 1) // cols) * (ch + gap) - int(area.height()))
@@ -100668,10 +100678,11 @@ class RxHub(QWidget):
             hov = r.contains(self.mouse) and area.contains(self.mouse)
             pt = self.taxed(it["price"])
             ok = dollars >= pt
+            inc = int(self.cart.get(it["key"], 0))
             g = QLinearGradient(r.topLeft(), r.bottomRight())
             g.setColorAt(0, QColor(26, 31, 42, 245))
             g.setColorAt(1, QColor(16, 19, 27, 245))
-            p.setPen(QPen(alpha(col, 0.85 if hov else 0.35), S(1.3 if hov else 1.0)))
+            p.setPen(QPen(QColor("#FFFFFF") if inc else alpha(col, 0.85 if hov else 0.35), S(1.8 if inc else (1.3 if hov else 1.0))))
             p.setBrush(g)
             p.drawRoundedRect(r, S(10), S(10))
             plate = QRectF(r.left() + S(10), r.top() + S(10), S(86), S(72))
@@ -100693,36 +100704,137 @@ class RxHub(QWidget):
                 p.setBrush(QColor(124, 224, 138, 60))
             p.drawRoundedRect(pr, S(7), S(7))
             rx_text(p, f"{pt:,} R$", pr.right() - S(10), pr.top(), 12, "#7CE08A" if ok else "#FF7A6A", True, "r", S(100), int(pr.height()))
+            if inc:                                                 # 12.7: what you already put in the cart
+                bd = QRectF(pr.left() + S(8), pr.top() + S(4), S(76), pr.height() - S(8))
+                p.setBrush(QColor("#FFFFFF"))
+                p.drawRoundedRect(bd, S(10), S(10))
+                rx_text(p, tr("in cart") + f" ×{inc}", bd.center().x(), bd.top(), 9, "#0B0E14", True, "c", int(bd.width()), int(bd.height()))
+            elif hov:
+                rx_text(p, tr("+ add to cart"), pr.left() + S(10), pr.top(), 9.5, "#C9D1DE", True, "l", S(110), int(pr.height()))
             if have.get(it["key"]):
                 rx_text(p, tr("you own {n}").format(n=have[it["key"]]), r.right() - S(10), r.top() + S(24), 8.5, "#9AA6B8", True, "r", S(100), S(14))
             if area.contains(r.center()):
-                one = it["kind"] == "ammo"
-                if one:
-                    mx_ = max(1, min(it["stack"], int(dollars // max(1, pt))))
-                    opts = [(10, "×10"), (50, "×50"), (mx_, tr("MAX"))]
-                else:
-                    opts = [(1, "×1"), (5, "×5")]
-                bw_ = S(40)
-                for j, (n_, lab_) in enumerate(opts):
-                    br_ = QRectF(pr.left() + S(8) + j * (bw_ + S(4)), pr.top() + S(4), bw_, pr.height() - S(8))
-                    can = dollars >= pt * n_ and n_ > 0
-                    hv = br_.contains(self.mouse)
-                    p.setPen(QPen(QColor(124, 224, 138, 170 if hv else 90), 1) if can else QPen(QColor(255, 255, 255, 25), 1))
-                    p.setBrush(QColor(124, 224, 138, 70 if hv else 30) if can else QColor(255, 255, 255, 8))
-                    p.drawRoundedRect(br_, S(5), S(5))
-                    rx_text(p, lab_, br_.center().x(), br_.top(), 9.5, "#E9EDF4" if can else "#6B7385", True, "c", int(br_.width()), int(br_.height()))
-                    if can:
-                        self._hit(br_, lambda _r, _s, it=it, n_=n_, pt=pt: self._buy(it, n_, pt))
+                self._hit(r, lambda right, sh, it=it: self._cart_click(it, right, sh))
         p.restore()
+        if cart_w:
+            self._paint_cart(p, QRectF(x0 + GW + S(14), top + S(62), cart_w, H - top - S(70)), dollars)
 
-    def _buy(self, it, n, pt) -> None:
-        """12.0: one click buys (the confirmation only comes for bigger purchases, 500 R$ and over)."""
-        go = lambda: self._call("rb_ext_buy", {"item": it["key"], "n": n},
-                                lambda _d: self.ctx.toast(tr("Bought {n} × {w}").format(n=n, w=tr(it["name"])), "ok"))
-        if pt * n >= 500:
-            self._ask(tr("Buy {n} × {w}?").format(n=n, w=tr(it["name"])), go, tr("Buy"))
+    def _cart_base(self, it) -> int:
+        return 10 if it["kind"] == "ammo" else 1
+
+    def _cart_click(self, it, right, shift) -> None:
+        """12.7: a click adds one (ammo: ten), a right click adds five times that, Shift+click takes one out."""
+        b = self._cart_base(it)
+        self._cart_add(it["key"], -b if shift else (b * 5 if right else b))
+
+    def _cart_add(self, key, d) -> None:
+        n = max(0, min(99 if rx_item(key)["kind"] != "ammo" else max(rx_item(key)["stack"], 99), int(self.cart.get(key, 0)) + d))
+        if n:
+            self.cart[key] = n
         else:
-            go()
+            self.cart.pop(key, None)
+        self.update()
+
+    def _cart_lines(self):
+        out, total = [], 0
+        for k, n in self.cart.items():
+            if n > 0:
+                it = rx_item(k)
+                lt = self.taxed(it["price"]) * n
+                out.append((it, n, lt))
+                total += lt
+        return out, total
+
+    def _paint_cart(self, p, r, dollars) -> None:
+        rx_panel(p, r, 0.7, S(12))
+        lines, total = self._cart_lines()
+        cnt = sum(n for _i, n, _l in lines)
+        rx_label(p, tr("your cart"), r.left() + S(16), r.top() + S(12), RX_ACC, 8.5, "l", int(r.width() - S(100)))
+        if cnt:
+            rx_text(p, tr("{n} items").format(n=cnt), r.right() - S(16), r.top() + S(8), 9, "#7D8696", False, "r", S(90))
+        foot = S(150)
+        y0 = r.top() + S(38)
+        rh = S(40)
+        maxr = max(1, int((r.height() - S(38) - foot) // rh))
+        if not lines:
+            p.setFont(font(9.5))
+            p.setPen(QColor("#7D8696"))
+            p.drawText(QRectF(r.left() + S(18), y0 + S(10), r.width() - S(36), S(90)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop),
+                       tr("Your cart is empty. Click a card to add it. Right-click adds more of the same."))
+        show = lines if len(lines) <= maxr else lines[:maxr - 1]
+        for i, (it, n, lt) in enumerate(show):
+            y = y0 + i * rh
+            x = r.left() + S(14)
+            w = r.width() - S(28)
+            p.setPen(QPen(QColor(255, 255, 255, 14), 1))
+            p.drawLine(QPointF(x, y + rh - S(2)), QPointF(x + w, y + rh - S(2)))
+            rx_item_icon(p, it["key"], QRectF(x, y + S(2), S(34), S(32)))
+            rx_text(p, tr(it["name"]), x + S(40), y + S(2), 9.5, "#FFFFFF", True, "l", int(w - S(130)), S(16))
+            rx_text(p, f"{n} × {self.taxed(it['price']):,}", x + S(40), y + S(19), 8.5, "#7D8696", False, "l", int(w - S(130)), S(14))
+            rx_text(p, f"{lt:,}", x + w, y + S(2), 10, "#7CE08A", True, "r", S(80), S(16))
+            b = self._cart_base(it)
+            for j, (lab, dd) in enumerate((("−", -b), ("+", b))):
+                br = QRectF(x + w - S(42) + j * S(22), y + S(19), S(20), S(16))
+                hv = br.contains(self.mouse)
+                p.setPen(QPen(QColor(255, 255, 255, 110 if hv else 50), 1))
+                p.setBrush(QColor(255, 255, 255, 30 if hv else 10))
+                p.drawRoundedRect(br, S(4), S(4))
+                rx_text(p, lab, br.center().x(), br.top(), 10, "#E9EDF4", True, "c", int(br.width()), int(br.height()))
+                self._hit(br, lambda _r, _s, k=it["key"], dd=dd: self._cart_add(k, dd))
+        if len(lines) > len(show):
+            rx_text(p, tr("and {n} more…").format(n=len(lines) - len(show)), r.left() + S(18), y0 + len(show) * rh + S(6), 9, "#7D8696", False, "l", int(r.width()))
+        # footer
+        fy = r.bottom() - foot
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.drawLine(QPointF(r.left() + S(14), fy), QPointF(r.right() - S(14), fy))
+        can = bool(lines) and total <= dollars
+        rx_label(p, tr("TOTAL"), r.left() + S(16), fy + S(14), RX_DIM, 8.5, "l", S(80))
+        rx_text(p, f"{total:,} R$", r.right() - S(16), fy + S(8), 16, "#7CE08A" if total <= dollars else "#FF7A6A", True, "r", int(r.width() - S(100)), S(26))
+        left = dollars - total
+        rx_text(p, (tr("You have {d} R$").format(d=f"{dollars:,}") + (" · " + tr("{l} R$ left").format(l=f"{left:,}") if lines and left >= 0 else "")),
+                r.left() + S(16), fy + S(40), 9, "#7D8696" if left >= 0 or not lines else "#FF7A6A", False, "l", int(r.width() - S(32)), S(16))
+        if lines:
+            self._btn(p, QRectF(r.left() + S(16), fy + S(62), S(96), S(22)), tr("Clear cart"), "ghost", True, self._cart_clear, 8.5)
+        bb = QRectF(r.left() + S(16), r.bottom() - S(62), r.width() - S(32), S(46))
+        hv = bb.contains(self.mouse) and can and not self.busy
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#FFFFFF" if hv else "#F4F4F4") if can and not self.busy else QColor(255, 255, 255, 36))
+        p.drawRoundedRect(bb, S(8), S(8))
+        label = tr("BUY") + (f"  ·  {total:,} R$" if lines else "")
+        if lines and total > dollars:
+            label = tr("Not enough R$")
+        rx_text(p, label, bb.center().x(), bb.top(), 13, "#0B0E14" if can and not self.busy else "#6B7385", True, "c", int(bb.width() - S(10)), int(bb.height()))
+        if can and not self.busy:
+            self._hit(bb, lambda _r, _s: self._cart_buy())
+
+    def _cart_clear(self) -> None:
+        self.cart.clear()
+        self.update()
+
+    def _cart_buy(self) -> None:
+        """12.7: one BUY for the whole cart: the items are bought one after the other, and whatever fails stays in the cart."""
+        lines = [(k, n) for k, n in self.cart.items() if n > 0]
+        if not lines or self.busy:
+            return
+        done = [0]
+
+        def step() -> None:
+            if not lines:
+                self.ctx.toast(tr("Bought {n} items").format(n=done[0]), "ok")
+                try:
+                    sfx.play("coin")
+                except Exception:  # noqa: BLE001
+                    pass
+                self.update()
+                return
+            k, n = lines.pop(0)
+
+            def ok(_d) -> None:
+                done[0] += n
+                self.cart.pop(k, None)
+                step()
+            self._call("rb_ext_buy", {"item": k, "n": n}, ok)
+        step()
 
     def _set_cat(self, key) -> None:
         self.cat = key
@@ -100887,6 +100999,56 @@ class RxHub(QWidget):
         if self.deal:
             self.m_ask = max(int(self.deal["offer"]), int(round(self.m_ask * f)))
 
+    def _m_click(self, key, right, shift) -> None:
+        """12.7: a click adds one to the sale, a right click five, Shift+click the whole stack."""
+        if self.deal:
+            self.ctx.toast(tr("You are in the middle of a deal: take it, counter it or walk away first."), "warn")
+            return
+        have = self.free().get(key, 0)
+        n = have if shift else (5 if right else 1)
+        self._m_add(key, n)
+
+    def _m_add(self, key, d) -> None:
+        have = self.free().get(key, 0)
+        n = max(0, min(have, int(self.mcart.get(key, 0)) + d))
+        if n:
+            self.mcart[key] = n
+        else:
+            self.mcart.pop(key, None)
+        self.update()
+
+    def _m_sell_all(self) -> None:
+        lines = [(k, n) for k, n in self.mcart.items() if n > 0]
+        if not lines or self.busy or self.deal:
+            return
+        total = sum(rx_item(k)["sell"] * n for k, n in lines)
+        favs = self.ctx.cfg.get("rx_fav", None) or []
+        star = tr("Starred: ") if any(k in favs for k, _n in lines) else ""
+        done = [0]
+
+        def step() -> None:
+            if not lines:
+                self.ctx.toast(tr("Sold {n} items").format(n=done[0]), "ok")
+                try:
+                    sfx.play("coin")
+                except Exception:  # noqa: BLE001
+                    pass
+                self.update()
+                return
+            k, n = lines.pop(0)
+
+            def ok(_d) -> None:
+                done[0] += n
+                self.mcart.pop(k, None)
+                step()
+            self._call("rb_ext_sell", {"item": k, "n": n}, ok)
+        self._ask(star + tr("Sell {n} items at the shop price for {v} R$?").format(n=sum(n for _k, n in lines), v=f"{total:,}"), step, tr("Sell"))
+
+    def _m_haggle_cart(self) -> None:
+        if len(self.mcart) == 1:
+            k, n = next(iter(self.mcart.items()))
+            self._m_start(k, n)
+
     def _paint_merchant(self, p, W, H, top) -> None:
         if self.practice:
             rx_text(p, tr("The Merchant opens once the server update is in."), W / 2, top + S(30), 13, "#8B95A8", True, "c", int(W))
@@ -100894,6 +101056,11 @@ class RxHub(QWidget):
         d = self.data or {}
         dem = d.get("demand") or {}
         free = self.free()
+        for k_ in [k for k, n in self.mcart.items() if free.get(k, 0) < n]:   # what you no longer have drops out of the sale
+            if free.get(k_, 0) > 0:
+                self.mcart[k_] = free[k_]
+            else:
+                self.mcart.pop(k_, None)
         items = [rx_item(k) for k in free if rx_item(k)["sell"] > 0 and rx_item(k)["kind"] != "token" and free.get(k, 0) > 0]
         items.sort(key=lambda it: -it["sell"] * float(dem.get(it["key"], 1.0)) * free.get(it["key"], 0))
         CW = min(W - S(40), S(1240))
@@ -100902,7 +101069,8 @@ class RxHub(QWidget):
         rl = QRectF(x0, top, lw, H - top - S(16))
         rx_panel(p, rl, 0.62, S(12))
         rx_label(p, tr("your stash"), rl.left() + S(16), rl.top() + S(12), RX_ACC, 8.5, "l", S(200))
-        rx_text(p, tr("▲ in demand today   ▼ not wanted"), rl.right() - S(16), rl.top() + S(8), 9, "#7D8696", False, "r", S(260))
+        rx_text(p, tr("click +1 · right-click +5 · Shift+click all   ·   ▲ in demand today  ▼ not wanted"), rl.right() - S(16), rl.top() + S(8), 8.5,
+                "#7D8696", False, "r", int(rl.width() - S(120)))
         cw, ch, gap = S(146), S(98), S(8)
         cols = max(1, int((rl.width() - S(24) + gap) // (cw + gap)))
         gx = rl.left() + (rl.width() - (cols * cw + (cols - 1) * gap)) / 2
@@ -100917,7 +101085,7 @@ class RxHub(QWidget):
                 continue
             k = it["key"]
             f = float(dem.get(k, 1.0))
-            sel = self.m_sel == k
+            sel = k in self.mcart
             hov = r.contains(self.mouse) and area.contains(self.mouse)
             col = rx_tier_col(it["tier"])
             p.setPen(QPen(QColor(RX_ACC) if sel else alpha(col, 0.7 if hov else 0.3), S(1.6 if sel else 1.0)))
@@ -100926,108 +101094,190 @@ class RxHub(QWidget):
             rx_item_icon(p, k, QRectF(r.left() + S(6), r.top() + S(6), S(46), S(42)))
             rx_text(p, tr(it["name"]), r.left() + S(56), r.top() + S(6), 9.5, "#FFFFFF", True, "l", int(cw - S(60)))
             rx_text(p, f"×{free[k]}", r.left() + S(56), r.top() + S(24), 9.5, "#9AA6B8", True, "l", S(60))
+            if sel:
+                bd = QRectF(r.right() - S(46), r.top() + S(24), S(40), S(16))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(RX_ACC))
+                p.drawRoundedRect(bd, S(8), S(8))
+                rx_text(p, f"{self.mcart[k]}", bd.center().x(), bd.top(), 8.5, "#0B0E14", True, "c", int(bd.width()), int(bd.height()))
+            if k in (self.ctx.cfg.get("rx_fav", None) or []):
+                rx_text(p, "★", r.right() - S(20), r.top() + S(3), 10, "#FFC94A", True, "l", S(16), S(16))
             c2 = "#4ADE80" if f >= 1.15 else "#C9D1DE" if f >= 0.98 else "#FF7A6A"
             rx_text(p, ("▲ " if f >= 1.0 else "▼ ") + f"{int(round((f - 1) * 100)):+d}%", r.left() + S(10), r.bottom() - S(30), 9.5, c2, True, "l", S(70))
             rx_text(p, f"~{max(1, round(it['sell'] * f)):,} R$", r.right() - S(10), r.bottom() - S(30), 10, "#7CE08A", True, "r", S(90))
             if area.contains(r.center()):
-                self._hit(r, lambda _r, sh, k=k, n=free.get(k, 1): self._m_pick(k, n if sh else 1))
+                self._hit(r, lambda right, sh, k=k: self._m_click(k, right, sh))
         p.restore()
         if not items:
             rx_text(p, tr("Nothing to sell yet: bring loot back from a raid."), area.center().x(), area.center().y(), 11, "#6B7385", False, "c",
                     int(area.width()))
-        # right: the Merchant himself
+        # right: the pawnbroker's counter
         rx_ = rl.right() + S(14)
         rw = x0 + CW - rx_
         if rw < S(300):
             return
         r = QRectF(rx_, top, rw, H - top - S(16))
         rx_panel(p, r, 0.62, S(12))
-        port = QRectF(r.left() + S(16), r.top() + S(16), S(170), S(210))
         mood = int(self.deal["mood"]) if self.deal else 3
+        target = (3 - max(0, min(3, mood))) / 3.0 if self.deal else 0.0
+        self._m_anger += (target - self._m_anger) * 0.14
+        a = max(0.0, min(1.0, self._m_anger))
+        sc = QRectF(r.left() + S(12), r.top() + S(12), r.width() - S(24), S(272))
+        gsc = QLinearGradient(sc.topLeft(), sc.bottomLeft())
+        gsc.setColorAt(0, QColor("#2E2016"))
+        gsc.setColorAt(1, QColor("#1B120C"))
+        p.setPen(QPen(QColor(0, 0, 0, 150), S(1.5)))
+        p.setBrush(gsc)
+        p.drawRoundedRect(sc, S(10), S(10))
+        p.save()
+        pth = QPainterPath()
+        pth.addRoundedRect(sc, S(10), S(10))
+        p.setClipPath(pth)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#4A3220"))                                  # the counter
+        p.drawRect(QRectF(sc.left(), sc.bottom() - S(70), sc.width(), S(70)))
+        p.setBrush(QColor("#6B4A30"))
+        p.drawRect(QRectF(sc.left(), sc.bottom() - S(72), sc.width(), S(6)))
+        shake = _rxm.sin(self.t * 40) * S(1.6) * max(0.0, a - 0.6) * 2.5
+        port = QRectF(sc.left() + S(14) + shake, sc.top() + S(10), S(152), S(188))
         rx_draw_merchant(p, port, mood, self.t)
-        tx = port.right() + S(16)
-        tw = r.right() - tx - S(16)
-        rx_label(p, tr("old ruben · pawnbroker"), tx, port.top(), RX_ACC, 9, "l", int(tw))
+        p.restore()
         line = self.m_line or tr(self.M_LINES["idle"])
-        bub = QRectF(tx, port.top() + S(24), tw, S(84))
-        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-        p.setBrush(QColor(255, 255, 255, 10))
-        p.drawRoundedRect(bub, S(8), S(8))
-        p.setFont(font(11))
-        p.setPen(QColor("#E9EDF4"))
-        p.drawText(bub.adjusted(S(12), S(8), -S(12), -S(8)), int(Qt.TextFlag.TextWordWrap), "“" + line + "”")
-        y = bub.bottom() + S(14)
-        rx_label(p, tr("patience"), tx, y, RX_DIM, 8)
-        for i in range(3):
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#E8B04A") if i < mood else QColor(255, 255, 255, 30))
-            p.drawRoundedRect(QRectF(tx + S(74) + i * S(22), y + S(4), S(18), S(8)), S(3), S(3))
+        bub = QRectF(port.right() + S(22), sc.top() + S(18), sc.right() - port.right() - S(36), S(96))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#F4EBDD"))
+        p.drawRoundedRect(bub, S(10), S(10))
+        p.drawPolygon(QPolygonF([QPointF(bub.left() + S(2), bub.top() + S(22)), QPointF(bub.left() - S(14), bub.top() + S(30)),
+                                 QPointF(bub.left() + S(2), bub.top() + S(38))]))
+        p.setFont(font(10.5, QFont.Weight.Bold))
+        p.setPen(QColor("#B3261E") if a > 0.6 else QColor("#2A1C14"))
+        p.drawText(bub.adjusted(S(12), S(8), -S(12), -S(8)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignCenter), line)
+        rx_label(p, tr("old ruben · pawnbroker"), bub.left(), bub.bottom() + S(8), RX_ACC, 8.5, "l", int(bub.width()))
+        # the patience bar: it fills up as he gets angrier, like at the pawn shop
+        bar = QRectF(sc.left() + S(16), sc.bottom() - S(30), sc.width() - S(32), S(14))
+        rx_text(p, tr("HIS PATIENCE RUNS OUT"), bar.center().x(), bar.top() - S(20), 8.5, "#B9A48D", True, "c", int(bar.width()), S(16))
+        pb = QPainterPath()
+        pb.addRoundedRect(bar, bar.height() / 2, bar.height() / 2)
+        p.setPen(QPen(QColor(0, 0, 0, 150), S(1.5)))
+        p.setBrush(QColor("#1A120C"))
+        p.drawPath(pb)
+        gr = QLinearGradient(bar.topLeft(), bar.topRight())
+        gr.setColorAt(0, QColor("#3DDC84"))
+        gr.setColorAt(0.5, QColor("#F2C94C"))
+        gr.setColorAt(1, QColor("#FF3B3B"))
+        p.save()
+        p.setClipPath(pb)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(gr)
+        p.drawRect(QRectF(bar.left(), bar.top(), max(S(6), bar.width() * a), bar.height()))
+        p.setBrush(QColor(255, 255, 255, 40))
+        p.drawRect(QRectF(bar.left(), bar.top(), bar.width(), bar.height() * 0.4))
+        p.restore()
         used, cap = int(d.get("m_used") or 0), int(d.get("m_cap") or 0)
-        y += S(26)
-        rx_text(p, tr("He has paid you {u} of {c} R$ today").format(u=f"{used:,}", c=f"{cap:,}"), tx, y, 9, "#7D8696", False, "l", int(tw))
-        y = port.bottom() + S(20)
+        y = sc.bottom() + S(10)
+        rx_text(p, tr("He has paid you {u} of {c} R$ today").format(u=f"{used:,}", c=f"{cap:,}"), r.left() + S(16), y, 9, "#7D8696", False, "l",
+                int(r.width() - S(32)), S(16))
+        if cap > 0:
+            pbr = QRectF(r.left() + S(16), y + S(18), r.width() - S(32), S(4))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 18))
+            p.drawRoundedRect(pbr, S(2), S(2))
+            p.setBrush(QColor("#E8B04A"))
+            p.drawRoundedRect(QRectF(pbr.left(), pbr.top(), pbr.width() * min(1.0, used / cap), pbr.height()), S(2), S(2))
+        y += S(34)
         x1 = r.left() + S(16)
         wid = r.width() - S(32)
+        lines = [(rx_item(k), n) for k, n in self.mcart.items() if n > 0]
         if self.deal:
             it = rx_item(self.deal["item"])
-            rx_label(p, tr("the deal"), x1, y, RX_DIM, 8.5)
-            rx_slot(p, QRectF(x1, y + S(20), S(54), S(54)), [it["key"], int(self.deal["n"])])
-            rx_text(p, tr(it["name"]) + f"  ×{self.deal['n']}", x1 + S(66), y + S(22), 12, "#FFFFFF", True, "l", int(wid - S(70)))
-            rx_text(p, tr("The shop would pay {v} R$").format(v=f"{it['sell'] * int(self.deal['n']):,}"), x1 + S(66), y + S(44), 9.5,
-                    "#7D8696", False, "l", int(wid - S(70)))
-            y += S(88)
+            rx_slot(p, QRectF(x1, y, S(44), S(44)), [it["key"], int(self.deal["n"])])
+            rx_text(p, tr(it["name"]) + f"  ×{self.deal['n']}", x1 + S(54), y + S(2), 11.5, "#FFFFFF", True, "l", int(wid - S(60)))
+            rx_text(p, tr("The shop would pay {v} R$").format(v=f"{it['sell'] * int(self.deal['n']):,}"), x1 + S(54), y + S(24), 9,
+                    "#7D8696", False, "l", int(wid - S(60)))
+            y += S(54)
             half = wid / 2 - S(6)
-            for k_, (lab, val, col) in enumerate(((tr("HE OFFERS"), int(self.deal["offer"]), "#7CE08A"), (tr("YOU ASK"), int(self.m_ask), RX_ACC))):
+            for k_, (lab, val, col, bg) in enumerate(((tr("HE OFFERS"), int(self.deal["offer"]), "#1F7A3E", "#F4EBDD"),
+                                                      (tr("YOU ASK"), int(self.m_ask), "#8A5A12", "#EBDDBF"))):
                 bx = x1 + k_ * (half + S(12))
-                p.setPen(QPen(QColor(col).darker(180), 1))
-                p.setBrush(QColor(255, 255, 255, 10))
-                p.drawRoundedRect(QRectF(bx, y, half, S(60)), S(8), S(8))
-                rx_label(p, lab, bx + S(14), y + S(8), RX_DIM, 7.5, "l", int(half))
-                rx_text(p, f"{val:,} R$", bx + S(14), y + S(22), 19, col, True, "l", int(half - S(20)), S(32))
-            y += S(72)
+                tk = QRectF(bx, y, half, S(58))
+                p.setPen(QPen(QColor(0, 0, 0, 90), 1, Qt.PenStyle.DashLine))
+                p.setBrush(QColor(bg))
+                p.drawRoundedRect(tk, S(6), S(6))
+                rx_text(p, lab, bx + S(12), y + S(6), 7.5, "#6B5A45", True, "l", int(half))
+                rx_text(p, f"{val:,} R$", bx + S(12), y + S(20), 18, col, True, "l", int(half - S(18)), S(32))
+            y += S(68)
             bw_ = (wid - S(18)) / 4
             for k_, (lab, f) in enumerate((("−10%", 0.9), ("−5%", 0.95), ("+5%", 1.05), ("+10%", 1.1))):
-                self._btn(p, QRectF(x1 + k_ * (bw_ + S(6)), y, bw_, S(30)), lab, "ghost", True, (lambda f=f: self._m_nudge(f)), 10)
-            y += S(40)
+                self._btn(p, QRectF(x1 + k_ * (bw_ + S(6)), y, bw_, S(28)), lab, "ghost", True, (lambda f=f: self._m_nudge(f)), 10)
+            y += S(36)
             b3 = (wid - S(16)) / 3
-            self._btn(p, QRectF(x1, y, b3, S(42)), tr("Counter at {a}").format(a=f"{int(self.m_ask):,}"), "ghost", not self.busy,
+            self._btn(p, QRectF(x1, y, b3, S(40)), tr("Counter at {a}").format(a=f"{int(self.m_ask):,}"), "ghost", not self.busy,
                       lambda: self._m_send(int(self.m_ask)), 10)
-            self._btn(p, QRectF(x1 + b3 + S(8), y, b3, S(42)), tr("Take {o} R$").format(o=f"{int(self.deal['offer']):,}"), "gold",
+            self._btn(p, QRectF(x1 + b3 + S(8), y, b3, S(40)), tr("Take {o} R$").format(o=f"{int(self.deal['offer']):,}"), "gold",
                       not self.busy, lambda: self._m_send(0), 10)
-            self._btn(p, QRectF(x1 + 2 * (b3 + S(8)), y, b3, S(42)), tr("Walk away"), "ghost", not self.busy, lambda: self._m_send(-1), 10)
-            y += S(52)
-            rx_text(p, tr("Push past what he'll pay and he loses patience. Lose it all and he won't deal for a while."), x1, y, 8.5, "#566071",
-                    False, "l", int(wid), S(30))
-        elif self.m_sel and free.get(self.m_sel, 0) > 0:
-            it = rx_item(self.m_sel)
-            n = min(self.m_n, free.get(self.m_sel, 1))
-            f = float(dem.get(self.m_sel, 1.0))
-            rx_label(p, tr("selected"), x1, y, RX_DIM, 8.5)
-            rx_slot(p, QRectF(x1, y + S(20), S(54), S(54)), [it["key"], n])
-            rx_text(p, tr(it["name"]) + f"  ×{n}", x1 + S(66), y + S(22), 12, "#FFFFFF", True, "l", int(wid - S(70)))
-            rx_text(p, tr("Shop price {v} R$ · his guess today ~{g} R$").format(v=f"{it['sell'] * n:,}", g=f"{int(it['sell'] * n * f):,}"),
-                    x1 + S(66), y + S(44), 9.5, "#7D8696", False, "l", int(wid - S(70)))
-            y += S(92)
-            self._btn(p, QRectF(x1, y, wid, S(46)), tr("ASK HIS PRICE AND HAGGLE"), "gold", not self.busy, lambda: self._m_start(self.m_sel, n), 12)
-            y += S(56)
-            self._btn(p, QRectF(x1, y, wid, S(38)), tr("Sell at the fixed shop price: {v} R$").format(v=f"{it['sell'] * n:,}"), "ghost",
-                      not self.busy, lambda: self._m_quick(self.m_sel, n), 10)
+            self._btn(p, QRectF(x1 + 2 * (b3 + S(8)), y, b3, S(40)), tr("Walk away"), "ghost", not self.busy, lambda: self._m_send(-1), 10)
             y += S(48)
             p.setFont(font(8.5))
             p.setPen(QColor("#6F7889"))
-            p.drawText(QRectF(x1, y, wid, S(44)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
-                       tr("Haggling can pay more than the shop price, or less if you push too hard. His first offer stays the same however often you ask."))
+            p.drawText(QRectF(x1, y, wid, S(40)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
+                       tr("Push past what he'll pay and he loses patience. Lose it all and he won't deal for a while."))
+        elif lines:
+            rx_label(p, tr("your sale"), x1, y, RX_ACC, 8.5, "l", int(wid))
+            rx_text(p, tr("{n} items").format(n=sum(n for _i, n in lines)), x1 + wid, y - S(3), 9, "#7D8696", False, "r", S(90))
+            y += S(20)
+            foot = S(122)
+            rh = S(34)
+            maxr = max(1, int((r.bottom() - foot - y) // rh))
+            show = lines if len(lines) <= maxr else lines[:maxr - 1]
+            for it, n in show:
+                f = float(dem.get(it["key"], 1.0))
+                rx_item_icon(p, it["key"], QRectF(x1, y + S(1), S(30), S(28)))
+                rx_text(p, tr(it["name"]), x1 + S(36), y + S(1), 9.5, "#FFFFFF", True, "l", int(wid - S(150)), S(14))
+                rx_text(p, f"{n} × {it['sell']:,}", x1 + S(36), y + S(16), 8.5, "#7D8696", False, "l", int(wid - S(150)), S(13))
+                rx_text(p, f"{it['sell'] * n:,} R$", x1 + wid - S(46), y + S(8), 10, "#7CE08A", True, "r", S(80), S(16))
+                for j, (lab, dd) in enumerate((("−", -1), ("+", 1))):
+                    br = QRectF(x1 + wid - S(42) + j * S(22), y + S(8), S(20), S(16))
+                    hv = br.contains(self.mouse)
+                    p.setPen(QPen(QColor(255, 255, 255, 110 if hv else 50), 1))
+                    p.setBrush(QColor(255, 255, 255, 30 if hv else 10))
+                    p.drawRoundedRect(br, S(4), S(4))
+                    rx_text(p, lab, br.center().x(), br.top(), 10, "#E9EDF4", True, "c", int(br.width()), int(br.height()))
+                    self._hit(br, lambda _r, _s, k=it["key"], dd=dd: self._m_add(k, dd))
+                y += rh
+            if len(lines) > len(show):
+                rx_text(p, tr("and {n} more…").format(n=len(lines) - len(show)), x1, y + S(2), 9, "#7D8696", False, "l", int(wid))
+            fy = r.bottom() - foot
+            total = sum(it["sell"] * n for it, n in lines)
+            guess = sum(int(it["sell"] * n * float(dem.get(it["key"], 1.0))) for it, n in lines)
+            p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+            p.drawLine(QPointF(x1, fy), QPointF(x1 + wid, fy))
+            rx_label(p, tr("SHOP PRICE"), x1, fy + S(10), RX_DIM, 8, "l", S(100))
+            rx_text(p, f"{total:,} R$", x1 + wid, fy + S(4), 14, "#7CE08A", True, "r", int(wid - S(100)), S(24))
+            rx_text(p, tr("his guess today ~{g} R$").format(g=f"{guess:,}"), x1, fy + S(32), 9, "#7D8696", False, "l", int(wid), S(16))
+            one = len(lines) == 1
+            bw2 = (wid - S(8)) / 2
+            self._btn(p, QRectF(x1, r.bottom() - S(76), bw2, S(52)), tr("HAGGLE") if one else tr("Haggle: one item"), "gold",
+                      one and not self.busy, self._m_haggle_cart, 11)
+            sb = QRectF(x1 + bw2 + S(8), r.bottom() - S(76), bw2, S(52))
+            ok = not self.busy
+            hv = sb.contains(self.mouse) and ok
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FFFFFF" if hv else "#F4F4F4") if ok else QColor(255, 255, 255, 36))
+            p.drawRoundedRect(sb, S(4), S(4))
+            rx_text(p, tr("SELL ALL"), sb.center().x(), sb.top(), 12, "#0B0E14" if ok else "#6B7385", True, "c", int(sb.width()), int(sb.height()))
+            if ok:
+                self._hit(sb, lambda _r, _s: self._m_sell_all())
         else:
             p.setFont(font(10.5))
             p.setPen(QColor("#9AA6B8"))
-            p.drawText(QRectF(x1, y, wid, S(40)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
-                       tr("Pick something on the left. Click for one, Shift+click for the whole stack."))
+            p.drawText(QRectF(x1, y, wid, S(50)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
+                       tr("Pick what you want to sell on the left. Add as many as you like, then sell them in one go."))
             p.setFont(font(9.5))
             p.setPen(QColor("#7D8696"))
-            p.drawText(QRectF(x1, y + S(44), wid, S(60)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
-                       tr("He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price."))
+            p.drawText(QRectF(x1, y + S(56), wid, S(64)), int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft),
+                       tr("He pays more for what is in demand today (▲) and less for what isn't (▼). One item at a time you can haggle."))
             bars_ = sum(free.get(k_, 0) for k_ in ("bar_bronze", "bar_silver", "bar_gold"))
-            self._btn(p, QRectF(x1, y + S(110), wid, S(40)), tr("SELL ALL BARS"), "gold",
+            self._btn(p, QRectF(x1, y + S(130), wid, S(40)), tr("SELL ALL BARS"), "gold",
                       bool(bars_) and not self.busy and not self.deal, self._sell_bars, 10)
 
     # the drop-zone picker

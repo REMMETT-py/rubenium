@@ -1,4 +1,8 @@
 {
+ "2026.12.01.11": {
+  "name": "2026.12.01.11 - Rubenium 12.7",
+  "body": "Rubenium 12.7\n\n- R-Extraction Shop: a shopping cart: click cards to add items, right-click to add more, then one white BUY button buys it all\n- R-Extraction Merchant: sell many items in one go with a sale cart, and a new counter scene with a pawn-shop style patience bar and offer tickets\n"
+ },
  "2026.12.01.10": {
   "name": "2026.12.01.10 - Rubenium 12.6",
   "body": "Rubenium 12.6\n\n- R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)\n- R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout\n- R-Extraction: the recap has a Copy summary button to paste to a friend\n"
