@@ -1,4 +1,8 @@
 {
+ "2026.12.01.4": {
+  "name": "2026.12.01.4 - Rubenium 12.0",
+  "body": "Rubenium 12.0\n\n- Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back\n- The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More\n- The ball can now be put in the top-right corner of the screen\n- R-Extraction: a readiness bar for your loadout, stash search, sort and Take all, and Sell all bars at the Merchant\n- R-Extraction: T takes everything from an open container, an exit arrow, an ammo panel, a loot log (L) and a much more detailed recap\n"
+ },
  "2026.12.01.3": {
   "name": "2026.12.01.3 - Rubenium 11.15.6",
   "body": "Rubenium 11.15.6\n\n- Case Explosives: each key takes 3% off (up to 50 keys, and the discount stops at 90%)\n- Cosmetic items (banners, frames, themes, fonts, lines and balls) show their own picture everywhere instead of a star\n- R-Extraction: the free starter case is now the Rookie Kit, with no cooldown and no message when you pick it. Starting a raid now tells you the real reason when it fails\n- R-Extraction: 8 new pieces of gear (2 armours, 2 helmets, 2 pairs of boots, 2 cloaks) to fill the gaps in the price ladder\n- R-Extraction: Spring Shoes, Rocket Skates and the Hover Scooter are no longer in the Shop: you can only find them in a raid\n- R-Extraction: Bronze, Silver and Gold Bars. They cannot be bought: you find them in raids (bronze in the lower areas, silver in the forest and above, gold on the snowy peaks) and sell them to the Merchant for good money\n"

@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "11.15.6"   # the version people see
-BUILD = "2026.12.01.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.0"   # the version people see
+BUILD = "2026.12.01.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2282,6 +2282,7 @@ DEFAULTS: dict = {
     "scale_before_games": 0,
     "hold_open": True,
     "gm_key": "off",
+    "panic_mode": False,                  # 12.0: hold the show / hide key to hide Rubenium completely; the key brings it back
     "online_size": "medium",
     "hold_ms": 400,
     "offline_mode": False,
@@ -13098,6 +13099,13 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.0', [
+        'Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back',
+        'The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More',
+        'The ball can now be put in the top-right corner of the screen',
+        'R-Extraction: a readiness bar for your loadout, stash search, sort and Take all, and Sell all bars at the Merchant',
+        'R-Extraction: T takes everything from an open container, an exit arrow, an ammo panel, a loot log (L) and a much more detailed recap',
+    ]),
     ('11.15.6', [
         'Case Explosives: each key takes 3% off (up to 50 keys, and the discount stops at 90%)',
         'Cosmetic items (banners, frames, themes, fonts, lines and balls) show their own picture everywhere instead of a star',
@@ -43717,7 +43725,7 @@ class GameModeWindow(FloatWindow):
                              marks=list(range(200, 1001, 100)))
             hold.changed.connect(lambda v: cfg.__setitem__("hold_ms", int(v)))
             lay.addWidget(hold)
-        lay.addWidget(Label(tr("Show / hide key (a tap opens or closes Rubenium)"), 11.5, TEXT))
+        lay.addWidget(Label(tr("Show / hide key (a tap opens or closes Rubenium)"), 11.5, TEXT, wrap_w=S(328)))
         hk_keys = [k for k, _n, _v in KEY_CHOICES]
         hk = Segmented([tr("No key") if k == "off" else n.replace("Right ", "R ") for k, n, _v in KEY_CHOICES],
                        hk_keys.index(cfg["hotkey"]) if cfg["hotkey"] in hk_keys else 0)
@@ -43725,14 +43733,27 @@ class GameModeWindow(FloatWindow):
         def set_hk(i: int) -> None:
             cfg["hotkey"] = hk_keys[i]
             ctx.tapkey.set_key(hk_keys[i])
+            if hk_keys[i] == "off":
+                cfg["panic_mode"] = False
             if cfg["gm_key"] == hk_keys[i]:                # never the same key for both
                 self._key("off")
                 return
             self._again()
         hk.changed.connect(set_hk)
         lay.addWidget(hk)
-        lay.addWidget(Label(tr("Holding this key down for 3 seconds restarts Rubenium, in case you are stuck or run into a problem."),
-                            10, "#FFD54A", wrap_w=S(328)))
+        if not (cfg.get("panic_mode") and cfg["hotkey"] != "off"):
+            lay.addWidget(Label(tr("Holding this key down for 3 seconds restarts Rubenium, in case you are stuck or run into a problem."),
+                                10, "#FFD54A", wrap_w=S(328)))
+        if cfg["hotkey"] != "off":                         # 12.0: only when a show / hide key is picked
+            lay.addWidget(Label(tr("PANIC MODE"), 10, TEXT_DIM, weight=QFont.Weight.Bold))
+            prow = hbox(spacing=6)
+            prow.addWidget(Label(tr("Panic mode"), 11.5, TEXT), 1)
+            pt = Toggle(bool(cfg.get("panic_mode", False)))
+            pt.toggled_by_user.connect(lambda v: (cfg.__setitem__("panic_mode", bool(v)), self._again()))
+            prow.addWidget(pt)
+            lay.addLayout(prow)
+            lay.addWidget(Label(tr("Hold the show / hide key for 3 seconds: Rubenium disappears completely. Tap it again and "
+                                   "everything comes back. Holding the key then no longer restarts Rubenium."), 10, TEXT_DIM, wrap_w=S(328)))
         self.centre()
 
     def _key(self, k: str) -> None:
@@ -47997,6 +48018,10 @@ class Notifier(QObject):
     def push(self, kind: str, title: str, text: str, action=None) -> None:
         """Show one notification (if that kind is on) and keep it in the history (always, unless it is only a tip)."""
         if not self.ctx.online.logged_in():
+            return
+        if getattr(self.ctx, "panic_hidden", False):          # 12.0: Panic mode: nothing shows up
+            if kind != "tips":
+                self._remember(kind, title, text, action)
             return
         if kind != "tips":
             self._remember(kind, title, text, action)
@@ -69028,18 +69053,14 @@ class BallWindow(QWidget):
     @classmethod
     def keep_clear(cls, c: QPoint) -> QPoint:
         """The ball may never sit in the top-right corner of a screen, over the close buttons of windows:
-        anywhere in that area it is moved straight down, just below it."""
-        wa = work_area(c)
-        r = BD() // 2
-        zone_w = max(200, S(200))
-        if c.x() + r > wa.right() - zone_w and c.y() - r < wa.top() + cls._clear_h():
-            return QPoint(c.x(), wa.top() + cls._clear_h() + r)
+        anywhere in that area it is moved straight down, just below it. 12.0: no more: the ball may sit anywhere,
+        the top-right corner included."""
         return QPoint(c)
 
     @classmethod
     def _top_y(cls, wa: QRect) -> int:
         """Top spots sit a little lower, clear of the close / minimise buttons of windows under them."""
-        return wa.top() + cls._clear_h() + BD() // 2
+        return wa.top() + S(14) + BD() // 2
 
     @classmethod
     def corner_point(cls, wa: QRect, left: bool, top: bool) -> QPoint:
@@ -71738,9 +71759,11 @@ class App(QObject):
         pass
         self.tapkey = TapKey(self)                  # tap Right Shift: show or hide Rubenium
         self.tapkey.tapped.connect(self._tap_key)
-        self.tapkey.held.connect(self.restart_app)
+        self.tapkey.held.connect(self._key_held)
         pass
         self.game_lock = False
+        self.panic_hidden = False
+        self._panic_wins: list = []
         self.gmkey = TapKey(self, hold_s=5.0, choices=GM_KEY_CHOICES)
         self.gmkey.tapped.connect(self.toggle_game_lock)
         self.gmkey.held.connect(self._gm_restart)
@@ -72055,11 +72078,11 @@ class App(QObject):
         self.tray.setToolTip(APP_NAME)
         menu = QMenu()
         menu.setStyleSheet(APP_QSS)
-        for text, slot in ((tr("Open / close"), self.window.toggle),
-                           (tr("Crosshair on / off"), lambda: self.set_crosshair(not self.cfg["crosshair_on"])),
-                           (tr("Normal screen colours"), self.display.panic),
-                           (tr("Put the ball back in the corner"), self.window.reset_position)):
-            menu.addAction(text).triggered.connect(slot)
+        menu.addAction(tr("Open / close")).triggered.connect(self.window.toggle)       # 12.0: three buttons, the rest under More
+        menu.addAction(tr("Reset the ball position")).triggered.connect(self.window.reset_position)
+        more = menu.addMenu(tr("More"))
+        more.addAction(tr("Crosshair on / off")).triggered.connect(lambda: self.set_crosshair(not self.cfg["crosshair_on"]))
+        more.addAction(tr("Normal screen colours")).triggered.connect(self.display.panic)
         menu.addSeparator()
         menu.addAction(tr("Quit Rubenium")).triggered.connect(self.quit)
         self._tray_menu = menu
@@ -72880,6 +72903,8 @@ class App(QObject):
         """4.6: game mode on: Rubenium ignores the mouse completely (every window lets the mouse through, nothing
         reacts to it, the pointer never shows up over it), a small padlock on the ball says so. 4.7: the menu stays
         exactly as it is (open or closed); only the mouse stops reaching it. The game mode key again: back to normal."""
+        if self.panic_hidden:
+            return
         on = (not self.game_lock) if on is None else bool(on)
         if on == self.game_lock:
             return
@@ -72934,7 +72959,54 @@ class App(QObject):
         self.game_lock = False
         self.restart_app()
 
+    def _key_held(self) -> None:
+        """12.0: holding the show / hide key: Panic mode (when it is on) hides Rubenium completely; else it restarts."""
+        if self.cfg.get("panic_mode") and self.cfg["hotkey"] != "off":
+            if not self.panic_hidden:
+                self.panic_hide()
+            return
+        self.restart_app()
+
+    def panic_hide(self) -> None:
+        """12.0: every Rubenium window and the tray icon disappear (nothing is closed). The show / hide key brings them back."""
+        from PyQt6.QtWidgets import QApplication
+        if self.panic_hidden:
+            return
+        self.panic_hidden = True
+        self._panic_wins = []
+        for w in QApplication.topLevelWidgets():
+            try:
+                if w.isWindow() and w.isVisible():
+                    self._panic_wins.append(w)
+                    w.hide()
+            except RuntimeError:
+                pass
+        try:
+            if self.tray is not None:
+                self.tray.hide()
+        except (RuntimeError, AttributeError):
+            pass
+
+    def panic_show(self) -> None:
+        if not self.panic_hidden:
+            return
+        self.panic_hidden = False
+        for w in self._panic_wins:
+            try:
+                w.show()
+            except RuntimeError:
+                pass
+        self._panic_wins = []
+        try:
+            if self.tray is not None:
+                self.tray.show()
+        except (RuntimeError, AttributeError):
+            pass
+
     def _tap_key(self) -> None:
+        if self.panic_hidden:                              # 12.0: the key brings Rubenium back, exactly as it was
+            self.panic_show()
+            return
         if self.game_lock:                                # 4.7: the key still opens and closes the menu, to look at it
             for w in {self.window, self.main_window}:
                 try:
@@ -73364,6 +73436,8 @@ class App(QObject):
 
     # ------------------------------------------------------------------ actions
     def toast(self, text: str, kind: str = "ok") -> None:
+        if self.panic_hidden:
+            return
         self.window.toast(text, kind)
 
     def confirm(self, text: str, on_yes, yes: str = "", no: str = "", persistent: bool = False, on_no=None) -> None:
@@ -89939,6 +90013,7 @@ def open_customise(ctx, tab: str = None) -> None:
 FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
+FR.update({'Killed {n}': '{n} tué', 'Opened a container': 'Conteneur ouvert', 'Took {n} from a container': '{n} pris dans un conteneur', 'Took {n} items': '{n} objets pris', 'Your bags are full': 'Tes sacs sont pleins', 'T: take all': 'T : tout prendre', 'AMMO': 'MUNITIONS', 'L · loot log': 'L · journal de butin', 'LOOT LOG': 'JOURNAL DE BUTIN', 'Nothing yet': 'Rien pour l’instant', 'Time in raid': 'Temps dans le raid', 'Kills': 'Éliminations', 'Containers': 'Conteneurs', 'Deepest biome': 'Biome le plus profond', 'Brought in': 'Apporté', 'Brought home': 'Rapporté', 'Kept': 'Gardé', 'Lost': 'Perdu', 'Net gain': 'Gain net', 'Killed by': 'Tué par', 'the storm': 'la tempête', 'nothing': 'rien', 'KEPT': 'GARDÉ', 'KEPT (SAFE POCKET)': 'GARDÉ (POCHE SÛRE)', 'LOST': 'PERDU', 'search…': 'recherche…', 'SORT: ': 'TRI : ', 'KIND': 'TYPE', 'VALUE': 'VALEUR', 'TIER': 'RARETÉ', 'NAME': 'NOM', 'TAKE ALL SHOWN': 'TOUT PRENDRE', 'Stack of {n}: sells for {v} R$ in total': 'Pile de {n} : se vend {v} R$ au total', 'SELL ALL BARS': 'VENDRE TOUS LES LINGOTS', 'Sell all your bars at the shop price?': 'Vendre tous tes lingots au prix boutique ?', 'PANIC MODE': 'MODE PANIQUE', 'Panic mode': 'Mode panique', 'Hold the show / hide key for 3 seconds: Rubenium disappears completely. Tap it again and everything comes back. Holding the key then no longer restarts Rubenium.': 'Maintiens la touche afficher / masquer 3 secondes : Rubenium disparaît complètement. Appuie de nouveau et tout revient. Maintenir la touche ne redémarre alors plus Rubenium.', 'Reset the ball position': 'Réinitialiser la position de la boule', 'More': 'Plus', 'Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back': 'Mode panique (fenêtre Mode jeu, tout en bas, désactivé par défaut) : maintiens la touche afficher / masquer 3 secondes et Rubenium disparaît complètement, puis appuie sur la touche pour le faire revenir', 'The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More': 'Le menu de la barre des tâches est plus simple : Ouvrir / fermer, Réinitialiser la position de la boule, Quitter, et le reste sous Plus', 'The ball can now be put in the top-right corner of the screen': 'La boule peut maintenant se placer dans le coin en haut à droite de l’écran', 'R-Extraction: a readiness bar for your loadout, stash search, sort and Take all, and Sell all bars at the Merchant': 'R-Extraction : une barre de préparation de ton équipement, recherche, tri et Tout prendre dans le stock, et Vendre tous les lingots chez le Marchand', 'R-Extraction: T takes everything from an open container, an exit arrow, an ammo panel, a loot log (L) and a much more detailed recap': 'R-Extraction : T prend tout d’un conteneur ouvert, une flèche vers la sortie, un panneau de munitions, un journal de butin (L) et un bilan bien plus détaillé', 'Rookie Kit': 'Kit Recrue'})   # 12.0
 FR.update({'Your loadout is lighter than the starter kit: the free Rookie Kit is fitted for you': 'Ton équipement est plus léger que le kit de départ : le Kit Recrue gratuit t’est fourni',
            'USING THE ROOKIE KIT ✓': 'KIT RECRUE UTILISÉ ✓', 'FREE ROOKIE KIT': 'KIT RECRUE GRATUIT', 'ROOKIE KIT: PLAINS ONLY': 'KIT RECRUE : PLAINES SEULEMENT',
            'The Rookie Kit is only for Plains.': 'Le Kit Recrue est réservé aux Plaines.',
@@ -91751,6 +91826,7 @@ class RxGame:
         self.fishing = None
         self.kills = 0
         self.opened = 0
+        self.loot_log: list = []      # 11.15.6: (time, text, colour) for the loot log and the recap
         self.reveal = bytearray((RX_GW // 5 + 1) * (RX_GH // 5 + 1))
         fx = {}
         for tk in tokens:
@@ -92031,6 +92107,11 @@ class RxGame:
         self.storm_hit = max(0.0, self.storm_hit - dt)
         if self.t >= RX_MAX_RUN and me.alive:
             self._die(me, tr("the storm"), "storm")
+
+    def log(self, text, col=None) -> None:
+        """11.15.6: one line of the loot log (what you picked up, killed, opened)."""
+        self.loot_log.append((rx_fmt_time(self.t), text, col or "#E9EDF4"))
+        del self.loot_log[:-200]
 
     def say(self, text, col=None) -> None:
         self.events.append((text, col or "#E9EDF4", self.t))
@@ -92404,6 +92485,7 @@ class RxGame:
             self._die(v, name, "dead", by)
             if by is self.me:
                 self.kills += 1
+                self.log(tr("Killed {n}").format(n=v.name), "#FFC94A")
                 gg = by.gun() if by is not None else None
                 dd = int(_rxm.hypot(v.x - self.me.x, v.y - self.me.y))
                 self.say(tr("{n} down  ·  {w}  ·  {m} m  ·  kill {k}").format(n=v.name, w=tr(rx_item(gg[0])["name"]) if gg else tr("knife"), m=dd, k=self.kills),
@@ -95779,6 +95861,7 @@ class RxView(QWidget):
         self.map_open = False
         self.cont_open = None
         self.searching = None
+        self.log_open = False                              # 11.15.6: L shows the loot log
         self.fire_hold = 0.0
         self.drag = None
         self.cam = [lx, ly]
@@ -95988,6 +96071,7 @@ class RxView(QWidget):
                 if t >= c["search"] * me.fx.get("search", 1.0):
                     c["open"] = True
                     g.opened += 1
+                    g.log(tr("Opened a container"), "#C9D1DE")
                     g.sfx.append(("open", c["x"], c["y"], 0.7))
                     self.searching = None
                     self.cont_open = c
@@ -96193,6 +96277,10 @@ class RxView(QWidget):
         elif k == Qt.Key.Key_E:
             self.e_down = True
             self.e_press = True
+        elif k == Qt.Key.Key_T and self.cont_open is not None and self.inv_open:
+            self._take_all_cont()                         # 11.15.6: T takes everything from the open container (stacks merge)
+        elif k == Qt.Key.Key_L:
+            self.log_open = not self.log_open
         elif k == Qt.Key.Key_Tab:
             self._toggle_inv()
         elif k == Qt.Key.Key_M:
@@ -96633,6 +96721,33 @@ class RxView(QWidget):
             old = getattr(me, kind)
             setattr(me, kind, st)
             self._set(ref, old)
+
+    def _take_all_cont(self) -> None:
+        """11.15.6: move everything in the open container into the bags. Stacks merge first; what does not fit stays."""
+        c = self.cont_open
+        g, me = self.game, self.game.me
+        if c is None or not c["items"]:
+            return
+        keep, got = [], 0
+        for st in c["items"]:
+            kind = rx_item(st[0])["kind"]
+            if kind in ("body", "head", "cloak", "feet") and getattr(me, kind) is None:
+                setattr(me, kind, st)
+                got += 1
+                continue
+            left = me.give(list(st))
+            if left is None:
+                got += st[1]
+            else:
+                got += st[1] - left[1]
+                keep.append(left)
+        c["items"][:] = keep
+        if got:
+            g.log(tr("Took {n} from a container").format(n=got), "#7CE08A")
+            g.say(tr("Took {n} items").format(n=got), "#7CE08A")
+        else:
+            g.say(tr("Your bags are full"), "#FFA726")
+        self.update()
 
     def _lock_rect(self) -> QRectF:
         r = [q for q, ref in self._inv_slots() if ref[0] == "pocket"][0]
@@ -97802,6 +97917,8 @@ class RxView(QWidget):
             rx_text(p, text, S(26), y + S(1), 10.5, col, True, "l", fw)
             p.setOpacity(1.0)
             y += S(28)
+        self._paint_ammo(p, W, H)
+        self._paint_log(p, W, H)
         self._paint_vitals(p, W, H)
         # bottom-centre: hotbar and the safe pocket
         sz, gap = S(56), S(6)
@@ -97831,6 +97948,7 @@ class RxView(QWidget):
             rx_text(p, tr("Buy or find a Trail Map"), r.left() + S(10), r.top() + S(18), 9, RX_DIM, False, "l", S(170))
             y += S(46)
         y = self._paint_zone_panel(p, W, y, hm)
+        self._paint_exit_guide(p, W, H)
         if not hm:
             self._paint_altitude(p, W, H, y)               # 11.15.2: under the zone panel, never on top of it
         # crosshair (stops at walls and rocks: you can't shoot through them)
@@ -98465,6 +98583,10 @@ class RxView(QWidget):
             rx_text(p, tr("AMMO ONLY"), am[0].left(), am[0].top() - S(16), 8.5, "#8B95A8", True)
             rx_text(p, tr("MEDS ONLY"), md[0].left(), md[0].top() - S(16), 8.5, "#8B95A8", True)
         ms = [q for q, ref in slots if ref[0] == "mod"]
+        if self.cont_open is not None:
+            cs0 = [q for q, ref in slots if ref == ("cont", 0)]
+            if cs0:
+                rx_label(p, tr("T: take all"), cs0[0].left(), cs0[0].top() - S(18), RX_ACC, 8.5, "l", S(200))
         gun = self._mod_gun()
         bagb = [q for q, ref in slots if ref == ("inv", RX_BAG - 1)][0]
         if ms:
@@ -98686,40 +98808,158 @@ class RxView(QWidget):
             rx_text(p, tr("Drawing the detailed map…"), big.center().x(), big.bottom() - S(30), 10, RX_ACC, True, "c", S(300))
 
     def _end_btn(self) -> QRectF:
-        return QRectF(self.width() / 2 - S(130), self.height() / 2 + S(150), S(260), S(46))
+        return QRectF(self.width() / 2 - S(130), self.height() / 2 + S(262), S(260), S(46))
+
+    def _paint_ammo(self, p, W, H) -> None:
+        """11.15.6: every kind of ammunition you carry (and the ones your guns need), above the health panel."""
+        me = self.game.me
+        need = []
+        for st in me.hot:
+            if st and rx_item(st[0])["kind"] == "gun":
+                a = rx_ammo_of(st)
+                if a not in need:
+                    need.append(a)
+        fams = ["ammo", "ammo_r", "shells", "arrows", "bolts", "bolts_m"]
+        rows = [(k, me.count(k)) for k in fams if me.count(k) > 0 or k in need]
+        if not rows:
+            return
+        h = S(26) + S(17) * len(rows)
+        r = QRectF(S(14), H - S(132) - S(10) - h, S(190), h)
+        rx_panel(p, r, 0.75)
+        rx_label(p, tr("AMMO"), r.left() + S(10), r.top() + S(5), "#8B95A8", 8, "l", S(120))
+        for i, (k, n) in enumerate(rows):
+            col = "#FF5A5F" if n == 0 else "#FFC94A" if n <= 10 else "#E9EDF4"
+            yy = r.top() + S(21) + i * S(17)
+            rx_text(p, tr(rx_item(k)["name"]), r.left() + S(10), yy, 9.5, "#C9D1DE", False, "l", S(130), S(17))
+            rx_text(p, str(n), r.right() - S(10), yy, 10.5, col, True, "r", S(60), S(17))
+
+    def _paint_log(self, p, W, H) -> None:
+        """11.15.6: the loot log (L): what you picked up, killed and opened, newest at the bottom."""
+        g = self.game
+        y0 = S(14) + 5 * S(28) + S(10)
+        if not self.log_open:
+            rx_label(p, tr("L · loot log"), S(14), y0 - S(4), RX_DIM, 7.5, "l", S(200))
+            return
+        rows = g.loot_log[-12:]
+        h = S(26) + S(16) * max(1, len(rows))
+        r = QRectF(S(14), y0, S(340), h)
+        rx_panel(p, r, 0.72)
+        rx_label(p, tr("LOOT LOG"), r.left() + S(10), r.top() + S(5), "#8B95A8", 8, "l", S(200))
+        if not rows:
+            rx_text(p, tr("Nothing yet"), r.left() + S(10), r.top() + S(20), 9.5, RX_DIM, False, "l", S(320), S(16))
+        for i, (ts, text, col) in enumerate(rows):
+            rx_text(p, f"{ts}  {text}", r.left() + S(10), r.top() + S(20) + i * S(16), 9.5, col, False, "l", S(320), S(16))
+
+    def _paint_exit_guide(self, p, W, H) -> None:
+        """11.15.6: an arrow at the edge of the screen to the nearest open exit, with its distance."""
+        g, me = self.game, self.game.me
+        best = None
+        for pad in g.world.pads:
+            on, _l = g.world.pad_open(pad, g.t)
+            if not on:
+                continue
+            d = _rxm.hypot(pad["x"] - me.x, pad["y"] - me.y)
+            if best is None or d < best[0]:
+                best = (d, pad)
+        if best is None:
+            return
+        d, pad = best
+        sx, sy = self.w2s(pad["x"], pad["y"])
+        m = S(70)
+        if m < sx < W - m and m < sy < H - m:
+            return
+        cx, cy = W / 2, H / 2
+        a = _rxm.atan2(sy - cy, sx - cx)
+        ca, sa = _rxm.cos(a), _rxm.sin(a)
+        t = min((W / 2 - m) / max(abs(ca), 1e-6), (H / 2 - m) / max(abs(sa), 1e-6))
+        px, py = cx + ca * t, cy + sa * t
+        enough = sum(rx_value(st) for st in me.all_stacks()) >= pad["need"]
+        col = QColor("#4ADE80" if enough else "#E0C888")
+        p.save()
+        p.translate(px, py)
+        p.rotate(_rxm.degrees(a))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(col)
+        p.drawPolygon(QPolygonF([QPointF(S(14), 0), QPointF(-S(8), -S(10)), QPointF(-S(8), S(10))]))
+        p.restore()
+        rx_text(p, tr(pad["name"]) + f"  {int(d)} m", px, py - S(28), 10, col.name(), True, "c", S(220), S(20))
 
     def _paint_end(self, p, W, H) -> None:
+        """11.15.6: the recap: what you brought in, what you kept, what you lost, and the loot log."""
         g = self.game
+        me = g.me
         p.fillRect(self.rect(), QColor(5, 7, 10, 200))
         ok = g.done == "extract"
-        r = QRectF(W / 2 - S(300), H / 2 - S(200), S(600), S(410))
+        r = QRectF(W / 2 - S(380), H / 2 - S(290), S(760), S(600))
         rx_panel(p, r, 0.96, S(18), "#4ADE80" if ok else "#FF5A5F")
         title = tr("EXTRACTED") if ok else (tr("CAUGHT BY THE STORM") if g.done == "storm" else tr("KILLED IN ACTION"))
-        rx_text(p, title, W / 2, r.top() + S(18), 26, "#4ADE80" if ok else "#FF5A5F", True, "c", S(560), S(44))
+        rx_text(p, title, W / 2, r.top() + S(18), 26, "#4ADE80" if ok else "#FF5A5F", True, "c", S(700), S(44))
         sub = tr("{t} in the raid · {k} kills · {o} containers").format(t=rx_fmt_time(g.t), k=g.kills, o=g.opened)
-        if not ok and g.me.killer:
-            sub += " · " + tr("killed by {n}").format(n=g.me.killer)
-        rx_text(p, sub, W / 2, r.top() + S(64), 11.5, "#C9D1DE", False, "c", S(560))
-        y = r.top() + S(100)
+        if not ok and me.killer:
+            sub += " · " + tr("killed by {n}").format(n=me.killer)
+        rx_text(p, sub, W / 2, r.top() + S(60), 11.5, "#C9D1DE", False, "c", S(700))
+        y = r.top() + S(90)
         if ok:
             res = self.result
             if res is None:
-                rx_text(p, tr("Checking your haul with the server…"), W / 2, y, 13, "#FFC94A", True, "c", S(560))
+                rx_text(p, tr("Checking your haul with the server…"), W / 2, y, 13, "#FFC94A", True, "c", S(700))
             else:
                 for line, col in res:
-                    rx_text(p, line, W / 2, y, 13, col, True, "c", S(560))
-                    y += S(26)
-            y += S(10)
-            stacks = g.haul()
-            for i, st in enumerate(stacks[:12]):
-                rr_ = QRectF(r.left() + S(36) + (i % 6) * S(90), y + (i // 6) * S(70), S(80), S(62))
-                rx_slot(p, rr_, st)
+                    rx_text(p, line, W / 2, y, 12.5, col, True, "c", S(700))
+                    y += S(20)
         else:
-            rx_text(p, tr("Everything you carried is lost."), W / 2, y, 14, "#FF8A8A", True, "c", S(560))
             if self.result:
                 for line, col in self.result:
-                    y += S(28)
-                    rx_text(p, line, W / 2, y, 12, col, False, "c", S(560))
+                    rx_text(p, line, W / 2, y, 12, col, False, "c", S(700))
+                    y += S(20)
+            else:
+                rx_text(p, tr("Everything you carried is lost."), W / 2, y, 13, "#FF8A8A", True, "c", S(700))
+
+        # the numbers
+        if ok:
+            kept, lost = g.haul(), []
+        else:
+            kept = g.kept_on_death()
+            keep_obj = me.pocket if (me.pocket_locked and me.pocket is not None) else None
+            lost = [st for st in me.all_stacks() if st is not keep_obj]
+        value_in = sum(rx_item(k)["sell"] * n for k, n in g.loadout_stacks)
+        value_kept = sum(rx_value(st) for st in kept)
+        value_lost = sum(rx_value(st) for st in lost)
+        last = (tr("Net gain"), f"{value_kept - value_in:+,} R$", "#7CE08A" if value_kept >= value_in else "#FF8A8A") if ok else \
+               (tr("Killed by"), me.killer or tr("the storm"), "#E9EDF4")
+        stats = [(tr("Time in raid"), rx_fmt_time(g.t), "#E9EDF4"), (tr("Kills"), str(g.kills), "#E9EDF4"),
+                 (tr("Containers"), str(g.opened), "#E9EDF4"), (tr("Deepest biome"), tr(RX_BIOMES[g.deepest]["name"]), "#E9EDF4"),
+                 (tr("Brought in"), f"{value_in:,} R$", "#9FB2D0"), (tr("Brought home") if ok else tr("Kept"), f"{value_kept:,} R$", "#7CE08A"),
+                 (tr("Lost"), f"{value_lost:,} R$", "#FF8A8A" if value_lost else "#E9EDF4"), last]
+        cw = (r.width() - S(72)) / 4
+        st_top = r.top() + S(132)
+        for i, (lab, val, col) in enumerate(stats):
+            cx_ = r.left() + S(36) + (i % 4) * cw
+            cy_ = st_top + (i // 4) * S(46)
+            rx_label(p, lab, cx_, cy_, RX_DIM, 7.5, "l", cw - S(8))
+            rx_text(p, val, cx_, cy_ + S(13), 14, col, True, "l", cw - S(8), S(24))
+
+        def strip(label, stacks, y_lab, lab_col):
+            rx_label(p, label, r.left() + S(36), y_lab, lab_col, 8, "l", S(300))
+            if not stacks:
+                rx_text(p, tr("nothing"), r.left() + S(36), y_lab + S(16), 10, RX_DIM, False, "l", S(300))
+                return y_lab + S(40)
+            for i, st in enumerate(stacks[:10]):
+                rx_slot(p, QRectF(r.left() + S(36) + i * S(56), y_lab + S(16), S(50), S(50)), st)
+            if len(stacks) > 10:
+                rx_text(p, f"+{len(stacks) - 10}", r.left() + S(36) + 10 * S(56), y_lab + S(26), 11, "#C9D1DE", True, "l", S(80))
+            return y_lab + S(74)
+
+        y_k = st_top + S(92)
+        y_next = strip(tr("KEPT") if ok else tr("KEPT (SAFE POCKET)"), kept, y_k, "#7CE08A")
+        if not ok:
+            y_next = strip(tr("LOST"), lost, y_next, "#FF8A8A")
+        # the loot log
+        n_log = 8 if ok else 5
+        rows = g.loot_log[-n_log:]
+        rx_label(p, tr("LOOT LOG"), r.left() + S(36), y_next, RX_DIM, 8, "l", S(300))
+        for i, (ts, text, col) in enumerate(rows):
+            rx_text(p, f"{ts}  {text}", r.left() + S(36), y_next + S(16) + i * S(16), 9.5, col, False, "l", S(680), S(16))
         b = self._end_btn()
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#FFC94A"))
@@ -98937,6 +99177,7 @@ class RxHub(QWidget):
         self.cat = "gun"
         self.lo = {"body": None, "head": None, "cloak": None, "feet": None, "pocket": None, "hot": [None] * RX_HOT, "inv": [None] * RX_INV, "tokens": []}
         self.take_n: dict = {}
+        self.ssort, self.sq, self.sq_on, self._shown = 0, "", False, []   # 11.15.6: stash sort, search, shown keys
         self.view = None
         self.picking = False
         self.pick = 0
@@ -99365,6 +99606,18 @@ class RxHub(QWidget):
             self.update()
 
     def keyPressEvent(self, e) -> None:
+        if getattr(self, "sq_on", False):                 # 11.15.6: typing into the stash search
+            if e.key() == Qt.Key.Key_Escape:
+                self.sq, self.sq_on = "", False
+            elif e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.sq_on = False
+            elif e.key() == Qt.Key.Key_Backspace:
+                self.sq = self.sq[:-1]
+            elif e.text() and e.text().isprintable() and len(self.sq) < 24:
+                self.sq += e.text()
+            self.scroll = 0
+            self.update()
+            return
         if e.key() == Qt.Key.Key_Escape:
             if self.preview is not None:
                 self.preview = None
@@ -99542,6 +99795,7 @@ class RxHub(QWidget):
 
     def _set_tab(self, t) -> None:
         self.tab = "merchant" if t == "sell" else t
+        self.sq_on = False
         self.scroll = 0
 
     STASH_FILTERS = [("all", "All"), ("gun", "Guns"), ("wear", "Wear"), ("use", "Supplies"), ("loot", "Loot")]
@@ -99661,10 +99915,33 @@ class RxHub(QWidget):
         free = self.free()
         order = ["gun", "melee", "mod", "throw", "body", "head", "cloak", "feet", "heal", "shield", "warm", "ammo", "tool", "light", "rod", "token",
                  "wood", "cash", "valuable", "fish"]
-        keys = sorted([k for k in free if self._in_filter(k)],
-                      key=lambda k: (order.index(rx_item(k)["kind"]) if rx_item(k)["kind"] in order else 99, -RX_TIERS.index(rx_item(k)["tier"]),
-                                     rx_item(k)["name"]))
-        area = QRectF(rs.left() + S(12), rs.top() + S(42), sw - S(24), ph - S(54))
+        mode = self.ssort
+        if mode == 1:
+            skey = lambda k: (-rx_item(k)["sell"] * free[k], rx_item(k)["name"])
+        elif mode == 2:
+            skey = lambda k: (-RX_TIERS.index(rx_item(k)["tier"]), rx_item(k)["name"])
+        elif mode == 3:
+            skey = lambda k: rx_item(k)["name"]
+        else:
+            skey = lambda k: (order.index(rx_item(k)["kind"]) if rx_item(k)["kind"] in order else 99, -RX_TIERS.index(rx_item(k)["tier"]),
+                              rx_item(k)["name"])
+        keys = sorted([k for k in free if self._in_filter(k) and self._sq_ok(k)], key=skey)
+        self._shown = keys
+        # 11.15.6: search, sort and take-all, on a row of their own under the filters
+        cy_ = rs.top() + S(40)
+        sr_ = QRectF(rs.left() + S(12), cy_, S(190), S(24))
+        on_ = bool(self.sq or self.sq_on)
+        p.setPen(QPen(QColor(RX_ACC) if self.sq_on else QColor(255, 255, 255, 40), 1))
+        p.setBrush(QColor(255, 255, 255, 14))
+        p.drawRoundedRect(sr_, S(12), S(12))
+        rx_text(p, (self.sq + ("_" if self.sq_on else "")) if on_ else tr("search…"), sr_.left() + S(10), sr_.top(), 9.5,
+                "#E9EDF4" if on_ else "#6B7385", False, "l", int(sr_.width() - S(20)), int(sr_.height()))
+        self._hit(sr_, lambda _r, _s: self._sq_click())
+        sort_r = QRectF(sr_.right() + S(8), cy_, S(118), S(24))
+        self._btn(p, sort_r, tr("SORT: ") + tr(["KIND", "VALUE", "TIER", "NAME"][self.ssort]), "ghost", True, self._cycle_sort, 8.5)
+        take_r = QRectF(sort_r.right() + S(8), cy_, S(150), S(24))
+        self._btn(p, take_r, tr("TAKE ALL SHOWN"), "gold", not self.practice and not self.starter and bool(keys), self._take_all_shown, 8.5)
+        area = QRectF(rs.left() + S(12), rs.top() + S(72), sw - S(24), ph - S(84))
         cols = max(1, int((area.width() + gap) // (sz + gap)))
         p.save()
         p.setClipRect(area)
@@ -99711,6 +99988,12 @@ class RxHub(QWidget):
         p.setPen(QColor("#FFA726"))
         p.drawText(QRectF(cx + S(6), rb2.top() + S(12), max(S(80), rb2.right() - cx - S(520)), rb2.height() - S(24)),
                    int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter), tr("Die and you lose all of it. Extract and you keep everything you carry."))
+        rk_ = rx_kit_value(lo)                                  # 11.15.6: live: which biomes this kit is good enough for
+        kx_ = rb2.left() + S(22) + 2 * S(150)
+        for i_ in range(len(RX_MIN_KIT)):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#4ADE80") if rk_ >= RX_MIN_KIT[i_] else QColor(255, 255, 255, 30))
+            p.drawRoundedRect(QRectF(kx_ + i_ * S(30), rb2.top() + S(66), S(26), S(6)), S(2), S(2))
         bx = rb2.right() - S(16)
         self._btn(p, QRectF(bx - S(250), rb2.top() + S(14), S(250), rb2.height() - S(28)),
                   tr("CHOOSE DROP ZONE") if not self.practice else tr("PRACTICE RAID"), "gold", True, self._open_pick, 13)
@@ -99724,6 +100007,41 @@ class RxHub(QWidget):
     RX_STARTER = {"body": None, "head": "cap", "cloak": None, "feet": "sneakers", "pocket": None,
                   "hot": [["bow", 1, 1, []], ["knife", 1], ["basic_kit", 1]],
                   "inv": [["warmers", 1]] + [None] * 14 + [["arrows", 24], None, None, ["bandage", 2], None, None], "tokens": []}
+
+    def _sq_ok(self, k) -> bool:
+        q = (self.sq or "").strip().lower()
+        return not q or q in tr(rx_item(k)["name"]).lower() or q in rx_item(k)["name"].lower()
+
+    def _sq_click(self) -> None:
+        self.sq_on = True
+        self.update()
+
+    def _cycle_sort(self) -> None:
+        self.ssort = (self.ssort + 1) % 4
+        self.update()
+
+    def _take_all_shown(self) -> None:
+        """11.15.6: every item the stash list shows goes into the loadout, as far as it fits."""
+        for k in list(self._shown):
+            if k != "cash":
+                self.add_to_loadout(k)
+        self.update()
+
+    def _sell_bars(self) -> None:
+        """11.15.6: sell every bar you hold at the shop price, one after the other (asked first)."""
+        free = self.free()
+        queue = [(k, free[k]) for k in ("bar_bronze", "bar_silver", "bar_gold") if free.get(k, 0) > 0]
+        if not queue:
+            return
+
+        def step() -> None:
+            if not queue:
+                self.m_sel = None
+                self.update()
+                return
+            k, n = queue.pop(0)
+            self._call("rb_ext_sell", {"item": k, "n": n}, lambda _d: step())
+        self._ask(tr("Sell all your bars at the shop price?"), step, tr("Sell"))
 
     def _toggle_starter(self) -> None:
         if self.busy:
@@ -99770,6 +100088,8 @@ class RxHub(QWidget):
             lines.append(tr("Shop price {v} R$").format(v=f"{it['price']:,}"))
         if it["sell"]:
             lines.append(tr("Sells for {v} R$ each").format(v=it["sell"]))
+        if st[1] > 1 and it["sell"]:                       # 11.15.6: what the whole stack is worth
+            lines.append(tr("Stack of {n}: sells for {v} R$ in total").format(n=st[1], v=f"{it['sell'] * st[1]:,}"))
         w, h = S(270), S(40) + S(18) * len(lines)
         x = min(self.width() - w - S(10), self.mouse.x() + S(16))
         y = min(self.height() - h - S(10), self.mouse.y() + S(16))
@@ -100235,6 +100555,9 @@ class RxHub(QWidget):
             rx_text(p, tr("Pick something on the left. Click for one, Shift+click for the whole stack."), x1, y, 10.5, "#9AA6B8", False, "l", int(wid), S(40))
             rx_text(p, tr("He pays more for what is in demand today (▲) and less for what isn't (▼). You can haggle, or sell at the fixed shop price."),
                     x1, y + S(44), 9.5, "#7D8696", False, "l", int(wid), S(50))
+            bars_ = sum(free.get(k_, 0) for k_ in ("bar_bronze", "bar_silver", "bar_gold"))
+            self._btn(p, QRectF(x1, y + S(110), wid, S(40)), tr("SELL ALL BARS"), "gold",
+                      bool(bars_) and not self.busy and not self.deal, self._sell_bars, 10)
 
     # the drop-zone picker
     def _paint_pick(self, p, W, H) -> None:
