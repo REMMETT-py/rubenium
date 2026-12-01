@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.5"   # the version people see
-BUILD = "2026.12.01.9"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.6"   # the version people see
+BUILD = "2026.12.01.10"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.6', [
+        'R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)',
+        'R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout',
+        'R-Extraction: the recap has a Copy summary button to paste to a friend',
+    ]),
     ('12.5', [
         'Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen',
     ]),
@@ -90042,6 +90047,7 @@ FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
 FR.update({'Weapons': 'Armes', 'Attachments': 'Accessoires', 'Armour': 'Armure', 'Supplies': 'Fournitures', 'Gear': 'Équipement', 'Loot': 'Butin', 'Other': 'Autre', 'preset': 'préréglage', 'click: load · right-click: save': 'clic : charger · clic droit : enregistrer', 'FILL': 'REMPLIR', 'Bought {n} × {w}': 'Acheté {n} × {w}', 'Preset {n} saved': 'Préréglage {n} enregistré', 'Preset {n} loaded: what you no longer own was left out': 'Préréglage {n} chargé : ce que tu n’as plus a été laissé de côté', 'Put a gun in your hotbar first': 'Mets d’abord une arme dans ta barre rapide', 'Nothing to fill: you have no more of that ammo, or it is already in': 'Rien à remplir : tu n’as plus de ces munitions, ou elles y sont déjà', 'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar': 'R-Extraction : le stock est groupé sous des titres (Armes, Accessoires, Armure, Fournitures, Munitions, Équipement, Butin) avec des compteurs et une barre de défilement', 'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns': 'R-Extraction : 3 préréglages d’équipement (clic pour charger, clic droit pour enregistrer) et un bouton REMPLIR qui charge les munitions de tes armes', 'R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price': 'R-Extraction : les onglets apparaissent en fondu, le pointeur montre ce qui est cliquable, les touches 1-4 et les flèches changent d’onglet, / cherche dans le stock, l’achat dit ce que tu as reçu, et les cartes de la boutique ne serrent plus le prix'})
 FR.update({'Send {n} to {name}? A gift cannot be taken back.': 'Envoyer {n} à {name} ? Un cadeau ne peut pas être repris.', 'Send': 'Envoyer', 'Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen': 'Cadeaux : l’envoi d’un cadeau demande d’abord, car il ne peut pas être repris ; les textes du marchand ne sont plus coupés ; l’étiquette de la flèche de sortie reste à l’écran'})
+FR.update({'I extracted from R-Extraction with {v} R$ ({t}, {k} kills)': 'J’ai extrait de R-Extraction avec {v} R$ ({t}, {k} éliminations)', 'I was killed in R-Extraction after {t} ({k} kills)': 'J’ai été tué dans R-Extraction après {t} ({k} éliminations)', 'Copied ✓': 'Copié ✓', 'Copy summary': 'Copier le résumé', 'Starred: ': 'Favori : ', 'R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)': 'R-Extraction : une étoile sur les objets du stock les protège de VENDRE TOUS LES LINGOTS (et prévient quand tu les vends un par un)', 'R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout': 'R-Extraction : dans la Boutique, une arme affiche ▲ ou ▼ pour chaque stat par rapport à l’arme de ton équipement', 'R-Extraction: the recap has a Copy summary button to paste to a friend': 'R-Extraction : le bilan a un bouton Copier le résumé à coller à un ami'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -96569,6 +96575,9 @@ class RxView(QWidget):
         if self.phase == "end":
             if self._end_btn().contains(e.position()):
                 self.hub.close_raid()
+            elif self._copy_btn().contains(e.position()) and getattr(self, "_share", ""):
+                QApplication.clipboard().setText(self._share)
+                self._copied_t = time.monotonic()
             return
         if e.button() == Qt.MouseButton.RightButton:
             if self.inv_open:
@@ -99001,6 +99010,10 @@ class RxView(QWidget):
     def _end_btn(self) -> QRectF:
         return QRectF(self.width() / 2 - S(130), self.height() / 2 + S(262), S(260), S(46))
 
+    def _copy_btn(self) -> QRectF:
+        b = self._end_btn()
+        return QRectF(b.right() + S(14), b.top() + S(6), S(170), S(34))
+
     def _paint_ammo(self, p, W, H) -> None:
         """11.15.6: every kind of ammunition you carry (and the ones your guns need), above the health panel."""
         me = self.game.me
@@ -99158,6 +99171,15 @@ class RxView(QWidget):
         p.setBrush(QColor("#FFC94A"))
         p.drawRoundedRect(b, S(23), S(23))
         rx_text(p, tr("Back to the stash"), b.center().x(), b.top() + S(10), 14, "#0B0E14", True, "c", S(250))
+        # 12.6: a line you can paste to a friend
+        self._share = (tr("I extracted from R-Extraction with {v} R$ ({t}, {k} kills)").format(v=f"{value_kept:,}", t=rx_fmt_time(g.t), k=g.kills)
+                       if ok else tr("I was killed in R-Extraction after {t} ({k} kills)").format(t=rx_fmt_time(g.t), k=g.kills))
+        cb = self._copy_btn()
+        done_ = time.monotonic() - getattr(self, "_copied_t", -9.0) < 2.0
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1))
+        p.setBrush(QColor(255, 255, 255, 18 if cb.contains(self.mouse) else 8))
+        p.drawRoundedRect(cb, S(17), S(17))
+        rx_text(p, tr("Copied ✓") if done_ else tr("Copy summary"), cb.center().x(), cb.top() + S(8), 10.5, "#7CE08A" if done_ else "#C9D1DE", True, "c", int(cb.width() - S(10)))
 
 
 # ---------------------------------------------------------------------------------------------------- stash, shop, bank
@@ -100264,6 +100286,7 @@ class RxHub(QWidget):
         self.scroll = min(self.scroll, maxs)
         hover_st = None
         self._hov_key = None
+        favs_ = set(self.ctx.cfg.get("rx_fav", None) or [])
         for label, hy, n_ in heads:
             ty = area.top() + hy - self.scroll
             if ty + S(22) < area.top() or ty > area.bottom():
@@ -100290,6 +100313,11 @@ class RxHub(QWidget):
                             "#FFC94A", True, "r", int(sz - S(6)))
             if area.contains(r.center()):
                 self._hit(r, lambda right, sh, k=k: self.add_to_loadout(k, pocket=sh and not right, amt=1 if right else self.take_n.get(k, 0)))
+                fav_ = k in favs_                                   # 12.6: a star keeps an item from being sold by accident
+                star = QRectF(r.left() + S(2), r.top() + S(2), S(18), S(18))
+                if fav_ or hov:
+                    rx_text(p, "★", star.left(), star.top(), 11, "#FFC94A" if fav_ else "#6B7385", True, "l", int(star.width()), int(star.height()))
+                self._hit(star, lambda _r, _s, k=k: self._toggle_fav(k))
         p.restore()
         if maxs > 0:                                           # a scroll bar, so you can see there is more
             tr_ = QRectF(area.right() - S(4), area.top(), S(3), area.height())
@@ -100386,6 +100414,15 @@ class RxHub(QWidget):
         self.ctx.toast(tr("Preset {n} loaded: what you no longer own was left out").format(n=key), "ok")
         self.update()
 
+    def _toggle_fav(self, k) -> None:
+        favs = list(self.ctx.cfg.get("rx_fav", None) or [])
+        if k in favs:
+            favs.remove(k)
+        else:
+            favs.append(k)
+        self.ctx.cfg["rx_fav"] = favs
+        self.update()
+
     def _fill_ammo(self) -> None:
         """12.0: put ammo for each gun in the hotbar and bag into the ammo-only slots (as much as the stash has)."""
         guns = []
@@ -100427,7 +100464,8 @@ class RxHub(QWidget):
     def _sell_bars(self) -> None:
         """11.15.6: sell every bar you hold at the shop price, one after the other (asked first)."""
         free = self.free()
-        queue = [(k, free[k]) for k in ("bar_bronze", "bar_silver", "bar_gold") if free.get(k, 0) > 0]
+        favs = self.ctx.cfg.get("rx_fav", None) or []
+        queue = [(k, free[k]) for k in ("bar_bronze", "bar_silver", "bar_gold") if free.get(k, 0) > 0 and k not in favs]
         if not queue:
             return
 
@@ -100530,8 +100568,11 @@ class RxHub(QWidget):
         tax = float((self.data or {}).get("tax") or 0)
         return int(_rxm.ceil(price * (1 + tax) - 1e-9))
 
-    def _stat(self, p, x, y, w, lab, v, mx, col) -> None:
+    def _stat(self, p, x, y, w, lab, v, mx, col, ref=None) -> None:
         rx_label(p, lab, x, y - S(2), "#7D8696", 6.5, "l", S(46))
+        if ref is not None and abs(v - ref) > 1e-6 * max(1.0, abs(ref)):   # 12.6: better or worse than the gun you carry
+            up = v > ref
+            rx_text(p, "▲" if up else "▼", x + S(32), y - S(3), 7, "#4ADE80" if up else "#FF7A6A", True, "l", S(12), S(12))
         br = QRectF(x + S(46), y + S(3), w - S(46), S(5))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(255, 255, 255, 20))
@@ -100543,10 +100584,16 @@ class RxHub(QWidget):
         k = it["kind"]
         gap = S(13)
         if k == "gun":
-            self._stat(p, x, y, w, tr("dmg"), it["dmg"] * it["pellets"], 90, "#E25555")
-            self._stat(p, x, y + gap, w, tr("rate"), it["rpm"], 900, "#E8B04A")
-            self._stat(p, x, y + 2 * gap, w, tr("range"), it["range"], 72, "#4DA3FF")
-            self._stat(p, x, y + 3 * gap, w, tr("mag"), it["mag"], 80, "#9AA6B8")
+            ref = None
+            for st_ in list(self.lo["hot"]) + list(self.lo["inv"]):
+                if st_ and rx_item(st_[0])["kind"] == "gun" and st_[0] != it["key"]:
+                    ref = rx_item(st_[0])
+                    break
+            rf = (lambda f: f(ref)) if ref else (lambda f: None)
+            self._stat(p, x, y, w, tr("dmg"), it["dmg"] * it["pellets"], 90, "#E25555", rf(lambda g_: g_["dmg"] * g_["pellets"]))
+            self._stat(p, x, y + gap, w, tr("rate"), it["rpm"], 900, "#E8B04A", rf(lambda g_: g_["rpm"]))
+            self._stat(p, x, y + 2 * gap, w, tr("range"), it["range"], 72, "#4DA3FF", rf(lambda g_: g_["range"]))
+            self._stat(p, x, y + 3 * gap, w, tr("mag"), it["mag"], 80, "#9AA6B8", rf(lambda g_: g_["mag"]))
         elif k in ("body", "head"):
             self._stat(p, x, y, w, tr("armour"), it.get("prot", 0), 55, "#E25555")
             self._stat(p, x, y + gap, w, tr("warmth"), it.get("ins", 0), 90, "#FFA726")
@@ -100809,7 +100856,8 @@ class RxHub(QWidget):
         self._call("rb_ext_haggle", {"item": key, "n": n, "ask": None}, got)
 
     def _m_quick(self, key, n) -> None:
-        self._ask(tr("Sell {n} × {w} at the shop price?").format(n=n, w=tr(rx_item(key)["name"])),
+        star = tr("Starred: ") if key in (self.ctx.cfg.get("rx_fav", None) or []) else ""
+        self._ask(star + tr("Sell {n} × {w} at the shop price?").format(n=n, w=tr(rx_item(key)["name"])),
                   lambda: self._call("rb_ext_sell", {"item": key, "n": n}, lambda _d: setattr(self, "m_sel", None)), tr("Sell"))
 
     def _m_send(self, ask) -> None:

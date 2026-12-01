@@ -1,3 +1,5 @@
-Rubenium 12.5
+Rubenium 12.6
 
-- Gifts: sending a gift asks first, since it cannot be taken back; the merchant texts no longer get cut off; the exit arrow label stays on screen
+- R-Extraction: a star on stash items keeps them from SELL ALL BARS (and warns when you sell them one by one)
+- R-Extraction: in the Shop, a gun shows ▲ or ▼ for each stat compared with the gun in your loadout
+- R-Extraction: the recap has a Copy summary button to paste to a friend
