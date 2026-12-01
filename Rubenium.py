@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.3"   # the version people see
-BUILD = "2026.12.01.7"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.4"   # the version people see
+BUILD = "2026.12.01.8"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.4', [
+        'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar',
+        'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns',
+        'R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price',
+    ]),
     ('12.3', [
         'R-Extraction shop: every card has quantity buttons (×10, ×50 and MAX for ammo, ×1 and ×5 for the rest) and buys in one click; only purchases of 500 R$ or more ask first',
         'R-Extraction: the tooltip of a gun lists its attachments and free slots, and attachments say what they fit',
@@ -90026,6 +90031,7 @@ def open_customise(ctx, tab: str = None) -> None:
 
 FR.update({"Fixed: the App style page (and Friends) no longer breaks with 'could not open'": 'Corrigé : la page Style de l’app (et Amis) ne plante plus', "Fixed: the top players' details in Ranked no longer overlap": 'Corrigé : les détails des meilleurs joueurs en Classé ne se chevauchent plus', 'R-Extraction: deploying now needs a 3 second hold, so you cannot do it by accident, and errors say what is wrong': 'R-Extraction : déployer demande maintenant de maintenir 3 secondes, pour éviter les erreurs, et les erreurs disent ce qui ne va pas', 'Tutorials are kept when you repair Rubenium, and you can replay them from Settings > General': 'Les tutoriels sont conservés quand tu répares Rubenium, et tu peux les rejouer dans Réglages > Général', 'Case Explosives: throw in up to 50 keys (3% off each, 90% at most), and the notice takes 5 seconds to read': 'Explosifs à caisses : jette jusqu’à 50 clés (1,8 % chacune), et la notice se lit en 5 secondes', 'R-Extraction: coins taken out per day is now 50 000': 'R-Extraction : les pièces retirées par jour passent à 50 000', 'HOLD TO DEPLOY': 'MAINTIENS POUR DÉPLOYER', 'Replay a tutorial': 'Rejouer un tutoriel', 'The server does not know one of these items yet. Take it out or try again soon.': 'Le serveur ne connaît pas encore un de ces objets. Retire-le ou réessaie bientôt.'})
 FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER LE RAID', 'Master': 'Général', 'Weapons': 'Armes', 'Footsteps': 'Pas', 'You and pickups': 'Toi et objets', 'Wind, rain, fire': 'Vent, pluie, feu', 'Keys: move WASD / ZQSD / arrows · E use · F light · R reload · Tab bag · M map': 'Touches : bouger WASD / ZQSD / flèches · E utiliser · F lumière · R recharger · Tab sac · M carte'})
+FR.update({'Weapons': 'Armes', 'Attachments': 'Accessoires', 'Armour': 'Armure', 'Supplies': 'Fournitures', 'Gear': 'Équipement', 'Loot': 'Butin', 'Other': 'Autre', 'preset': 'préréglage', 'click: load · right-click: save': 'clic : charger · clic droit : enregistrer', 'FILL': 'REMPLIR', 'Bought {n} × {w}': 'Acheté {n} × {w}', 'Preset {n} saved': 'Préréglage {n} enregistré', 'Preset {n} loaded: what you no longer own was left out': 'Préréglage {n} chargé : ce que tu n’as plus a été laissé de côté', 'Put a gun in your hotbar first': 'Mets d’abord une arme dans ta barre rapide', 'Nothing to fill: you have no more of that ammo, or it is already in': 'Rien à remplir : tu n’as plus de ces munitions, ou elles y sont déjà', 'R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar': 'R-Extraction : le stock est groupé sous des titres (Armes, Accessoires, Armure, Fournitures, Munitions, Équipement, Butin) avec des compteurs et une barre de défilement', 'R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns': 'R-Extraction : 3 préréglages d’équipement (clic pour charger, clic droit pour enregistrer) et un bouton REMPLIR qui charge les munitions de tes armes', 'R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price': 'R-Extraction : les onglets apparaissent en fondu, le pointeur montre ce qui est cliquable, les touches 1-4 et les flèches changent d’onglet, / cherche dans le stock, l’achat dit ce que tu as reçu, et les cartes de la boutique ne serrent plus le prix'})
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
@@ -99767,6 +99773,9 @@ class RxHub(QWidget):
     # -- clicks
     def mouseMoveEvent(self, e) -> None:
         self.mouse = e.position()
+        if self.view is None:                                  # 12.0: the pointer shows what can be clicked
+            hand = any(r.contains(self.mouse) for r, _a in self.hits)
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hand else Qt.CursorShape.ArrowCursor)
         self.update()
 
     def wheelEvent(self, e) -> None:
@@ -99842,6 +99851,20 @@ class RxHub(QWidget):
                 self.picking = False
             self.update()
             return
+        k_ = e.key()
+        if not self.picking and self.view is None:             # 12.0: keys for the tabs: 1-4, or the arrows; / searches the stash
+            tabs_ = ("raid", "shop", "merchant", "bank")
+            if k_ in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4):
+                self._set_tab(tabs_[k_ - Qt.Key.Key_1])
+                return
+            if k_ in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+                i_ = tabs_.index(self.tab) if self.tab in tabs_ else 0
+                self._set_tab(tabs_[(i_ + (1 if k_ == Qt.Key.Key_Right else -1)) % 4])
+                return
+            if k_ == Qt.Key.Key_Slash and self.tab == "raid":
+                self.sq_on = True
+                self.update()
+                return
         super().keyPressEvent(e)
 
     def _hit(self, r: QRectF, act) -> None:
@@ -99886,6 +99909,11 @@ class RxHub(QWidget):
         top = S(88)
         if self.msg:
             rx_text(p, self.msg, W / 2, S(66), 10, "#FFA726", True, "c", int(W - S(44)))
+        a_ = min(1.0, (time.monotonic() - getattr(self, "_tab_t0", 0.0)) / 0.24)
+        ease = 1.0 - (1.0 - a_) ** 3
+        if a_ < 1.0:
+            p.setOpacity(0.2 + 0.8 * ease)
+            p.translate(0, (1.0 - ease) * S(14))
         if self.tab == "raid":
             self._paint_raid(p, W, H, top)
         elif self.tab == "shop":
@@ -100008,6 +100036,10 @@ class RxHub(QWidget):
                 p.drawRoundedRect(r, S(8), S(8))
             self._glyph(p, t, QPointF(r.left() + S(22), r.center().y()), S(17), QColor(RX_ACC) if sel else QColor("#9AA6B8"))
             rx_text(p, nm, r.left() + S(40), r.top(), 11, "#FFFFFF" if sel else "#C9D1DE", True, "l", int(w - S(44)), int(r.height()))
+            if sel:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(RX_ACC))
+                p.drawRoundedRect(QRectF(r.left() + S(10), r.bottom() + S(3), w - S(20), S(2.5)), S(1.2), S(1.2))
             self._hit(r, lambda _r, _s, t=t: self._set_tab(t))
             x += w + S(6)
         # wallet
@@ -100025,9 +100057,16 @@ class RxHub(QWidget):
             wx -= w + S(8)
 
     def _set_tab(self, t) -> None:
+        if (t if t != "sell" else "merchant") != self.tab:
+            self._tab_t0 = time.monotonic()                    # 12.0: the new tab slides and fades in
         self.tab = "merchant" if t == "sell" else t
         self.sq_on = False
         self.scroll = 0
+        self.update()
+
+    STASH_GROUPS = [("Weapons", ("gun", "melee", "throw")), ("Attachments", ("mod",)), ("Armour", ("body", "head", "cloak", "feet")),
+                    ("Supplies", ("heal", "shield", "warm")), ("Ammo", ("ammo",)),
+                    ("Gear", ("tool", "light", "rod", "token", "wood", "boost")), ("Loot", ("cash", "valuable", "fish"))]
 
     STASH_FILTERS = [("all", "All"), ("gun", "Guns"), ("wear", "Wear"), ("use", "Supplies"), ("loot", "Loot")]
 
@@ -100120,6 +100159,8 @@ class RxHub(QWidget):
         by = pr.bottom() + S(40)
         sx_ = rb.left() + S(30) + 3 * (sz + gap)
         rx_label(p, tr("ammo only"), sx_, by - S(22), RX_ACC, 8.5, "l", int(2 * (sz + gap)))
+        if not self.practice:                                  # 12.0: one button fills ammo for every gun you carry
+            self._btn(p, QRectF(sx_ + S(70), by - S(25), S(56), S(18)), tr("FILL"), "ghost", True, self._fill_ammo, 8)
         rx_label(p, tr("meds only"), sx_, by + sz + gap + S(16) - S(22) + S(8), RX_ACC, 8.5, "l", int(3 * (sz + gap)))
         for i in range(RX_INV):
             if i < RX_BAG:
@@ -100183,14 +100224,45 @@ class RxHub(QWidget):
         self._btn(p, take_r, tr("TAKE ALL SHOWN"), "gold", not self.practice and not self.starter and bool(keys), self._take_all_shown, 8.5)
         area = QRectF(rs.left() + S(12), rs.top() + S(72), sw - S(24), ph - S(84))
         cols = max(1, int((area.width() + gap) // (sz + gap)))
+        # 12.0: sections with a heading and a count, so a big stash reads at a glance (when sorted by kind and not searching)
+        sections = []
+        if self.ssort == 0 and not self.sq:
+            used = set()
+            for label, kinds in self.STASH_GROUPS:
+                ks = [k for k in keys if rx_item(k)["kind"] in kinds]
+                used.update(ks)
+                if ks:
+                    sections.append((label, ks))
+            rest = [k for k in keys if k not in used]
+            if rest:
+                sections.append(("Other", rest))
+        else:
+            sections = [(None, keys)]
+        yy_, cells, heads = 0.0, [], []
+        for label, ks in sections:
+            if label:
+                heads.append((label, yy_, len(ks)))
+                yy_ += S(26)
+            for i, k in enumerate(ks):
+                cells.append((k, i % cols, yy_ + (i // cols) * (sz + gap)))
+            yy_ += ((len(ks) + cols - 1) // cols) * (sz + gap) + (S(8) if label else 0)
         p.save()
         p.setClipRect(area)
-        maxs = max(0, ((len(keys) + cols - 1) // cols) * (sz + gap) - int(area.height()))
+        maxs = max(0, int(yy_ - gap - area.height()))
         self.scroll = min(self.scroll, maxs)
         hover_st = None
         self._hov_key = None
-        for i, k in enumerate(keys):
-            r = QRectF(area.left() + (i % cols) * (sz + gap), area.top() + (i // cols) * (sz + gap) - self.scroll, sz, sz)
+        for label, hy, n_ in heads:
+            ty = area.top() + hy - self.scroll
+            if ty + S(22) < area.top() or ty > area.bottom():
+                continue
+            rx_label(p, tr(label), area.left() + S(2), ty + S(3), "#9AA6B8", 8, "l", int(area.width()))
+            wl = QFontMetrics(font(8, QFont.Weight.Bold)).horizontalAdvance(tr(label)) + S(40)
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+            p.drawLine(QPointF(area.left() + wl, ty + S(11)), QPointF(area.right() - S(34), ty + S(11)))
+            rx_text(p, str(n_), area.right() - S(4), ty, 8.5, "#6B7385", True, "r", S(30), S(22))
+        for k, cx_, cy2 in cells:
+            r = QRectF(area.left() + cx_ * (sz + gap), area.top() + cy2 - self.scroll, sz, sz)
             if r.bottom() < area.top() or r.top() > area.bottom():
                 continue
             st = [k, free[k]]
@@ -100198,7 +100270,6 @@ class RxHub(QWidget):
             rx_slot(p, r, st, hov)
             if hov:
                 hover_st = st
-            if hov:
                 self._hov_key = k
             if free[k] > 1:                                  # 11.15.2: Ctrl + wheel picks how many; right click takes one
                 amt_ = self.take_n.get(k, 0)
@@ -100208,6 +100279,14 @@ class RxHub(QWidget):
             if area.contains(r.center()):
                 self._hit(r, lambda right, sh, k=k: self.add_to_loadout(k, pocket=sh and not right, amt=1 if right else self.take_n.get(k, 0)))
         p.restore()
+        if maxs > 0:                                           # a scroll bar, so you can see there is more
+            tr_ = QRectF(area.right() - S(4), area.top(), S(3), area.height())
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 14))
+            p.drawRoundedRect(tr_, S(1.5), S(1.5))
+            th = max(S(28), area.height() * area.height() / (area.height() + maxs))
+            p.setBrush(QColor(232, 176, 74, 150))
+            p.drawRoundedRect(QRectF(tr_.left(), tr_.top() + (area.height() - th) * self.scroll / maxs, tr_.width(), th), S(1.5), S(1.5))
         if not keys:
             rx_text(p, tr("Nothing here. Buy gear in the Shop, or bring it back from a raid.") if not self.practice else
                     tr("Practice raid: a free kit is fitted for you."), area.center().x(), area.center().y() - S(10), 11, "#6B7385", False, "c",
@@ -100224,10 +100303,27 @@ class RxHub(QWidget):
             rx_label(p, lab, cx, rb2.top() + S(14), RX_DIM, 8, "l", S(150))
             rx_text(p, val, cx, rb2.top() + S(32), 15, col, True, "l", S(150), S(26))
             cx += S(150)
-        p.setFont(font(9.5))
-        p.setPen(QColor("#FFA726"))
-        p.drawText(QRectF(cx + S(6), rb2.top() + S(12), max(S(80), rb2.right() - cx - S(520)), rb2.height() - S(24)),
-                   int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter), tr("Die and you lose all of it. Extract and you keep everything you carry."))
+        room = rb2.right() - cx - S(520)
+        if room >= S(232) and not self.practice:                  # 12.0: three loadout presets: click loads, right-click saves
+            pre = self.ctx.cfg.get("rx_presets", None) or {}
+            for i_ in range(3):
+                key_ = str(i_ + 1)
+                pr_ = QRectF(cx + S(6) + i_ * S(76), rb2.top() + S(12), S(70), S(40))
+                saved = pre.get(key_)
+                hv_ = pr_.contains(self.mouse)
+                p.setPen(QPen(QColor(RX_ACC) if saved else QColor(255, 255, 255, 40 if not hv_ else 110), 1))
+                p.setBrush(QColor(232, 176, 74, 30 if hv_ else 16) if saved else QColor(255, 255, 255, 14 if hv_ else 6))
+                p.drawRoundedRect(pr_, S(6), S(6))
+                rx_label(p, tr("preset") + " " + key_, pr_.left() + S(8), pr_.top() + S(4), RX_ACC if saved else RX_DIM, 7.5, "l", int(pr_.width()))
+                rx_text(p, (f"{self._preset_value(saved):,} R$" if saved else tr("empty")), pr_.left() + S(8), pr_.top() + S(17), 9.5,
+                        "#E9EDF4" if saved else "#566071", True, "l", int(pr_.width() - S(12)), S(18))
+                self._hit(pr_, lambda right, _s, k=key_: self._preset_save(k) if (right or k not in pre) else self._preset_load(k))
+            rx_text(p, tr("click: load · right-click: save"), cx + S(6), rb2.top() + S(54), 8, "#7D8696", False, "l", int(room), S(14))
+        else:
+            p.setFont(font(9.5))
+            p.setPen(QColor("#FFA726"))
+            p.drawText(QRectF(cx + S(6), rb2.top() + S(12), max(S(80), room), rb2.height() - S(24)),
+                       int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter), tr("Die and you lose all of it. Extract and you keep everything you carry."))
         rk_ = rx_kit_value(lo)                                  # 11.15.6: live: which biomes this kit is good enough for
         kx_ = rb2.left() + S(22) + 2 * S(150)
         for i_ in range(len(RX_MIN_KIT)):
@@ -100247,6 +100343,55 @@ class RxHub(QWidget):
     RX_STARTER = {"body": None, "head": "cap", "cloak": None, "feet": "sneakers", "pocket": None,
                   "hot": [["bow", 1, 1, []], ["knife", 1], ["basic_kit", 1]],
                   "inv": [["warmers", 1]] + [None] * 14 + [["arrows", 24], None, None, ["bandage", 2], None, None], "tokens": []}
+
+    def _preset_value(self, lo) -> int:
+        try:
+            v = sum(rx_item(lo[k])["price"] for k in ("body", "head", "cloak", "feet") if lo.get(k))
+            for st in list(lo.get("hot", [])) + list(lo.get("inv", [])):
+                if st:
+                    v += rx_item(st[0])["price"] * st[1] + sum(rx_item(m)["price"] for m in rx_mods(st))
+            return v
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def _preset_save(self, key) -> None:
+        import copy as _cp
+        lo = {k: _cp.deepcopy(v) for k, v in self.lo.items() if k in ("body", "head", "cloak", "feet", "pocket", "hot", "inv", "tokens")}
+        pre = dict(self.ctx.cfg.get("rx_presets", None) or {})
+        pre[key] = lo
+        self.ctx.cfg["rx_presets"] = pre
+        self.ctx.toast(tr("Preset {n} saved").format(n=key), "ok")
+        self.update()
+
+    def _preset_load(self, key) -> None:
+        import copy as _cp
+        lo = self.ctx.cfg.get("rx_presets", {}).get(key)
+        if not lo:
+            return
+        self.starter = False
+        self.lo.update(_cp.deepcopy(lo))
+        self._fit_loadout()                                    # anything you no longer own drops out
+        self.ctx.toast(tr("Preset {n} loaded: what you no longer own was left out").format(n=key), "ok")
+        self.update()
+
+    def _fill_ammo(self) -> None:
+        """12.0: put ammo for each gun in the hotbar and bag into the ammo-only slots (as much as the stash has)."""
+        guns = []
+        for st in list(self.lo["hot"]) + list(self.lo["inv"]):
+            if st and rx_item(st[0])["kind"] == "gun":
+                am = rx_ammo_of(st[0])
+                if am not in guns:
+                    guns.append(am)
+        done = 0
+        for am in guns[:RX_AMMO]:
+            if self.free().get(am, 0) > 0 and not any(st and st[0] == am for st in self.lo["inv"][RX_BAG:RX_BAG + RX_AMMO]):
+                self.add_to_loadout(am)
+                done += 1
+        if not guns:
+            self.ctx.toast(tr("Put a gun in your hotbar first"), "warn")
+        elif not done:
+            self.ctx.toast(tr("Nothing to fill: you have no more of that ammo, or it is already in"), "warn")
+        self.update()
 
     def _sq_ok(self, k) -> bool:
         q = (self.sq or "").strip().lower()
@@ -100446,7 +100591,7 @@ class RxHub(QWidget):
                 tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")) + \
             ("   ·   " + tr("Prices include the {t}% shop tax").format(t=int(round(tax * 100))) if tax else "")
         rx_text(p, note, W / 2, top + S(36), 9.5, "#7D8696", False, "c", int(W))
-        cw, ch, gap = S(280), S(132), S(12)
+        cw, ch, gap = S(280), S(146), S(12)
         cols = max(1, int((CW + gap) // (cw + gap)))
         gx = (W - (cols * cw + (cols - 1) * gap)) / 2
         area = QRectF(x0, top + S(62), CW, H - top - S(70))
@@ -100509,11 +100654,12 @@ class RxHub(QWidget):
                     rx_text(p, lab_, br_.center().x(), br_.top(), 9.5, "#E9EDF4" if can else "#6B7385", True, "c", int(br_.width()), int(br_.height()))
                     if can:
                         self._hit(br_, lambda _r, _s, it=it, n_=n_, pt=pt: self._buy(it, n_, pt))
-                p.restore()
+        p.restore()
 
     def _buy(self, it, n, pt) -> None:
         """12.0: one click buys (the confirmation only comes for bigger purchases, 500 R$ and over)."""
-        go = lambda: self._call("rb_ext_buy", {"item": it["key"], "n": n})
+        go = lambda: self._call("rb_ext_buy", {"item": it["key"], "n": n},
+                                lambda _d: self.ctx.toast(tr("Bought {n} × {w}").format(n=n, w=tr(it["name"])), "ok"))
         if pt * n >= 500:
             self._ask(tr("Buy {n} × {w}?").format(n=n, w=tr(it["name"])), go, tr("Buy"))
         else:

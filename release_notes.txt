@@ -1,4 +1,5 @@
-Rubenium 12.3
+Rubenium 12.4
 
-- R-Extraction shop: every card has quantity buttons (×10, ×50 and MAX for ammo, ×1 and ×5 for the rest) and buys in one click; only purchases of 500 R$ or more ask first
-- R-Extraction: the tooltip of a gun lists its attachments and free slots, and attachments say what they fit
+- R-Extraction: the stash is grouped under headings (Weapons, Attachments, Armour, Supplies, Ammo, Gear, Loot) with counts and a scroll bar
+- R-Extraction: 3 loadout presets (click to load, right-click to save) and a FILL button that loads ammo for your guns
+- R-Extraction: tabs fade in, the pointer shows what you can click, keys 1-4 and the arrows switch tabs, / searches the stash, and buying tells you what you got; shop cards no longer crowd the price
