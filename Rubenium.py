@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.2"   # the version people see
-BUILD = "2026.12.01.6"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "12.3"   # the version people see
+BUILD = "2026.12.01.7"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('12.3', [
+        'R-Extraction shop: every card has quantity buttons (×10, ×50 and MAX for ammo, ×1 and ×5 for the rest) and buys in one click; only purchases of 500 R$ or more ask first',
+        'R-Extraction: the tooltip of a gun lists its attachments and free slots, and attachments say what they fit',
+    ]),
     ('12.2', [
         "R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame",
         'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in',
@@ -90025,6 +90029,7 @@ FR.update({'PAUSED': 'PAUSE', 'RESUME': 'REPRENDRE', 'LEAVE THE RAID': 'QUITTER 
 FR.update({'Your loadout is lighter than the starter kit: the free starter case is fitted for you':'Ton équipement est plus léger que le kit de départ : la caisse de départ gratuite t’est fournie'})
 FR.update({'R-Extraction: your health is now a heart that beats faster as it drops, and frosts blue with cracks when you are cold. The stamina bar is gone': 'R-Extraction : ta santé est maintenant un cœur qui bat plus vite quand elle baisse, et qui se couvre de givre bleu fissuré quand tu as froid. La barre d’endurance a disparu', 'R-Extraction: the day and the storm are two thin bars down the left of the screen, and light text now has a dark outline so it can be read on snow': 'R-Extraction : le jour et la tempête sont deux fines barres sur le côté gauche de l’écran, et le texte clair a un contour sombre pour rester lisible sur la neige', 'R-Extraction: 2 more bag slots, only 2 ammo slots, and a hands slot (key 4) on the hotbar. Bots hit a little softer': 'R-Extraction : 2 emplacements de sac en plus, seulement 2 emplacements de munitions, et un emplacement mains (touche 4) dans la barre rapide. Les bots frappent un peu moins fort', 'R-Extraction: clicks made while the server is answering are queued instead of lost, so buying and selling feels faster': 'R-Extraction : les clics faits pendant que le serveur répond sont mis en file au lieu d’être perdus, donc acheter et vendre est plus rapide'})
 FR.update({"R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame": 'R-Extraction : acheter et vendre montre le résultat tout de suite (le serveur le confirme ou l’annule), et les images d’objets et le fond du menu ne sont plus redessinés à chaque image', 'R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in': 'R-Extraction : la vue extérieure : depuis l’intérieur d’un bâtiment tu vois les campeurs dehors dans la direction où tu regardes, et depuis l’extérieur tu peux regarder un peu à l’intérieur'})
+FR.update({'R-Extraction shop: every card has quantity buttons (×10, ×50 and MAX for ammo, ×1 and ×5 for the rest) and buys in one click; only purchases of 500 R$ or more ask first': 'Boutique R-Extraction : chaque carte a des boutons de quantité (×10, ×50 et MAX pour les munitions, ×1 et ×5 pour le reste) et achète en un clic ; seuls les achats de 500 R$ ou plus demandent d’abord confirmation', 'R-Extraction: the tooltip of a gun lists its attachments and free slots, and attachments say what they fit': 'R-Extraction : l’infobulle d’une arme liste ses accessoires et les emplacements libres, et les accessoires indiquent ce qu’ils équipent', 'Pick a quantity on the card: ×10, ×50 or MAX': 'Choisis une quantité sur la carte : ×10, ×50 ou MAX', 'Pick a quantity on the card: ×1 or ×5': 'Choisis une quantité sur la carte : ×1 ou ×5', 'MAX': 'MAX', 'Attachments {n}/{m}: {l}': 'Accessoires {n}/{m} : {l}', 'none fitted': 'aucun', 'Fits any gun with a free slot: main guns take 2, the pistol and the SMG take 1': 'Se monte sur toute arme avec un emplacement libre : les armes principales en prennent 2, le pistolet et le pistolet-mitrailleur 1'})
 FR.update({'Killed {n}': '{n} tué', 'Opened a container': 'Conteneur ouvert', 'Took {n} from a container': '{n} pris dans un conteneur', 'Took {n} items': '{n} objets pris', 'Your bags are full': 'Tes sacs sont pleins', 'T: take all': 'T : tout prendre', 'AMMO': 'MUNITIONS', 'L · loot log': 'L · journal de butin', 'LOOT LOG': 'JOURNAL DE BUTIN', 'Nothing yet': 'Rien pour l’instant', 'Time in raid': 'Temps dans le raid', 'Kills': 'Éliminations', 'Containers': 'Conteneurs', 'Deepest biome': 'Biome le plus profond', 'Brought in': 'Apporté', 'Brought home': 'Rapporté', 'Kept': 'Gardé', 'Lost': 'Perdu', 'Net gain': 'Gain net', 'Killed by': 'Tué par', 'the storm': 'la tempête', 'nothing': 'rien', 'KEPT': 'GARDÉ', 'KEPT (SAFE POCKET)': 'GARDÉ (POCHE SÛRE)', 'LOST': 'PERDU', 'search…': 'recherche…', 'SORT: ': 'TRI : ', 'KIND': 'TYPE', 'VALUE': 'VALEUR', 'TIER': 'RARETÉ', 'NAME': 'NOM', 'TAKE ALL SHOWN': 'TOUT PRENDRE', 'Stack of {n}: sells for {v} R$ in total': 'Pile de {n} : se vend {v} R$ au total', 'SELL ALL BARS': 'VENDRE TOUS LES LINGOTS', 'Sell all your bars at the shop price?': 'Vendre tous tes lingots au prix boutique ?', 'PANIC MODE': 'MODE PANIQUE', 'Panic mode': 'Mode panique', 'Hold the show / hide key for 3 seconds: Rubenium disappears completely. Tap it again and everything comes back. Holding the key then no longer restarts Rubenium.': 'Maintiens la touche afficher / masquer 3 secondes : Rubenium disparaît complètement. Appuie de nouveau et tout revient. Maintenir la touche ne redémarre alors plus Rubenium.', 'Reset the ball position': 'Réinitialiser la position de la boule', 'More': 'Plus', 'Panic mode (Game mode window, at the bottom, off by default): hold the show / hide key for 3 seconds and Rubenium disappears completely, then tap the key to bring it back': 'Mode panique (fenêtre Mode jeu, tout en bas, désactivé par défaut) : maintiens la touche afficher / masquer 3 secondes et Rubenium disparaît complètement, puis appuie sur la touche pour le faire revenir', 'The tray menu is simpler: Open / close, Reset the ball position, Quit, and the rest under More': 'Le menu de la barre des tâches est plus simple : Ouvrir / fermer, Réinitialiser la position de la boule, Quitter, et le reste sous Plus', 'The ball can now be put in the top-right corner of the screen': 'La boule peut maintenant se placer dans le coin en haut à droite de l’écran', 'R-Extraction: a readiness bar for your loadout, stash search, sort and Take all, and Sell all bars at the Merchant': 'R-Extraction : une barre de préparation de ton équipement, recherche, tri et Tout prendre dans le stock, et Vendre tous les lingots chez le Marchand', 'R-Extraction: T takes everything from an open container, an exit arrow, an ammo panel, a loot log (L) and a much more detailed recap': 'R-Extraction : T prend tout d’un conteneur ouvert, une flèche vers la sortie, un panneau de munitions, un journal de butin (L) et un bilan bien plus détaillé', 'Rookie Kit': 'Kit Recrue'})   # 12.0
 FR.update({'Your loadout is lighter than the starter kit: the free Rookie Kit is fitted for you': 'Ton équipement est plus léger que le kit de départ : le Kit Recrue gratuit t’est fourni',
            'USING THE ROOKIE KIT ✓': 'KIT RECRUE UTILISÉ ✓', 'FREE ROOKIE KIT': 'KIT RECRUE GRATUIT', 'ROOKIE KIT: PLAINS ONLY': 'KIT RECRUE : PLAINES SEULEMENT',
@@ -98817,7 +98822,12 @@ class RxView(QWidget):
             lines.append(tr("Spread {s}° · recoil {c}").format(s=it["spread"], c=it["recoil"]))
             am = rx_ammo_of(st[0])
             lines.append(tr("Uses {a} · magazine {m}").format(a=tr(rx_item(am)["name"]), m=it["mag"]) + ("  ·  " + tr("quiet") if it.get("quiet") else ""))
+            ms_ = rx_mods(st)
+            lines.append(tr("Attachments {n}/{m}: {l}").format(n=len(ms_), m=rx_mod_slots(st[0]),
+                                                              l=", ".join(tr(rx_item(m_)["name"]) for m_ in ms_) if ms_ else tr("none fitted")))
             lines.append(tr("Damage drops with the target's armour; a bare-skinned target takes up to 40% more"))
+        elif k == "mod":
+            lines.append(tr("Fits any gun with a free slot: main guns take 2, the pistol and the SMG take 1"))
         elif k == "ammo":
             users = [rx_item(g_)["name"] for g_ in RX_ITEMS if rx_item(g_)["kind"] == "gun" and rx_ammo_of(g_) == st[0]]
             lines.append(tr("Fits: {g}").format(g=", ".join(tr(u) for u in users[:4]) + ("…" if len(users) > 4 else "")))
@@ -100431,7 +100441,7 @@ class RxHub(QWidget):
         items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
         items.sort(key=lambda it: (it["price"], RX_TIERS.index(it["tier"])))
         tax = float((self.data or {}).get("tax") or 0)
-        note = ((tr("Click to buy 10 · Shift+click to buy 50") if self.cat == "ammo" else tr("Click to buy one · Shift+click to buy five"))
+        note = ((tr("Pick a quantity on the card: ×10, ×50 or MAX") if self.cat == "ammo" else tr("Pick a quantity on the card: ×1 or ×5"))
                 if self.cat != "token" else
                 tr("Tokens: one raid each, at most 2 per raid. Treat yourself now and then.")) + \
             ("   ·   " + tr("Prices include the {t}% shop tax").format(t=int(round(tax * 100))) if tax else "")
@@ -100478,18 +100488,36 @@ class RxHub(QWidget):
             if hov and ok:
                 p.setBrush(QColor(124, 224, 138, 60))
             p.drawRoundedRect(pr, S(7), S(7))
-            rx_text(p, f"{pt:,} R$", pr.right() - S(10), pr.top(), 12, "#7CE08A" if ok else "#FF7A6A", True, "r", S(120), int(pr.height()))
+            rx_text(p, f"{pt:,} R$", pr.right() - S(10), pr.top(), 12, "#7CE08A" if ok else "#FF7A6A", True, "r", S(100), int(pr.height()))
             if have.get(it["key"]):
-                rx_text(p, tr("you own {n}").format(n=have[it["key"]]), pr.left() + S(10), pr.top(), 9, "#9AA6B8", True, "l", S(120),
-                        int(pr.height()))
-            else:
-                rx_text(p, tr("BUY") if ok else tr("NOT ENOUGH"), pr.left() + S(10), pr.top(), 9, "#C9D1DE" if ok else "#FF7A6A", True, "l",
-                        S(120), int(pr.height()))
+                rx_text(p, tr("you own {n}").format(n=have[it["key"]]), r.right() - S(10), r.top() + S(24), 8.5, "#9AA6B8", True, "r", S(100), S(14))
             if area.contains(r.center()):
-                self._hit(r, lambda _r, s, it=it: self._ask(
-                    tr("Buy {n} × {w}?").format(n=(50 if s else 10) if it["kind"] == "ammo" else (5 if s else 1), w=tr(it["name"])),
-                    lambda: self._call("rb_ext_buy", {"item": it["key"], "n": (50 if s else 10) if it["kind"] == "ammo" else (5 if s else 1)}), tr("Buy")))
-        p.restore()
+                one = it["kind"] == "ammo"
+                if one:
+                    mx_ = max(1, min(it["stack"], int(dollars // max(1, pt))))
+                    opts = [(10, "×10"), (50, "×50"), (mx_, tr("MAX"))]
+                else:
+                    opts = [(1, "×1"), (5, "×5")]
+                bw_ = S(40)
+                for j, (n_, lab_) in enumerate(opts):
+                    br_ = QRectF(pr.left() + S(8) + j * (bw_ + S(4)), pr.top() + S(4), bw_, pr.height() - S(8))
+                    can = dollars >= pt * n_ and n_ > 0
+                    hv = br_.contains(self.mouse)
+                    p.setPen(QPen(QColor(124, 224, 138, 170 if hv else 90), 1) if can else QPen(QColor(255, 255, 255, 25), 1))
+                    p.setBrush(QColor(124, 224, 138, 70 if hv else 30) if can else QColor(255, 255, 255, 8))
+                    p.drawRoundedRect(br_, S(5), S(5))
+                    rx_text(p, lab_, br_.center().x(), br_.top(), 9.5, "#E9EDF4" if can else "#6B7385", True, "c", int(br_.width()), int(br_.height()))
+                    if can:
+                        self._hit(br_, lambda _r, _s, it=it, n_=n_, pt=pt: self._buy(it, n_, pt))
+                p.restore()
+
+    def _buy(self, it, n, pt) -> None:
+        """12.0: one click buys (the confirmation only comes for bigger purchases, 500 R$ and over)."""
+        go = lambda: self._call("rb_ext_buy", {"item": it["key"], "n": n})
+        if pt * n >= 500:
+            self._ask(tr("Buy {n} × {w}?").format(n=n, w=tr(it["name"])), go, tr("Buy"))
+        else:
+            go()
 
     def _set_cat(self, key) -> None:
         self.cat = key

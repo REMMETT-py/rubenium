@@ -1,4 +1,4 @@
-Rubenium 12.2
+Rubenium 12.3
 
-- R-Extraction: buying and selling now show their result instantly (the server's answer confirms or undoes it), and the item pictures and menu backdrop are drawn once instead of every frame
-- R-Extraction: the outside view: from inside a building you can see campers outside along where you face, and from outside you can look a little way in
+- R-Extraction shop: every card has quantity buttons (×10, ×50 and MAX for ammo, ×1 and ×5 for the rest) and buys in one click; only purchases of 500 R$ or more ask first
+- R-Extraction: the tooltip of a gun lists its attachments and free slots, and attachments say what they fit
