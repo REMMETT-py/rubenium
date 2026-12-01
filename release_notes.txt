@@ -1,8 +1,3 @@
-Rubenium 11.15.3
+Rubenium 11.15.4
 
-- Karting: one badge that gets cooler with your rank (wings, then a flame crown, then a ruby), and the tutorials open at the right size
-- R-Extraction: the Plains and Farmlands bots never start with guns, low areas start mostly unarmed and find weapons later, and fewer armed bots when you have no weapon
-- R-Extraction: a Chronometer shows the exact time and when night and dawn fall, the normal clock is just a face, and 3 mobility items give a short burst of speed
-- R-Extraction: Ammo sits next to Weapons in the Shop, Ctrl+wheel picks how many of a stack to take and right click takes one, the Plains are no longer 'not recommended', the drop map has blue sea on its sides, and the Frozen Ridge is stonier
-- Rubenium's ball can no longer stay hidden if opening or closing the menu fails
-- Admin > Ranks: new SQL for editing players' rating, wins, losses and shield
+- R-Extraction: item tooltips now show what a weapon uses and its magazine, which guns an ammo fits, how mobility items work, and which slots meds, ammo and utilities go in
