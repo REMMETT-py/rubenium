@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.2"   # the version people see
-BUILD = "2026.12.02.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.3"   # the version people see
+BUILD = "2026.12.02.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.3', [
+        'R-Extraction: a new HUD: under the compass, three chips anyone can read: the time of day and when it turns, the storm (when it forms, how far each front is, when the zone closes) and where you are. The thin bars on the left are gone',
+        'R-Extraction: door views really work now: from inside, the doorway you face cuts through the grey-out and the dark, so you see whoever camps outside; from right next to a building, you can see who is inside',
+        'R-Extraction: the map (M) is solid (no HUD showing through), you get a pulsing ring, and every exit is listed with whether it is open, how far it is and which way',
+        'R-Extraction: bots far from you no longer freeze in place once their area is looted (about 4 in 10 did)',
+    ]),
     ('13.2', [
         'Ranked is now Competitive: R-Extraction, Ranked Hoops, Ranked Karting and the new Ruben Royale (locked for now) live there together',
         "Quests, Garage and Performance are inside each game's own menu now, not on the outside",
@@ -93081,8 +93087,9 @@ class RxGame:
             cs = [q for q in self.world.cont if q["b"] == rx_biome_at(bt.y) and not q["open"] and q["kind"] != "body"
                   and abs(q["y"] - bt.y) < 110 and abs(q["x"] - bt.x) < 90 and not self.in_storm(q["y"] - 40)]
             c = bt.far_c = self.rnd.choice(cs) if cs else None
-            if c is None:
-                bt.goal = (max(15, min(RX_W - 15, bt.x + self.rnd.uniform(-50, 50))), bt.y + self.rnd.uniform(-50, 50))
+            if c is None and bt.goal is None:                  # 13.0: keep walking to the same spot (a new one every frame froze them)
+                bt.goal = (max(15, min(RX_W - 15, bt.x + self.rnd.uniform(-50, 50))),
+                           max(15, min(RX_H - 15, bt.y + self.rnd.uniform(-50, 50))))
         tx_, ty_ = (c["x"], c["y"]) if c is not None else bt.goal
         if tx_ is None:
             return
@@ -96728,9 +96735,9 @@ class RxView(QWidget):
                     return False
                 return min(1.0, (34.0 - d) / 6.0)
             elif me.inside is None and bt.inside is not None:
-                if not (d < 8.5 and ang < _rxm.radians(40)):
+                if not (d < 10.5 and ang < _rxm.radians(40)):
                     return False
-                return min(1.0, (8.5 - d) / 2.0)
+                return min(1.0, (10.5 - d) / 1.5)
             else:
                 return False
         if g.night() > 0.45:
@@ -97663,6 +97670,10 @@ class RxView(QWidget):
         g = self.game
         w = g.world
         me = g.me
+        try:
+            self._dv = self._door_view()
+        except Exception:  # noqa: BLE001
+            self._dv = (None, None)
         k = self.ppm()
         kb = self.base_ppm()
         sh = self.shake_v
@@ -97873,6 +97884,23 @@ class RxView(QWidget):
             self._paint_roof(p, bd, k, a)
         for bd in vis_b:                                      # 11.14: the doors show on top of the roof edge
             self._paint_doors(p, bd, k)
+        dvp, dvk = self._dv
+        if dvp is not None and dvk == "out":                  # 13.0: looking in from outside: who is in there shows over the roof
+            p.save()
+            cl_ = QPainterPath()
+            cl_.addPolygon(dvp)
+            cl_.closeSubpath()
+            p.setClipPath(cl_)
+            for bd in vis_b:
+                sx_, sy_ = self.w2s(bd.x, bd.y)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(18, 20, 26, 150))
+                p.drawRect(QRectF(sx_, sy_, bd.w * k, bd.h * k))
+            for bt in g.bots:
+                if bt.alive and bt.inside is not None and bt.fade > 0.05 and bt.dropping <= 0:
+                    sx_, sy_ = self.w2s(bt.x, bt.y)
+                    rx_draw_actor(p, bt, sx_, sy_, k, min(1.0, bt.fade * 1.2), QColor("#9E4A44"))
+            p.restore()
         # going inside: the world outside greys out and a shadow closes in
         if ins > 0.001 and ib is not None:
             bd = w.bld[ib]
@@ -97883,12 +97911,21 @@ class RxView(QWidget):
             inner = QPainterPath()
             inner.addRect(hole)
             path = path.subtracted(inner)
+            dvp, dvk = self._dv
+            if dvp is not None and dvk == "in":                # 13.0: what you see out of the door stays clear
+                cone_ = QPainterPath()
+                cone_.addPolygon(dvp)
+                cone_.closeSubpath()
+                path = path.subtracted(cone_)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(20, 22, 27, int(215 * ins)))
             p.drawPath(path)
             img = self._overlay("shadow", W, H, [(0, QColor(0, 0, 0, 0)), (0.42, QColor(0, 0, 0, 0)),
                                                  (1, QColor(0, 0, 0, 210))], rad=0.62)
+            p.save()
+            p.setClipPath(path)
             self._draw_overlay(p, img, ins, W, H)
+            p.restore()
         # explosions: a flash, a ring, smoke
         for bm in g.booms:
             sx, sy = self.w2s(bm[0], bm[1])
@@ -98302,20 +98339,40 @@ class RxView(QWidget):
             p.setBrush(QColor("#4A3B30"))
             p.drawEllipse(QPointF(sx, sy), k * 0.3, k * 0.3)
 
-    def _paint_door_cone(self, p) -> None:
-        """12.9: the door view, drawn: from inside, a long narrow cone out of the door you face; from outside, a short look in."""
-        g = self.game
-        me = g.me
-        if me.dropping > 0 or self.pause_open:
-            return
+    def _door_view(self):
+        """13.0: the door view as a shape on screen (None when there is none). From inside: out of the door you face, 34 m,
+        stopped by walls. From outside, only next to a building you face: a short look in through its walls."""
+        g, me = self.game, self.game.me
+        if me.dropping > 0 or not me.alive or self.phase != "raid":
+            return None, None
         if me.inside is not None:
-            cone, reach, col = 64, 34.0, QColor(255, 214, 110, 60)
-        else:
-            cone, reach, col = 80, 8.5, QColor(120, 170, 255, 50)
-        pts = self._cone(me.x, me.y, me.face, cone, reach)
-        poly = QPolygonF([QPointF(*self.w2s(px_, py_)) for px_, py_ in pts])
-        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 140), S(1.2), Qt.PenStyle.DashLine))
-        p.setBrush(col)
+            pts = self._cone(me.x, me.y, me.face, 64, 34.0)
+            return QPolygonF([QPointF(*self.w2s(px_, py_)) for px_, py_ in pts]), "in"
+        near = None
+        for bd in g.world.bld:
+            cx_ = max(bd.x, min(me.x, bd.x + bd.w))
+            cy_ = max(bd.y, min(me.y, bd.y + bd.h))
+            if _rxm.hypot(cx_ - me.x, cy_ - me.y) < 6.0:
+                ang = abs((_rxm.atan2(bd.y + bd.h / 2 - me.y, bd.x + bd.w / 2 - me.x) - me.face + _rxm.pi) % (2 * _rxm.pi) - _rxm.pi)
+                if ang < _rxm.radians(70):
+                    near = bd
+                    break
+        if near is None:
+            return None, None
+        pts = [(me.x, me.y)]
+        for i in range(17):
+            a_ = me.face - _rxm.radians(40) + _rxm.radians(80) * i / 16
+            pts.append((me.x + _rxm.cos(a_) * 10.5, me.y + _rxm.sin(a_) * 10.5))
+        return QPolygonF([QPointF(*self.w2s(px_, py_)) for px_, py_ in pts]), "out"
+
+    def _paint_door_cone(self, p) -> None:
+        """12.9: the door view's outline (13.0: faint, so it never hides what it shows)."""
+        poly, kind = getattr(self, "_dv", (None, None))
+        if poly is None or self.pause_open:
+            return
+        col = QColor(255, 214, 110) if kind == "in" else QColor(120, 170, 255)
+        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 120), S(1.2), Qt.PenStyle.DashLine))
+        p.setBrush(QColor(col.red(), col.green(), col.blue(), 14))
         p.drawPolygon(poly)
 
     def _cone(self, x, y, face, cone, reach):
@@ -98388,6 +98445,10 @@ class RxView(QWidget):
             rg.setColorAt(1, QColor(0, 0, 0, 0))
             q.setBrush(rg)
             q.drawPolygon(poly)
+        dvp, _dvk = getattr(self, "_dv", (None, None))
+        if dvp is not None:                                   # 13.0: the door view cuts through the dark too
+            q.setBrush(QColor(0, 0, 0, 170))
+            q.drawPolygon(QPolygonF([QPointF(pt_.x() / 4, pt_.y() / 4) for pt_ in dvp]))
         q.end()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.drawImage(QRectF(0, 0, W, H), img)
@@ -98446,15 +98507,14 @@ class RxView(QWidget):
             a = min(1.0, (4.0 - (g.t - t)) / 0.6)
             p.setOpacity(max(0.0, a))
             fw = QFontMetrics(font(10.5, QFont.Weight.Bold)).horizontalAdvance(text) + S(26)
-            r = QRectF(S(36), y, fw, S(24))
+            r = QRectF(S(14), y, fw, S(24))
             rx_panel(p, r, 0.7)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(col))
             p.drawRect(QRectF(r.left(), r.top(), S(3), r.height()))
-            rx_text(p, text, S(48), y + S(1), 10.5, col, True, "l", fw)
+            rx_text(p, text, S(26), y + S(1), 10.5, col, True, "l", fw)
             p.setOpacity(1.0)
             y += S(28)
-        self._paint_side_bars(p, W, H)
         self._paint_ammo(p, W, H)
         self._paint_log(p, W, H)
         self._paint_vitals(p, W, H)
@@ -98503,26 +98563,13 @@ class RxView(QWidget):
         x0, w0 = W - S(194), S(180)
         sy, fl = g.zone()
         carried = sum(rx_value(st) for st in me.all_stacks())
-        pads = g.world.pads
-        h0 = S(84) + len(pads) * S(33)
+        pads = sorted(g.world.pads, key=lambda pd: (not g.world.pad_open(pd, g.t)[0], _rxm.hypot(pd["x"] - me.x, pd["y"] - me.y)))
+        h0 = S(28) + len(pads) * S(33)                     # 13.0: the storm is in the chips under the compass; exits only, open first
         r = QRectF(x0, y, w0, h0)
         rx_panel(p, r, 0.72)
-        rx_label(p, tr("zone"), x0 + S(10), y + S(5), "#8B95A8", 8, "l", S(60))
-        if g.t < RX_STORM_START:
-            rx_text(p, tr("storms form in {t}").format(t=rx_fmt_time(RX_STORM_START - g.t)), x0 + S(10), y + S(20), 9.5, "#C9D1DE", True, "l", S(165))
-            rx_text(p, tr("one from the peak, one from the sea"), x0 + S(10), y + S(36), 8, RX_DIM, False, "l", S(165))
-        else:
-            up = me.y - sy
-            dn = fl - me.y
-            gap = max(0.0, fl - sy)
-            colu = "#FF7A6A" if up < 60 else "#E0C888" if up < 160 else "#9FB2D0"
-            cold = "#FF7A6A" if dn < 60 else "#E0C888" if dn < 160 else "#7FD4FF"
-            rx_text(p, tr("snow storm {m} m above").format(m=max(0, int(up))), x0 + S(10), y + S(19), 9, colu, True, "l", S(165))
-            rx_text(p, tr("flood {m} m below").format(m=max(0, int(dn))), x0 + S(10), y + S(34), 9, cold, True, "l", S(165))
-            rx_text(p, tr("safe ground {m} m  ·  closed in {t}").format(m=int(gap), t=rx_fmt_time(max(0.0, RX_STORM_END - g.t))), x0 + S(10), y + S(49),
-                    8, "#8B95A8", False, "l", S(168))
-        rx_label(p, tr("exits"), x0 + S(10), y + S(62), "#8B95A8", 8, "l", S(60))
-        yy = y + S(77)
+        del sy, fl
+        rx_label(p, tr("exits"), x0 + S(10), y + S(6), "#8B95A8", 8, "l", S(60))
+        yy = y + S(22)
         for pad in pads:
             on, _l = g.world.pad_open(pad, g.t)
             enough = carried >= pad["need"]
@@ -98749,24 +98796,67 @@ class RxView(QWidget):
             gap = min(me.y - sy, g.flood_y() - me.y)
             st_txt = tr("zone edge {m} m").format(m=int(gap))
             st_col = "#FF7A6A" if gap < 60 else RX_ACC if gap < 160 else "#8B95A8"
-        y = r.bottom() + S(4)
-        rx_label(p, tr(RX_BIOMES[b]["name"]), r.left(), y, RX_BIOMES[b]["col"], 8, "l", S(160))
-        chrono = any(s_ is not None and s_[0] == "chrono" for s_ in me.hot + me.inv) or (me.pocket is not None and me.pocket[0] == "chrono")
-        full_ = RX_DAY + RX_NIGHT
-        if chrono:                                           # 11.15.2: the Chronometer: the exact time, and when night and dawn fall
-            hh = (6.0 + 24.0 * tod / full_) % 24.0 if tod < RX_DAY else (18.0 + 12.0 * (tod - RX_DAY) / RX_NIGHT) % 24.0
-            hh = (6.0 + 12.0 * tod / RX_DAY) if tod < RX_DAY else (18.0 + 12.0 * (tod - RX_DAY) / RX_NIGHT) % 24.0
-            rx_text(p, f"{int(hh):02d}:{int((hh % 1) * 60):02d}", r.center().x(), y - S(2), 11, "#FFFFFF", True, "c", S(80))
-            rx_text(p, light + "  ·  " + (tr("night 18:00") if tod < RX_DAY else tr("dawn 06:00")), r.center().x() - S(82), y - S(1), 8.5,
-                    "#9FB2D0" if g.night() > 0.5 else "#E0C888", False, "r", S(190))
-        else:                                                # without it: just the clock face and a word
-            rx_text(p, tr("day") if tod < RX_DAY * 0.8 else tr("dusk") if tod < RX_DAY else tr("night") if tod < RX_DAY + RX_NIGHT * 0.85 else tr("dawn"),
-                    r.center().x(), y - S(2), 9.5, "#C9D1DE", True, "c", S(80))
-        rx_text(p, st_txt, r.right(), y - S(1), 8.5, st_col, True, "r", S(170))
+        self._paint_status(p, W, r.bottom() + S(6), b, tod, light, st_txt, st_col)
         if g.in_storm(me.y) and int(g.t * 3) % 2 == 0:
             rx_text(p, tr("THE ZONE IS CLOSED: NOWHERE LEFT TO RUN") if g.flood_y() <= g.storm_y() + 1 else
                     (tr("THE SNOW STORM IS ON YOU: HEAD DOWN") if me.y < sy else tr("THE FLOOD IS ON YOU: HEAD UP")),
                     W / 2, S(66), 13, "#FFFFFF", True, "c", S(600))
+
+    def _chip(self, p, r, icon_col, label, big, big_col, frac=None, bar_col=None, flash=False) -> None:
+        """13.0: one HUD chip: a coloured edge, a small label, one big readable line and an optional progress bar."""
+        rx_panel(p, r, 0.8 if not flash else 0.9, S(6), line=big_col if flash else None)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(icon_col))
+        p.drawRoundedRect(QRectF(r.left(), r.top() + S(4), S(3), r.height() - S(8)), S(1.5), S(1.5))
+        rx_label(p, label, r.left() + S(12), r.top() + S(3), icon_col, 7.5, "l", int(r.width() - S(16)))
+        rx_text(p, big, r.left() + S(12), r.top() + S(16), 11.5, big_col, True, "l", int(r.width() - S(16)), S(20))
+        if frac is not None:
+            bar = QRectF(r.left() + S(12), r.bottom() - S(6), r.width() - S(22), S(3))
+            p.setBrush(QColor(255, 255, 255, 25))
+            p.drawRoundedRect(bar, S(1.5), S(1.5))
+            p.setBrush(QColor(bar_col or icon_col))
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(1.0, frac)), bar.height()), S(1.5), S(1.5))
+
+    def _paint_status(self, p, W, y, b, tod, light, st_txt, st_col) -> None:
+        """13.0: under the compass, three chips anyone can read at a glance: the time of day (and how long until it
+        turns), the storm (when it comes, how close each front is, when the zone closes) and where you are."""
+        g, me = self.game, self.game.me
+        cw, ch, gap = S(176), S(42), S(8)
+        x0 = W / 2 - (3 * cw + 2 * gap) / 2
+        full_ = RX_DAY + RX_NIGHT
+        n = g.night()
+        if tod < RX_DAY:
+            lab, ic = (tr("DAY") if n < 0.05 else tr("DUSK")), "#F2C75A"
+            big = tr("night in {t}").format(t=rx_fmt_time(RX_DAY - tod))
+            frac = tod / RX_DAY
+        else:
+            lab, ic = (tr("NIGHT") if n > 0.95 else tr("DAWN")), "#9FB2D0"
+            big = tr("day in {t}").format(t=rx_fmt_time(full_ - tod))
+            frac = (tod - RX_DAY) / RX_NIGHT
+        chrono = any(s_ is not None and s_[0] == "chrono" for s_ in me.hot + me.inv) or (me.pocket is not None and me.pocket[0] == "chrono")
+        if chrono:
+            hh = (6.0 + 12.0 * tod / RX_DAY) if tod < RX_DAY else (18.0 + 12.0 * (tod - RX_DAY) / RX_NIGHT) % 24.0
+            lab += f"  ·  {int(hh):02d}:{int((hh % 1) * 60):02d}"
+        self._chip(p, QRectF(x0, y, cw, ch), ic, lab, big, "#FFFFFF", frac)
+        # the storm
+        sy, fl = g.zone()
+        if g.t < RX_STORM_START:
+            slab, sbig, scol, sfrac, flash = tr("STORM"), tr("forms in {t}").format(t=rx_fmt_time(RX_STORM_START - g.t)), "#C9D1DE", \
+                g.t / max(1.0, RX_STORM_START), False
+        else:
+            up, dn = max(0, int(me.y - sy)), max(0, int(fl - me.y))
+            danger = min(up, dn)
+            slab = tr("ZONE CLOSES IN {t}").format(t=rx_fmt_time(max(0.0, RX_STORM_END - g.t)))
+            if g.in_storm(me.y):
+                sbig, scol, flash = st_txt, "#FF7A6A", True
+            else:
+                sbig, scol, flash = f"▲ {up} m   ▼ {dn} m", ("#FF7A6A" if danger < 60 else "#E0C888" if danger < 160 else "#FFFFFF"), False
+            sfrac = (g.t - RX_STORM_START) / max(1.0, RX_STORM_END - RX_STORM_START)
+        self._chip(p, QRectF(x0 + cw + gap, y, cw, ch), "#7FD4FF", slab, sbig, scol, sfrac, "#FF7A6A", flash)
+        # where you are
+        alt = 240 + int((RX_H - me.y) * 1.35)
+        self._chip(p, QRectF(x0 + 2 * (cw + gap), y, cw, ch), RX_BIOMES[b]["col"], tr(RX_BIOMES[b]["name"]).upper(),
+                   f"{alt:,} m", "#FFFFFF", None)
 
     def _paint_clock(self, p, c, rad, tod) -> None:
         """11.15: a round clock for the day: the bright part is daylight, the dark part is night, and the hand turns once per day."""
@@ -99353,7 +99443,7 @@ class RxView(QWidget):
     def _paint_map(self, p, W, H) -> None:
         g = self.game
         me = g.me
-        p.fillRect(self.rect(), QColor(6, 8, 11, 236))
+        p.fillRect(self.rect(), QColor(8, 10, 14))            # 13.0: solid: nothing of the HUD shows through the map
         mp = self.map_img.pixmap()
         src_pm = mp if mp is not None else self.over_pm
         src_r = QRectF(0, 0, src_pm.width(), src_pm.height())
@@ -99421,8 +99511,12 @@ class RxView(QWidget):
             rx_panel(p, QRectF(px_ + S(12), py_ - S(11), S(110), S(22)), 0.8)
             rx_text(p, tr("PAD {n}").format(n=pad["name"]) + "  " + (tr("OPEN") if on else rx_fmt_time(lft)), px_ + S(18),
                     py_ - S(10), 8.5, "#4ADE80" if on else "#FFFFFF", True, "l", S(110))
-        # you, and which way you face
+        # you, and which way you face (13.0: with a pulsing ring, so you find yourself at once)
         mx_, my_ = ox + me.x * sc2, oy + me.y * sc2
+        pr_ = S(14) + S(8) * ((g.t * 1.2) % 1.0)
+        p.setPen(QPen(QColor(233, 246, 255, int(200 * (1 - (g.t * 1.2) % 1.0))), S(2)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(mx_, my_), pr_, pr_)
         p.setPen(QPen(QColor(0, 0, 0, 180), S(1)))
         p.setBrush(QColor("#E9F6FF"))
         p.drawPolygon(QPolygonF([QPointF(mx_ + _rxm.cos(me.face) * S(11), my_ + _rxm.sin(me.face) * S(11)),
@@ -99438,6 +99532,20 @@ class RxView(QWidget):
                 S(100), S(14), 11, "#E4E8EE", True, "l", S(500))
         rx_text(p, tr("M to close · wheel to zoom"), W - S(24), S(16), 9.5, RX_DIM, False, "r", S(300))
         lg = QRectF(W - S(234), top, S(210), S(240))
+        ex = QRectF(W - S(234), lg.bottom() + S(10), S(210), S(30) + len(g.world.pads) * S(36))
+        rx_panel(p, ex, 0.85)                                  # 13.0: every exit, open first, how far and which way
+        rx_label(p, tr("exits"), ex.left() + S(12), ex.top() + S(8), RX_DIM, 8)
+        pads_ = sorted(g.world.pads, key=lambda pd: (not g.world.pad_open(pd, g.t)[0], _rxm.hypot(pd["x"] - me.x, pd["y"] - me.y)))
+        for i_, pad in enumerate(pads_):
+            on, lft = g.world.pad_open(pad, g.t)
+            yy_ = ex.top() + S(28) + i_ * S(36)
+            d_ = int(_rxm.hypot(pad["x"] - me.x, pad["y"] - me.y))
+            b_ = (_rxm.degrees(_rxm.atan2(pad["y"] - me.y, pad["x"] - me.x)) + 90) % 360
+            arrow = "↑↗→↘↓↙←↖"[int((b_ + 22.5) // 45) % 8]
+            rx_text(p, tr(pad["name"]), ex.left() + S(12), yy_, 9.5, "#E4E8EE", True, "l", S(120), S(16))
+            rx_text(p, (tr("OPEN") if on else tr("closed") if g.t >= RX_MIN_RUN else tr("opens in {t}").format(t=rx_fmt_time(lft))),
+                    ex.left() + S(12), yy_ + S(15), 8.5, "#4ADE80" if on else "#8B95A8", False, "l", S(120), S(14))
+            rx_text(p, f"{arrow} {d_} m", ex.right() - S(12), yy_ + S(6), 10, "#4ADE80" if on else "#C9D1DE", True, "r", S(80), S(18))
         rx_panel(p, lg, 0.85)
         rx_label(p, tr("legend"), lg.left() + S(12), lg.top() + S(8), RX_DIM, 8)
         rows = [("#E9F6FF", tr("You")), ("#4ADE80", tr("Extraction pad, open")), ("#C9D1DE", tr("Extraction pad, closed")),
@@ -99495,11 +99603,11 @@ class RxView(QWidget):
         g = self.game
         y0 = S(14) + 5 * S(28) + S(10)
         if not self.log_open:
-            rx_label(p, tr("L · loot log"), S(36), y0 - S(4), RX_DIM, 7.5, "l", S(200))
+            rx_label(p, tr("L · loot log"), S(14), y0 - S(4), RX_DIM, 7.5, "l", S(200))
             return
         rows = g.loot_log[-12:]
         h = S(26) + S(16) * max(1, len(rows))
-        r = QRectF(S(36), y0, S(340), h)
+        r = QRectF(S(14), y0, S(340), h)
         rx_panel(p, r, 0.72)
         rx_label(p, tr("LOOT LOG"), r.left() + S(10), r.top() + S(5), "#8B95A8", 8, "l", S(200))
         if not rows:
@@ -102339,6 +102447,10 @@ FR.update({'Performance: the R-Extraction raid draws about twice as fast (texts 
 FR.update({'Ranked is now Competitive: R-Extraction, Ranked Hoops, Ranked Karting and the new Ruben Royale (locked for now) live there together': 'Classé devient Compétitif : R-Extraction, les Hoops classés, le Karting classé et le nouveau Ruben Royale (verrouillé pour l’instant) s’y trouvent ensemble', "Quests, Garage and Performance are inside each game's own menu now, not on the outside": 'Les quêtes, le Garage et les Performances sont maintenant dans le menu de chaque jeu, plus à l’extérieur'})
 
 FR.update({'Competitive': 'Compétitif'})
+
+FR.update({'DAY': 'JOUR', 'DUSK': 'CRÉPUSCULE', 'NIGHT': 'NUIT', 'DAWN': 'AUBE', 'day in {t}': 'jour dans {t}', 'STORM': 'TEMPÊTE', 'forms in {t}': 'se forme dans {t}', 'ZONE CLOSES IN {t}': 'LA ZONE SE FERME DANS {t}', 'closed': 'fermée', 'opens in {t}': 'ouvre dans {t}'})
+
+FR.update({'R-Extraction: a new HUD: under the compass, three chips anyone can read: the time of day and when it turns, the storm (when it forms, how far each front is, when the zone closes) and where you are. The thin bars on the left are gone': 'R-Extraction : un nouveau HUD : sous la boussole, trois pastilles lisibles d’un coup d’œil : l’heure du jour et quand elle change, la tempête (quand elle se forme, à quelle distance est chaque front, quand la zone se ferme) et où tu es. Les fines barres à gauche ont disparu', 'R-Extraction: door views really work now: from inside, the doorway you face cuts through the grey-out and the dark, so you see whoever camps outside; from right next to a building, you can see who is inside': 'R-Extraction : les vues par les portes marchent vraiment : de l’intérieur, la porte face à toi perce le voile gris et le noir, tu vois qui campe dehors ; collé à un bâtiment, tu vois qui est dedans', 'R-Extraction: the map (M) is solid (no HUD showing through), you get a pulsing ring, and every exit is listed with whether it is open, how far it is and which way': 'R-Extraction : la carte (M) est opaque (plus de HUD derrière), tu as un anneau qui pulse, et chaque sortie est listée : ouverte ou non, à quelle distance et dans quelle direction', 'R-Extraction: bots far from you no longer freeze in place once their area is looted (about 4 in 10 did)': 'R-Extraction : les bots loin de toi ne restent plus figés une fois leur zone pillée (environ 4 sur 10 le faisaient)'})
 
 
 if __name__ == "__main__":
