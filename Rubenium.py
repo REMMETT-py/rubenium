@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.10"   # the version people see
-BUILD = "2026.12.02.13"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.11"   # the version people see
+BUILD = "2026.12.02.14"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.11', [
+        "Ruben Royale banner remade: the same layout as the R-Extraction banner, in royal night colours: a blue tower firing its cannon at the red king's tower, a gold beam with a floating crown, and a padlock (still locked)",
+        'R-Extraction: on the drop zone screen, the snow on the summit now falls gently instead of sliding left and right in a loop',
+    ]),
     ('13.10', [
         'Game banners: one clean dark card for every game, washed with your own theme colours (no more bright per-game colours and stripes). The kind tag follows your theme too',
         'Roulette remade: calmer pockets, a neutral board where your picks light up in your theme colour, red / black / gold shown as a small mark, the numbers in one tidy grid, and the result and last pockets in one header line instead of over the strip',
@@ -86170,9 +86174,10 @@ def paint_kart_scene(p: QPainter, r: QRectF, t: float) -> None:
 
 
 class RubenRoyaleBanner(QWidget):
-    """13.0: Ruben Royale, locked for now. A blue tower and a red tower across a river: the blue side lobs bombs into the
-    red tower (it shakes and smokes), the red side answers with volleys of arrows. A padlock over it all; no text but the
-    name, and it can't be clicked."""
+    """13.0, remade in 13.11: Ruben Royale, locked for now. The same layout as the R-Extraction banner (a scene on each
+    side, a dark fade in the middle with a chip, the name and a line under it) in royal colours: a night sky in purple
+    and gold. On the left a blue tower with a cannon lobbing bombs; on the right the red king's tower under a beam of
+    gold with a crown floating in it. The chip is a padlock; no words but the name. It can't be clicked."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -86181,7 +86186,8 @@ class RubenRoyaleBanner(QWidget):
         self._t.setInterval(33)
         self._t.timeout.connect(self.update)
         rnd = random.Random(11)
-        self.tufts = [(rnd.random(), rnd.uniform(0.55, 1.0), rnd.uniform(0.6, 1.2)) for _ in range(34)]
+        self.stars = [(rnd.random(), rnd.random() * 0.6, rnd.random()) for _ in range(44)]
+        self.sparks = [(rnd.random(), rnd.random(), rnd.uniform(0.3, 1.0)) for _ in range(26)]
 
     def showEvent(self, _e) -> None:
         self._t.start()
@@ -86193,139 +86199,184 @@ class RubenRoyaleBanner(QWidget):
         e.accept()                                         # locked: nothing happens
 
     @staticmethod
-    def _tower(p, cx, base, sc, body, roof, crown, hit=0.0) -> None:
-        shake = math.sin(time.monotonic() * 70) * S(2) * hit
+    def _crown(p, c: QPointF, w: float, col: QColor) -> None:
+        h = w * 0.62
+        p.setBrush(col)
+        p.drawPolygon(QPolygonF([QPointF(c.x() - w / 2, c.y() + h / 2), QPointF(c.x() - w / 2, c.y() - h / 2),
+                                 QPointF(c.x() - w / 4, c.y()), QPointF(c.x(), c.y() - h * 0.72),
+                                 QPointF(c.x() + w / 4, c.y()), QPointF(c.x() + w / 2, c.y() - h / 2),
+                                 QPointF(c.x() + w / 2, c.y() + h / 2)]))
+
+    @staticmethod
+    def _tower(p, cx: float, base: float, w: float, h: float, light: QColor, shake: float = 0.0, flag: bool = True) -> None:
+        """A dark stone tower against the sky: battlements, a glowing window and a banner in its side's colour."""
         cx += shake
-        w, h = S(34) * sc, S(46) * sc
-        p.setPen(QPen(QColor(0, 0, 0, 120), S(1.2)))
-        p.setBrush(QColor("#7C8594"))                      # the stone base
-        p.drawRoundedRect(QRectF(cx - w * 0.62, base - h * 0.32, w * 1.24, h * 0.32), S(3), S(3))
-        p.setBrush(QColor(body))
-        p.drawRect(QRectF(cx - w / 2, base - h, w, h * 0.7))
-        for i in range(4):                                 # battlements
-            p.drawRect(QRectF(cx - w / 2 + i * w / 3.5, base - h - S(7) * sc, w / 5, S(7) * sc))
-        p.setBrush(QColor(roof))
-        p.drawRect(QRectF(cx - w / 2, base - h * 0.62, w, S(4) * sc))
-        p.setBrush(QColor("#2A2E38"))                      # the window
-        p.drawRoundedRect(QRectF(cx - S(5) * sc, base - h * 0.88, S(10) * sc, S(12) * sc), S(5) * sc, S(5) * sc)
-        p.setBrush(QColor(crown))                          # the crown on top
+        body = QColor("#0D0A16")
         p.setPen(Qt.PenStyle.NoPen)
-        cy_ = base - h - S(14) * sc
-        p.drawPolygon(QPolygonF([QPointF(cx - S(9) * sc, cy_ + S(7) * sc), QPointF(cx - S(9) * sc, cy_), QPointF(cx - S(4) * sc, cy_ + S(4) * sc),
-                                 QPointF(cx, cy_ - S(3) * sc), QPointF(cx + S(4) * sc, cy_ + S(4) * sc), QPointF(cx + S(9) * sc, cy_),
-                                 QPointF(cx + S(9) * sc, cy_ + S(7) * sc)]))
+        p.setBrush(body)
+        p.drawRect(QRectF(cx - w / 2, base - h, w, h))
+        p.drawRect(QRectF(cx - w * 0.62, base - h * 0.28, w * 1.24, h * 0.28))
+        for k in range(4):
+            p.drawRect(QRectF(cx - w / 2 + k * w / 3.4, base - h - S(6), w / 5.5, S(6)))
+        g = QRadialGradient(QPointF(cx, base - h * 0.66), w * 0.9)          # the window's glow
+        g.setColorAt(0, alpha(light, 0.55))
+        g.setColorAt(1, alpha(light, 0.0))
+        p.setBrush(g)
+        p.drawEllipse(QPointF(cx, base - h * 0.66), w * 0.9, w * 0.9)
+        p.setBrush(mix(light, QColor("#FFFFFF"), 0.3))
+        p.drawRoundedRect(QRectF(cx - S(4), base - h * 0.74, S(8), S(11)), S(4), S(4))
+        if not flag:
+            return
+        t = time.monotonic()                                                   # the banner on its pole
+        pole = QPointF(cx + w * 0.3, base - h - S(6))
+        p.setPen(QPen(body, S(1.6)))
+        p.drawLine(pole, QPointF(pole.x(), pole.y() - S(18)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(light)
+        wave = math.sin(t * 5 + cx) * S(2)
+        p.drawPolygon(QPolygonF([QPointF(pole.x(), pole.y() - S(18)), QPointF(pole.x() + S(14), pole.y() - S(15) + wave),
+                                 QPointF(pole.x(), pole.y() - S(11))]))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         t = time.monotonic()
+        gold = QColor("#FFC94A")
         clip = QPainterPath()
         clip.addRoundedRect(r, S(16), S(16))
         p.save()
         p.setClipPath(clip)
-        g = QLinearGradient(r.topLeft(), r.bottomLeft())    # the arena: a sky, then the grass
-        g.setColorAt(0, QColor("#2B6CB0"))
-        g.setColorAt(0.42, QColor("#7FC4E8"))
-        g.setColorAt(0.43, QColor("#5DB04A"))
-        g.setColorAt(1, QColor("#2F7A2C"))
-        p.fillRect(r, g)
-        ground = r.top() + r.height() * 0.43
+        sky = QLinearGradient(r.topLeft(), r.bottomLeft())             # a royal night: violet into plum
+        sky.setColorAt(0, QColor("#120A2A"))
+        sky.setColorAt(0.6, QColor("#2C1442"))
+        sky.setColorAt(1, QColor("#140A18"))
+        p.fillRect(r, sky)
         p.setPen(Qt.PenStyle.NoPen)
-        for x, y, k in self.tufts:
-            p.setBrush(QColor(40, 110, 36, 140))
-            p.drawEllipse(QPointF(r.left() + x * r.width(), ground + (r.bottom() - ground) * y), S(4) * k, S(2) * k)
-        mid = r.center().x()
-        river = QRectF(mid - S(16), ground, S(32), r.bottom() - ground)
-        rg = QLinearGradient(river.topLeft(), river.topRight())
-        rg.setColorAt(0, QColor("#3A9BDC"))
-        rg.setColorAt(0.5, QColor("#6EC6F5"))
-        rg.setColorAt(1, QColor("#3A9BDC"))
-        p.setBrush(rg)
-        p.drawRect(river)
-        p.setBrush(QColor("#9A6B3F"))                        # the bridge
-        p.drawRect(QRectF(mid - S(22), r.bottom() - S(34), S(44), S(14)))
-        p.setPen(QPen(QColor("#6E4A2A"), S(1.2)))
-        for i in range(6):
-            p.drawLine(QPointF(mid - S(22) + i * S(8.8), r.bottom() - S(34)), QPointF(mid - S(22) + i * S(8.8), r.bottom() - S(20)))
-        base = r.bottom() - S(18)
-        bx, rx = r.left() + r.width() * 0.2, r.right() - r.width() * 0.2
-        # a bomb from blue to red every 2.4 s; the red tower shakes when it lands
+        for x, y, ph in self.stars:
+            a = 0.3 + 0.5 * (0.5 + 0.5 * math.sin(t * 2 + ph * 9))
+            p.setBrush(QColor(255, 226, 170, int(170 * a)))
+            p.drawEllipse(QPointF(r.left() + x * r.width(), r.top() + y * r.height()), S(1), S(1))
+        ground = r.top() + r.height() * 0.78
+        hill = QPainterPath()                                            # far hills
+        hill.moveTo(r.left(), ground)
+        for i in range(9):
+            hill.lineTo(r.left() + r.width() * i / 8, ground - S(12) - S(9) * math.sin(i * 1.3 + 0.6))
+        hill.lineTo(r.right(), ground)
+        hill.closeSubpath()
+        p.setBrush(QColor("#1E1030"))
+        p.drawPath(hill)
+        p.fillRect(QRectF(r.left(), ground, r.width(), r.bottom() - ground), QColor("#0E0816"))
+        # -- the blue side (left): a tower and a cannon lobbing bombs every 2.4 s
+        bx = r.left() + r.width() * 0.10
+        blue, red = QColor("#4F8BFF"), QColor("#FF4F64")
         cyc = (t % 2.4) / 2.4
         fly = min(1.0, cyc / 0.62)
-        hit = max(0.0, 1.0 - (cyc - 0.62) / 0.25) if cyc >= 0.62 else 0.0
-        self._tower(p, bx, base, 1.3, "#3B7BE0", "#2456A8", "#FFD54A")
-        self._tower(p, rx, base, 1.3, "#E04848", "#A82424", "#FFD54A", hit)
-        sx, sy = bx + S(22), base - S(72)
-        ex, ey = rx - S(4), base - S(46)
+        hit = max(0.0, 1.0 - (cyc - 0.62) / 0.3) if cyc >= 0.62 else 0.0
+        self._tower(p, bx, ground, S(30), S(62), blue)
+        cn = QPointF(bx + S(30), ground - S(8))                             # the cannon
+        kick = S(3) * max(0.0, 1.0 - cyc / 0.08)
+        p.save()
+        p.translate(cn.x() - kick, cn.y())
+        p.rotate(-28)
+        p.setBrush(QColor("#0D0A16"))
+        p.drawRoundedRect(QRectF(-S(4), -S(5), S(26), S(10)), S(4), S(4))
+        p.restore()
+        p.setBrush(QColor("#0D0A16"))
+        p.drawEllipse(cn, S(7), S(7))
+        mouth = QPointF(cn.x() + S(20) - kick, cn.y() - S(11))
+        if cyc < 0.07:                                                       # the flash
+            g = QRadialGradient(mouth, S(18))
+            g.setColorAt(0, QColor(255, 240, 190, 255))
+            g.setColorAt(0.4, QColor(255, 170, 60, 190))
+            g.setColorAt(1, QColor(255, 120, 20, 0))
+            p.setBrush(g)
+            p.drawEllipse(mouth, S(18), S(14))
+        # -- the red side (right): the king's tower in a beam of gold, a crown floating in it
+        px = r.right() - r.width() * 0.16
+        shake = math.sin(t * 70) * S(2) * hit
+        pulse = 0.5 + 0.5 * math.sin(t * 2.6)
+        beam = QLinearGradient(QPointF(px, r.top()), QPointF(px, ground))
+        beam.setColorAt(0, QColor(255, 201, 74, 0))
+        beam.setColorAt(1, QColor(255, 201, 74, int(60 + 50 * pulse)))
+        p.setBrush(beam)
+        p.drawPolygon(QPolygonF([QPointF(px - S(14), r.top()), QPointF(px + S(14), r.top()),
+                                 QPointF(px + S(40), ground), QPointF(px - S(40), ground)]))
+        for x, y, sp in self.sparks:                                         # gold sparks rising in the beam
+            ph = (t * 0.3 * sp + y) % 1.0
+            p.setBrush(QColor(255, 214, 120, int(220 * (1 - ph))))
+            p.drawEllipse(QPointF(px + (x - 0.5) * S(64) * (1 - ph * 0.6), ground - ph * (ground - r.top())), S(1.4), S(1.4))
+        self._tower(p, px, ground, S(36), S(56), red, shake, flag=False)
+        cy = r.top() + r.height() * 0.22 + math.sin(t * 2.0) * S(3)          # the crown, floating over the tower
+        halo = QRadialGradient(QPointF(px, cy), S(26))
+        halo.setColorAt(0, QColor(255, 201, 74, 120))
+        halo.setColorAt(1, QColor(255, 201, 74, 0))
+        p.setBrush(halo)
+        p.drawEllipse(QPointF(px, cy), S(26), S(26))
+        self._crown(p, QPointF(px, cy), S(24), gold)
+        p.setBrush(red)
+        p.drawEllipse(QPointF(px, cy + S(2)), S(2.2), S(2.2))
+        # the bomb: from the cannon over to the red tower, a smoke trail behind it, a blast where it lands
+        ex, ey = px - S(12), ground - S(40)
         if cyc < 0.62:
-            for k_ in range(6):                               # the smoke trail
-                f_ = max(0.0, fly - k_ * 0.04)
-                tx = sx + (ex - sx) * f_
-                ty = sy + (ey - sy) * f_ - math.sin(f_ * math.pi) * S(30)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(230, 230, 230, int(120 * (1 - k_ / 6))))
-                p.drawEllipse(QPointF(tx, ty), S(3.5) - k_ * S(0.4), S(3.5) - k_ * S(0.4))
-            bxx = sx + (ex - sx) * fly
-            byy = sy + (ey - sy) * fly - math.sin(fly * math.pi) * S(30)
-            p.setBrush(QColor("#1E2128"))
-            p.setPen(QPen(QColor(0, 0, 0, 160), S(1)))
-            p.drawEllipse(QPointF(bxx, byy), S(6), S(6))
-            p.setPen(QPen(QColor("#C9A36A"), S(1.6)))
-            p.drawLine(QPointF(bxx + S(3), byy - S(4)), QPointF(bxx + S(6), byy - S(8)))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 210, 90, int(160 + 90 * math.sin(t * 40))))
-            p.drawEllipse(QPointF(bxx + S(6), byy - S(8)), S(2.2), S(2.2))
-        elif hit > 0:                                          # the blast
-            rad = S(10) + S(22) * (1 - hit)
-            p.setPen(Qt.PenStyle.NoPen)
+            for k in range(6):
+                f_ = max(0.0, fly - k * 0.035)
+                tx = mouth.x() + (ex - mouth.x()) * f_
+                ty = mouth.y() + (ey - mouth.y()) * f_ - math.sin(f_ * math.pi) * S(44)
+                p.setBrush(QColor(220, 210, 240, int(110 * (1 - k / 6))))
+                p.drawEllipse(QPointF(tx, ty), S(3.4) - k * S(0.4), S(3.4) - k * S(0.4))
+            bxx = mouth.x() + (ex - mouth.x()) * fly
+            byy = mouth.y() + (ey - mouth.y()) * fly - math.sin(fly * math.pi) * S(44)
+            p.setBrush(QColor("#08060C"))
+            p.drawEllipse(QPointF(bxx, byy), S(5.5), S(5.5))
+            p.setBrush(QColor(255, 210, 90, int(170 + 80 * math.sin(t * 40))))
+            p.drawEllipse(QPointF(bxx + S(4), byy - S(5)), S(2), S(2))
+        elif hit > 0:
+            rad = S(10) + S(24) * (1 - hit)
             p.setBrush(QColor(255, 200, 80, int(220 * hit)))
             p.drawEllipse(QPointF(ex, ey), rad, rad)
-            p.setBrush(QColor(255, 120, 40, int(200 * hit)))
+            p.setBrush(QColor(255, 90, 60, int(200 * hit)))
             p.drawEllipse(QPointF(ex, ey), rad * 0.6, rad * 0.6)
-        # arrows from red to blue, a volley of three, offset in time
-        for k_ in range(3):
-            ph = ((t + k_ * 0.18) % 1.6) / 1.1
-            if ph > 1.0:
-                continue
-            ax0, ay0 = rx - S(12), base - S(58) - k_ * S(4)
-            ax1, ay1 = bx + S(10), base - S(36) + k_ * S(3)
-            ax = ax0 + (ax1 - ax0) * ph
-            ay = ay0 + (ay1 - ay0) * ph - math.sin(ph * math.pi) * S(30)
-            ang = math.atan2((ay1 - ay0) - math.cos(ph * math.pi) * math.pi * S(30), ax1 - ax0)
-            dx, dy = math.cos(ang) * S(9), math.sin(ang) * S(9)
-            p.setPen(QPen(QColor("#5A3A1E"), S(1.6)))
-            p.drawLine(QPointF(ax - dx, ay - dy), QPointF(ax + dx, ay + dy))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#D9DEE6"))
-            p.drawPolygon(QPolygonF([QPointF(ax + dx * 1.4, ay + dy * 1.4), QPointF(ax + dx - dy * 0.35, ay + dy + dx * 0.35),
-                                     QPointF(ax + dx + dy * 0.35, ay + dy - dx * 0.35)]))
-            p.setBrush(QColor("#FF5A5F"))
-            p.drawPolygon(QPolygonF([QPointF(ax - dx, ay - dy), QPointF(ax - dx * 1.3 - dy * 0.4, ay - dy * 1.3 + dx * 0.4),
-                                     QPointF(ax - dx * 1.3 + dy * 0.4, ay - dy * 1.3 - dx * 0.4)]))
-        # locked: a dark veil and a padlock
-        p.fillRect(r, QColor(8, 10, 18, 120))
-        c = QPointF(mid, r.top() + r.height() * 0.48)
-        p.setPen(QPen(QColor("#E8EDF5"), S(4.5)))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawArc(QRectF(c.x() - S(13), c.y() - S(30), S(26), S(30)), 0, 180 * 16)
-        p.drawLine(QPointF(c.x() - S(13), c.y() - S(15)), QPointF(c.x() - S(13), c.y() - S(6)))
-        p.drawLine(QPointF(c.x() + S(13), c.y() - S(15)), QPointF(c.x() + S(13), c.y() - S(6)))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#E8EDF5"))
-        p.drawRoundedRect(QRectF(c.x() - S(20), c.y() - S(8), S(40), S(32)), S(6), S(6))
-        p.setBrush(QColor("#2A2F3C"))
-        p.drawEllipse(QPointF(c.x(), c.y() + S(5)), S(4.5), S(4.5))
-        p.drawRect(QRectF(c.x() - S(1.6), c.y() + S(6), S(3.2), S(10)))
+        # -- the middle: a dark fade for the words
+        fade = QLinearGradient(r.topLeft(), r.topRight())
+        fade.setColorAt(0.18, QColor(8, 6, 14, 0))
+        fade.setColorAt(0.36, QColor(8, 6, 14, 195))
+        fade.setColorAt(0.64, QColor(8, 6, 14, 195))
+        fade.setColorAt(0.80, QColor(8, 6, 14, 0))
+        p.fillRect(r, fade)
         p.restore()
-        p.setFont(font(15, QFont.Weight.ExtraBold))         # the name only
-        p.setPen(QColor(0, 0, 0, 150))
-        p.drawText(QRectF(r.left() + S(18), r.top() + S(13), r.width(), S(26)), int(Qt.AlignmentFlag.AlignLeft), "RUBEN ROYALE")
-        p.setPen(QColor("#FFFFFF"))
-        p.drawText(QRectF(r.left() + S(17), r.top() + S(12), r.width(), S(26)), int(Qt.AlignmentFlag.AlignLeft), "RUBEN ROYALE")
-        p.setPen(QPen(QColor(255, 255, 255, 45), S(1)))
+        p.setPen(QPen(QColor(255, 201, 74, 110), S(1.5)))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, S(16), S(16))
+        mid = QRectF(r.left() + r.width() * 0.30, r.top(), r.width() * 0.40, r.height())
+        cr = QRectF(mid.center().x() - S(22), r.top() + S(16), S(44), S(20))   # the chip: a padlock, no words
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(gold)
+        p.drawRoundedRect(cr, S(10), S(10))
+        p.save()
+        p.translate(cr.center())
+        p.scale(S(12) / 20, S(12) / 20)
+        draw_icon(p, "lock", QColor("#140A1E"))
+        p.restore()
+        p.setFont(font(24, QFont.Weight.Black, 2))
+        title = QRectF(mid.left() - S(40), r.top() + S(40), mid.width() + S(80), S(36))
+        p.setPen(QColor(255, 170, 40, 120))
+        p.drawText(title.translated(0, S(2)), int(Qt.AlignmentFlag.AlignCenter), "RUBEN ROYALE")
+        tg = QLinearGradient(title.topLeft(), title.bottomLeft())
+        tg.setColorAt(0.2, QColor("#FFFFFF"))
+        tg.setColorAt(1.0, QColor("#FFE3A0"))
+        p.setPen(QPen(QBrush(tg), 1))
+        p.drawText(title, int(Qt.AlignmentFlag.AlignCenter), "RUBEN ROYALE")
+        y = r.top() + S(88)                                                   # under it: a gold rule with a crown
+        cx = mid.center().x()
+        for sgn in (-1, 1):
+            lg = QLinearGradient(QPointF(cx + sgn * S(14), y), QPointF(cx + sgn * S(70), y))
+            lg.setColorAt(0, QColor(255, 201, 74, 200))
+            lg.setColorAt(1, QColor(255, 201, 74, 0))
+            p.setPen(QPen(QBrush(lg), S(1.4)))
+            p.drawLine(QPointF(cx + sgn * S(14), y), QPointF(cx + sgn * S(70), y))
+        p.setPen(Qt.PenStyle.NoPen)
+        self._crown(p, QPointF(cx, y), S(14), gold)
 
 
 class ExtractionTeaser(QWidget):
@@ -102933,14 +102984,24 @@ class RxHub(QWidget):
             p.setBrush(gg)
             p.setPen(QPen(QColor(RX_ACC) if sel else QColor(0, 0, 0, 150), S(3) if sel else S(1)))
             p.drawPolygon(poly)
-            if b == 4:
+            if b == 4:                                   # 13.11: snow falls gently down the peak (no more jumping back)
+                p.save()
+                clip_ = QPainterPath()
+                clip_.addPolygon(poly)
+                p.setClipPath(clip_)
                 p.setPen(Qt.PenStyle.NoPen)
                 rnd2 = _rxr.Random(b * 13)
-                for _ in range(16):
-                    fx = rnd2.uniform(-0.4, 0.4) * mw * (f0 + f1) / 2
-                    fy = yt + rnd2.uniform(0.1, 0.9) * bh
-                    p.setBrush(QColor(255, 255, 255, 170))
-                    p.drawEllipse(QPointF(cx + fx + (t * 40 % 30), fy), S(1.6), S(1.6))
+                for _ in range(28):
+                    u, y0_, sp, ph, sz = (rnd2.uniform(-0.48, 0.48), rnd2.random(), rnd2.uniform(0.06, 0.14),
+                                          rnd2.uniform(0, 6.3), rnd2.uniform(1.0, 2.0))
+                    k_ = (y0_ + t * sp) % 1.0
+                    fy = yt + k_ * bh
+                    half_w = mw * (f0 + (f1 - f0) * k_) / 2
+                    fx = cx + u * 2 * half_w + _rxm.sin(t * 0.9 + ph) * S(5)
+                    fade_ = min(1.0, k_ / 0.12, (1.0 - k_) / 0.12)
+                    p.setBrush(QColor(255, 255, 255, int(190 * fade_)))
+                    p.drawEllipse(QPointF(fx, fy), S(sz), S(sz))
+                p.restore()
             nm_y = yt + bh / 2 - S(32)
             rx_text(p, tr(bm["name"]).upper(), cx + S(1), nm_y + S(1), 14, "#000000", True, "c", S(320))
             rx_text(p, tr(bm["name"]).upper(), cx, nm_y, 14, "#FFFFFF" if not locked_ else "#9AA6B8", True, "c", S(320))
@@ -103459,6 +103520,8 @@ FR.update({'Game banners: one clean dark card for every game, washed with your o
 
 
 FR.update({'{n} · You win!': '{n} · Gagné !', '{n} · Not this time': '{n} · Pas cette fois', '{k} picks · chance {c} · up to {n}': '{k} choix · chance {c} · jusqu’à {n}', 'ONE NUMBER · ×24': 'UN NUMÉRO · ×24', 'Click to pick or unpick, up to 6 · the bet goes on each pick': 'Clique pour choisir ou retirer, 6 max · la mise va sur chaque choix'})   # 13.10
+FR.update({"Ruben Royale banner remade: the same layout as the R-Extraction banner, in royal night colours: a blue tower firing its cannon at the red king's tower, a gold beam with a floating crown, and a padlock (still locked)": 'Bannière Ruben Royale refaite : la même mise en page que la bannière R-Extraction, en couleurs de nuit royale : une tour bleue qui tire au canon sur la tour rouge du roi, un rayon doré avec une couronne qui flotte, et un cadenas (toujours verrouillé)', 'R-Extraction: on the drop zone screen, the snow on the summit now falls gently instead of sliding left and right in a loop': "R-Extraction : sur l'écran de la zone de largage, la neige du sommet tombe doucement au lieu de glisser à gauche et à droite en boucle"})
+
 
 if __name__ == "__main__":
     sys.exit(main())
