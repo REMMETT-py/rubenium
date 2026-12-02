@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.8.1"   # the version people see
-BUILD = "2026.12.02.11"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.9"   # the version people see
+BUILD = "2026.12.02.12"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.9', [
+        "Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette, Rocket, Bombs) now has the same strip under the table: your last result (×multiplier and what it made), your last rounds as coloured chips, newest on the right, and this session's total",
+        'Plinko: every ball now counts in your round history and in the session total (before, Plinko balls were missing from it)',
+    ]),
     ('13.8.1', [
         'R-Extraction: the free starter kit is now 1 hand warmer, 24 arrows and 2 bandages, ready in your bag',
     ]),
@@ -36530,12 +36534,7 @@ class Game(QWidget):
         """End of the round: pay what was won (0 = lost) and show it. 4.0: the balance shown is then set to the
         server's own number, so quick rounds one after another can never drift from the real balance."""
         payout = int(payout)
-        try:                                            # 9.1: this session's rounds, for the panel beside the game
-            name = self.page.NAMES[self.page.games.index(self)]
-            log_ = getattr(self.ctx, "round_log", None) or []
-            self.ctx.round_log = (log_ + [(name, int(self.stake), payout)])[-60:]
-        except (ValueError, AttributeError, IndexError):
-            pass
+        self.log_round(self.stake, payout)
         srv = getattr(self, "_srv_coins", None)
         self.econ.hold_round(False)
         if srv is not None and not self.econ.rounds_held():
@@ -36554,6 +36553,18 @@ class Game(QWidget):
             self.flash("0", TEXT_DIM)
         self.busy = False
         self.page.sync()
+
+    def log_round(self, stake: int, payout: int) -> None:
+        """9.1 / 13.9: one round in this session's history (the strip under every casino table and the side panel)."""
+        try:
+            name = self.page.NAMES[self.page.games.index(self)]
+            log_ = getattr(self.ctx, "round_log", None) or []
+            self.ctx.round_log = (log_ + [(name, int(stake), int(payout))])[-60:]
+            strip = getattr(self.page, "round_strip", None)
+            if strip is not None:
+                strip.bump()
+        except (ValueError, AttributeError, IndexError, RuntimeError):
+            pass
 
     def flash(self, text: str, colour: str) -> None:
         self._flash = (text, colour, time.monotonic())
@@ -36899,6 +36910,7 @@ class Plinko(Game):
         self._flying = max(0, self._flying - 1)
         if pay:
             self.econ.adjust(pay)
+        self.log_round(ball["stake"], pay)              # 13.9: every ball shows in the round history
         now = time.monotonic()
         self._hits[ball["box"]] = now
         colour = WIN if mult >= 1 else (TEXT_DIM if mult >= 0.5 else LOSE)
@@ -38451,6 +38463,102 @@ class BetBox(QWidget):
         paint_coin(p, QPointF(x + S(8), r.center().y()), S(7))
         p.setPen(QColor(TEXT))
         p.drawText(QRectF(x + S(22), r.top(), tw + S(4), r.height()), int(Qt.AlignmentFlag.AlignVCenter), text)
+
+
+class RoundStrip(QWidget):
+    """13.9: the same strip under every casino table: the last result (×multiplier and what it made), your last
+    rounds of this game as small chips (newest on the right) and this session's total for this game."""
+
+    def __init__(self, page) -> None:
+        super().__init__()
+        self.page = page
+        self.setFixedHeight(S(40))
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._pop = Tween(self, 1.0, self.update, QEasingCurve.Type.OutBack)
+
+    def bump(self) -> None:
+        self._pop.jump(0.0)
+        self._pop.to(1.0, 380)
+
+    def _rounds(self) -> list:
+        g = getattr(self.page, "game", None)
+        try:
+            name = self.page.NAMES[self.page.games.index(g)]
+        except (ValueError, AttributeError):
+            return []
+        return [x for x in (getattr(self.page.ctx, "round_log", None) or []) if x[0] == name]
+
+    @staticmethod
+    def _mult(bet: int, pay: int) -> str:
+        if bet <= 0:
+            return "–"
+        m = pay / bet
+        return "×0" if m <= 0 else f"×{m:.2f}".rstrip("0").rstrip(".") if m < 10 else f"×{m:.0f}"
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        paint_surface(p, r, S(DS.R_MD), 0.04)
+        rows = self._rounds()
+        net = sum(pay - bet for _n, bet, pay in rows)
+        # right: this session
+        p.setFont(font(8, QFont.Weight.ExtraBold, 0.6))
+        sess = tr("SESSION").upper()
+        p.setFont(font(12, QFont.Weight.ExtraBold))
+        net_t = ("+" if net > 0 else "−" if net < 0 else "") + coins_text(abs(net))
+        nw = max(p.fontMetrics().horizontalAdvance(net_t), S(46)) + S(14)
+        right = QRectF(r.right() - nw - S(6), r.top(), nw, r.height())
+        p.setPen(QColor(WIN if net > 0 else LOSE if net < 0 else TEXT_DIM))
+        p.drawText(right.adjusted(0, S(13), 0, 0), int(Qt.AlignmentFlag.AlignCenter), net_t)
+        p.setPen(QColor(TEXT_DIM))
+        p.setFont(font(7.5, QFont.Weight.ExtraBold, 0.6))
+        p.drawText(QRectF(right.left(), r.top() + S(4), right.width(), S(12)), int(Qt.AlignmentFlag.AlignCenter), sess)
+        # left: the last result
+        left = QRectF(r.left() + S(10), r.top(), S(96), r.height())
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(left.left(), r.top() + S(4), left.width(), S(12)), int(Qt.AlignmentFlag.AlignLeft), tr("LAST").upper())
+        if rows:
+            _n, bet, pay = rows[-1]
+            gain = pay - bet
+            k = max(0.0, min(1.0, self._pop.level))
+            p.setOpacity(0.35 + 0.65 * k)
+            p.setFont(font(12.5, QFont.Weight.ExtraBold))
+            p.setPen(QColor(WIN if gain > 0 else LOSE if gain < 0 else TEXT))
+            t = self._mult(bet, pay) + "  " + (("+" if gain > 0 else "−" if gain < 0 else "") + coins_text(abs(gain)))
+            p.drawText(QRectF(left.left(), r.top() + S(15) + (1 - k) * S(5), S(150), S(22)), int(Qt.AlignmentFlag.AlignVCenter),
+                       p.fontMetrics().elidedText(t, Qt.TextElideMode.ElideRight, int(S(150))))
+            p.setOpacity(1.0)
+        else:
+            p.setFont(font(10.5, QFont.Weight.DemiBold))
+            p.drawText(QRectF(left.left(), r.top() + S(16), S(150), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                       tr("No round yet"))
+        # middle: the last rounds, newest on the right
+        x1 = right.left() - S(8)
+        x0 = r.left() + S(170)
+        if not rows or x1 - x0 < S(30):
+            return
+        p.setFont(font(8.5, QFont.Weight.ExtraBold))
+        fm = p.fontMetrics()
+        x = x1
+        for i, (_n, bet, pay) in enumerate(reversed(rows[-14:])):
+            t = self._mult(bet, pay)
+            w = fm.horizontalAdvance(t) + S(12)
+            if x - w < x0:
+                break
+            col = QColor(WIN if pay > bet else LOSE if pay < bet else TEXT_DIM)
+            chip = QRectF(x - w, r.center().y() - S(10), w, S(20))
+            if i == 0:
+                k = self._pop.level
+                chip = chip.adjusted(0, (1 - k) * S(6), 0, (1 - k) * S(6))
+                p.setOpacity(max(0.0, min(1.0, k)))
+            p.setPen(QPen(alpha(col, 0.55), 1))
+            p.setBrush(alpha(col, 0.16 if i == 0 else 0.09))
+            p.drawRoundedRect(chip, S(6), S(6))
+            p.setPen(col)
+            p.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), t)
+            p.setOpacity(1.0)
+            x -= w + S(4)
 
 
 class KeyCard(QWidget):
@@ -41623,6 +41731,8 @@ class GamesPage(Page):
         for g in self.games:
             g.setVisible(False)
             lay.addWidget(g)
+        self.round_strip = RoundStrip(self)          # 13.9: the same result + history strip under every casino game
+        lay.addWidget(self.round_strip)
         controls = QWidget()                         # same height for every game: the card never jumps
         controls.setFixedHeight(S(76))
         cl = vbox(controls, 8)
@@ -41769,6 +41879,8 @@ class GamesPage(Page):
         if getattr(self, "game_title", None) is not None:
             self.game_title.set_text(tr(self.NAMES[i]))
         self.bet_row.setVisible(self.NAMES[i] != "Free spin" and not getattr(self.game, "FREE", False))   # 9.1: mini games: no bet
+        self.round_strip.setVisible(self.NAMES[i] in GAMBLE_GAMES)
+        self.round_strip.update()
         if getattr(self, "controls_bar", None) is not None:          # 6.0: no casino keys on the free spin / scratch card
             self.controls_bar.setVisible(not isinstance(self.game, Daily))
         self.sync()
@@ -72369,6 +72481,28 @@ class App(QObject):
         self.shutdown()
         self.qapp.exit(0 if ok else 1)
 
+    def _selftest_casino(self, name) -> None:
+        """13.9: every casino game builds and paints with the shared bet bar and round strip (offline is fine:
+        the page is built on its own, off screen, then thrown away)."""
+        keep = (self.casino, self.cfg["game"], self.cfg["casino_warned"])
+        try:
+            self.casino = True
+            self.cfg["game"] = GamesPage.NAMES.index(name)
+            page = GamesPage(self)
+            page.resize(page.W, page.content_height())
+            strip = getattr(page, "round_strip", None)
+            if strip is None or page.game is None or strip.isHidden():
+                raise RuntimeError("casino did not open: " + name)
+            page.game.log_round(100, 250)
+            shot = page.grab()
+            if os.environ.get("RB_SHOTS"):
+                shot.save(os.path.join(os.environ["RB_SHOTS"], "casino_%s.png" % name))
+            log.info("SELFTEST casino %s: %dx%d, rounds %d", name, page.width(), page.height(), len(strip._rounds()))
+            page.deleteLater()
+        finally:
+            self.casino, self.cfg["game"], self.cfg["casino_warned"] = keep
+            self.round_log = []
+
     def _selftest(self) -> None:
         """--selftest: open every tab in both languages, then quit. Exit code 0 only if nothing went wrong.
         The automatic build runs this on Windows before publishing a release."""
@@ -72393,6 +72527,7 @@ class App(QObject):
                   lambda: self.set_language(lang or "en"), w.collapse, w.expand, w.collapse]
         steps += [lambda: self.enter_online(), lambda: None, lambda: None,      # 3.2: the online menu opens and closes
                   lambda: self.leave_online(ask=False), lambda: None, lambda: None, lambda: None]
+        steps += [lambda n=n: self._selftest_casino(n) for n in GAMBLE_GAMES]
 
         def run(i: int = 0) -> None:
             if i < len(steps):
@@ -103277,6 +103412,10 @@ FR.update({"Online karting: a new fast lane. The karts also travel over a live c
 
 FR.update({'R-Extraction: the free starter kit is now 1 hand warmer, 24 arrows and 2 bandages, ready in your bag': 'R-Extraction : le kit de départ gratuit contient maintenant 1 chauffe-mains, 24 flèches et 2 bandages, prêts dans ton sac'})
 
+FR.update({"Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette, Rocket, Bombs) now has the same strip under the table: your last result (×multiplier and what it made), your last rounds as coloured chips, newest on the right, and this session's total": "Casino : chaque jeu (Plinko, Slots, Tour, Blackjack, Dés, Roulette, Fusée, Bombes) a maintenant la même bande sous la table : ton dernier résultat (×multiplicateur et ce qu'il a rapporté), tes dernières manches en pastilles colorées, la plus récente à droite, et le total de la session", 'Plinko: every ball now counts in your round history and in the session total (before, Plinko balls were missing from it)': "Plinko : chaque bille compte maintenant dans ton historique et le total de la session (avant, les billes de Plinko n'y étaient pas)"})
+
+
+FR.update({'LAST': 'DERNIER', 'SESSION': 'SESSION'})                     # 13.9
 
 if __name__ == "__main__":
     sys.exit(main())

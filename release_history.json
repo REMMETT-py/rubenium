@@ -1,4 +1,8 @@
 {
+ "2026.12.02.12": {
+  "name": "2026.12.02.12 - Rubenium 13.9",
+  "body": "Rubenium 13.9\n\n- Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette, Rocket, Bombs) now has the same strip under the table: your last result (×multiplier and what it made), your last rounds as coloured chips, newest on the right, and this session's total\n- Plinko: every ball now counts in your round history and in the session total (before, Plinko balls were missing from it)\n"
+ },
  "2026.12.02.11": {
   "name": "2026.12.02.11 - Rubenium 13.8.1",
   "body": "Rubenium 13.8.1\n\n- R-Extraction: the free starter kit is now 1 hand warmer, 24 arrows and 2 bandages, ready in your bag\n"
