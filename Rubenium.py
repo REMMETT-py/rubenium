@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.7"   # the version people see
-BUILD = "2026.12.02.9"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.8"   # the version people see
+BUILD = "2026.12.02.10"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,9 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.8', [
+        "Online karting: a new fast lane. The karts also travel over a live connection (Supabase Realtime, free), 30 times a second, so the other players move smoothly with much less delay. If it can't connect, the race simply uses the usual way, as before",
+    ]),
     ('13.7', [
         'Karting, Hoops and R-Extraction: a ▲ Slide up button in the top bar pushes Rubenium up out of the way while the game keeps going. A thin bar stays at the top of the screen: click it and the game slides back down (right-click it to switch between black and white and your theme colour)',
         'R-Extraction balance: bots hit you softer in the low zones (Plains 40% less than before at the top, Summit 10%), and for your first 40 seconds on the ground they notice you more slowly. 13 of 14 Plains raids ended in death about two minutes in',
@@ -79282,6 +79285,113 @@ class KartOverlay(QWidget):
         p.drawRoundedRect(r, S(20), S(20))
 
 
+class RtChannel(QObject):
+    """13.8: a fast lane for online games: a Supabase Realtime channel (a websocket, free on Supabase), so the players'
+    PCs hear each other in a few tens of milliseconds instead of going through a database call each time. It only ever
+    adds to the normal way: if it can't connect (an old Qt, a firewall, the server's settings), nothing changes and the
+    game runs exactly as before over the usual calls."""
+    got = pyqtSignal(str, object)
+
+    def __init__(self, ctx, topic: str) -> None:
+        super().__init__()
+        self.ctx, self.topic = ctx, "realtime:" + topic
+        self.joined = False
+        self.dead = False
+        self.ref = 0
+        self.last_in = 0.0
+        self.ws = None
+        try:
+            from PyQt6.QtWebSockets import QWebSocket
+            from PyQt6.QtCore import QUrl
+        except Exception:  # noqa: BLE001
+            self.dead = True
+            return
+        if not ctx.cfg.get("fast_online", True):
+            self.dead = True
+            return
+        try:
+            self.ws = QWebSocket()
+            self.ws.textMessageReceived.connect(self._msg)
+            self.ws.connected.connect(self._join)
+            self.ws.disconnected.connect(self._gone)
+            url = API_URL.replace("https://", "wss://").replace("http://", "ws://") + "/realtime/v1/websocket?apikey=" + API_KEY + "&vsn=1.0.0"
+            self.ws.open(QUrl(url))
+        except Exception:  # noqa: BLE001
+            self.dead = True
+            return
+        self.beat = QTimer(self)
+        self.beat.setInterval(25000)
+        self.beat.timeout.connect(lambda: self._send_raw("phoenix", "heartbeat", {}))
+        self.beat.start()
+
+    def _send_raw(self, topic: str, event: str, payload: dict) -> None:
+        if self.ws is None or self.dead:
+            return
+        self.ref += 1
+        try:
+            self.ws.sendTextMessage(json.dumps({"topic": topic, "event": event, "payload": payload, "ref": str(self.ref),
+                                                "join_ref": "1"}, separators=(",", ":")))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _join(self) -> None:
+        tok = ""
+        try:
+            tok = str(self.ctx.online.s.get("access_token", "") or "")
+        except Exception:  # noqa: BLE001
+            pass
+        pl = {"config": {"broadcast": {"self": False, "ack": False}, "presence": {"key": ""}, "private": False}}
+        if tok:
+            pl["access_token"] = tok
+        self.ref = 0
+        self._send_raw(self.topic, "phx_join", pl)
+
+    def _msg(self, text: str) -> None:
+        try:
+            m = json.loads(text)
+        except ValueError:
+            return
+        ev = m.get("event")
+        if ev == "phx_reply" and m.get("topic") == self.topic and str(m.get("ref")) == "1":
+            ok = (m.get("payload") or {}).get("status") == "ok"
+            self.joined = ok
+            if not ok:
+                log.info("fast online lane refused: %s", (m.get("payload") or {}).get("response"))
+                self.close()
+        elif ev == "broadcast" and m.get("topic") == self.topic:
+            pl = m.get("payload") or {}
+            self.last_in = time.monotonic()
+            self.got.emit(str(pl.get("event", "")), pl.get("payload"))
+        elif ev in ("phx_error", "phx_close") and m.get("topic") == self.topic:
+            self.joined = False
+
+    def _gone(self) -> None:
+        self.joined = False
+
+    def live(self) -> bool:
+        """True while the other side's messages are coming in this way."""
+        return self.joined and time.monotonic() - self.last_in < 1.0
+
+    def send(self, event: str, payload) -> None:
+        if self.joined and not self.dead:
+            self._send_raw(self.topic, "broadcast", {"type": "broadcast", "event": event, "payload": payload})
+
+    def close(self) -> None:
+        if self.dead:
+            return
+        self.dead = True
+        self.joined = False
+        try:
+            self.beat.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if self.ws is not None:
+                self.ws.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class KartLink(QObject):
     """9.2: one race room, from the lobby to the results: polls the room, opens the race window when it goes live,
     swaps karts with the server ~12 times a second, sends the finish (and the bot's, from the PC that drives it)."""
@@ -79429,7 +79539,18 @@ class KartLink(QObject):
         if self.in_flight >= 2:
             return
         if state == "live" and self.view is not None:
-            if now - getattr(self, "_sent", 0.0) < 0.066:            # ~15 a second
+            rt = getattr(self, "rt", None)                        # 13.8: the fast lane, 30 times a second
+            if rt is None and self.rid:
+                self.rt = rt = RtChannel(self.ctx, "kart:" + str(self.rid))
+                rt.got.connect(self._rt_got)
+            if rt is not None and rt.joined and now - getattr(self, "_rt_sent", 0.0) >= 0.033:
+                self._rt_sent = now
+                try:
+                    rt.send("s", {"k": self.view.snapshot()})
+                except RuntimeError:
+                    pass
+            # the usual calls go on (the server keeps the race), less often while the fast lane works
+            if now - getattr(self, "_sent", 0.0) < (0.2 if rt is not None and rt.live() else 0.066):   # ~15 a second
                 return
             self._sent = now
             self.in_flight += 1
@@ -79471,6 +79592,17 @@ class KartLink(QObject):
             self._state()
         elif state == "done" and self.sent_finish is False:
             pass
+
+    def _rt_got(self, event: str, data) -> None:
+        """13.8: karts from the fast lane (the race keeps each position once, whichever way it came first)."""
+        v = self.view
+        if event != "s" or v is None or not isinstance(data, dict):
+            return
+        for snap in data.get("k") or []:
+            try:
+                v.net_feed(int(snap[0]), snap[2:], float(snap[1]))
+            except (TypeError, ValueError, IndexError, RuntimeError):
+                pass
 
     def _state(self) -> None:
         def got(ok: bool, d) -> None:
@@ -79611,6 +79743,8 @@ class KartLink(QObject):
             return
         self.closed = True
         self.timer.stop()
+        if getattr(self, "rt", None) is not None:
+            self.rt.close()
         if self.win is not None:
             w, self.win = self.win, None
             w.close_stage()
@@ -79623,6 +79757,8 @@ class KartLink(QObject):
     def stop(self) -> None:
         self.closed = True
         self.timer.stop()
+        if getattr(self, "rt", None) is not None:
+            self.rt.close()
 
 
 class KartWatch(KartLink):
@@ -103133,6 +103269,8 @@ FR.update({'Timers: count up or count down. Pick 1, 3, 5, 10, 15, 30 or 60 minut
 FR.update({'Slide up': 'Glisser en haut', 'Slide the game up out of the way. A thin bar stays at the top of the screen: click it to come back.': 'Fais glisser le jeu hors de l’écran. Une fine barre reste en haut : clique dessus pour revenir.', 'Back to the game': 'Retour au jeu', 'right-click: colours': 'clic droit : couleurs'})
 
 FR.update({'Karting, Hoops and R-Extraction: a ▲ Slide up button in the top bar pushes Rubenium up out of the way while the game keeps going. A thin bar stays at the top of the screen: click it and the game slides back down (right-click it to switch between black and white and your theme colour)': 'Karting, Hoops et R-Extraction : un bouton ▲ Glisser en haut pousse Rubenium hors de l’écran pendant que le jeu continue. Une fine barre reste en haut de l’écran : clique dessus et le jeu redescend (clic droit pour passer du noir et blanc à la couleur de ton thème)', 'R-Extraction balance: bots hit you softer in the low zones (Plains 40% less than before at the top, Summit 10%), and for your first 40 seconds on the ground they notice you more slowly. 13 of 14 Plains raids ended in death about two minutes in': 'Équilibrage R-Extraction : les bots tapent moins fort dans les zones basses (Plaines 40 % de moins, Sommet 10 %), et pendant tes 40 premières secondes au sol ils te repèrent plus lentement. 13 raids sur 14 en Plaines finissaient par une mort au bout de deux minutes'})
+
+FR.update({"Online karting: a new fast lane. The karts also travel over a live connection (Supabase Realtime, free), 30 times a second, so the other players move smoothly with much less delay. If it can't connect, the race simply uses the usual way, as before": 'Karting en ligne : une nouvelle voie rapide. Les karts passent aussi par une connexion en direct (Supabase Realtime, gratuit), 30 fois par seconde, donc les autres joueurs bougent en douceur avec beaucoup moins de retard. Si elle ne se connecte pas, la course utilise simplement l’ancienne voie'})
 
 
 if __name__ == "__main__":

@@ -16,13 +16,15 @@ except Exception:
 hidden += ["winrt.windows.media.control", "winrt.windows.storage.streams", "winrt.windows.foundation",
            "winrt.windows.foundation.collections", "winrt.windows.media", "psutil", "audioop"]
 
+hidden += ["PyQt6.QtWebSockets", "PyQt6.QtNetwork"]
+
 EXCLUDES = ["tkinter", "unittest", "pydoc", "doctest", "test", "lib2to3", "sqlite3", "numpy", "PIL",
-            "PyQt6.QtNetwork", "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtSql", "PyQt6.QtSvg", "PyQt6.QtTest",
+            "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtSql", "PyQt6.QtSvg", "PyQt6.QtTest",
             "PyQt6.QtMultimedia", "PyQt6.QtWebEngineCore", "PyQt6.QtWebEngineWidgets", "PyQt6.QtBluetooth",
             "PyQt6.QtDBus", "PyQt6.QtDesigner", "PyQt6.QtHelp", "PyQt6.QtOpenGL", "PyQt6.QtOpenGLWidgets",
             "PyQt6.QtPdf", "PyQt6.QtPrintSupport", "PyQt6.QtSensors", "PyQt6.QtSerialPort", "PyQt6.QtXml",
             "PyQt6.Qt3DCore", "PyQt6.QtCharts", "PyQt6.QtPositioning", "PyQt6.QtRemoteObjects",
-            "PyQt6.QtTextToSpeech", "PyQt6.QtWebChannel", "PyQt6.QtWebSockets", "PyQt6.QtNfc"]
+            "PyQt6.QtTextToSpeech", "PyQt6.QtWebChannel", "PyQt6.QtNfc"]   # 13.8: QtNetwork and QtWebSockets are used (the fast online lane)
 
 a = Analysis(["Rubenium.py"], pathex=["."], binaries=binaries, datas=datas, hiddenimports=hidden,
              excludes=EXCLUDES, noarchive=False)

@@ -1,4 +1,3 @@
-Rubenium 13.7
+Rubenium 13.8
 
-- Karting, Hoops and R-Extraction: a ▲ Slide up button in the top bar pushes Rubenium up out of the way while the game keeps going. A thin bar stays at the top of the screen: click it and the game slides back down (right-click it to switch between black and white and your theme colour)
-- R-Extraction balance: bots hit you softer in the low zones (Plains 40% less than before at the top, Summit 10%), and for your first 40 seconds on the ground they notice you more slowly. 13 of 14 Plains raids ended in death about two minutes in
+- Online karting: a new fast lane. The karts also travel over a live connection (Supabase Realtime, free), 30 times a second, so the other players move smoothly with much less delay. If it can't connect, the race simply uses the usual way, as before
