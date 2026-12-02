@@ -1,4 +1,8 @@
 {
+ "2026.12.02.11": {
+  "name": "2026.12.02.11 - Rubenium 13.8.1",
+  "body": "Rubenium 13.8.1\n\n- R-Extraction: the free starter kit is now 1 hand warmer, 24 arrows and 2 bandages, ready in your bag\n"
+ },
  "2026.12.02.10": {
   "name": "2026.12.02.10 - Rubenium 13.8",
   "body": "Rubenium 13.8\n\n- Online karting: a new fast lane. The karts also travel over a live connection (Supabase Realtime, free), 30 times a second, so the other players move smoothly with much less delay. If it can't connect, the race simply uses the usual way, as before\n"

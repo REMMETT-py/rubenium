@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.8"   # the version people see
-BUILD = "2026.12.02.10"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.8.1"   # the version people see
+BUILD = "2026.12.02.11"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,9 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.8.1', [
+        'R-Extraction: the free starter kit is now 1 hand warmer, 24 arrows and 2 bandages, ready in your bag',
+    ]),
     ('13.8', [
         "Online karting: a new fast lane. The karts also travel over a live connection (Supabase Realtime, free), 30 times a second, so the other players move smoothly with much less delay. If it can't connect, the race simply uses the usual way, as before",
     ]),
@@ -101761,7 +101764,7 @@ class RxHub(QWidget):
 
     RX_STARTER = {"body": None, "head": "cap", "cloak": None, "feet": "sneakers", "pocket": None,
                   "hot": [["bow", 1, 1, []], ["knife", 1], ["basic_kit", 1]],
-                  "inv": [["warmers", 1]] + [None] * 14 + [["arrows", 24], None, None, ["bandage", 2], None, None], "tokens": []}
+                  "inv": [["warmers", 1]] + [None] * 17 + [["arrows", 24], None, ["bandage", 2], None, None], "tokens": []}   # 13.8: 18-slot bag
 
     def _preset_value(self, lo) -> int:
         try:
@@ -103271,6 +103274,8 @@ FR.update({'Slide up': 'Glisser en haut', 'Slide the game up out of the way. A t
 FR.update({'Karting, Hoops and R-Extraction: a ▲ Slide up button in the top bar pushes Rubenium up out of the way while the game keeps going. A thin bar stays at the top of the screen: click it and the game slides back down (right-click it to switch between black and white and your theme colour)': 'Karting, Hoops et R-Extraction : un bouton ▲ Glisser en haut pousse Rubenium hors de l’écran pendant que le jeu continue. Une fine barre reste en haut de l’écran : clique dessus et le jeu redescend (clic droit pour passer du noir et blanc à la couleur de ton thème)', 'R-Extraction balance: bots hit you softer in the low zones (Plains 40% less than before at the top, Summit 10%), and for your first 40 seconds on the ground they notice you more slowly. 13 of 14 Plains raids ended in death about two minutes in': 'Équilibrage R-Extraction : les bots tapent moins fort dans les zones basses (Plaines 40 % de moins, Sommet 10 %), et pendant tes 40 premières secondes au sol ils te repèrent plus lentement. 13 raids sur 14 en Plaines finissaient par une mort au bout de deux minutes'})
 
 FR.update({"Online karting: a new fast lane. The karts also travel over a live connection (Supabase Realtime, free), 30 times a second, so the other players move smoothly with much less delay. If it can't connect, the race simply uses the usual way, as before": 'Karting en ligne : une nouvelle voie rapide. Les karts passent aussi par une connexion en direct (Supabase Realtime, gratuit), 30 fois par seconde, donc les autres joueurs bougent en douceur avec beaucoup moins de retard. Si elle ne se connecte pas, la course utilise simplement l’ancienne voie'})
+
+FR.update({'R-Extraction: the free starter kit is now 1 hand warmer, 24 arrows and 2 bandages, ready in your bag': 'R-Extraction : le kit de départ gratuit contient maintenant 1 chauffe-mains, 24 flèches et 2 bandages, prêts dans ton sac'})
 
 
 if __name__ == "__main__":

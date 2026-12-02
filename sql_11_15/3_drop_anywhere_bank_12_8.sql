@@ -26,7 +26,7 @@ begin
     return public.rb_ext_view(p.id);
 end $$;
 
-create or replace function public.rb_ext_deploy(biome integer, loadout jsonb, tokens jsonb, starter boolean)
+create or replace function public.rb_ext_deploy(biome integer, loadout jsonb, tokens jsonb, starter boolean DEFAULT false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare w public.rb_ext_wallet%rowtype; e jsonb; k text; cnt integer; need jsonb := '{}'::jsonb; r public.rb_ext_runs%rowtype;
         slots integer := 0; it public.rb_ext_items%rowtype; t text;
@@ -44,7 +44,7 @@ begin
         loadout := jsonb_build_object('body', null, 'head', 'cap', 'cloak', null, 'feet', 'sneakers', 'starter', true,
             'hot', jsonb_build_array(jsonb_build_array('bow', 1, 1, '[]'::jsonb), jsonb_build_array('knife', 1), jsonb_build_array('basic_kit', 1)),
             'inv', jsonb_build_array(jsonb_build_array('warmers', 1), null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                                     jsonb_build_array('arrows', 24), null, null, jsonb_build_array('bandage', 2), null, null), 'pocket', null);
+                                     null, null, null, jsonb_build_array('arrows', 24), null, jsonb_build_array('bandage', 2), null, null), 'pocket', null);
         tokens := '[]'::jsonb;
         insert into public.rb_ext_runs (owner, seed, biome, loadout, tokens)
             values (w.owner, floor(random() * 2000000000)::bigint, 0, loadout, '[]'::jsonb) returning * into r;
