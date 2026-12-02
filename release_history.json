@@ -1,4 +1,8 @@
 {
+ "2026.12.02.6": {
+  "name": "2026.12.02.6 - Rubenium 13.5",
+  "body": "Rubenium 13.5\n\n- Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too\n- Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)\n"
+ },
  "2026.12.02.5": {
   "name": "2026.12.02.5 - Rubenium 13.4",
   "body": "Rubenium 13.4\n\n- R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, Jade Figurine, Raw Diamond and Meteorite Shard to bring home, Painkillers and an Adrenaline Shot that work fast, a Thermal Blanket, and Night Vision Goggles that let you see far in the dark\n- R-Extraction: H heals and G warms you up with the best item you carry, from the hotbar, the meds slots or the bag, without picking anything\n- R-Extraction: M opens the map even without a Trail Map (it shows where you have been), and a click on the map places a waypoint, shown on the compass with its distance\n"

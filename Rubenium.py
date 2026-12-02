@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.4"   # the version people see
-BUILD = "2026.12.02.5"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.5"   # the version people see
+BUILD = "2026.12.02.6"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.5', [
+        'Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too',
+        'Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)',
+    ]),
     ('13.4', [
         'R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, Jade Figurine, Raw Diamond and Meteorite Shard to bring home, Painkillers and an Adrenaline Shot that work fast, a Thermal Blanket, and Night Vision Goggles that let you see far in the dark',
         'R-Extraction: H heals and G warms you up with the best item you carry, from the hotbar, the meds slots or the bag, without picking anything',
@@ -40421,6 +40425,164 @@ def paint_mini_badge(p: QPainter, name: str, c: QPointF, size: float, lift: floa
     paint_mini_glyph(p, name, r.center(), size * 0.62)
 
 
+# 13.0: every game as a wide banner in one scrolling list: its colours, a big picture, what it is in one line and a
+# chip that says what kind of game it is (free, bet, duel, online), so nobody mixes them up.
+GAME_INFO = {
+    "Timing": "Stop the needle on the target. It speeds up the longer you wait.",
+    "Wave Rush": "Hold to rise, let go to fall. Dodge the walls and spikes as long as you can.",
+    "Minesweeper": "Open every safe cell as fast as you can. A leaderboard for each size.",
+    "Cups": "Follow the cup with the coin while they shuffle, then pick it.",
+    "Parking": "Slide the cars and get the red one out. Easy, Medium or Hard.",
+    "Colour Pick": "A colour flashes up, then rebuild it from memory.",
+    "Block Blast": "Place the pieces and clear full rows and columns.",
+    "SFX Match": "Listen to the sound and find the one that matches.",
+    "Memory": "Turn two cards at a time and find every pair.",
+    "Connect 4": "Four in a row, against a bot or a friend.",
+    "Trifade": "Noughts and crosses where you only keep your last three marks.",
+    "Mazelock": "Race your pawn across the board, or wall the other one in.",
+    "Coinflip": "Heads or tails against another player, for the same bet each.",
+    "Karting": "Race up to 4 karts online, with bots from Rookie to World Champion.",
+    "Hoops": "Basketball on a full court, with a bot team-mate or your friends.",
+    "Mini Golf": "Up to 4 players on the same course. The fewest strokes wins.",
+    "Plinko": "Drop the ball and watch it bounce down to a multiplier.",
+    "Slots": "Spin the reels and line up the symbols.",
+    "Tower": "Climb floor by floor and cash out before you fall.",
+    "Blackjack": "Get closer to 21 than the dealer without going over.",
+    "Dice": "Pick your chance to win and roll.",
+    "Roulette": "Red, black, a dozen or a single number.",
+    "Rocket": "Cash out before the rocket blows up.",
+    "Bombs": "Open tiles and stay away from the bombs.",
+}
+GAME_KIND = {"free": ("FREE · PAYS BY SKILL", "#3DDC84"), "bet": ("CASINO · BET COINS", "#FFC94A"),
+             "duel": ("DUEL · 1 V 1", "#9B7BFF"), "online": ("ONLINE · PLAY TOGETHER", "#4FC3FF")}
+
+
+class GameBanner(QWidget):
+    """13.0: one game as a wide banner: its colours, stripes, its picture big on the right, the name, one line about it
+    and what kind of game it is. Lifts a little and shines when the pointer is on it."""
+
+    def __init__(self, name: str, kind: str, on_click, delay: int = 0, hot: bool = False, page=None) -> None:
+        super().__init__()
+        self.name, self.kind, self.on_click, self.hot, self.page = name, kind, on_click, hot, page
+        self.setFixedHeight(S(92))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hover = Tween(self, on_change=self.update)
+        self._in = Tween(self, 0.0, self.update, QEasingCurve.Type.OutCubic)
+        self._intro = QTimer(self)
+        self._intro.setSingleShot(True)
+        self._intro.timeout.connect(lambda: self._in.to(1.0, 380))
+        self._intro.start(int(delay))
+
+    def enterEvent(self, _e) -> None:
+        self._hover.to(1.0, 140)
+
+    def leaveEvent(self, _e) -> None:
+        self._hover.to(0.0, 220)
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            sfx.play("pick")
+            self.on_click()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        h, k = self._hover.level, max(0.0, min(1.0, self._in.level))
+        p.setOpacity(k)
+        p.translate((1 - k) * S(18), 0)
+        cols = GAME_COLOURS.get(self.name) or MINI_COLOURS.get(self.name) or ("#8899AA", "#223344")
+        a_col, b_col = QColor(cols[0]), QColor(cols[1])
+        r = QRectF(self.rect()).adjusted(1.5, 1.5 + S(2) * (1 - h), -1.5, -1.5 - S(2) * h)
+        rad = S(16)
+        clip = QPainterPath()
+        clip.addRoundedRect(r, rad, rad)
+        p.save()
+        p.setClipPath(clip)
+        g = QLinearGradient(r.topLeft(), r.topRight())
+        g.setColorAt(0, mix(b_col, QColor("#06080B"), 0.35 - 0.1 * h))
+        g.setColorAt(0.55, mix(b_col, QColor("#06080B"), 0.62))
+        g.setColorAt(1, mix(a_col, QColor("#06080B"), 0.45 - 0.1 * h))
+        p.fillRect(r, g)
+        p.setPen(QPen(QColor(255, 255, 255, 10 + int(8 * h)), S(10)))        # stripes
+        for i in range(-4, int(r.width() / S(36)) + 4):
+            x = r.left() + i * S(36)
+            p.drawLine(QPointF(x, r.bottom() + S(10)), QPointF(x + S(60), r.top() - S(10)))
+        glow = QRadialGradient(QPointF(r.right() - S(70), r.center().y()), S(110))
+        glow.setColorAt(0, alpha(a_col, 0.55 + 0.25 * h))
+        glow.setColorAt(1, alpha(a_col, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(glow)
+        p.drawEllipse(QPointF(r.right() - S(70), r.center().y()), S(110), S(110))
+        # the picture, big on the right (a casino game's art, or the mini game's badge)
+        c = QPointF(r.right() - S(66), r.center().y() + S(2) - S(3) * h)
+        if self.name in GAME_COLOURS and self.kind == "bet":
+            p.save()
+            p.translate(c)
+            p.scale(1.45 + 0.08 * h, 1.45 + 0.08 * h)
+            paint_game_art(p, self.name, QPointF(0, 0))
+            p.restore()
+        else:
+            paint_mini_badge(p, self.name, c, S(58) + S(4) * h, S(2) * h)
+        p.restore()
+        p.setPen(QPen(alpha(a_col, 0.35 + 0.45 * h), S(1.4)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, rad, rad)
+        # the words
+        x = r.left() + S(20)
+        room = r.width() - S(170)
+        lab, lcol = GAME_KIND.get(self.kind, ("", "#FFFFFF"))
+        f = font(8, QFont.Weight.Bold)
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, S(1.0))
+        p.setFont(f)
+        cw = p.fontMetrics().horizontalAdvance(tr(lab)) + S(16)
+        chip = QRectF(x, r.top() + S(12), cw, S(18))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha(QColor(lcol), 0.18))
+        p.drawRoundedRect(chip, S(9), S(9))
+        p.setPen(QColor(lcol))
+        p.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), tr(lab))
+        if self.hot:
+            hc = QRectF(chip.right() + S(6), chip.top(), S(96), S(18))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 120, 60, 50))
+            p.drawRoundedRect(hc, S(9), S(9))
+            p.setPen(QColor("#FFA26B"))
+            p.drawText(hc, int(Qt.AlignmentFlag.AlignCenter), "🔥 " + tr("MOST PLAYED"))
+        p.setPen(QColor("#FFFFFF"))
+        p.setFont(font(17, QFont.Weight.ExtraBold))
+        p.drawText(QRectF(x, r.top() + S(32), room, S(28)), int(Qt.AlignmentFlag.AlignVCenter), tr(self.name))
+        p.setPen(QColor(255, 255, 255, 185))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.drawText(QRectF(x, r.top() + S(60), room, S(18)), int(Qt.AlignmentFlag.AlignVCenter),
+                   p.fontMetrics().elidedText(tr(GAME_INFO.get(self.name, "")), Qt.TextElideMode.ElideRight, int(room)))
+        try:
+            locked = self.page is not None and self.page.ctx.econ.is_locked(game_feature(self.name))
+        except Exception:  # noqa: BLE001
+            locked = False
+        if locked:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(8, 10, 12, 170))
+            p.drawRoundedRect(r, rad, rad)
+            p.save()
+            p.translate(r.right() - S(22), r.top() + S(20))
+            p.scale(S(14) / 20, S(14) / 20)
+            draw_icon(p, "lock", QColor("#FFB27A"))
+            p.restore()
+
+
+def banner_list(banners: list) -> QWidget:
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(S(8))
+    for b in banners:
+        lay.addWidget(b)
+    return w
+
+
 class MiniTile(QWidget):
     """9.1: one mini game: its badge, its name and what it gives. Skill games take a bet; the others are free."""
 
@@ -40988,28 +41150,31 @@ class GamesPage(Page):
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
         ctx = self.ctx
-        # 11.11: no line under each tile any more ("Pays by skill", "Free coins"...): the heading already says it
-        games = [(n, "", (lambda i=self.NAMES.index(n): self.enter(i))) for n in SKILL_GAMES if n != "Connect 4"]
-        games += [("Parking", "", lambda: open_games_part(ctx, None, "park_open", back="games")),
-                  ("Memory", "", lambda: open_games_part(ctx, "memory", back="games")),
-                  ("Block Blast", "", lambda: open_games_part(ctx, "blocks", back="games")),
-                  ("Minesweeper", "", lambda: open_games_part(ctx, "sweeper", back="games")),
-                  ("Wave Rush", "", lambda: open_games_part(ctx, "wave", back="games"))]     # 9.4: solo only
-        lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(games)], 3))
-        # 9.2: board games, each once, against a bot or a player
+        # 13.0: one banner per game, the most played first, grouped by what kind of game it is
+        go_ = {n: (lambda i=self.NAMES.index(n): self.enter(i)) for n in SKILL_GAMES}
+        games = [("Timing", go_["Timing"]),
+                 ("Wave Rush", lambda: open_games_part(ctx, "wave", back="games")),
+                 ("Minesweeper", lambda: open_games_part(ctx, "sweeper", back="games")),
+                 ("Cups", go_["Cups"]),
+                 ("Parking", lambda: open_games_part(ctx, None, "park_open", back="games")),
+                 ("Colour Pick", go_["Colour Pick"]),
+                 ("Block Blast", lambda: open_games_part(ctx, "blocks", back="games")),
+                 ("SFX Match", go_["SFX Match"]),
+                 ("Memory", lambda: open_games_part(ctx, "memory", back="games"))]
+        lay.addWidget(banner_list([GameBanner(n, "free", fn, 35 * k, hot=k < 2, page=self) for k, (n, fn) in enumerate(games)]))
         lay.addWidget(help_row(tr("Duels"), tr("Board games 1 v 1. Against a bot (free, pays by how well you win) or "
                                                "against a player, for fun or for the same bet each: the winner takes "
                                                "the pot (less a small fee).")))
-        duels = [("Connect 4", "", lambda: open_arena(ctx, "c4", "duel")),
-                 ("Mazelock", "", lambda: open_arena(ctx, "maze", "bot")),
-                 ("Trifade", "", lambda: open_arena(ctx, "tri", "bot")),
-                 ("Coinflip", "", lambda: open_games_part(ctx, "flip", back="games"))]    # 11.12: a small tile, with the duels
-        lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(duels)], 2))
-        lay.addWidget(help_row(tr("Multiplayer"), tr("Play with up to 4 players at once, for fun or for a bet.")))
-        multi = [("Mini Golf", "", lambda: open_games_part(ctx, "duels", back="games")),
-                 ("Karting", "", lambda: open_games_part(ctx, "kart", back="games")),
-                 ("Hoops", "", lambda: open_games_part(ctx, "hoops", back="games"))]
-        lay.addWidget(tile_grid([MiniTile(n, note, fn, 40 * k) for k, (n, note, fn) in enumerate(multi)], 2))
+        duels = [("Connect 4", lambda: open_arena(ctx, "c4", "duel")),
+                 ("Trifade", lambda: open_arena(ctx, "tri", "bot")),
+                 ("Mazelock", lambda: open_arena(ctx, "maze", "bot")),
+                 ("Coinflip", lambda: open_games_part(ctx, "flip", back="games"))]
+        lay.addWidget(banner_list([GameBanner(n, "duel", fn, 35 * k, hot=k == 0, page=self) for k, (n, fn) in enumerate(duels)]))
+        lay.addWidget(help_row(tr("Online"), tr("Play with up to 4 players at once, for fun or for a bet. Ranked is in Competitive.")))
+        multi = [("Karting", lambda: open_games_part(ctx, "kart", back="games")),
+                 ("Hoops", lambda: open_games_part(ctx, "hoops", back="games")),
+                 ("Mini Golf", lambda: open_games_part(ctx, "duels", back="games"))]
+        lay.addWidget(banner_list([GameBanner(n, "online", fn, 35 * k, page=self) for k, (n, fn) in enumerate(multi)]))
 
     def _hall(self, lay) -> None:
         """9.1: behind the casino door: the live events, Coinflip and the games of chance."""
@@ -41018,13 +41183,8 @@ class GamesPage(Page):
         lay.addWidget(CasinoDoor(lambda: self.open_sub(None), leave=True))   # 9.2: leave the way you came in
         lay.addWidget(CoinBar(self.ctx))
         lay.addWidget(help_row(tr("Games"), tr("Coins only, never real money. The odds favour the house.")))
-        grid = QWidget()
-        gl = QGridLayout(grid)
-        gl.setContentsMargins(0, 0, 0, 0)
-        gl.setSpacing(S(8))
-        for k, name in enumerate(GAMBLE_GAMES):
-            gl.addWidget(GameTile(self, self.NAMES.index(name), name, 35 * k), k // 3, k % 3)
-        lay.addWidget(grid)
+        lay.addWidget(banner_list([GameBanner(name, "bet", (lambda i=self.NAMES.index(name): self.enter(i)), 35 * k, hot=k < 2, page=self)
+                                   for k, name in enumerate(GAMBLE_GAMES)]))     # 13.0: one banner per game, most played first
 
     # -- quests: small goals for coins, counted by the server
     QUESTS = {"h_rounds": "Play {n} casino rounds", "h_mini": "Play a mini game", "h_bet": "Bet {n} coins in the casino",
@@ -85300,6 +85460,8 @@ class RankCard(QWidget):
         line = tr("{w} wins · {l} losses", w=wins, l=losses)
         if abs(st) >= 2:
             line += "  ·  " + (tr("{n} wins in a row", n=st) if st > 0 else tr("{n} losses in a row", n=-st))
+        if st >= 1:                                          # 13.5: the streak bonus grows with every win in a row
+            line += "  ·  🔥 " + tr("next win +{b} streak bonus", b=min(30, 4 * st))
         p.setFont(font(8.5, QFont.Weight.Normal))
         p.setPen(QColor(TEXT_FAINT))
         p.drawText(QRectF(r.left() + S(14), r.bottom() - S(18), r.width() - S(28), S(14)),
@@ -86476,6 +86638,8 @@ class KartRankCard(QWidget):
         line = tr("{w} wins · {l} losses", w=wins, l=losses)
         if abs(st) >= 2:
             line += "  ·  " + (tr("{n} wins in a row", n=st) if st > 0 else tr("{n} losses in a row", n=-st))
+        if st >= 1:                                          # 13.5: the streak bonus grows with every win in a row
+            line += "  ·  🔥 " + tr("next win +{b} streak bonus", b=min(30, 4 * st))
         p.setFont(font(8.5, QFont.Weight.Normal))
         p.setPen(QColor(TEXT_FAINT))
         p.drawText(QRectF(r.left() + S(14), r.bottom() - S(18), r.width() - S(28), S(14)),
@@ -102642,6 +102806,10 @@ FR.update({'R-Extraction: a new HUD: under the compass, three chips anyone can r
 FR.update({'Old Coins': 'Pièces anciennes', 'Brass Compass': 'Boussole en laiton', 'Field Radio': 'Radio de campagne', 'Jade Figurine': 'Figurine de jade', 'Raw Diamond': 'Diamant brut', 'Meteorite Shard': 'Éclat de météorite', 'Painkillers': 'Antidouleurs', 'Adrenaline Shot': 'Injection d’adrénaline', 'Thermal Blanket': 'Couverture de survie', 'Night Vision Goggles': 'Lunettes de vision nocturne', 'Nothing to heal with': 'Rien pour te soigner', 'Nothing to warm up with': 'Rien pour te réchauffer', 'M to close · wheel to zoom · click to set a waypoint': 'M pour fermer · molette pour zoomer · clic pour placer un point de passage', 'No Trail Map: only the places you have been are shown': 'Pas de carte des sentiers : seuls les endroits où tu es passé sont affichés', 'M shows where you have been': 'M montre où tu es passé', 'exits': 'sorties'})
 
 FR.update({'R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, Jade Figurine, Raw Diamond and Meteorite Shard to bring home, Painkillers and an Adrenaline Shot that work fast, a Thermal Blanket, and Night Vision Goggles that let you see far in the dark': 'R-Extraction : 10 nouveaux objets : Pièces anciennes, Boussole en laiton, Radio de campagne, Figurine de jade, Diamant brut et Éclat de météorite à rapporter, des Antidouleurs et une Injection d’adrénaline qui agissent vite, une Couverture de survie, et des Lunettes de vision nocturne pour voir loin dans le noir', 'R-Extraction: H heals and G warms you up with the best item you carry, from the hotbar, the meds slots or the bag, without picking anything': 'R-Extraction : H te soigne et G te réchauffe avec le meilleur objet que tu portes, depuis la barre rapide, les emplacements de soins ou le sac, sans rien sélectionner', 'R-Extraction: M opens the map even without a Trail Map (it shows where you have been), and a click on the map places a waypoint, shown on the compass with its distance': 'R-Extraction : M ouvre la carte même sans carte des sentiers (elle montre où tu es passé), et un clic sur la carte place un point de passage, affiché sur la boussole avec sa distance'})
+
+FR.update({'Stop the needle on the target. It speeds up the longer you wait.': 'Arrête l’aiguille sur la cible. Elle accélère plus tu attends.', 'Hold to rise, let go to fall. Dodge the walls and spikes as long as you can.': 'Maintiens pour monter, lâche pour descendre. Évite murs et piques le plus longtemps possible.', 'Open every safe cell as fast as you can. A leaderboard for each size.': 'Ouvre chaque case sûre le plus vite possible. Un classement pour chaque taille.', 'Follow the cup with the coin while they shuffle, then pick it.': 'Suis le gobelet avec la pièce pendant le mélange, puis choisis-le.', 'Slide the cars and get the red one out. Easy, Medium or Hard.': 'Fais glisser les voitures et sors la rouge. Facile, Moyen ou Difficile.', 'A colour flashes up, then rebuild it from memory.': 'Une couleur apparaît un instant, puis recrée-la de mémoire.', 'Place the pieces and clear full rows and columns.': 'Place les pièces et vide les lignes et colonnes pleines.', 'Listen to the sound and find the one that matches.': 'Écoute le son et trouve celui qui correspond.', 'Turn two cards at a time and find every pair.': 'Retourne deux cartes à la fois et trouve toutes les paires.', 'Four in a row, against a bot or a friend.': 'Quatre à la suite, contre un bot ou un ami.', 'Noughts and crosses where you only keep your last three marks.': 'Un morpion où tu ne gardes que tes trois derniers signes.', 'Race your pawn across the board, or wall the other one in.': 'Mène ton pion de l’autre côté du plateau, ou enferme l’autre derrière des murs.', 'Heads or tails against another player, for the same bet each.': 'Pile ou face contre un autre joueur, chacun avec la même mise.', 'Race up to 4 karts online, with bots from Rookie to World Champion.': 'Jusqu’à 4 karts en ligne, avec des bots de Débutant à Champion du monde.', 'Basketball on a full court, with a bot team-mate or your friends.': 'Du basket sur terrain complet, avec un coéquipier bot ou tes amis.', 'Up to 4 players on the same course. The fewest strokes wins.': 'Jusqu’à 4 joueurs sur le même parcours. Le moins de coups gagne.', 'Drop the ball and watch it bounce down to a multiplier.': 'Lâche la bille et regarde-la rebondir jusqu’à un multiplicateur.', 'Spin the reels and line up the symbols.': 'Fais tourner les rouleaux et aligne les symboles.', 'Climb floor by floor and cash out before you fall.': 'Monte étage par étage et encaisse avant de tomber.', 'Get closer to 21 than the dealer without going over.': 'Approche-toi plus de 21 que le croupier sans dépasser.', 'Pick your chance to win and roll.': 'Choisis ta chance de gagner et lance.', 'Red, black, a dozen or a single number.': 'Rouge, noir, une douzaine ou un seul numéro.', 'Cash out before the rocket blows up.': 'Encaisse avant que la fusée explose.', 'Open tiles and stay away from the bombs.': 'Ouvre des cases et évite les bombes.', 'FREE · PAYS BY SKILL': 'GRATUIT · PAIE SELON TON NIVEAU', 'CASINO · BET COINS': 'CASINO · MISE DES PIÈCES', 'DUEL · 1 V 1': 'DUEL · 1 CONTRE 1', 'ONLINE · PLAY TOGETHER': 'EN LIGNE · JOUEZ ENSEMBLE', 'MOST PLAYED': 'LES PLUS JOUÉS', 'Online': 'En ligne', 'Play with up to 4 players at once, for fun or for a bet. Ranked is in Competitive.': 'Joue avec jusqu’à 4 joueurs à la fois, pour le plaisir ou pour une mise. Le classé est dans Compétitif.', 'next win +{b} streak bonus': 'prochaine victoire +{b} bonus de série'})
+
+FR.update({'Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too': 'Jouer est maintenant une seule liste : chaque jeu a sa bannière (ses couleurs, une grande image, une ligne d’explication), les plus joués en premier, et une étiquette qui dit ce que c’est : mini-jeu GRATUIT, mise au CASINO, DUEL ou EN LIGNE. La salle du casino est aussi une liste de bannières', 'Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)': 'Classé : les séries de victoires rapportent de plus en plus (+4 pour la 2e victoire d’affilée, +8 pour la 3e, jusqu’à +30), et casser une série coûte un peu plus qu’une défaite normale. En Rubenite, le karting classé te met face au bot Grand Prix et au Champion du monde (mise à jour du serveur nécessaire)'})
 
 
 if __name__ == "__main__":
