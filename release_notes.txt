@@ -1,4 +1,4 @@
-Rubenium 13.9
+Rubenium 13.10
 
-- Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette, Rocket, Bombs) now has the same strip under the table: your last result (×multiplier and what it made), your last rounds as coloured chips, newest on the right, and this session's total
-- Plinko: every ball now counts in your round history and in the session total (before, Plinko balls were missing from it)
+- Game banners: one clean dark card for every game, washed with your own theme colours (no more bright per-game colours and stripes). The kind tag follows your theme too
+- Roulette remade: calmer pockets, a neutral board where your picks light up in your theme colour, red / black / gold shown as a small mark, the numbers in one tidy grid, and the result and last pockets in one header line instead of over the strip

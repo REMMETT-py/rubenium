@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.9"   # the version people see
-BUILD = "2026.12.02.12"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.10"   # the version people see
+BUILD = "2026.12.02.13"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.10', [
+        'Game banners: one clean dark card for every game, washed with your own theme colours (no more bright per-game colours and stripes). The kind tag follows your theme too',
+        'Roulette remade: calmer pockets, a neutral board where your picks light up in your theme colour, red / black / gold shown as a small mark, the numbers in one tidy grid, and the result and last pockets in one header line instead of over the strip',
+    ]),
     ('13.9', [
         "Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette, Rocket, Bombs) now has the same strip under the table: your last result (×multiplier and what it made), your last rounds as coloured chips, newest on the right, and this session's total",
         'Plinko: every ball now counts in your round history and in the session total (before, Plinko balls were missing from it)',
@@ -40671,29 +40675,29 @@ class GameBanner(QWidget):
         h, k = self._hover.level, max(0.0, min(1.0, self._in.level))
         p.setOpacity(k)
         p.translate((1 - k) * S(18), 0)
-        cols = GAME_COLOURS.get(self.name) or MINI_COLOURS.get(self.name) or ("#8899AA", "#223344")
-        a_col, b_col = QColor(cols[0]), QColor(cols[1])
+        acc = QColor(ui.accent)                       # 13.9: one clean look, in the player's own theme colours
+        acc2 = QColor(getattr(ui, "accent2", None) or ui.accent)
+        a_col = acc
         r = QRectF(self.rect()).adjusted(1.5, 1.5 + S(2) * (1 - h), -1.5, -1.5 - S(2) * h)
         rad = S(16)
         clip = QPainterPath()
         clip.addRoundedRect(r, rad, rad)
         p.save()
         p.setClipPath(clip)
-        g = QLinearGradient(r.topLeft(), r.topRight())
-        g.setColorAt(0, mix(b_col, QColor("#06080B"), 0.35 - 0.1 * h))
-        g.setColorAt(0.55, mix(b_col, QColor("#06080B"), 0.62))
-        g.setColorAt(1, mix(a_col, QColor("#06080B"), 0.45 - 0.1 * h))
+        g = QLinearGradient(r.topLeft(), r.topRight())       # a dark glass card with a faint wash of the theme
+        g.setColorAt(0, mix(QColor("#0B0E12"), acc, 0.07 + 0.04 * h))
+        g.setColorAt(1, mix(QColor("#0B0E12"), acc2, 0.14 + 0.06 * h))
         p.fillRect(r, g)
-        p.setPen(QPen(QColor(255, 255, 255, 10 + int(8 * h)), S(10)))        # stripes
-        for i in range(-4, int(r.width() / S(36)) + 4):
-            x = r.left() + i * S(36)
-            p.drawLine(QPointF(x, r.bottom() + S(10)), QPointF(x + S(60), r.top() - S(10)))
-        glow = QRadialGradient(QPointF(r.right() - S(70), r.center().y()), S(110))
-        glow.setColorAt(0, alpha(a_col, 0.55 + 0.25 * h))
-        glow.setColorAt(1, alpha(a_col, 0.0))
+        sheen = QLinearGradient(r.topLeft(), r.bottomLeft())
+        sheen.setColorAt(0, QColor(255, 255, 255, 14 + int(8 * h)))
+        sheen.setColorAt(0.5, QColor(255, 255, 255, 0))
+        p.fillRect(r, sheen)
+        glow = QRadialGradient(QPointF(r.right() - S(66), r.center().y()), S(90))
+        glow.setColorAt(0, alpha(acc2, 0.20 + 0.14 * h))
+        glow.setColorAt(1, alpha(acc2, 0.0))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(glow)
-        p.drawEllipse(QPointF(r.right() - S(70), r.center().y()), S(110), S(110))
+        p.drawEllipse(QPointF(r.right() - S(66), r.center().y()), S(90), S(90))
         # the picture, big on the right (a casino game's art, or the mini game's badge)
         c = QPointF(r.right() - S(66), r.center().y() + S(2) - S(3) * h)
         if self.name in GAME_COLOURS and self.kind == "bet":
@@ -40705,13 +40709,14 @@ class GameBanner(QWidget):
         else:
             paint_mini_badge(p, self.name, c, S(58) + S(4) * h, S(2) * h)
         p.restore()
-        p.setPen(QPen(alpha(a_col, 0.35 + 0.45 * h), S(1.4)))
+        p.setPen(QPen(alpha(acc, 0.16 + 0.5 * h), S(1.2)))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, rad, rad)
         # the words
         x = r.left() + S(20)
         room = r.width() - S(170)
-        lab, lcol = GAME_KIND.get(self.kind, ("", "#FFFFFF"))
+        lab, _kc = GAME_KIND.get(self.kind, ("", "#FFFFFF"))
+        lcol = mix(acc, QColor("#FFFFFF"), 0.35)             # 13.9: the kind chip follows the theme too
         f = font(8, QFont.Weight.Bold)
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, S(1.0))
         p.setFont(f)
@@ -59675,31 +59680,45 @@ class Roulette(Game):
         self.page.sync()
         self.update()
 
-    def _chip(self, p: QPainter, box: QRectF, text: str, colour: str, pick: str, sub: str = "") -> None:
+    # 13.9: remade. One calm look: neutral tiles, your picks in your theme colour, red / black / gold shown only as a
+    # small mark, the pockets muted, and the result in the header (nothing painted over the strip any more).
+    TONE = {"red": "#C23A4E", "black": "#3B464F", "gold": "#E0BA62"}
+
+    def _chip(self, p: QPainter, box: QRectF, text: str, tone, pick: str, sub: str = "", big: bool = False) -> None:
         on = pick in self.picks
         won_ = pick in self.wins and self.won is not None and not self.busy
-        p.setPen(QPen(QColor(GOLD_TEXT) if on else alpha("#FFFFFF", 0.10), S(2) if on else 1))
-        g = QLinearGradient(box.topLeft(), box.bottomLeft())
-        g.setColorAt(0, mix(QColor(colour), QColor("#FFFFFF"), 0.16 if on else 0.05))
-        g.setColorAt(1, mix(QColor(colour), QColor("#000000"), 0.30 if on else 0.45))
-        p.setBrush(g)
-        p.drawRoundedRect(box, S(6), S(6))
+        acc = QColor(ui.accent)
+        p.setPen(QPen(alpha(acc, 0.85), S(1.4)) if on else QPen(alpha("#FFFFFF", 0.07), 1))
+        p.setBrush(alpha(acc, 0.22) if on else alpha("#FFFFFF", 0.035))
+        p.drawRoundedRect(box, S(7), S(7))
         if won_:
-            p.setPen(QPen(QColor(WIN), S(2.4)))
+            p.setPen(QPen(QColor(WIN), S(2)))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(box.adjusted(-S(1), -S(1), S(1), S(1)), S(7), S(7))
-        p.setPen(QColor("#2A1B04") if colour == POCKET["gold"] else QColor("#FFFFFF"))
-        p.setFont(font(10.5 if box.height() > S(22) else 9, QFont.Weight.ExtraBold))
+            p.drawRoundedRect(box.adjusted(-S(1), -S(1), S(1), S(1)), S(8), S(8))
+        tx = box.left() + S(10)
+        if tone and (big or sub):                                # a small colour dot before the name
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(tone))
+            p.drawEllipse(QPointF(box.left() + S(13), box.center().y()), S(4.5), S(4.5))
+            tx = box.left() + S(23)
+        p.setPen(QColor("#FFFFFF") if on else QColor(TEXT))
         if sub:
-            p.drawText(box.adjusted(S(6), 0, 0, 0), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
+            p.setFont(font(11 if big else 10, QFont.Weight.ExtraBold))
+            p.drawText(QRectF(tx, box.top(), box.width(), box.height()), int(Qt.AlignmentFlag.AlignVCenter), text)
+            p.setPen(mix(acc, QColor("#FFFFFF"), 0.4) if on else QColor(TEXT_DIM))
             p.setFont(font(9, QFont.Weight.Bold))
-            p.drawText(box.adjusted(0, 0, -S(6), 0), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), sub)
-        else:
-            p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), text)
+            p.drawText(box.adjusted(0, 0, -S(9), 0), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), sub)
+        else:                                                    # a number: its colour as a thin line under it
+            p.setFont(font(9.5, QFont.Weight.Bold))
+            p.drawText(box.adjusted(0, -S(1), 0, -S(1)), int(Qt.AlignmentFlag.AlignCenter), text)
+            if tone:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(alpha(QColor(tone), 0.9))
+                p.drawRoundedRect(QRectF(box.center().x() - S(5), box.bottom() - S(4), S(10), S(2)), S(1), S(1))
         self.hits.append((box, pick))
 
     def draw(self, p: QPainter, r: QRectF, now: float) -> None:
-        cell = S(self.CELL) * 0.86
+        cell = S(self.CELL) * 0.80
         spinning = bool(self._t0) and now - self._t0 < 4.3
         if spinning:
             t = ease_out((now - self._t0) / 4.2, 4)
@@ -59708,85 +59727,105 @@ class Roulette(Game):
             if cur != getattr(self, "_last_cell", -1):
                 self._last_cell = cur
                 sfx.play("tick")
-        # what is on: the pick, its chance and the prize
+        acc = QColor(ui.accent)
+        x0, w = r.left() + S(12), r.width() - S(24)
+        # header: what is on (or how the last spin went) on the left, the last pockets on the right
         bet = getattr(self, "each", self.stake) if self.busy else self.page.bet()
-        p.setFont(font(11, QFont.Weight.Bold))
-        p.setPen(QColor(TEXT))
-        covered = set().union(*[self.slots_of(k) for k in self.picks])          # 5.11: what all the picks cover
+        covered = set().union(*[self.slots_of(k) for k in self.picks])
         best = max(sum(bet * self.mult(k) for k in self.picks if s_ in self.slots_of(k)) for s_ in covered) if covered else 0
         pct = f"{len(covered) / 25 * 100:.0f}%"
-        if len(self.picks) == 1:
-            line = tr("{pick} · chance {c} · wins {n}", pick=self.pick_name(self.pick_id), c=pct, n=coins_text(best))
+        head = QRectF(x0, r.top() + S(8), w, S(18))
+        dots = self.history[:8]
+        dw = len(dots) * S(17)
+        if self.won is not None and not self.busy:
+            p.setPen(QColor(WIN if self.won else LOSE))
+            p.setFont(font(11, QFont.Weight.ExtraBold))
+            line = (tr("{n} · You win!", n="★" if self.slot == 0 else self.slot) if self.won else
+                    tr("{n} · Not this time", n="★" if self.slot == 0 else self.slot))
         else:
-            line = tr("{k} picks · {t} bet · chance to win something {c} · up to {n}", k=len(self.picks),
-                      t=coins_text(bet * len(self.picks)), c=pct, n=coins_text(best))
-        p.drawText(QRectF(r.left(), r.top() + S(6), r.width(), S(18)), int(Qt.AlignmentFlag.AlignCenter), line)
-        strip = QRectF(r.left(), r.top() + S(28), r.width(), S(52))
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(10, QFont.Weight.Bold))
+            line = (tr("{pick} · chance {c} · wins {n}", pick=self.pick_name(self.pick_id), c=pct, n=coins_text(best))
+                    if len(self.picks) == 1 else
+                    tr("{k} picks · chance {c} · up to {n}", k=len(self.picks), c=pct, n=coins_text(best)))
+        p.drawText(head.adjusted(0, 0, -dw - S(8), 0), int(Qt.AlignmentFlag.AlignVCenter),
+                   p.fontMetrics().elidedText(line, Qt.TextElideMode.ElideRight, int(head.width() - dw - S(8))))
+        x = head.right() - S(7)
+        for k, slot in enumerate(dots):                                  # newest on the right
+            c = pocket_colour(slot)
+            cc = QPointF(x, head.center().y())
+            p.setOpacity(1.0 - k * 0.09)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(self.TONE[c] if c != "black" else "#232A30"))
+            p.drawEllipse(cc, S(7), S(7))
+            p.setPen(QColor("#2A1B04") if c == "gold" else QColor("#FFFFFF"))
+            p.setFont(font(6.5, QFont.Weight.Bold))
+            p.drawText(QRectF(cc.x() - S(7), cc.y() - S(7), S(14), S(14)), int(Qt.AlignmentFlag.AlignCenter),
+                       "★" if slot == 0 else str(slot))
+            x -= S(17)
+        p.setOpacity(1.0)
+        # the strip of pockets
+        strip = QRectF(r.left(), r.top() + S(34), r.width(), S(44))
         cx = strip.center().x()
         off = self.offset / self.CELL * cell
         first = int((off - cx) // cell) - 1
+        p.setFont(font(11, QFont.Weight.ExtraBold))
         for k in range(first, first + int(r.width() // cell) + 4):
             slot = self.order[k % 25]
-            col = POCKET[pocket_colour(slot)]
-            x = cx - off + k * cell
-            box = QRectF(x - cell / 2 + S(2), strip.top(), cell - S(4), strip.height())
+            c = pocket_colour(slot)
+            xk = cx - off + k * cell
+            box = QRectF(xk - cell / 2 + S(2), strip.top(), cell - S(4), strip.height())
+            base = QColor(self.TONE[c] if c != "black" else "#1D2328")
             g = QLinearGradient(box.topLeft(), box.bottomLeft())
-            g.setColorAt(0, mix(QColor(col), QColor("#FFFFFF"), 0.18))
-            g.setColorAt(1, mix(QColor(col), QColor("#000000"), 0.35))
-            p.setPen(QPen(alpha("#FFFFFF", 0.10), 1))
+            g.setColorAt(0, mix(base, QColor("#FFFFFF"), 0.08))
+            g.setColorAt(1, mix(base, QColor("#000000"), 0.25))
+            p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(g)
-            p.drawRoundedRect(box, S(7), S(7))
-            p.setPen(QColor("#2A1B04") if slot == 0 else QColor("#FFFFFF"))
-            p.setFont(font(12, QFont.Weight.ExtraBold))
+            p.drawRoundedRect(box, S(6), S(6))
+            p.setPen(QColor("#2A1B04") if slot == 0 else QColor(255, 255, 255, 225))
             p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), "★" if slot == 0 else str(slot))
         fade = QLinearGradient(strip.topLeft(), strip.topRight())
-        for at, a in ((0.0, 245), (0.2, 0), (0.8, 0), (1.0, 245)):
+        for at, a in ((0.0, 250), (0.22, 0), (0.78, 0), (1.0, 250)):
             fade.setColorAt(at, QColor(9, 12, 13, a))
         p.fillRect(strip.adjusted(-1, -1, 1, 1), fade)
-        p.setPen(QPen(QColor(GOLD_TEXT), S(2.4)))
-        p.drawLine(QPointF(cx, strip.top() - S(5)), QPointF(cx, strip.bottom() + S(5)))
-        if self.won is not None and not self.busy:                      # the result, on the strip
-            box = QRectF(cx + cell * 0.6, strip.top() + S(12), r.right() - cx - cell * 0.6 - S(8), strip.height() - S(24))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(6, 8, 9, 220))
-            p.drawRoundedRect(box, S(8), S(8))
-            p.setPen(QColor(WIN if self.won else LOSE))
-            p.setFont(font(11.5, QFont.Weight.ExtraBold))
-            p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), tr("You win!") if self.won else tr("Not this time"))
-        # the betting board
+        p.setPen(QPen(alpha(acc, 0.9), S(2)))                             # the marker, in your theme colour
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(cx - cell / 2 + S(1), strip.top() - S(2), cell - S(2), strip.height() + S(4)), S(7), S(7))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(acc)
+        p.drawPolygon(QPolygonF([QPointF(cx - S(5), strip.top() - S(8)), QPointF(cx + S(5), strip.top() - S(8)),
+                                 QPointF(cx, strip.top() - S(2))]))
+        # the board
         self.hits = []
         top = strip.bottom() + S(12)
-        w = r.width() - S(20)
-        x0 = r.left() + S(10)
-        third = (w - S(8)) / 3
-        self._chip(p, QRectF(x0, top, third, S(28)), tr("Red"), POCKET["red"], "red", "×2")
-        self._chip(p, QRectF(x0 + third + S(4), top, third, S(28)), tr("Black"), "#2A3238", "black", "×2")
-        self._chip(p, QRectF(x0 + 2 * (third + S(4)), top, third, S(28)), "★ " + tr("Gold"), POCKET["gold"], "gold", "×25")
-        half = (w - S(4)) / 2
-        y = top + S(32)
-        self._chip(p, QRectF(x0, y, half, S(24)), "1 – 12", "#3A4650", "low", "×2")
-        self._chip(p, QRectF(x0 + half + S(4), y, half, S(24)), "13 – 24", "#3A4650", "high", "×2")
-        y += S(28)
-        cw = (w - S(2) * 11) / 12
+        third = (w - S(12)) / 3
+        for n, (label, key, sub) in enumerate(((tr("Red"), "red", "×2"), (tr("Black"), "black", "×2"),
+                                               (tr("Gold"), "gold", "×25"))):
+            tone = self.TONE[key] if key != "black" else "#11161A"
+            box = QRectF(x0 + n * (third + S(6)), top, third, S(30))
+            self._chip(p, box, label, tone, key, sub, big=True)
+            if key == "black":                                          # a ring so the black dot reads on dark
+                p.setPen(QPen(alpha("#FFFFFF", 0.35), 1))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(QPointF(box.left() + S(13), box.center().y()), S(4.5), S(4.5))
+        half = (w - S(6)) / 2
+        y = top + S(36)
+        self._chip(p, QRectF(x0, y, half, S(26)), "1 – 12", None, "low", "×2")
+        self._chip(p, QRectF(x0 + half + S(6), y, half, S(26)), "13 – 24", None, "high", "×2")
+        y += S(34)
+        p.setPen(QColor(TEXT_FAINT))
+        p.setFont(font(8, QFont.Weight.ExtraBold, 0.6))
+        p.drawText(QRectF(x0, y - S(2), w, S(12)), int(Qt.AlignmentFlag.AlignVCenter), tr("ONE NUMBER · ×24"))
+        y += S(12)
+        cw = (w - S(3) * 11) / 12
         for n in range(1, 25):
             row, col = (n - 1) // 12, (n - 1) % 12
-            box = QRectF(x0 + col * (cw + S(2)), y + row * S(24), cw, S(22))
-            self._chip(p, box, str(n), POCKET[pocket_colour(n)] if pocket_colour(n) == "red" else "#2A3238", f"n:{n}")
-        p.setFont(font(9, QFont.Weight.DemiBold))
+            box = QRectF(x0 + col * (cw + S(3)), y + row * S(25), cw, S(22))
+            self._chip(p, box, str(n), self.TONE[pocket_colour(n)], f"n:{n}")
+        p.setFont(font(8.5, QFont.Weight.DemiBold))
         p.setPen(QColor(TEXT_FAINT))
-        p.drawText(QRectF(x0, y + S(48), w, S(14)), int(Qt.AlignmentFlag.AlignCenter), tr("Click to add or remove picks · the bet goes on each · a number pays ×24"))
-        x = r.left() + S(12)                                    # the last pockets, newest first
-        for slot in self.history[:14]:
-            c = pocket_colour(slot)
-            cc = QPointF(x + S(9), r.bottom() - S(14))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(POCKET[c]))
-            p.drawEllipse(cc, S(9), S(9))
-            p.setPen(QColor("#2A1B04") if c == "gold" else QColor("#FFFFFF"))
-            p.setFont(font(7.5, QFont.Weight.Bold))
-            p.drawText(QRectF(cc.x() - S(9), cc.y() - S(9), S(18), S(18)), int(Qt.AlignmentFlag.AlignCenter),
-                       "★" if slot == 0 else str(slot))
-            x += S(21)
+        p.drawText(QRectF(x0, y + S(50), w, S(14)), int(Qt.AlignmentFlag.AlignCenter),
+                   tr("Click to pick or unpick, up to 6 · the bet goes on each pick"))
 
 
 # --------------------------------------------------------------------------- #
@@ -103416,6 +103455,10 @@ FR.update({"Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette,
 
 
 FR.update({'LAST': 'DERNIER', 'SESSION': 'SESSION'})                     # 13.9
+FR.update({'Game banners: one clean dark card for every game, washed with your own theme colours (no more bright per-game colours and stripes). The kind tag follows your theme too': "Bannières de jeux : une carte sombre et épurée pour chaque jeu, teintée de tes propres couleurs de thème (fini les couleurs vives par jeu et les rayures). L'étiquette du type de jeu suit aussi ton thème", 'Roulette remade: calmer pockets, a neutral board where your picks light up in your theme colour, red / black / gold shown as a small mark, the numbers in one tidy grid, and the result and last pockets in one header line instead of over the strip': "Roulette refaite : des cases plus calmes, un plateau neutre où tes choix s'allument dans la couleur de ton thème, rouge / noir / or en petite marque, les numéros dans une grille propre, et le résultat et les dernières cases sur une ligne en haut au lieu de par-dessus la bande"})
+
+
+FR.update({'{n} · You win!': '{n} · Gagné !', '{n} · Not this time': '{n} · Pas cette fois', '{k} picks · chance {c} · up to {n}': '{k} choix · chance {c} · jusqu’à {n}', 'ONE NUMBER · ×24': 'UN NUMÉRO · ×24', 'Click to pick or unpick, up to 6 · the bet goes on each pick': 'Clique pour choisir ou retirer, 6 max · la mise va sur chaque choix'})   # 13.10
 
 if __name__ == "__main__":
     sys.exit(main())

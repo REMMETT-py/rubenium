@@ -1,4 +1,8 @@
 {
+ "2026.12.02.13": {
+  "name": "2026.12.02.13 - Rubenium 13.10",
+  "body": "Rubenium 13.10\n\n- Game banners: one clean dark card for every game, washed with your own theme colours (no more bright per-game colours and stripes). The kind tag follows your theme too\n- Roulette remade: calmer pockets, a neutral board where your picks light up in your theme colour, red / black / gold shown as a small mark, the numbers in one tidy grid, and the result and last pockets in one header line instead of over the strip\n"
+ },
  "2026.12.02.12": {
   "name": "2026.12.02.12 - Rubenium 13.9",
   "body": "Rubenium 13.9\n\n- Casino: every game (Plinko, Slots, Tower, Blackjack, Dice, Roulette, Rocket, Bombs) now has the same strip under the table: your last result (×multiplier and what it made), your last rounds as coloured chips, newest on the right, and this session's total\n- Plinko: every ball now counts in your round history and in the session total (before, Plinko balls were missing from it)\n"
