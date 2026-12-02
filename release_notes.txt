@@ -1,4 +1,4 @@
-Rubenium 13.11
+Rubenium 13.12
 
-- Ruben Royale banner remade: the same layout as the R-Extraction banner, in royal night colours: a blue tower firing its cannon at the red king's tower, a gold beam with a floating crown, and a padlock (still locked)
-- R-Extraction: on the drop zone screen, the snow on the summit now falls gently instead of sliding left and right in a loop
+- Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room or join one: you against another player, no bots, 2 min 30. It runs over the fast live connection (30 updates a second) with the usual way as a backup. A friendly match: no coins and no rating, so nobody can farm prizes
+- R-Extraction: DUO. On the drop zone screen, make a party and give your team-mate the 5-letter code (or join theirs). The leader picks the zone, you both hold Deploy, and you drop on the same map. You see your team-mate on the ground with their name and health, as an arrow at the edge of the screen with how far they are, and as a green dot on the minimap, and you hear when they go down or get out. Each of you keeps your own loot and bots

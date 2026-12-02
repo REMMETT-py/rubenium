@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.11"   # the version people see
-BUILD = "2026.12.02.14"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.12"   # the version people see
+BUILD = "2026.12.02.15"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.12', [
+        'Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room or join one: you against another player, no bots, 2 min 30. It runs over the fast live connection (30 updates a second) with the usual way as a backup. A friendly match: no coins and no rating, so nobody can farm prizes',
+        'R-Extraction: DUO. On the drop zone screen, make a party and give your team-mate the 5-letter code (or join theirs). The leader picks the zone, you both hold Deploy, and you drop on the same map. You see your team-mate on the ground with their name and health, as an arrow at the edge of the screen with how far they are, and as a green dot on the minimap, and you hear when they go down or get out. Each of you keeps your own loot and bots',
+    ]),
     ('13.11', [
         "Ruben Royale banner remade: the same layout as the R-Extraction banner, in royal night colours: a blue tower firing its cannon at the red king's tower, a gold beam with a floating crown, and a padlock (still locked)",
         'R-Extraction: on the drop zone screen, the snow on the summit now falls gently instead of sliding left and right in a loop',
@@ -85866,6 +85870,114 @@ def build_hoops(page, lay) -> None:
         txt = tr("Prizes today: {a}", a=coins_text(int(data.get("today") or 0)))
         txt += ("  ·  " + tr("limit {b}", b=coins_text(int(cap)))) if cap else ("  ·  " + tr("no daily limit"))
         hl.addWidget(Label(txt, 10.5, TEXT_DIM, wrap_w=page.W))
+    build_hoops_online(page, hl)
+
+
+def build_hoops_online(page, hl) -> None:
+    """13.12: online 1 v 1 is back: make a room or join one, you against another player, no bots. A friendly match:
+    no coins either way (so nobody can farm prizes by losing on purpose). The list keeps itself up to date in place."""
+    ctx = page.ctx
+    hl.addWidget(heading(tr("Online 1 v 1")))
+    hl.addWidget(Label(tr("You against another player, no bots, 2 min 30. A friendly match: no coins and no rating."),
+                       10, TEXT_FAINT, wrap_w=page.W))
+    box = QWidget()
+    bl = vbox(box, 6)
+    hl.addWidget(box)
+    st = {"busy": False, "last": None}
+
+    def ask(fn, args, then=None) -> None:
+        if st["busy"]:
+            return
+        st["busy"] = True
+
+        def got(ok: bool, d) -> None:
+            st["busy"] = False
+            if not ok:
+                try:
+                    ctx.toast(tr(str(d)), "warn")
+                except RuntimeError:
+                    pass
+                return refresh()
+            if then:
+                then(d)
+            refresh()
+        ctx.econ.call(fn, args, got)
+
+    def create() -> None:
+        sfx.play("pick")
+        ask("rb_hoops_room_create", {"mode": "vs", "level": "Street", "mins": 3})
+
+    def join(rid) -> None:
+        sfx.play("pick")
+        ask("rb_hoops_room_join", {"rid": rid}, lambda d: HoopsDuelLink.start_room(ctx, d) if isinstance(d, dict) else None)
+
+    def clear() -> None:
+        while bl.count():
+            it = bl.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.setParent(None)
+            elif it.layout() is not None:
+                lay_ = it.layout()
+                while lay_.count():
+                    w2 = lay_.takeAt(0).widget()
+                    if w2 is not None:
+                        w2.setParent(None)
+
+    def fill(d) -> None:
+        try:
+            box.isVisible()
+        except RuntimeError:
+            return
+        if d == st["last"]:
+            return
+        st["last"] = d
+        clear()
+        mine = (d or {}).get("mine")
+        if isinstance(mine, dict) and mine.get("state") == "live":
+            HoopsDuelLink.start_room(ctx, mine)
+        if isinstance(mine, dict) and mine.get("state") == "open":
+            row = hbox(spacing=8)
+            row.addWidget(Label(tr("Your room is open: waiting for a player…"), 10.5, TEXT, wrap_w=page.W - S(130)), 1)
+            cancel = Button(tr("Cancel"), "ghost", 34)
+            cancel.clicked.connect(lambda: ask("rb_hoops_room_leave", {"rid": mine["id"]}))
+            row.addWidget(cancel)
+            bl.addLayout(row)
+        else:
+            mk = Button(tr("Make a room"), "primary", 38, icon="play")
+            mk.clicked.connect(create)
+            bl.addWidget(mk)
+        rooms = [r for r in ((d or {}).get("rooms") or []) if r.get("mode") == "vs"]
+        if not rooms:
+            bl.addWidget(Label(tr("No open rooms right now. Make one and a player can join it."), 10, TEXT_FAINT, wrap_w=page.W))
+        for r in rooms[:8]:
+            row = hbox(spacing=8)
+            who = str(r.get("host") or "?") + ("  ★" if r.get("friend") else "")
+            row.addWidget(Label(who + "  ·  " + tr("1 v 1"), 10.5, TEXT, wrap_w=page.W - S(110)), 1)
+            jb = Button(tr("Join"), "primary", 32)
+            jb.clicked.connect(lambda _=False, rid=r.get("id"): join(rid))
+            row.addWidget(jb)
+            bl.addLayout(row)
+
+    def refresh() -> None:
+        try:
+            box.isVisible()
+        except RuntimeError:
+            return
+        if getattr(ctx, "games_sub", None) != "hoops" or not ctx.online.logged_in():
+            return
+
+        def got(ok: bool, d) -> None:
+            if ok and isinstance(d, dict):
+                ctx.hoops_rooms = d
+                fill(d)
+        ctx.online.ask("rb_hoops_rooms", {}, got)
+    fill(getattr(ctx, "hoops_rooms", None) or {})
+    t = QTimer(box)
+    t.setInterval(2500)
+    t.timeout.connect(refresh)
+    t.start()
+    refresh()
 
 
 # ---------------------------------------------------------------------------------------------------- 11.0: Hoops ranked
@@ -88420,6 +88532,220 @@ class HoopsFreeLink(HoopsLink):
 
     def again(self) -> None:
         self.close()
+
+
+class HoopsDuelLink(HoopsLink):
+    """9.6, back in 13.12: an online 1 v 1. The host's PC runs the match and sends it; the guest's PC sends its
+    controls and shows the host's match. Both go over the fast lane (Supabase Realtime, 30 a second) when it
+    connects, and over the usual calls (fewer while the fast lane works). A friendly match: no coins, no rating."""
+    PING = 50                                   # ms between two calls (two can be on their way at once)
+    GONE = 8.0                                  # seconds without news: the other player has left
+
+    @classmethod
+    def start_room(cls, ctx, room: dict) -> None:
+        cur = HoopsLink._cur
+        if cur is not None and cur.win is not None:
+            if isinstance(cur, HoopsDuelLink) and cur.rid == room.get("id"):
+                try:
+                    cur.win.focus()
+                except RuntimeError:
+                    pass
+            return
+        HoopsLink._cur = HoopsDuelLink(ctx, room)
+
+    def __init__(self, ctx, room: dict) -> None:
+        QObject.__init__(self)
+        self.room = dict(room)
+        self.rid = room["id"]
+        self.role = "host" if room.get("me_host") else "guest"
+        self.mode = "vs"
+        self.other = (room.get("guest") if self.role == "host" else room.get("host")) or tr("Player")
+        self.in_flight = 0
+        self.seq = 0
+        self.flight_at = 0.0
+        self.opened_at = time.monotonic()
+        self.heard_at = 0.0
+        self.gone = False
+        self.ended = False
+        self.stop_at = None
+        self.rt = None
+        self._rt_sent = 0.0
+        self.ping = QTimer(self)
+        self.ping.setInterval(self.PING)
+        self.ping.timeout.connect(self._ping)
+        self.fast = QTimer(self)
+        self.fast.setInterval(33)
+        self.fast.timeout.connect(self._fast)
+        self.ctx, self.level, self.mins, self.replays = ctx, "Street", 3, 1
+        self.gid = None
+        self.win = None
+        self.view = None
+        self.results = None
+        self.done = False
+        sfx.play("on")
+        self._open()
+
+    def _open(self) -> None:
+        self.done = False
+        if self.win is None:
+            self.win = HoopsStage(self)
+            self.win.open()
+        view = HoopsView(self.level, HOOPS_MATCH_MINS, int(self.room.get("seed") or 1), "", 1)
+        view.court_i = int(hoops_opts(self.ctx).get("court", 0)) if self.role == "host" else 0
+        view.set_online(self.role, "vs", str(self.other))
+        view.no_pause = True
+        view.finished.connect(self._finished)
+        view.quit_req.connect(self.win.ask_leave)
+        self.win.set_view(view)
+        self.view = view
+        self.win.title.set_text(tr("Hoops online") + "  ·  " + tr("1 v 1") + "  ·  " + str(self.other))
+        self.rt = RtChannel(self.ctx, "hoops:" + str(self.rid))
+        self.rt.got.connect(self._rt_got)
+        self.ping.start()
+        self.fast.start()
+
+    def _fast(self) -> None:
+        """13.12: the fast lane: what this PC has to say, 30 times a second."""
+        rt, v = self.rt, self.view
+        if rt is None or v is None or not rt.joined or self.done:
+            return
+        if self.stop_at is not None and time.monotonic() > self.stop_at:
+            return
+        try:
+            data = v.net_payload()
+        except RuntimeError:
+            return
+        self.seq += 1
+        data["q"] = self.seq
+        if self.role == "host":
+            data["c"] = int(getattr(v, "court_i", 0) or 0)       # the guest plays on the host's court
+        rt.send("h", data)
+
+    def _rt_got(self, event: str, data) -> None:
+        if event != "h" or self.view is None or not isinstance(data, dict):
+            return
+        if data.get("left"):
+            return self._other_gone()
+        self.heard_at = time.monotonic()
+        self._court(data)
+        try:
+            self.view.net_in(data)
+        except RuntimeError:
+            pass
+
+    def _court(self, d: dict) -> None:
+        if self.role == "guest" and isinstance(d.get("c"), int) and self.view is not None:
+            self.view.court_i = max(0, min(len(HOOPS_COURTS) - 1, int(d["c"])))
+
+    def _ping(self) -> None:
+        now = time.monotonic()
+        if self.stop_at is not None and now > self.stop_at:
+            self.ping.stop()
+            self.fast.stop()
+            return
+        v = self.view
+        if v is None:
+            return
+        live = self.rt is not None and self.rt.live()
+        if live and now - getattr(self, "_slow_at", 0.0) < 0.25:      # the fast lane works: the server hears 4 a second
+            return
+        self._slow_at = now
+        if self.in_flight >= 2 and now - self.flight_at < 3.0:
+            return
+        try:
+            data = v.net_payload()
+        except RuntimeError:
+            return
+        self.seq += 1
+        data["q"] = self.seq
+        if self.role == "host":
+            data["c"] = int(getattr(v, "court_i", 0) or 0)
+        self.in_flight, self.flight_at = (0 if now - self.flight_at >= 3.0 else self.in_flight) + 1, now
+
+        def got(ok: bool, d) -> None:
+            self.in_flight = max(0, self.in_flight - 1)
+            if self.view is None:
+                return
+            if not ok:
+                if "gone" in str(d).lower():
+                    self._other_gone()
+                return
+            if not isinstance(d, dict):
+                return
+            other, age = d.get("other"), d.get("age")
+            fresh = isinstance(other, dict) and age is not None and float(age) < self.GONE
+            if fresh and not other.get("left"):
+                self.heard_at = max(self.heard_at, time.monotonic() - float(age))
+                self._court(other)
+                try:
+                    self.view.net_in(other)
+                except RuntimeError:
+                    pass
+            elif (isinstance(other, dict) and other.get("left")) or \
+                    time.monotonic() - max(self.heard_at, self.opened_at + 12.0) > self.GONE:
+                self._other_gone()
+            if self.role == "guest" and d.get("state") in ("done", "cancelled") and d.get("why") == "host_left":
+                self._other_gone()
+        self.ctx.online.ask("rb_hoops_ping", {"rid": self.rid, "data": data}, got)
+
+    def _other_gone(self) -> None:
+        if self.gone or self.done:
+            return
+        self.gone = True
+        v = self.view
+        if v is None:
+            return
+        try:
+            v.drop_remote(str(self.other))
+        except RuntimeError:
+            return
+        if self.role == "guest":                     # no host: no match
+            self.done = True
+            self.ping.stop()
+            self.fast.stop()
+            self.results = HoopsResults(v.result(), None, max(S(560), int(self.win.width() * 0.6)))
+            self.win.show_results(self.results)
+            self.results.set_paid(tr("The host left the match: no result."))
+
+    def _finished(self, res: dict) -> None:
+        if self.role == "host" and not self.ended:
+            self.ended = True
+            self.ctx.online.ask("rb_hoops_room_end", {"rid": self.rid}, lambda _o, _d: None)
+        self.stop_at = time.monotonic() + 4.0           # the guest still hears the final whistle
+        if self.gone and self.role == "guest":
+            return
+        self.done = True
+        self.results = HoopsResults(res, None, max(S(560), int(self.win.width() * 0.6)))
+        self.win.show_results(self.results)
+        self.results.set_paid(tr("Friendly match: no coins, no rating."))
+
+    def again(self) -> None:                             # back to the Hoops page to find another game
+        self.close()
+
+    def _bye(self) -> None:
+        self.ping.stop()
+        self.fast.stop()
+        if self.rt is not None:
+            try:
+                if not self.done:
+                    self.rt.send("h", {"left": True})
+                self.rt.close()
+            except RuntimeError:
+                pass
+            self.rt = None
+
+    def leave(self) -> None:
+        if not self.done:
+            self.ctx.online.ask("rb_hoops_room_leave", {"rid": self.rid}, lambda _o, _d: None)
+        self._bye()
+        self.close()
+
+    def window_closed(self, w) -> None:
+        if not self.done and not self.gone:
+            self.ctx.online.ask("rb_hoops_room_leave", {"rid": self.rid}, lambda _o, _d: None)
+        self._bye()
+        self.ctx.hoops_rooms = None
+        HoopsLink.window_closed(self, w)
 
 
 def hoops_ranked_team(mmr, placements: int = 3) -> int:
@@ -97418,10 +97744,90 @@ class RxView(QWidget):
             GamePerf.alive()
         except Exception:  # noqa: BLE001
             pass
+        self._duo_tick(dt)
         self._fx(dt)
         self._sound(dt)
         self.chunks.pump()
         self.update()
+
+    def duo(self):
+        d = getattr(self.hub, "duo", None)
+        return d if d is not None and self.run.get("duo") else None
+
+    def _duo_tick(self, dt: float) -> None:
+        """13.12: tell the team-mate where you are; hear when they go down or get out."""
+        d = self.duo()
+        if d is None:
+            return
+        self._duo_dt = dt
+        if self.phase in ("drop", "raid", "end"):
+            try:
+                d.raid_send(self.game.me, self.game.done == "extract")
+            except Exception:  # noqa: BLE001
+                pass
+        while d.events:
+            kind, name = d.events.pop(0)
+            self.game.say(tr("{n} is down").format(n=name) if kind == "down" else tr("{n} got out").format(n=name),
+                          "#FF5A5F" if kind == "down" else "#4ADE80")
+
+    def _paint_mate(self, p, W, H) -> None:
+        """13.12: the team-mate: on the ground (green), or as an arrow at the edge of the screen with how far."""
+        d = self.duo()
+        if d is None or not d.mate_live() or self.phase not in ("raid", "end"):
+            return
+        m = d.mate
+        pos = d.mate_pos(getattr(self, "_duo_dt", 0.016))
+        if pos is None or m.get("out"):
+            return
+        me = self.game.me
+        k = self.ppm()
+        sx, sy = self.w2s(pos[0], pos[1])
+        name = d.mate_name or str(m.get("n") or "?")
+        on = S(10) < sx < W - S(10) and S(10) < sy < H - S(10)
+        if on:
+            a = getattr(self, "_mate_actor", None)
+            if a is None:
+                a = self._mate_actor = RxActor(name, 0, 0, False)
+            a.x, a.y, a.face = pos[0], pos[1], float(m.get("f") or 0.0)
+            gear = m.get("g") or [None, None]
+            a.body = [gear[0], 1] if gear and gear[0] in RX_ITEMS else None
+            a.cloak = [gear[1], 1] if len(gear) > 1 and gear[1] in RX_ITEMS else None
+            if m.get("alive", True):
+                rx_draw_actor(p, a, sx, sy, k, 1.0, QColor("#3FBF6A"))
+                p.setOpacity(1.0)
+            else:
+                rx_text(p, "✕", sx, sy - S(12), 18, "#FF5A5F", True, "c", S(30), S(24))
+            hp = max(0, min(100, int(m.get("hp") or 0)))
+            bar = QRectF(sx - S(22), sy - k * 1.1 - S(10), S(44), S(5))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 150))
+            p.drawRoundedRect(bar.adjusted(-1, -1, 1, 1), S(2), S(2))
+            p.setBrush(QColor("#4ADE80") if hp > 35 else QColor("#FF5A5F"))
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * hp / 100, bar.height()), S(2), S(2))
+            rx_text(p, name, sx, bar.top() - S(17), 9, "#BFF5CF", True, "c", S(140), S(16))
+            return
+        ang = _rxm.atan2(sy - H / 2, sx - W / 2)                  # off screen: an arrow on the edge, pointing to them
+        hw, hh = W / 2 - S(34), H / 2 - S(34)
+        ca, sa = _rxm.cos(ang), _rxm.sin(ang)
+        t_ = min(hw / abs(ca) if abs(ca) > 1e-6 else 1e9, hh / abs(sa) if abs(sa) > 1e-6 else 1e9)
+        ex, ey = W / 2 + ca * t_, H / 2 + sa * t_
+        col = QColor("#4ADE80") if m.get("alive", True) else QColor("#FF5A5F")
+        p.save()
+        p.translate(ex, ey)
+        p.rotate(_rxm.degrees(ang))
+        p.setPen(QPen(QColor(0, 0, 0, 160), 1))
+        p.setBrush(col)
+        p.drawPolygon(QPolygonF([QPointF(S(12), 0), QPointF(-S(6), -S(8)), QPointF(-S(2), 0), QPointF(-S(6), S(8))]))
+        p.restore()
+        dist = int(_rxm.hypot(pos[0] - me.x, pos[1] - me.y))
+        lab = f"{name} · {dist} m"
+        p.setFont(font(8.5, QFont.Weight.Bold))
+        lw = p.fontMetrics().horizontalAdvance(lab) + S(14)
+        lx_ = max(S(4), min(W - lw - S(4), ex - lw / 2))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(8, 10, 14, 200))
+        p.drawRoundedRect(QRectF(lx_, ey + S(11), lw, S(17)), S(8), S(8))
+        rx_text(p, lab, lx_ + lw / 2, ey + S(12), 8.5, col.name(), True, "c", int(lw), S(15))
 
     def _sound(self, dt: float) -> None:
         g, me, au = self.game, self.game.me, self.audio
@@ -98339,7 +98745,7 @@ class RxView(QWidget):
             if self.phase == "drop":
                 self._paint_drop(p, W, H)
             else:
-                for part in (self._paint_hud, self._paint_extract_fx if self.game.extract_t > 0 else None,
+                for part in (self._paint_hud, self._paint_mate, self._paint_extract_fx if self.game.extract_t > 0 else None,
                              self._paint_inv if self.inv_open else None):
                     if part is None:
                         continue
@@ -100263,6 +100669,13 @@ class RxView(QWidget):
             for c in g.world.cont:
                 if not c["open"] and (c["x"] - me.x) ** 2 + (c["y"] - me.y) ** 2 < 625:
                     p.drawEllipse(QPointF(ox + c["x"] * sc, oy + c["y"] * sc), S(2), S(2))
+        d_ = self.duo()                                          # 13.12: the team-mate, a green dot (kept at the edge)
+        if d_ is not None and d_.mate_live() and d_.mate_shown is not None and not (d_.mate or {}).get("out"):
+            mx_ = max(inner.left() + S(4), min(inner.right() - S(4), ox + d_.mate_shown[0] * sc))
+            my_ = max(inner.top() + S(4), min(inner.bottom() - S(4), oy + d_.mate_shown[1] * sc))
+            p.setPen(QPen(QColor(0, 0, 0, 170), 1))
+            p.setBrush(QColor("#4ADE80") if (d_.mate or {}).get("alive", True) else QColor("#FF5A5F"))
+            p.drawEllipse(QPointF(mx_, my_), S(4), S(4))
         cx, cy = inner.center().x(), inner.center().y()
         p.setPen(QPen(QColor(0, 0, 0, 160), 1))
         p.setBrush(QColor("#E9F6FF"))
@@ -100963,6 +101376,149 @@ RX_KIND_NAMES = {"gun": "Weapon", "melee": "Melee weapon", "mod": "Attachment", 
                  "wood": "Material", "cash": "Cash", "frag": "Grenade"}
 
 
+RX_DUO_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # no 0/O or 1/I: codes read aloud without mix-ups
+
+
+class RxDuo(QObject):
+    """13.12: a duo party. Two players meet on a Realtime channel named by a 5-letter code (no server change: the
+    raid's map comes from a seed, and the server never checks it). The host picks the zone; when both have held
+    Deploy, the host sends one seed and both drop on the same map. In the raid each PC sends where its player is
+    (20 a second): the team-mate shows on the ground, at the edge of the screen and on the minimap, with their name
+    and health, and you hear when they go down or get out. The bots are each PC's own."""
+    GONE = 6.0
+
+    def __init__(self, ctx, code: str, host: bool) -> None:
+        super().__init__()
+        self.ctx, self.code, self.host = ctx, code, host
+        try:
+            self.name = str(ctx.online.username() or "?")
+        except Exception:  # noqa: BLE001
+            self.name = "?"
+        self.mate_name = ""
+        self.mate_seen = 0.0
+        self.mate_ready = False
+        self.me_ready = False
+        self.biome = 0
+        self.on_go = None
+        self.went = False
+        self.mate = None                  # in the raid: {"x", "y", "f", "hp", "alive", "out", "in", "gear"}
+        self.mate_at = 0.0
+        self.mate_shown = None           # [x, y] drawn (glides to the last known spot)
+        self.events: list = []           # ("down" / "out", name)
+        self._sent = 0.0
+        self.rt = RtChannel(ctx, "rxduo:" + code)
+        self.rt.got.connect(self._got)
+        self.beat = QTimer(self)
+        self.beat.setInterval(400)
+        self.beat.timeout.connect(self._beat)
+        self.beat.start()
+
+    @staticmethod
+    def new_code() -> str:
+        return "".join(_rxr.choice(RX_DUO_ABC) for _ in range(5))
+
+    def dead(self) -> bool:
+        return self.rt is None or self.rt.dead
+
+    def connected(self) -> bool:
+        return self.rt is not None and self.rt.joined
+
+    def mate_here(self) -> bool:
+        return bool(self.mate_name) and time.monotonic() - self.mate_seen < self.GONE
+
+    def _beat(self) -> None:
+        if self.rt is None or not self.rt.joined or self.went:
+            return
+        msg = {"n": self.name, "h": self.host, "r": self.me_ready}
+        if self.host:
+            msg["b"] = int(self.biome)
+        self.rt.send("l", msg)
+        if self.host and self.me_ready and self.mate_ready and self.mate_here():
+            seed = _rxr.randint(1, 2 ** 31 - 1)
+            self.rt.send("go", {"s": seed, "b": int(self.biome)})
+            self._go(seed, int(self.biome))
+
+    def _go(self, seed: int, biome: int) -> None:
+        if self.went:
+            return
+        self.went = True
+        self.mate, self.mate_shown, self.events = None, None, []
+        if self.on_go is not None:
+            try:
+                self.on_go(int(seed), int(biome))
+            except RuntimeError:
+                pass
+
+    def set_biome(self, b: int) -> None:
+        if self.host and b != self.biome:
+            self.biome = int(b)
+            self.me_ready = False
+
+    def _got(self, event: str, d) -> None:
+        if not isinstance(d, dict):
+            return
+        now = time.monotonic()
+        if event == "l":
+            if bool(d.get("h")) == self.host:                    # two hosts (or two guests) on one code: ignore
+                return
+            self.mate_name = str(d.get("n") or "?")[:20]
+            self.mate_seen = now
+            self.mate_ready = bool(d.get("r"))
+            if not self.host and isinstance(d.get("b"), int) and int(d["b"]) != self.biome:
+                self.biome = max(0, min(RX_NB - 1, int(d["b"])))
+                self.me_ready = False
+        elif event == "go" and not self.host:
+            try:
+                self._go(int(d.get("s") or 1), int(d.get("b") or 0))
+            except (TypeError, ValueError):
+                pass
+        elif event == "p":
+            self.mate_seen = self.mate_at = now
+            old = self.mate or {}
+            self.mate = d
+            name = self.mate_name or str(d.get("n") or "?")
+            if old.get("alive", True) and not d.get("alive", True):
+                self.events.append(("down", name))
+            if not old.get("out") and d.get("out"):
+                self.events.append(("out", name))
+
+    def raid_send(self, me, extracted: bool) -> None:
+        now = time.monotonic()
+        if self.rt is None or not self.rt.joined or now - self._sent < 0.05:
+            return
+        self._sent = now
+        gear = [me.body[0] if me.body else None, me.cloak[0] if me.cloak else None]
+        self.rt.send("p", {"n": self.name, "x": round(me.x, 2), "y": round(me.y, 2), "f": round(me.face, 2),
+                           "hp": int(max(0.0, me.hp)), "alive": bool(me.alive), "out": bool(extracted),
+                           "in": me.inside, "g": gear})
+
+    def mate_live(self) -> bool:
+        return self.mate is not None and time.monotonic() - self.mate_at < self.GONE
+
+    def mate_pos(self, dt: float):
+        """Where to draw the team-mate: glides to each new spot (20 updates a second look smooth)."""
+        m = self.mate
+        if m is None:
+            return None
+        tx, ty = float(m.get("x") or 0.0), float(m.get("y") or 0.0)
+        if self.mate_shown is None or abs(self.mate_shown[0] - tx) + abs(self.mate_shown[1] - ty) > 12:
+            self.mate_shown = [tx, ty]
+        else:
+            k = min(1.0, dt * 14)
+            self.mate_shown[0] += (tx - self.mate_shown[0]) * k
+            self.mate_shown[1] += (ty - self.mate_shown[1]) * k
+        return self.mate_shown
+
+    def close(self) -> None:
+        try:
+            self.beat.stop()
+        except RuntimeError:
+            pass
+        if self.rt is not None:
+            self.rt.close()
+            self.rt = None
+
+
 class RxHub(QWidget):
     """Everything around a raid: your loadout and stash, the shop, the bank, then the drop-zone picker."""
     TABS = ["raid", "shop", "merchant", "bank"]
@@ -101287,6 +101843,15 @@ class RxHub(QWidget):
             return self._start(run)
         if self.busy:
             return
+        duo = getattr(self, "duo", None)                       # 13.12: in a duo, holding Deploy means "ready"
+        if duo is not None and getattr(self, "_duo_seed", None) is None:
+            if duo.dead():
+                self.ctx.toast(tr("The duo connection was lost: leave the duo to drop alone"), "warn")
+                return
+            duo.me_ready = True
+            duo.on_go = self._duo_go
+            sfx.play("on")
+            return
         lo = self.loadout_json()
         toks = [t for t in self.lo["tokens"] if rx_item(t)["kind"] == "token"]
         starter = bool(self.starter)
@@ -101294,8 +101859,12 @@ class RxHub(QWidget):
             b = 0
             toks = []
 
+        duo_seed, self._duo_seed = getattr(self, "_duo_seed", None), None
+
         def go(d) -> None:
-            run = {"seed": int(d.get("seed") or 1), "biome": b, "loadout": lo, "tokens": toks, "run": d.get("run")}
+            run = {"seed": int(duo_seed or d.get("seed") or 1), "biome": b, "loadout": lo, "tokens": toks, "run": d.get("run")}
+            if duo_seed:
+                run["duo"] = True
             if starter:
                 self.starter = False
                 self.lo = self._lo_saved or {"body": None, "head": None, "cloak": None, "feet": None, "pocket": None,
@@ -101309,6 +101878,85 @@ class RxHub(QWidget):
         if starter:
             args["starter"] = True
         self._call("rb_ext_deploy", args, go)
+
+    def _duo_go(self, seed: int, biome: int) -> None:
+        """13.12: the host said go: drop on the shared map (the server still takes and checks this player's kit)."""
+        self.pick = biome
+        self._duo_seed = seed
+        self._risk_ok = True                                 # the risk was already accepted when getting ready
+        try:
+            self.deploy()
+        finally:
+            self._risk_ok = False
+        if getattr(self, "_duo_seed", None) is not None:       # the drop could not start (busy, kit): try again shortly
+            self._duo_seed = None
+            self.ctx.toast(tr("Your drop could not start: check your loadout"), "warn")
+
+    def duo_create(self) -> None:
+        self.duo_leave()
+        self.duo = RxDuo(self.ctx, RxDuo.new_code(), True)
+        self.duo.biome = self.pick
+        sfx.play("on")
+        self.update()
+
+    def duo_join(self, code: str) -> None:
+        code = "".join(ch for ch in code.upper() if ch in RX_DUO_ABC)
+        if len(code) != 5:
+            self.ctx.toast(tr("A party code has 5 letters"), "warn")
+            return
+        self.duo_leave()
+        self.duo = RxDuo(self.ctx, code, False)
+        sfx.play("on")
+        self.update()
+
+    def duo_leave(self) -> None:
+        d = getattr(self, "duo", None)
+        self.duo = None
+        self.duo_typing = None
+        if d is not None:
+            d.close()
+        self.update()
+
+    def _paint_duo(self, p, r: QRectF) -> None:
+        """13.12: the duo row of the drop screen: make a party, join one with a code, or who you are with."""
+        d = getattr(self, "duo", None)
+        typing = getattr(self, "duo_typing", None)
+        rx_panel(p, r, 0.55)
+        x = r.left() + S(12)
+        if d is None and typing is None:
+            rx_text(p, tr("DUO"), x, r.top(), 11, RX_ACC, True, "l", S(60), r.height())
+            bw = (r.width() - S(84)) / 2
+            self._btn(p, QRectF(x + S(52), r.top() + S(5), bw, r.height() - S(10)), tr("Make a party"), "ghost", True,
+                      self.duo_create, 10)
+            self._btn(p, QRectF(x + S(58) + bw, r.top() + S(5), bw, r.height() - S(10)), tr("Join with a code"), "ghost", True,
+                      lambda: (setattr(self, "duo_typing", ""), self.update()), 10)
+            return
+        if d is None:
+            box = QRectF(x, r.top() + S(5), r.width() - S(150), r.height() - S(10))
+            p.setPen(QPen(QColor(RX_ACC), S(1.4)))
+            p.setBrush(QColor(0, 0, 0, 120))
+            p.drawRoundedRect(box, S(4), S(4))
+            caret = "|" if int(time.monotonic() * 2) % 2 else " "
+            rx_text(p, (typing or tr("type the code")) + (caret if typing is not None else ""), box.left() + S(10), box.top(),
+                    12, "#FFFFFF" if typing else RX_DIM, True, "l", int(box.width() - S(14)), box.height())
+            self._btn(p, QRectF(box.right() + S(6), box.top(), S(76), box.height()), tr("Join"), "gold", len(typing or "") == 5,
+                      lambda: self.duo_join(typing or ""), 10)
+            self._btn(p, QRectF(box.right() + S(88), box.top(), S(44), box.height()), "✕", "ghost", True,
+                      lambda: (setattr(self, "duo_typing", None), self.update()), 10)
+            return
+        if not d.connected():
+            line, col = (tr("Couldn't connect the duo") if d.dead() else tr("Connecting…")), ("#FF5A5F" if d.dead() else RX_DIM)
+        elif not d.mate_here():
+            line, col = tr("Code {c} · waiting for your team-mate").format(c=d.code), "#FFC94A"
+        else:
+            line = tr("With {n}").format(n=d.mate_name) + "  ·  " + (tr("ready") if d.mate_ready else tr("getting ready"))
+            if d.me_ready:
+                line += "  ·  " + tr("you are ready")
+            col = "#4ADE80" if d.mate_ready and d.me_ready else "#E9EDF4"
+        rx_text(p, "DUO " + d.code, x, r.top(), 11, RX_ACC, True, "l", S(110), r.height())
+        rx_text(p, line, x + S(98), r.top(), 9.5, col, True, "l", int(r.width() - S(190)), r.height())
+        self._btn(p, QRectF(r.right() - S(84), r.top() + S(5), S(76), r.height() - S(10)), tr("Leave"), "ghost", True,
+                  self.duo_leave, 10)
 
     def _start(self, run) -> None:
         RxAudio.vol = max(0.0, min(1.0, int(getattr(self.ctx, "cfg", {}).get("vol_rx", 25)) / 100.0))
@@ -101391,6 +102039,9 @@ class RxHub(QWidget):
             self.view = None
         self.link.in_raid = False
         self.tab = "raid"
+        d = getattr(self, "duo", None)                        # 13.12: the duo stays together for the next drop
+        if d is not None:
+            d.went, d.me_ready, d.mate, d.mate_shown = False, False, None, None
         if not self.practice:
             self._load()
         self.setFocus()
@@ -101473,6 +102124,19 @@ class RxHub(QWidget):
             self.update()
 
     def keyPressEvent(self, e) -> None:
+        if getattr(self, "duo_typing", None) is not None and getattr(self, "duo", None) is None and self.picking:
+            t_ = self.duo_typing                              # 13.12: typing a duo party code
+            if e.key() == Qt.Key.Key_Escape:
+                self.duo_typing = None
+            elif e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                if len(t_) == 5:
+                    self.duo_join(t_)
+            elif e.key() == Qt.Key.Key_Backspace:
+                self.duo_typing = t_[:-1]
+            elif e.text() and e.text().upper() in RX_DUO_ABC and len(t_) < 5:
+                self.duo_typing = t_ + e.text().upper()
+            self.update()
+            return
         if getattr(self, "sq_on", False):                 # 11.15.6: typing into the stash search
             if e.key() == Qt.Key.Key_Escape:
                 self.sq, self.sq_on = "", False
@@ -102886,6 +103550,9 @@ class RxHub(QWidget):
 
     # the drop-zone picker
     def _paint_pick(self, p, W, H) -> None:
+        duo_ = getattr(self, "duo", None)
+        if duo_ is not None and not duo_.host:                     # 13.12: the guest sees the leader's zone
+            self.pick = duo_.biome
         t = self.t
         # sky: a deep gradient, stars and slow clouds
         g = QLinearGradient(0, 0, 0, H)
@@ -103068,7 +103735,7 @@ class RxHub(QWidget):
         for ln in lines:
             fm = QFontMetrics(font(10.5))
             rect = fm.boundingRect(QRect(0, 0, int(rw - S(56)), 400), int(Qt.TextFlag.TextWordWrap), ln)
-            if y + rect.height() > r.bottom() - S(84):
+            if y + rect.height() > r.bottom() - S(128):
                 break
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(verdict[1]))
@@ -103082,6 +103749,15 @@ class RxHub(QWidget):
         if not allowed:
             label = tr("ROOKIE KIT: PLAINS ONLY")
         dr = QRectF(r.left() + S(20), r.bottom() - S(66), rw - S(40), S(48))
+        duo = getattr(self, "duo", None)
+        if not self.practice:                                       # 13.12: duo
+            self._paint_duo(p, QRectF(dr.left(), dr.top() - S(44), dr.width(), S(36)))
+        if duo is not None and duo.me_ready and allowed:
+            label = tr("READY · waiting for {n}").format(n=duo.mate_name or tr("your team-mate"))
+            self._btn(p, dr, label, "ghost", True, lambda: (setattr(duo, "me_ready", False), self.update()), 12)
+            if self.preview is not None:
+                self._paint_preview(p, W, H, self.preview)
+            return
         on_ = not self.busy and allowed
         if on_ and not self.practice:
             label = tr("HOLD TO DEPLOY") + " · " + tr(bm["name"]).upper()
@@ -103095,8 +103771,14 @@ class RxHub(QWidget):
             self._paint_preview(p, W, H, self.preview)
 
     def _choose(self, b) -> None:
+        duo = getattr(self, "duo", None)
+        if duo is not None and not duo.host:                    # 13.12: in a duo the host picks the zone
+            self.ctx.toast(tr("In a duo the party leader picks the zone"), "warn")
+            return
         self.pick = b
         self.preview = None
+        if duo is not None:
+            duo.set_biome(b)
 
     def _show_preview(self, b) -> None:
         self.pick = b
@@ -103192,6 +103874,10 @@ class RxLink(QObject):
                 v.shutdown()
             except Exception:  # noqa: BLE001
                 pass
+        try:
+            self.hub.duo_leave()                               # 13.12: closing R-Extraction leaves the duo
+        except Exception:  # noqa: BLE001
+            pass
         self.closed = True
         self.win = None
         RxLink._cur = None
@@ -103522,6 +104208,10 @@ FR.update({'Game banners: one clean dark card for every game, washed with your o
 FR.update({'{n} · You win!': '{n} · Gagné !', '{n} · Not this time': '{n} · Pas cette fois', '{k} picks · chance {c} · up to {n}': '{k} choix · chance {c} · jusqu’à {n}', 'ONE NUMBER · ×24': 'UN NUMÉRO · ×24', 'Click to pick or unpick, up to 6 · the bet goes on each pick': 'Clique pour choisir ou retirer, 6 max · la mise va sur chaque choix'})   # 13.10
 FR.update({"Ruben Royale banner remade: the same layout as the R-Extraction banner, in royal night colours: a blue tower firing its cannon at the red king's tower, a gold beam with a floating crown, and a padlock (still locked)": 'Bannière Ruben Royale refaite : la même mise en page que la bannière R-Extraction, en couleurs de nuit royale : une tour bleue qui tire au canon sur la tour rouge du roi, un rayon doré avec une couronne qui flotte, et un cadenas (toujours verrouillé)', 'R-Extraction: on the drop zone screen, the snow on the summit now falls gently instead of sliding left and right in a loop': "R-Extraction : sur l'écran de la zone de largage, la neige du sommet tombe doucement au lieu de glisser à gauche et à droite en boucle"})
 
+FR.update({'Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room or join one: you against another player, no bots, 2 min 30. It runs over the fast live connection (30 updates a second) with the usual way as a backup. A friendly match: no coins and no rating, so nobody can farm prizes': "Hoops : le 1 contre 1 en ligne revient (en bas de la page Hoops). Crée un salon ou rejoins-en un : toi contre un autre joueur, sans bots, 2 min 30. Il passe par la connexion rapide en direct (30 mises à jour par seconde) avec l'ancienne voie en secours. Un match amical : ni pièces ni classement, pour que personne ne farme des gains", 'R-Extraction: DUO. On the drop zone screen, make a party and give your team-mate the 5-letter code (or join theirs). The leader picks the zone, you both hold Deploy, and you drop on the same map. You see your team-mate on the ground with their name and health, as an arrow at the edge of the screen with how far they are, and as a green dot on the minimap, and you hear when they go down or get out. Each of you keeps your own loot and bots': "R-Extraction : DUO. Sur l'écran de la zone de largage, crée un groupe et donne le code de 5 lettres à ton coéquipier (ou rejoins le sien). Le chef choisit la zone, vous maintenez tous les deux Déployer, et vous tombez sur la même carte. Tu vois ton coéquipier au sol avec son nom et sa vie, en flèche au bord de l'écran avec sa distance, et en point vert sur la mini-carte, et tu sais quand il tombe ou s'en sort. Chacun garde son butin et ses bots"})
+
+
+FR.update({'Online 1 v 1': '1 contre 1 en ligne', 'You against another player, no bots, 2 min 30. A friendly match: no coins and no rating.': 'Toi contre un autre joueur, sans bots, 2 min 30. Un match amical : ni pièces ni classement.', 'Your room is open: waiting for a player…': 'Ton salon est ouvert : en attente d’un joueur…', 'Make a room': 'Créer un salon', 'No open rooms right now. Make one and a player can join it.': 'Aucun salon ouvert pour l’instant. Crées-en un et un joueur pourra le rejoindre.', '1 v 1': '1 contre 1', 'Hoops online': 'Hoops en ligne', 'The host left the match: no result.': 'L’hôte a quitté le match : pas de résultat.', 'Friendly match: no coins, no rating.': 'Match amical : ni pièces ni classement.', 'Player': 'Joueur', 'The duo connection was lost: leave the duo to drop alone': 'La connexion du duo est perdue : quitte le duo pour partir seul', 'Your drop could not start: check your loadout': 'Ton largage n’a pas pu partir : vérifie ton équipement', 'A party code has 5 letters': 'Un code de groupe a 5 lettres', 'DUO': 'DUO', 'Make a party': 'Créer un groupe', 'Join with a code': 'Rejoindre avec un code', 'type the code': 'tape le code', "Couldn't connect the duo": 'Impossible de connecter le duo', 'Connecting…': 'Connexion…', 'Code {c} · waiting for your team-mate': 'Code {c} · en attente de ton coéquipier', 'With {n}': 'Avec {n}', 'ready': 'prêt', 'getting ready': 'se prépare', 'you are ready': 'tu es prêt', 'Leave': 'Quitter', 'READY · waiting for {n}': 'PRÊT · en attente de {n}', 'your team-mate': 'ton coéquipier', 'In a duo the party leader picks the zone': 'En duo, le chef du groupe choisit la zone', '{n} is down': '{n} est à terre', '{n} got out': '{n} s’en est sorti'})   # 13.12
 
 if __name__ == "__main__":
     sys.exit(main())
