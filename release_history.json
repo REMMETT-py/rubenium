@@ -1,4 +1,8 @@
 {
+ "2026.12.02.3": {
+  "name": "2026.12.02.3 - Rubenium 13.2",
+  "body": "Rubenium 13.2\n\n- Ranked is now Competitive: R-Extraction, Ranked Hoops, Ranked Karting and the new Ruben Royale (locked for now) live there together\n- Quests, Garage and Performance are inside each game's own menu now, not on the outside\n"
+ },
  "2026.12.02.2": {
   "name": "2026.12.02.2 - Rubenium 13.1",
   "body": "Rubenium 13.1\n\n- Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops\n- Performance: painting new ground while you move no longer holds up the raid\n- Karting: the karts are drawn smoothly between physics steps, so they no longer jitter at high frame rates\n"

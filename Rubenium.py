@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.1"   # the version people see
-BUILD = "2026.12.02.2"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.2"   # the version people see
+BUILD = "2026.12.02.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.2', [
+        'Ranked is now Competitive: R-Extraction, Ranked Hoops, Ranked Karting and the new Ruben Royale (locked for now) live there together',
+        "Quests, Garage and Performance are inside each game's own menu now, not on the outside",
+    ]),
     ('13.1', [
         'Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops',
         'Performance: painting new ground while you move no longer holds up the raid',
@@ -40968,8 +40972,7 @@ class GamesPage(Page):
         if getattr(self.ctx, "casino_door_auto", False):       # 9.5: from the Casino tile on Home: the doors open
             self.ctx.casino_door_auto = False
             QTimer.singleShot(420, door.open_now)
-        lay.addWidget(ExtractionTeaser(self.ctx))                  # 11.14: R-Extraction and the live game sit in Play, under the door
-        lay.addWidget(LiveSlot(self))                              # (they left the casino hall and Home: one Jackpot / Horse button only)
+        lay.addWidget(LiveSlot(self))                              # 13.0: R-Extraction moved to Competitive                              # (they left the casino hall and Home: one Jackpot / Horse button only)
         # 11.11.2: the ranked tiles live in the side rail only (Ranked), not in the Play menu
         lay.addWidget(help_row(tr("Mini games"), tr("All free, no bet. They pay by how well you do, with no daily limit: "
                                                      "your first 8 rounds of each game every day pay double.")))
@@ -63599,7 +63602,7 @@ class GoldButton(QWidget):
 
 # 9.0: the online menu is one focused page at a time, picked from a rail on the left. Each rail entry opens a page
 # (and, for Shop / Collection, which part of it). Coins, keys and the level live in the top bar on every page.
-NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Ranked"), ("rewards", "gift", "Rewards"),
+NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Competitive"), ("rewards", "gift", "Rewards"),
        ("stats", "chart", "Stats"),
        ("leaders", "trophy", "Leaderboards"),
        ("shop", "gem", "Shop"),
@@ -85383,6 +85386,165 @@ def paint_kart_scene(p: QPainter, r: QRectF, t: float) -> None:
     p.restore()
 
 
+class RubenRoyaleBanner(QWidget):
+    """13.0: Ruben Royale, locked for now. A blue tower and a red tower across a river: the blue side lobs bombs into the
+    red tower (it shakes and smokes), the red side answers with volleys of arrows. A padlock over it all; no text but the
+    name, and it can't be clicked."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(S(132))
+        self._t = QTimer(self)
+        self._t.setInterval(33)
+        self._t.timeout.connect(self.update)
+        rnd = random.Random(11)
+        self.tufts = [(rnd.random(), rnd.uniform(0.55, 1.0), rnd.uniform(0.6, 1.2)) for _ in range(34)]
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()                                         # locked: nothing happens
+
+    @staticmethod
+    def _tower(p, cx, base, sc, body, roof, crown, hit=0.0) -> None:
+        shake = math.sin(time.monotonic() * 70) * S(2) * hit
+        cx += shake
+        w, h = S(34) * sc, S(46) * sc
+        p.setPen(QPen(QColor(0, 0, 0, 120), S(1.2)))
+        p.setBrush(QColor("#7C8594"))                      # the stone base
+        p.drawRoundedRect(QRectF(cx - w * 0.62, base - h * 0.32, w * 1.24, h * 0.32), S(3), S(3))
+        p.setBrush(QColor(body))
+        p.drawRect(QRectF(cx - w / 2, base - h, w, h * 0.7))
+        for i in range(4):                                 # battlements
+            p.drawRect(QRectF(cx - w / 2 + i * w / 3.5, base - h - S(7) * sc, w / 5, S(7) * sc))
+        p.setBrush(QColor(roof))
+        p.drawRect(QRectF(cx - w / 2, base - h * 0.62, w, S(4) * sc))
+        p.setBrush(QColor("#2A2E38"))                      # the window
+        p.drawRoundedRect(QRectF(cx - S(5) * sc, base - h * 0.88, S(10) * sc, S(12) * sc), S(5) * sc, S(5) * sc)
+        p.setBrush(QColor(crown))                          # the crown on top
+        p.setPen(Qt.PenStyle.NoPen)
+        cy_ = base - h - S(14) * sc
+        p.drawPolygon(QPolygonF([QPointF(cx - S(9) * sc, cy_ + S(7) * sc), QPointF(cx - S(9) * sc, cy_), QPointF(cx - S(4) * sc, cy_ + S(4) * sc),
+                                 QPointF(cx, cy_ - S(3) * sc), QPointF(cx + S(4) * sc, cy_ + S(4) * sc), QPointF(cx + S(9) * sc, cy_),
+                                 QPointF(cx + S(9) * sc, cy_ + S(7) * sc)]))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        t = time.monotonic()
+        clip = QPainterPath()
+        clip.addRoundedRect(r, S(16), S(16))
+        p.save()
+        p.setClipPath(clip)
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())    # the arena: a sky, then the grass
+        g.setColorAt(0, QColor("#2B6CB0"))
+        g.setColorAt(0.42, QColor("#7FC4E8"))
+        g.setColorAt(0.43, QColor("#5DB04A"))
+        g.setColorAt(1, QColor("#2F7A2C"))
+        p.fillRect(r, g)
+        ground = r.top() + r.height() * 0.43
+        p.setPen(Qt.PenStyle.NoPen)
+        for x, y, k in self.tufts:
+            p.setBrush(QColor(40, 110, 36, 140))
+            p.drawEllipse(QPointF(r.left() + x * r.width(), ground + (r.bottom() - ground) * y), S(4) * k, S(2) * k)
+        mid = r.center().x()
+        river = QRectF(mid - S(16), ground, S(32), r.bottom() - ground)
+        rg = QLinearGradient(river.topLeft(), river.topRight())
+        rg.setColorAt(0, QColor("#3A9BDC"))
+        rg.setColorAt(0.5, QColor("#6EC6F5"))
+        rg.setColorAt(1, QColor("#3A9BDC"))
+        p.setBrush(rg)
+        p.drawRect(river)
+        p.setBrush(QColor("#9A6B3F"))                        # the bridge
+        p.drawRect(QRectF(mid - S(22), r.bottom() - S(34), S(44), S(14)))
+        p.setPen(QPen(QColor("#6E4A2A"), S(1.2)))
+        for i in range(6):
+            p.drawLine(QPointF(mid - S(22) + i * S(8.8), r.bottom() - S(34)), QPointF(mid - S(22) + i * S(8.8), r.bottom() - S(20)))
+        base = r.bottom() - S(18)
+        bx, rx = r.left() + r.width() * 0.2, r.right() - r.width() * 0.2
+        # a bomb from blue to red every 2.4 s; the red tower shakes when it lands
+        cyc = (t % 2.4) / 2.4
+        fly = min(1.0, cyc / 0.62)
+        hit = max(0.0, 1.0 - (cyc - 0.62) / 0.25) if cyc >= 0.62 else 0.0
+        self._tower(p, bx, base, 1.3, "#3B7BE0", "#2456A8", "#FFD54A")
+        self._tower(p, rx, base, 1.3, "#E04848", "#A82424", "#FFD54A", hit)
+        sx, sy = bx + S(22), base - S(72)
+        ex, ey = rx - S(4), base - S(46)
+        if cyc < 0.62:
+            for k_ in range(6):                               # the smoke trail
+                f_ = max(0.0, fly - k_ * 0.04)
+                tx = sx + (ex - sx) * f_
+                ty = sy + (ey - sy) * f_ - math.sin(f_ * math.pi) * S(30)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(230, 230, 230, int(120 * (1 - k_ / 6))))
+                p.drawEllipse(QPointF(tx, ty), S(3.5) - k_ * S(0.4), S(3.5) - k_ * S(0.4))
+            bxx = sx + (ex - sx) * fly
+            byy = sy + (ey - sy) * fly - math.sin(fly * math.pi) * S(30)
+            p.setBrush(QColor("#1E2128"))
+            p.setPen(QPen(QColor(0, 0, 0, 160), S(1)))
+            p.drawEllipse(QPointF(bxx, byy), S(6), S(6))
+            p.setPen(QPen(QColor("#C9A36A"), S(1.6)))
+            p.drawLine(QPointF(bxx + S(3), byy - S(4)), QPointF(bxx + S(6), byy - S(8)))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 210, 90, int(160 + 90 * math.sin(t * 40))))
+            p.drawEllipse(QPointF(bxx + S(6), byy - S(8)), S(2.2), S(2.2))
+        elif hit > 0:                                          # the blast
+            rad = S(10) + S(22) * (1 - hit)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 200, 80, int(220 * hit)))
+            p.drawEllipse(QPointF(ex, ey), rad, rad)
+            p.setBrush(QColor(255, 120, 40, int(200 * hit)))
+            p.drawEllipse(QPointF(ex, ey), rad * 0.6, rad * 0.6)
+        # arrows from red to blue, a volley of three, offset in time
+        for k_ in range(3):
+            ph = ((t + k_ * 0.18) % 1.6) / 1.1
+            if ph > 1.0:
+                continue
+            ax0, ay0 = rx - S(12), base - S(58) - k_ * S(4)
+            ax1, ay1 = bx + S(10), base - S(36) + k_ * S(3)
+            ax = ax0 + (ax1 - ax0) * ph
+            ay = ay0 + (ay1 - ay0) * ph - math.sin(ph * math.pi) * S(30)
+            ang = math.atan2((ay1 - ay0) - math.cos(ph * math.pi) * math.pi * S(30), ax1 - ax0)
+            dx, dy = math.cos(ang) * S(9), math.sin(ang) * S(9)
+            p.setPen(QPen(QColor("#5A3A1E"), S(1.6)))
+            p.drawLine(QPointF(ax - dx, ay - dy), QPointF(ax + dx, ay + dy))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#D9DEE6"))
+            p.drawPolygon(QPolygonF([QPointF(ax + dx * 1.4, ay + dy * 1.4), QPointF(ax + dx - dy * 0.35, ay + dy + dx * 0.35),
+                                     QPointF(ax + dx + dy * 0.35, ay + dy - dx * 0.35)]))
+            p.setBrush(QColor("#FF5A5F"))
+            p.drawPolygon(QPolygonF([QPointF(ax - dx, ay - dy), QPointF(ax - dx * 1.3 - dy * 0.4, ay - dy * 1.3 + dx * 0.4),
+                                     QPointF(ax - dx * 1.3 + dy * 0.4, ay - dy * 1.3 - dx * 0.4)]))
+        # locked: a dark veil and a padlock
+        p.fillRect(r, QColor(8, 10, 18, 120))
+        c = QPointF(mid, r.top() + r.height() * 0.48)
+        p.setPen(QPen(QColor("#E8EDF5"), S(4.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(c.x() - S(13), c.y() - S(30), S(26), S(30)), 0, 180 * 16)
+        p.drawLine(QPointF(c.x() - S(13), c.y() - S(15)), QPointF(c.x() - S(13), c.y() - S(6)))
+        p.drawLine(QPointF(c.x() + S(13), c.y() - S(15)), QPointF(c.x() + S(13), c.y() - S(6)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#E8EDF5"))
+        p.drawRoundedRect(QRectF(c.x() - S(20), c.y() - S(8), S(40), S(32)), S(6), S(6))
+        p.setBrush(QColor("#2A2F3C"))
+        p.drawEllipse(QPointF(c.x(), c.y() + S(5)), S(4.5), S(4.5))
+        p.drawRect(QRectF(c.x() - S(1.6), c.y() + S(6), S(3.2), S(10)))
+        p.restore()
+        p.setFont(font(15, QFont.Weight.ExtraBold))         # the name only
+        p.setPen(QColor(0, 0, 0, 150))
+        p.drawText(QRectF(r.left() + S(18), r.top() + S(13), r.width(), S(26)), int(Qt.AlignmentFlag.AlignLeft), "RUBEN ROYALE")
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(r.left() + S(17), r.top() + S(12), r.width(), S(26)), int(Qt.AlignmentFlag.AlignLeft), "RUBEN ROYALE")
+        p.setPen(QPen(QColor(255, 255, 255, 45), S(1)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, S(16), S(16))
+
+
 class ExtractionTeaser(QWidget):
     """11.12: R-Extraction, coming this week. A soldier behind sandbags firing on repeat (muzzle flashes, tracers, shell
     casings), and on the right the extraction pad: a glowing ring, a beam of light, rising sparks and a hovering drone.
@@ -90311,19 +90473,14 @@ def load_ranked_tops(ctx) -> None:
 
 
 def build_ranked_home(page, lay) -> None:
-    """The Ranked rail entry: both ranked games, their quests, Performance and Garage side by side, and the top players."""
+    """13.0: the Competitive rail entry: R-Extraction, the ranked games and Ruben Royale, then the top players. Quests,
+    Garage and Performance live inside each game's own menu now, not out here."""
     ctx = page.ctx
-    lay.addWidget(Label(tr("Ranked"), 16, bold=True))
+    lay.addWidget(Label(tr("Competitive"), 16, bold=True))
+    lay.addWidget(ExtractionTeaser(ctx))
     lay.addWidget(RankedHub(ctx, lambda: open_games_part(ctx, "ranked", back="games"),
                             lambda: open_games_part(ctx, "kart_ranked", back="games")))
-    qrow = hbox(spacing=8)                                   # 11.15: Quests under each game, Performance and Garage next to each other
-    qrow.addWidget(quests_button(ctx, page, "hoops"))
-    qrow.addWidget(quests_button(ctx, page, "kart"))
-    lay.addLayout(qrow)
-    grow = hbox(spacing=8)
-    grow.addWidget(garage_button(ctx, page, "hoops", "ranked_home"))
-    grow.addWidget(garage_button(ctx, page, "kart", "ranked_home"))
-    lay.addLayout(grow)
+    lay.addWidget(RubenRoyaleBanner())
     lay.addSpacing(S(6))
     me = (ctx.online.username() or "").lower()
     cols = hbox(spacing=14)
@@ -102178,6 +102335,10 @@ FR.update({'Balaclava': 'Cagoule', 'Basic Medkit': 'Trousse de base', 'Coach Gun
 FR.update({'Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)': 'Mode panique : maintiens la touche afficher / masquer 2 secondes pour cacher complètement Rubenium, et encore 2 secondes pour le faire revenir. Plus rien ne réapparaît tout seul (notifications, fenêtres, icône)', 'Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first': 'Bataille navale, Beat Tap et Plus ou moins sont retirés. Le casino affiche ses jeux, les plus joués en premier', 'R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn': 'R-Extraction : les objets qui partageaient une image ont la leur : chaque jeton a sa couleur et ses lettres, chaque cape de camouflage son motif, et le Chronomètre, les Chaussures à ressorts, la Trottinette volante, la Trousse de base et des vestes ont été redessinés', 'French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)': 'Français : 19 objets de R-Extraction encore en anglais sont traduits, et les mêmes mots sont utilisés partout (réserve, poche sécurisée, largage)'})
 
 FR.update({'Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops': 'Performances : le raid R-Extraction s’affiche environ deux fois plus vite (textes et météo peints une seule fois puis réutilisés, neige dessinée d’un coup), ne saccade plus toutes les quelques images, et tourne sans pauses du ramasse-miettes, comme le Karting et les Hoops', 'Performance: painting new ground while you move no longer holds up the raid': 'Performances : peindre le nouveau terrain pendant que tu avances ne bloque plus le raid', 'Karting: the karts are drawn smoothly between physics steps, so they no longer jitter at high frame rates': 'Karting : les karts sont dessinés en douceur entre deux pas de physique, ils ne tremblent plus aux fréquences d’images élevées'})
+
+FR.update({'Ranked is now Competitive: R-Extraction, Ranked Hoops, Ranked Karting and the new Ruben Royale (locked for now) live there together': 'Classé devient Compétitif : R-Extraction, les Hoops classés, le Karting classé et le nouveau Ruben Royale (verrouillé pour l’instant) s’y trouvent ensemble', "Quests, Garage and Performance are inside each game's own menu now, not on the outside": 'Les quêtes, le Garage et les Performances sont maintenant dans le menu de chaque jeu, plus à l’extérieur'})
+
+FR.update({'Competitive': 'Compétitif'})
 
 
 if __name__ == "__main__":
