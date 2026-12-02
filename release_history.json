@@ -1,4 +1,8 @@
 {
+ "2026.12.02.2": {
+  "name": "2026.12.02.2 - Rubenium 13.1",
+  "body": "Rubenium 13.1\n\n- Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops\n- Performance: painting new ground while you move no longer holds up the raid\n- Karting: the karts are drawn smoothly between physics steps, so they no longer jitter at high frame rates\n"
+ },
  "2026.12.02.1": {
   "name": "2026.12.02.1 - Rubenium 13.0",
   "body": "Rubenium 13.0\n\n- Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)\n- Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first\n- R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn\n- French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)\n"

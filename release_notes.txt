@@ -1,6 +1,5 @@
-Rubenium 13.0
+Rubenium 13.1
 
-- Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)
-- Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first
-- R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn
-- French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)
+- Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops
+- Performance: painting new ground while you move no longer holds up the raid
+- Karting: the karts are drawn smoothly between physics steps, so they no longer jitter at high frame rates

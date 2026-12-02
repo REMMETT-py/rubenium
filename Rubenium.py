@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.0"   # the version people see
-BUILD = "2026.12.02.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.1"   # the version people see
+BUILD = "2026.12.02.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.1', [
+        'Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops',
+        'Performance: painting new ground while you move no longer holds up the raid',
+        'Karting: the karts are drawn smoothly between physics steps, so they no longer jitter at high frame rates',
+    ]),
     ('13.0', [
         'Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)',
         'Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first',
@@ -76154,13 +76159,19 @@ class KartView(QWidget):
             inp = self._inp() if self._has_keys() else KartInput()
             steps = 0
             while self.race.t + KART_DT <= target and steps < 24:
+                if self.race.t + 2 * KART_DT > target:         # 13.0: where everyone was before the last step, to draw in between
+                    self._ip_prev = {s_: (k_.x, k_.y, k_.h) for s_, k_ in self.race.karts.items()}
                 self.race.step({self.me: inp})
                 steps += 1
                 self._record()
                 self._events()
+            if steps:
+                self._ip_cur = {s_: (k_.x, k_.y, k_.h) for s_, k_ in self.race.karts.items()}
+            self._ip_a = max(0.0, min(1.0, (target - self.race.t) / KART_DT))
             self._ghost_move()
             if steps >= 24:
                 self.race.t = target
+                self._ip_prev = None
             self._afk(now)
             self._auto_watch()
             self.fx.step(frame_dt)
@@ -76399,7 +76410,30 @@ class KartView(QWidget):
         return order.index(seat) + 1 if seat in order else 0
 
     # -- drawing
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
+        """13.0: the karts are drawn between their last two physics steps (the physics runs at 120 a second, the screen
+        at its own rate: without this, a kart jumped a little whenever a frame got no step or two)."""
+        prev, cur, a = getattr(self, "_ip_prev", None), getattr(self, "_ip_cur", None), getattr(self, "_ip_a", 1.0)
+        moved = []
+        if prev and cur and a < 0.999:
+            for s_, k_ in self.race.karts.items():
+                c_, p_ = cur.get(s_), prev.get(s_)
+                if c_ is None or p_ is None or (k_.x, k_.y, k_.h) != c_:
+                    continue
+                if abs(c_[0] - p_[0]) + abs(c_[1] - p_[1]) > 3.0:      # a reset or a respawn: no sliding across the track
+                    continue
+                dh = (c_[2] - p_[2] + math.pi) % (2 * math.pi) - math.pi
+                moved.append((k_, c_))
+                k_.x = p_[0] + (c_[0] - p_[0]) * a
+                k_.y = p_[1] + (c_[1] - p_[1]) * a
+                k_.h = p_[2] + dh * a
+        try:
+            self._paint_frame(e)
+        finally:
+            for k_, c_ in moved:
+                k_.x, k_.y, k_.h = c_
+
+    def _paint_frame(self, _e) -> None:
         self.T_paint = time.monotonic()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -93684,6 +93718,8 @@ class RxChunks:
         i0, j0 = int(ci * n) - MG, int(cj * n) - MG
         out = bytearray(M * M)
         for v in range(M):
+            if v % 6 == 0:
+                time.sleep(0)                        # 13.0: hand the game back its turn: this runs beside the raid
             for u in range(M):
                 out[v * M + u] = rx_material(w, i0 + u, j0 + v)
         wet = (RXM_PLAINS, RXM_FARM, RXM_FOREST, RXM_PATH, RXM_CROP)
@@ -93734,6 +93770,8 @@ class RxChunks:
             blob.setColorAt(0, QColor(170, 170, 170))
             blob.setColorAt(1, QColor(0, 0, 0))
             for v in range(M):
+                if v % 4 == 0:
+                    time.sleep(0)                    # 13.0: never hold the game up for long (no stutter while squares are painted)
                 for u in range(M):
                     if mats[v * M + u] < m:
                         continue
@@ -94934,9 +94972,24 @@ RX_DIM = "#7D8696"          # labels
 RX_TXT = "#E4E8EE"
 
 
-def rx_text(p, s, x, y, px, col, bold=False, al="l", w=600, h=None):
-    p.setFont(font(px, QFont.Weight.Bold if bold else QFont.Weight.Normal))
+from PyQt6.QtGui import QFontMetricsF  # noqa: E402
+from PyQt6.QtCore import QLineF  # noqa: E402
+
+RX_TEXT_CACHE: dict = {}
+
+
+def _rx_text_direct(p, s, r, fl, col):
+    if QColor(col).lightness() > 150:                       # 12.0: light text gets a dark shadow, so it never vanishes on snow
+        p.setPen(QColor(0, 0, 0, 170))
+        for dx_, dy_ in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            p.drawText(r.translated(dx_, dy_), fl, s)
     p.setPen(QColor(col))
+    p.drawText(r, fl, s)
+
+
+def rx_text(p, s, x, y, px, col, bold=False, al="l", w=600, h=None):
+    """13.0: each text is laid out and drawn once, into a small picture that is then just copied. Laying the text out
+    (five times with its shadow) on every frame was the biggest cost of the raid screen and the menus."""
     h = h or S(px * 1.7)
     if al == "l":
         r, f = QRectF(x, y, w, h), Qt.AlignmentFlag.AlignLeft
@@ -94945,12 +94998,40 @@ def rx_text(p, s, x, y, px, col, bold=False, al="l", w=600, h=None):
     else:
         r, f = QRectF(x - w, y, w, h), Qt.AlignmentFlag.AlignRight
     fl = f | Qt.AlignmentFlag.AlignVCenter
-    if QColor(col).lightness() > 150:                       # 12.0: light text gets a dark shadow, so it never vanishes on snow
-        p.setPen(QColor(0, 0, 0, 170))
-        for dx_, dy_ in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
-            p.drawText(r.translated(dx_, dy_), fl, s)
-        p.setPen(QColor(col))
-    p.drawText(r, fl, s)
+    if "\n" in s or not s:
+        p.setFont(font(px, QFont.Weight.Bold if bold else QFont.Weight.Normal))
+        _rx_text_direct(p, s, r, fl, col)
+        return
+    try:
+        dpr = max(1.0, float(p.device().devicePixelRatioF()))
+    except Exception:  # noqa: BLE001
+        dpr = 1.0
+    key = (s, px, bold, col, dpr, ui.scale)
+    ent = RX_TEXT_CACHE.get(key)
+    if ent is None:
+        fnt = font(px, QFont.Weight.Bold if bold else QFont.Weight.Normal)
+        fm = QFontMetricsF(fnt)
+        tw, th = fm.horizontalAdvance(s), fm.height()
+        pw, ph = int(tw + 4) + 1, int(th + 4) + 1
+        pm = QPixmap(int(pw * dpr), int(ph * dpr))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.GlobalColor.transparent)
+        q = QPainter(pm)
+        q.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        q.setFont(fnt)
+        _rx_text_direct(q, s, QRectF(2, 2, tw + 1, th), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, col)
+        q.end()
+        if len(RX_TEXT_CACHE) > 2500:
+            RX_TEXT_CACHE.clear()
+        ent = RX_TEXT_CACHE[key] = (pm, tw, th)
+    pm, tw, th = ent
+    if al == "l":
+        tx = r.left()
+    elif al == "c":
+        tx = r.center().x() - tw / 2
+    else:
+        tx = r.right() - tw
+    p.drawPixmap(QPointF(round(tx - 2), round(r.top() + (r.height() - th) / 2 - 2)), pm)
 
 
 def rx_label(p, s, x, y, col=RX_DIM, px=8.5, al="l", w=300):
@@ -96170,12 +96251,19 @@ class RxView(QWidget):
         if self.phase in ("clouds", "plane", "drop"):
             self._plane(dt)
         if self.phase in ("plane", "drop", "raid") and not self.pause_open:
-            self.acc += dt
+            # 13.0: the world moves by exactly the time that passed (in steps of at most 1/60 s). With whole 1/60 s steps
+            # only, a 66 Hz clock left some frames with no step at all: everything hitched every few frames.
+            self.acc = min(self.acc + dt, 0.1)
             n = 0
-            while self.acc >= 1 / 60 and n < 5:
-                self.acc -= 1 / 60
+            while self.acc > 1e-4 and n < 6:
+                h_ = min(1 / 60, self.acc)
+                self.acc -= h_
                 n += 1
-                self._step(1 / 60)
+                self._step(h_)
+        try:
+            GamePerf.alive()
+        except Exception:  # noqa: BLE001
+            pass
         self._fx(dt)
         self._sound(dt)
         self.chunks.pump()
@@ -97678,14 +97766,20 @@ class RxView(QWidget):
                 self._draw_overlay(p, img, fog * 1.1, W, H)
         self._paint_storm(p, W, H)
         self._paint_flood(p, W, H)
-        for q in self.particles:
-            if q[4] == "rain":
+        if self.particles:                                    # 13.0: all the flakes / drops in a few calls, not one each
+            if self.particles[0][4] == "rain":
                 p.setPen(QPen(QColor(200, 220, 255, 110), 1))
-                p.drawLine(QPointF(q[0], q[1]), QPointF(q[0] - S(4), q[1] + S(14)))
+                p.drawLines([QLineF(q[0], q[1], q[0] - S(4), q[1] + S(14)) for q in self.particles])
             else:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(255, 255, 255, 200))
-                p.drawEllipse(QPointF(q[0], q[1]), S(1.6) * q[2], S(1.6) * q[2])
+                buckets = ([], [], [])
+                for q in self.particles:
+                    buckets[0 if q[2] < 0.87 else 1 if q[2] < 1.13 else 2].append(QPointF(q[0], q[1]))
+                for i_, pts_ in enumerate(buckets):
+                    if pts_:
+                        pen_ = QPen(QColor(255, 255, 255, 200), S(3.2) * (0.73 + 0.27 * i_))
+                        pen_.setCapStyle(Qt.PenCapStyle.RoundCap)
+                        p.setPen(pen_)
+                        p.drawPoints(pts_)
         # cold: frost at the edges
         if me.warm < 40:
             f = (40 - me.warm) / 40
@@ -97889,11 +97983,20 @@ class RxView(QWidget):
         return img
 
     def _draw_overlay(self, p, img, a, W, H) -> None:
+        """13.0: the stretched overlay is kept at full size, so each frame only copies it (stretching it smoothly every
+        frame cost more than the whole HUD)."""
         if a <= 0.01:
             return
+        cache = self.__dict__.setdefault("_ovl_big", {})
+        k = (img.cacheKey(), W, H)
+        pm = cache.get(k)
+        if pm is None:
+            if len(cache) > 4:
+                cache.clear()
+            pm = cache[k] = QPixmap.fromImage(img.scaled(int(W), int(H), Qt.AspectRatioMode.IgnoreAspectRatio,
+                                                         Qt.TransformationMode.SmoothTransformation))
         p.setOpacity(min(1.0, a))
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        p.drawImage(QRectF(0, 0, W, H), img)
+        p.drawPixmap(0, 0, pm)
         p.setOpacity(1.0)
 
     def _storm_tex(self) -> QImage:
@@ -99925,6 +100028,10 @@ class RxHub(QWidget):
         self.picking = False
         self.preview = None
         self.view = RxView(self, run)
+        try:
+            GamePerf.enter(self.ctx, long=True)                # 13.0: like Karting and Hoops: no collector pauses, 1 ms timers
+        except Exception:  # noqa: BLE001
+            pass
         self.view.setGeometry(self.rect())
         self.view.show()
         self.view.setFocus()
@@ -99980,6 +100087,10 @@ class RxHub(QWidget):
         send()
 
     def close_raid(self) -> None:
+        try:
+            GamePerf.leave(self.ctx)
+        except Exception:  # noqa: BLE001
+            pass
         if self.view is not None:
             self.view.shutdown()
             self.view.hide()
@@ -102065,6 +102176,8 @@ FR.update({   # 11.13: what's new
 FR.update({'Balaclava': 'Cagoule', 'Basic Medkit': 'Trousse de base', 'Coach Gun': 'Fusil Coach', 'Combat Knife': 'Couteau de combat', 'Composite Vest': 'Gilet composite', 'Falcon Battle Rifle': 'Fusil de combat Falcon', 'Field Cap': 'Casquette de terrain', 'Hot Soup': 'Soupe chaude', 'Hunter Carbine': 'Carabine de chasse', 'Peacemaker Revolver': 'Revolver Peacemaker', 'Rain Poncho': 'Poncho de pluie', 'Ridge Coat': 'Manteau des crêtes', 'Tactical Helmet': 'Casque tactique', 'Trauma Vest': 'Gilet médical', 'Trekker Jacket': 'Veste de randonnée', 'Volt SMG': 'PM Volt', 'Winter Boots': 'Bottes d’hiver', 'Work Boots': 'Chaussures de sécurité', 'Work Jacket': 'Veste de travail', 'Back to the stash': 'Retour à la réserve', 'stash': 'réserve', 'your stash': 'ta réserve', 'safe pocket': 'poche sécurisée', 'KEPT (SAFE POCKET)': 'GARDÉ (POCHE SÉCURISÉE)', 'CHOOSE DROP ZONE': 'CHOISIR LA ZONE DE LARGAGE', 'DEPLOY TO {b}': 'LARGAGE : {b}', 'Dropping into {b}': 'Largage vers {b}', 'Goes in the meds-only slots': 'Va dans les emplacements réservés aux soins', '{d} dmg · {r} rpm · range {g} m': '{d} dégâts · {r} coups/min · portée {g} m', 'Killed {n}': 'Tu as éliminé {n}', 'EXTRACTED': 'EXTRACTION RÉUSSIE', 'Extracted': 'Extraction réussie', 'free': 'gratuite', 'needs {n} R$': 'il faut {n} R$', 'Caught a {f}': 'Tu as attrapé : {f}', 'Opened a container': 'Conteneur ouvert', 'Searching…': 'Fouille en cours…', 'Hold to skip  ·  {n} s': 'Maintiens pour passer  ·  {n} s', 'Deploying…': 'Largage…', 'HOLD TO DEPLOY': 'MAINTIENS POUR TE LARGUER', '{f}% fee': '{f} % de frais', 'Loading your stash…': 'Chargement de ta réserve…', 'Hold the show / hide key for 2 seconds: Rubenium disappears completely, tray icon and pop-ups included, and nothing comes back on its own. Hold the key for 2 seconds again to bring everything back. A short tap does nothing while it is hidden, and holding the key no longer restarts Rubenium.': 'Maintiens la touche afficher / masquer 2 secondes : Rubenium disparaît complètement, icône de la barre des tâches et notifications comprises, et rien ne revient tout seul. Maintiens-la encore 2 secondes pour tout faire revenir. Un simple appui ne fait rien tant qu’il est masqué, et maintenir la touche ne redémarre plus Rubenium.'})
 
 FR.update({'Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)': 'Mode panique : maintiens la touche afficher / masquer 2 secondes pour cacher complètement Rubenium, et encore 2 secondes pour le faire revenir. Plus rien ne réapparaît tout seul (notifications, fenêtres, icône)', 'Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first': 'Bataille navale, Beat Tap et Plus ou moins sont retirés. Le casino affiche ses jeux, les plus joués en premier', 'R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn': 'R-Extraction : les objets qui partageaient une image ont la leur : chaque jeton a sa couleur et ses lettres, chaque cape de camouflage son motif, et le Chronomètre, les Chaussures à ressorts, la Trottinette volante, la Trousse de base et des vestes ont été redessinés', 'French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)': 'Français : 19 objets de R-Extraction encore en anglais sont traduits, et les mêmes mots sont utilisés partout (réserve, poche sécurisée, largage)'})
+
+FR.update({'Performance: the R-Extraction raid draws about twice as fast (texts and weather are painted once and reused, snow is drawn in one go), no longer hitches every few frames, and runs without collector pauses, like Karting and Hoops': 'Performances : le raid R-Extraction s’affiche environ deux fois plus vite (textes et météo peints une seule fois puis réutilisés, neige dessinée d’un coup), ne saccade plus toutes les quelques images, et tourne sans pauses du ramasse-miettes, comme le Karting et les Hoops', 'Performance: painting new ground while you move no longer holds up the raid': 'Performances : peindre le nouveau terrain pendant que tu avances ne bloque plus le raid', 'Karting: the karts are drawn smoothly between physics steps, so they no longer jitter at high frame rates': 'Karting : les karts sont dessinés en douceur entre deux pas de physique, ils ne tremblent plus aux fréquences d’images élevées'})
 
 
 if __name__ == "__main__":
