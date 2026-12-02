@@ -1,6 +1,5 @@
-Rubenium 13.3
+Rubenium 13.4
 
-- R-Extraction: a new HUD: under the compass, three chips anyone can read: the time of day and when it turns, the storm (when it forms, how far each front is, when the zone closes) and where you are. The thin bars on the left are gone
-- R-Extraction: door views really work now: from inside, the doorway you face cuts through the grey-out and the dark, so you see whoever camps outside; from right next to a building, you can see who is inside
-- R-Extraction: the map (M) is solid (no HUD showing through), you get a pulsing ring, and every exit is listed with whether it is open, how far it is and which way
-- R-Extraction: bots far from you no longer freeze in place once their area is looted (about 4 in 10 did)
+- R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, Jade Figurine, Raw Diamond and Meteorite Shard to bring home, Painkillers and an Adrenaline Shot that work fast, a Thermal Blanket, and Night Vision Goggles that let you see far in the dark
+- R-Extraction: H heals and G warms you up with the best item you carry, from the hotbar, the meds slots or the bag, without picking anything
+- R-Extraction: M opens the map even without a Trail Map (it shows where you have been), and a click on the map places a waypoint, shown on the compass with its distance

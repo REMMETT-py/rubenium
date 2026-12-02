@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.3"   # the version people see
-BUILD = "2026.12.02.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.4"   # the version people see
+BUILD = "2026.12.02.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.4', [
+        'R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, Jade Figurine, Raw Diamond and Meteorite Shard to bring home, Painkillers and an Adrenaline Shot that work fast, a Thermal Blanket, and Night Vision Goggles that let you see far in the dark',
+        'R-Extraction: H heals and G warms you up with the best item you carry, from the hotbar, the meds slots or the bag, without picking anything',
+        'R-Extraction: M opens the map even without a Trail Map (it shows where you have been), and a click on the map places a waypoint, shown on the compass with its distance',
+    ]),
     ('13.3', [
         'R-Extraction: a new HUD: under the compass, three chips anyone can read: the time of day and when it turns, the storm (when it forms, how far each front is, when the zone closes) and where you are. The thin bars on the left are gone',
         'R-Extraction: door views really work now: from inside, the doorway you face cuts through the grey-out and the dark, so you see whoever camps outside; from right next to a building, you can see who is inside',
@@ -90965,6 +90970,16 @@ for k, n, t, se, lvl in [("scrap", "Scrap Metal", "standard", 18, 0), ("wire", "
                          ("chip", "Radar Chip", "epic", 900, 3), ("idol", "Frozen Idol", "epic", 1300, 3),
                          ("relic", "Rubenium Relic", "exotic", 2600, 4)]:
     _it(k, n, "valuable", t, 0, se, lvl, stack=5)
+# 13.0: more things worth bringing home, one or two per zone
+for k, n, t, se, lvl in [("old_coins", "Old Coins", "standard", 40, 0), ("compass_b", "Brass Compass", "standard", 70, 0),
+                         ("radio", "Field Radio", "rare", 220, 1), ("jade", "Jade Figurine", "special", 520, 2),
+                         ("diamond", "Raw Diamond", "epic", 1500, 3), ("meteor", "Meteorite Shard", "exotic", 3200, 4)]:
+    _it(k, n, "valuable", t, 0, se, lvl, stack=5)
+# 13.0: quick meds, a blanket, and goggles that see in the dark
+_it("painkillers", "Painkillers", "heal", "standard", 70, 22, 0, stack=4, amount=12, use=1.0)
+_it("adrenaline", "Adrenaline Shot", "heal", "special", 520, 180, 2, stack=2, amount=35, use=0.8)
+_it("blanket", "Thermal Blanket", "warm", "rare", 240, 80, 1, stack=2, amount=60, use=4.0)
+_it("nvg", "Night Vision Goggles", "head", "epic", 2800, 1050, 2, prot=0, ins=4, sight=0, night=1)
 # 11.15.6: metal bars. Never sold in the shop: found in the raid, worth real money at the Merchant. The deeper, the rarer.
 for k, n, t, se, lvl in [("bar_bronze", "Bronze Bar", "rare", 320, 0), ("bar_silver", "Silver Bar", "special", 900, 2),
                          ("bar_gold", "Gold Bar", "epic", 2400, 3)]:
@@ -91082,7 +91097,8 @@ RX_LOOT_COMMON = [("ammo", 16, 20, 60), ("shells", 7, 8, 24), ("arrows", 5, 8, 2
                   ("rod", 1, 1, 1), ("torch", 3, 1, 1), ("tmap", 2, 1, 1), ("m_light", 1, 1, 1),
                   ("knife", 2, 1, 1), ("basic_kit", 6, 1, 1), ("soup", 4, 1, 1), ("revolver", 2, 1, 1), ("coach", 1, 1, 1),
                   ("cap", 3, 1, 1), ("poncho", 3, 1, 1), ("workjacket", 2, 1, 1), ("workboots", 2, 1, 1), ("balaclava", 1, 1, 1),
-                  ("scrapvest", 2, 1, 1), ("hardhat", 2, 1, 1), ("bar_bronze", 2, 1, 1)]
+                  ("scrapvest", 2, 1, 1), ("hardhat", 2, 1, 1), ("bar_bronze", 2, 1, 1),
+                  ("old_coins", 6, 1, 3), ("compass_b", 3, 1, 1), ("painkillers", 6, 1, 2)]
 RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
     [],
     [("scout", 2, 1, 1), ("mudboots", 2, 1, 1), ("hiking", 1, 1, 1), ("watch", 6, 1, 1), ("lens", 4, 1, 1), ("tea", 4, 1, 1), ("breacher", 2, 1, 1), ("ranger", 1, 1, 1),
@@ -91090,27 +91106,31 @@ RX_LOOT_EXTRA = [  # extra entries per biome index, added on top
      ("shieldpack", 1, 1, 1), ("frag", 2, 1, 1), ("m_laser", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("carbine", 1, 1, 1), ("trekker", 2, 1, 1), ("tvest", 1, 1, 1), ("winterboots", 1, 1, 1),
      ("ammo_r", 8, 15, 40), ("bow", 7, 1, 1), ("hornet", 2, 1, 1), ("bolts", 4, 6, 16), ("crossbow", 1, 1, 1),
-     ("springs", 1, 1, 1), ("chrono", 1, 1, 1), ("waders", 1, 1, 1), ("runners", 1, 1, 1), ("rock_cloak", 1, 1, 1), ("bar_bronze", 2, 1, 1)],
+     ("springs", 1, 1, 1), ("chrono", 1, 1, 1), ("waders", 1, 1, 1), ("runners", 1, 1, 1), ("rock_cloak", 1, 1, 1), ("bar_bronze", 2, 1, 1),
+     ("radio", 4, 1, 1), ("blanket", 3, 1, 1)],
     [("snowboots", 1, 1, 1), ("crampons", 1, 1, 1), ("ring", 5, 1, 1), ("map", 3, 1, 1), ("trauma", 3, 1, 1), ("ranger", 3, 1, 1), ("longbow", 1, 1, 1),
      ("parka", 2, 1, 1), ("alpine", 1, 1, 1), ("carrier", 1, 1, 1), ("goggles", 1, 1, 1), ("insul_helm", 1, 1, 1),
      ("watch", 4, 1, 1), ("tea", 4, 1, 2), ("frag", 3, 1, 2), ("m_supp", 1, 1, 1), ("m_mag", 1, 1, 1),
      ("volt", 1, 1, 1), ("composite", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("tachelm", 1, 1, 1), ("carbine", 1, 1, 1),
      ("ammo_r", 10, 20, 50), ("crossbow", 2, 1, 1), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1), ("bolts", 5, 8, 20), ("bolts_m", 3, 5, 14),
      ("springs", 1, 1, 1), ("skates", 1, 1, 1), ("chrono", 1, 1, 1), ("tmap", 1, 1, 1),
-     ("stormcoat", 1, 1, 1), ("pine_cloak", 1, 1, 1), ("bar_silver", 2, 1, 1), ("bar_bronze", 1, 1, 1)],
+     ("stormcoat", 1, 1, 1), ("pine_cloak", 1, 1, 1), ("bar_silver", 2, 1, 1), ("bar_bronze", 1, 1, 1),
+     ("jade", 3, 1, 1), ("adrenaline", 2, 1, 1), ("blanket", 3, 1, 1), ("radio", 3, 1, 1)],
     [("expboots", 1, 1, 1), ("chip", 4, 1, 1), ("idol", 3, 1, 1), ("ring", 5, 1, 1), ("longbow", 2, 1, 1), ("warden", 1, 1, 1),
      ("expedition", 1, 1, 1), ("arctic", 1, 1, 1), ("jugger", 1, 1, 1), ("summit_hood", 1, 1, 1),
      ("snow_cloak", 1, 1, 1), ("trauma", 4, 1, 1), ("tea", 6, 1, 2), ("cash", 10, 60, 160), ("frag", 3, 1, 2),
      ("m_supp", 1, 1, 1), ("falcon", 1, 1, 1), ("ridgecoat", 1, 1, 1), ("volt", 1, 1, 1),
      ("ammo_r", 12, 20, 60), ("eagle", 1, 1, 1), ("milbow", 1, 1, 1), ("bolts_m", 5, 6, 16), ("hammer", 1, 1, 1), ("whisper", 1, 1, 1),
-     ("ballhelm", 1, 1, 1), ("bar_silver", 2, 1, 1), ("bar_gold", 1, 1, 1)],
+     ("ballhelm", 1, 1, 1), ("bar_silver", 2, 1, 1), ("bar_gold", 1, 1, 1),
+     ("diamond", 2, 1, 1), ("jade", 3, 1, 1), ("nvg", 1, 1, 1), ("adrenaline", 3, 1, 1)],
     [("treads", 1, 1, 1), ("chip", 7, 1, 2), ("idol", 5, 1, 1), ("relic", 1, 1, 1), ("warden", 2, 1, 1), ("longbow", 3, 1, 1),
      ("exo", 1, 1, 1), ("arctic", 2, 1, 1), ("expedition", 2, 1, 1), ("summit_hood", 2, 1, 1), ("trauma", 5, 1, 1),
      ("shieldpack", 4, 1, 1), ("tea", 8, 1, 2), ("cash", 14, 120, 300), ("falcon", 2, 1, 1),
-     ("ballhelm", 1, 1, 1), ("bar_gold", 2, 1, 1)],
+     ("ballhelm", 1, 1, 1), ("bar_gold", 2, 1, 1),
+     ("meteor", 1, 1, 1), ("diamond", 3, 1, 1), ("nvg", 1, 1, 1), ("adrenaline", 4, 1, 1)],
 ]
 # the most a raid can bring home (value of what you gained), checked again by the server
-RX_HAUL_CAP = [1500, 3000, 5000, 8000, 12000]
+RX_HAUL_CAP = [6000, 10000, 15000, 22000, 32000]     # 13.4: matches the server
 
 
 def rx_item(key: str) -> dict:
@@ -91126,10 +91146,28 @@ def rx_value(stack) -> int:
     return int(it["sell"] * stack[1]) + sum(rx_item(m)["sell"] for m in rx_mods(stack))
 
 
+RX_KNOWN = None        # 13.0: the items the server knows (None: all, e.g. practice). A raid bringing home an item the server
+                       # doesn't know is thrown out whole, so loot and the shop only use known ones.
+
+
+def rx_known(key) -> bool:
+    return RX_KNOWN is None or key in RX_KNOWN
+
+
+def rx_set_known(data) -> None:
+    global RX_KNOWN
+    try:
+        dem = (data or {}).get("demand")
+        if isinstance(dem, dict) and dem:
+            RX_KNOWN = set(dem) | {k for k, it in RX_ITEMS.items() if it["sell"] <= 0 or it["kind"] == "token"}
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def rx_roll_loot(rnd, biome: int, n: int, luck: float = 1.0) -> list:
-    table = [t for t in RX_LOOT_COMMON if rx_item(t[0])["lvl"] <= biome]
+    table = [t for t in RX_LOOT_COMMON if rx_item(t[0])["lvl"] <= biome and rx_known(t[0])]
     for b in range(1, biome + 1):
-        table += [t for t in RX_LOOT_EXTRA[b] if t[0] in RX_ITEMS and t[1] > 0]
+        table += [t for t in RX_LOOT_EXTRA[b] if t[0] in RX_ITEMS and t[1] > 0 and rx_known(t[0])]
     out = []
     for _ in range(n):
         tot = 0.0
@@ -92556,8 +92594,9 @@ class RxGame:
         if me.using is not None:
             st, left, tot = me.using
             left -= dt
-            if left <= 0 or st not in me.hot:
-                if st in me.hot:
+            held_ = any(s_ is st for s_ in me.hot) or any(s_ is st for s_ in me.inv)      # 13.0: from the bags too (H / G)
+            if left <= 0 or not held_:
+                if held_:
                     self._apply_use(me, st)
                 me.using = None
             else:
@@ -92670,6 +92709,30 @@ class RxGame:
                 self.say(tr("{n}: boost on").format(n=tr(it["name"])), "#7CE08A")
         elif it["kind"] == "rod" and a is self.me:
             self.fish()
+
+    def quick_use(self, a: RxActor, kind: str) -> bool:
+        """13.0: H heals (or tops up the shield when health is full), G warms you up: the best item for it from the
+        hotbar, the meds slots or the bag, without selecting anything."""
+        if a.using is not None:
+            return False
+        kinds = ("heal",) if kind == "heal" else ("warm",)
+        if kind == "heal" and a.hp >= 100:
+            kinds = ("shield",)
+            if a.shield >= 100:
+                return False
+        if kind == "warm" and a.warm >= a.warm_max - 1:
+            return False
+        need = (100 - a.hp) if kinds == ("heal",) else (100 - a.shield) if kinds == ("shield",) else (a.warm_max - a.warm)
+        cands = [s_ for s_ in list(a.hot) + list(a.inv) if s_ is not None and rx_item(s_[0])["kind"] in kinds]
+        if not cands:
+            return False
+        # the smallest one that covers what is missing, else the biggest
+        cands.sort(key=lambda s_: rx_item(s_[0]).get("amount", 0))
+        st = next((s_ for s_ in cands if rx_item(s_[0]).get("amount", 0) >= need), cands[-1])
+        it = rx_item(st[0])
+        a.using = (st, it["use"], it["use"])
+        self.sfx.append(("heal", a.x, a.y, 0.5))
+        return True
 
     def _apply_use(self, a: RxActor, st) -> None:
         it = rx_item(st[0])
@@ -95979,6 +96042,92 @@ def _ic_cloak(p, key, col):
     p.restore()
 
 
+_IC_EXTRA = ("old_coins", "compass_b", "radio", "jade", "diamond", "meteor", "painkillers", "adrenaline", "blanket", "nvg")
+
+
+def _ic_extra(p, key, col):
+    """13.0: the pictures of the new items."""
+    p.setPen(QPen(QColor(0, 0, 0, 150), 0.012))
+    if key == "old_coins":
+        for x, y, c in ((-0.12, 0.1, "#B08D57"), (0.1, 0.06, "#C9A86A"), (-0.02, -0.08, "#D9BE82")):
+            p.setBrush(QColor(c))
+            p.drawEllipse(QPointF(x, y), 0.17, 0.17)
+            p.setBrush(QColor(c).darker(125))
+            p.drawEllipse(QPointF(x, y), 0.1, 0.1)
+    elif key == "compass_b":
+        p.setBrush(QColor("#B98A3E"))
+        p.drawEllipse(QPointF(0, 0), 0.3, 0.3)
+        p.setBrush(QColor("#F1E9D6"))
+        p.drawEllipse(QPointF(0, 0), 0.23, 0.23)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#C62828"))
+        _ic_poly(p, [(0, -0.2), (0.05, 0), (-0.05, 0)])
+        p.setBrush(QColor("#37474F"))
+        _ic_poly(p, [(0, 0.2), (0.05, 0), (-0.05, 0)])
+    elif key == "radio":
+        p.setBrush(QColor("#4E5A3C"))
+        _ic_rr(p, -0.28, -0.16, 0.56, 0.4, 0.04)
+        p.setBrush(QColor("#2B3022"))
+        for i in range(4):
+            p.drawRect(QRectF(-0.22, -0.08 + i * 0.07, 0.22, 0.03))
+        p.setBrush(QColor("#C9A64E"))
+        p.drawEllipse(QPointF(0.14, 0.04), 0.07, 0.07)
+        p.setPen(QPen(QColor("#20242C"), 0.03))
+        p.drawLine(QPointF(0.2, -0.16), QPointF(0.3, -0.4))
+    elif key == "jade":
+        p.setBrush(QColor("#3FAF7A"))
+        p.drawEllipse(QPointF(0, -0.18), 0.12, 0.12)
+        _ic_poly(p, [(-0.2, 0.3), (-0.12, -0.06), (0.12, -0.06), (0.2, 0.3)])
+        p.setBrush(QColor("#7FE0B0"))
+        p.drawEllipse(QPointF(-0.04, -0.2), 0.04, 0.03)
+    elif key == "diamond":
+        p.setBrush(QColor("#BFEFFF"))
+        _ic_poly(p, [(-0.28, -0.06), (-0.14, -0.24), (0.14, -0.24), (0.28, -0.06), (0, 0.3)])
+        p.setBrush(QColor("#8AD8F5"))
+        _ic_poly(p, [(-0.28, -0.06), (0.28, -0.06), (0, 0.3)])
+        p.setPen(QPen(QColor(255, 255, 255, 180), 0.015))
+        p.drawLine(QPointF(-0.14, -0.24), QPointF(-0.06, -0.06))
+        p.drawLine(QPointF(0.14, -0.24), QPointF(0.06, -0.06))
+    elif key == "meteor":
+        p.setBrush(QColor("#3A3346"))
+        _ic_poly(p, [(-0.3, 0.05), (-0.18, -0.22), (0.1, -0.28), (0.3, -0.04), (0.2, 0.24), (-0.12, 0.28)])
+        p.setPen(Qt.PenStyle.NoPen)
+        for x, y in ((-0.08, -0.06), (0.1, 0.06), (-0.02, 0.14)):
+            p.setBrush(QColor(170, 120, 255, 220))
+            p.drawEllipse(QPointF(x, y), 0.05, 0.05)
+    elif key == "painkillers":
+        p.setBrush(QColor("#F2F2F2"))
+        _ic_rr(p, -0.16, -0.26, 0.32, 0.52, 0.06)
+        p.setBrush(QColor("#E05050"))
+        _ic_rr(p, -0.18, -0.32, 0.36, 0.1, 0.03)
+        p.setBrush(QColor("#E05050"))
+        _ic_rr(p, -0.1, -0.04, 0.2, 0.12, 0.0)
+    elif key == "adrenaline":
+        p.setBrush(QColor("#E9EDF2"))
+        _ic_rr(p, -0.34, -0.06, 0.48, 0.12, 0.03)
+        p.setBrush(QColor("#FF4FA0"))
+        _ic_rr(p, -0.28, -0.04, 0.3, 0.08, 0.02)
+        p.setPen(QPen(QColor("#9AA3AE"), 0.025))
+        p.drawLine(QPointF(0.14, 0), QPointF(0.36, 0))
+        p.drawLine(QPointF(-0.34, -0.1), QPointF(-0.34, 0.1))
+    elif key == "blanket":
+        p.setBrush(QColor("#D9A13A"))
+        _ic_poly(p, [(-0.3, -0.2), (0.3, -0.24), (0.26, 0.24), (-0.3, 0.2)])
+        p.setPen(QPen(QColor(255, 255, 255, 140), 0.02))
+        for i in range(3):
+            p.drawLine(QPointF(-0.26, -0.1 + i * 0.12), QPointF(0.24, -0.14 + i * 0.12))
+    elif key == "nvg":
+        p.setBrush(QColor("#2B2F3A"))
+        _ic_rr(p, -0.32, -0.12, 0.64, 0.22, 0.06)
+        p.setBrush(QColor("#3C4250"))
+        for x in (-0.16, 0.16):
+            p.drawEllipse(QPointF(x, 0.02), 0.12, 0.12)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(110, 255, 140, 220))
+        for x in (-0.16, 0.16):
+            p.drawEllipse(QPointF(x, 0.02), 0.07, 0.07)
+
+
 RX_TOKEN_LOOK = {"tk_steady": ("SH", "#4DA3FF"), "tk_step": ("LS", "#7CE08A"), "tk_socks": ("TS", "#F2A65A"), "tk_loot": ("QH", "#E8B04A"),
                  "tk_lungs": ("DB", "#7FD8E8"), "tk_mule": ("PM", "#A47C52"), "tk_medic": ("FM", "#FF6B6B"), "tk_eye": ("LP", "#8E9AAF"),
                  "tk_blood": ("WB", "#E2574C"), "tk_reload": ("TD", "#C9D1DE"), "tk_ghost": ("GH", "#B9A7F2"), "tk_skin": ("IS", "#9AA3AE"),
@@ -96069,7 +96218,9 @@ def _rx_item_icon_raw(p, key, r: QRectF):
     p.translate(cx, cy)
     p.scale(s, s)
     p.setPen(Qt.PenStyle.NoPen)
-    if k == "gun":
+    if key in _IC_EXTRA:
+        _ic_extra(p, key, col)
+    elif k == "gun":
         _ic_gun(p, key, col)
     elif k == "melee":
         _ic_knife(p, col)
@@ -96742,7 +96893,8 @@ class RxView(QWidget):
                 return False
         if g.night() > 0.45:
             # in the dark you see what is lit: close by, in your beam, by a fire, or carrying a light
-            if d < 6.5 or bt.lit() or bt.loud > 0:
+            nv_ = me.head is not None and rx_item(me.head[0]).get("night")
+            if d < (20.0 if nv_ else 6.5) or bt.lit() or bt.loud > 0:
                 return d < 70
             lt = me.light() if me.light_on else None
             if lt is not None and d < lt[1]:
@@ -96793,10 +96945,7 @@ class RxView(QWidget):
         elif k == Qt.Key.Key_Tab:
             self._toggle_inv()
         elif k == Qt.Key.Key_M:
-            if self.has_map() or self.map_open:
-                self.map_open = not self.map_open
-            else:
-                g.say(tr("You have no map: buy a Trail Map in the shop or find one"), "#8B95A8")
+            self.map_open = not self.map_open                 # 13.0: always: without a Trail Map you see only where you have been
         elif k in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4):
             me.sel = {Qt.Key.Key_1: 0, Qt.Key.Key_2: 1, Qt.Key.Key_3: 2, Qt.Key.Key_4: 3}[k]
             me.reload = 0.0
@@ -96804,6 +96953,10 @@ class RxView(QWidget):
             g.fishing = None
         elif k == Qt.Key.Key_R:
             g._start_reload(me)
+        elif k in (Qt.Key.Key_H, Qt.Key.Key_G) and self.phase == "raid" and me.alive:
+            kind_ = "heal" if k == Qt.Key.Key_H else "warm"
+            if not g.quick_use(me, kind_):
+                g.say(tr("Nothing to heal with") if kind_ == "heal" else tr("Nothing to warm up with"), "#8B95A8")
         elif k == Qt.Key.Key_F:
             f_ = g.fire_near(me.x, me.y)
             if f_ is not None and f_["until"] <= g.t:
@@ -96988,6 +97141,17 @@ class RxView(QWidget):
             elif self._copy_btn().contains(e.position()) and getattr(self, "_share", ""):
                 QApplication.clipboard().setText(self._share)
                 self._copied_t = time.monotonic()
+            return
+        if self.map_open and e.button() == Qt.MouseButton.LeftButton:
+            xf = getattr(self, "_map_xf", None)                # 13.0: a click on the map places (or clears) your waypoint
+            if xf is not None and xf[3].contains(e.position()):
+                wx_ = (e.position().x() - xf[0]) / xf[2]
+                wy_ = (e.position().y() - xf[1]) / xf[2]
+                wp_ = getattr(self, "waypoint", None)
+                if wp_ is not None and _rxm.hypot(wp_[0] - wx_, wp_[1] - wy_) * xf[2] < S(18):
+                    self.waypoint = None
+                else:
+                    self.waypoint = (max(0.0, min(RX_W, wx_)), max(0.0, min(RX_H, wy_)))
             return
         if e.button() == Qt.MouseButton.RightButton:
             if self.inv_open:
@@ -98403,7 +98567,8 @@ class RxView(QWidget):
         q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOut)
         q.setPen(Qt.PenStyle.NoPen)
         k = self.ppm() / 4
-        lights = [(me.x, me.y, 6.5 * me.sight_bonus(), 0.62)]
+        nv_ = me.head is not None and rx_item(me.head[0]).get("night")
+        lights = [(me.x, me.y, (20.0 if nv_ else 6.5) * me.sight_bonus(), 0.9 if nv_ else 0.62)]     # 13.0: night vision
         for f in g.world.fires:
             if f["until"] > g.t:
                 lights.append((f["x"], f["y"], 10.0, 1.0))
@@ -98452,6 +98617,8 @@ class RxView(QWidget):
         q.end()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.drawImage(QRectF(0, 0, W, H), img)
+        if me.head is not None and rx_item(me.head[0]).get("night") and n > 0.3:
+            p.fillRect(self.rect(), QColor(60, 255, 120, int(34 * n)))      # 13.0: the green of night vision
         # a warm glow inside the beams
         p.setPen(Qt.PenStyle.NoPen)
         for a in beams:
@@ -98546,7 +98713,7 @@ class RxView(QWidget):
             r = QRectF(W - S(194), y, S(180), S(40))
             rx_panel(p, r, 0.7)
             rx_label(p, tr("no map"), r.left() + S(10), r.top() + S(3), "#8B95A8", 8)
-            rx_text(p, tr("Buy or find a Trail Map"), r.left() + S(10), r.top() + S(18), 9, RX_DIM, False, "l", S(170))
+            rx_text(p, tr("M shows where you have been"), r.left() + S(10), r.top() + S(18), 9, RX_DIM, False, "l", S(170))
             y += S(46)
         y = self._paint_zone_panel(p, W, y, hm)
         self._paint_exit_guide(p, W, H)
@@ -98772,6 +98939,15 @@ class RxView(QWidget):
                     p.drawPolygon(QPolygonF([QPointF(x, r.bottom() - S(2)), QPointF(x - S(4), r.bottom() - S(9)),
                                              QPointF(x + S(4), r.bottom() - S(9))]))
                     rx_text(p, pad["name"], x, r.bottom() - S(24), 7.5, "#4ADE80" if on else "#8B95A8", True, "c", S(20), S(14))
+        wp_ = getattr(self, "waypoint", None)
+        if wp_ is not None:                                    # 13.0: your waypoint on the compass, with its distance
+            b_ = (_rxm.degrees(_rxm.atan2(wp_[1] - me.y, wp_[0] - me.x)) + 90) % 360
+            off = ((b_ - head + 540) % 360) - 180
+            x = r.center().x() + max(-span / 2, min(span / 2, off)) / span * (cw - S(40))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FFC94A"))
+            p.drawPolygon(QPolygonF([QPointF(x, r.bottom() - S(2)), QPointF(x - S(5), r.bottom() - S(11)), QPointF(x + S(5), r.bottom() - S(11))]))
+            rx_text(p, f"{int(_rxm.hypot(wp_[0] - me.x, wp_[1] - me.y))} m", x, r.top() + S(1), 7.5, "#FFC94A", True, "c", S(50), S(12))
         p.restore()
         p.setPen(QPen(QColor(RX_ACC), S(1.5)))
         p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.top() + S(5)))
@@ -99477,6 +99653,7 @@ class RxView(QWidget):
             cy = max(span_h / 2, min(RX_H - span_h / 2, me.y))
         ox = big.center().x() - RX_W / 2 * sc2
         oy = big.center().y() - cy * sc2
+        self._map_xf = (ox, oy, sc2, QRectF(big))
         p.save()
         p.setClipRect(big)
         p.fillRect(big, QColor("#15181F"))
@@ -99511,6 +99688,13 @@ class RxView(QWidget):
             rx_panel(p, QRectF(px_ + S(12), py_ - S(11), S(110), S(22)), 0.8)
             rx_text(p, tr("PAD {n}").format(n=pad["name"]) + "  " + (tr("OPEN") if on else rx_fmt_time(lft)), px_ + S(18),
                     py_ - S(10), 8.5, "#4ADE80" if on else "#FFFFFF", True, "l", S(110))
+        wp_ = getattr(self, "waypoint", None)
+        if wp_ is not None:                                    # 13.0: your waypoint
+            wx_, wy_ = ox + wp_[0] * sc2, oy + wp_[1] * sc2
+            p.setPen(QPen(QColor(0, 0, 0, 180), S(1)))
+            p.setBrush(QColor("#FFC94A"))
+            p.drawPolygon(QPolygonF([QPointF(wx_, wy_), QPointF(wx_ - S(7), wy_ - S(16)), QPointF(wx_ + S(7), wy_ - S(16))]))
+            p.drawEllipse(QPointF(wx_, wy_ - S(18)), S(7), S(7))
         # you, and which way you face (13.0: with a pulsing ring, so you find yourself at once)
         mx_, my_ = ox + me.x * sc2, oy + me.y * sc2
         pr_ = S(14) + S(8) * ((g.t * 1.2) % 1.0)
@@ -99530,7 +99714,9 @@ class RxView(QWidget):
         rx_label(p, tr("map"), S(24), S(16), RX_ACC, 12, "l", S(200))
         rx_text(p, tr("You are in {g} · {b}").format(g=self._grid_ref(me.x, me.y), b=tr(RX_BIOMES[rx_biome_at(me.y)]["name"])),
                 S(100), S(14), 11, "#E4E8EE", True, "l", S(500))
-        rx_text(p, tr("M to close · wheel to zoom"), W - S(24), S(16), 9.5, RX_DIM, False, "r", S(300))
+        rx_text(p, tr("M to close · wheel to zoom · click to set a waypoint"), W - S(24), S(16), 9.5, RX_DIM, False, "r", S(420))
+        if not self.has_map():
+            rx_text(p, tr("No Trail Map: only the places you have been are shown"), big.center().x(), big.top() + S(22), 10, RX_ACC, True, "c", S(500))
         lg = QRectF(W - S(234), top, S(210), S(240))
         ex = QRectF(W - S(234), lg.bottom() + S(10), S(210), S(30) + len(g.world.pads) * S(36))
         rx_panel(p, ex, 0.85)                                  # 13.0: every exit, open first, how far and which way
@@ -99994,6 +100180,7 @@ class RxHub(QWidget):
         def back(ok, data) -> None:
             if ok and isinstance(data, dict):
                 self.data = data
+                rx_set_known(data)
                 self.practice = False
                 self.msg = ""
                 if data.get("live"):
@@ -101223,7 +101410,7 @@ class RxHub(QWidget):
             self._hit(r, lambda _r, _s, key=key: self._set_cat(key))
             x += w + S(6)
         cats = {"heal": ("heal", "shield"), "rod": ("rod", "tool", "light", "throw", "melee", "boost"), "gun": ("gun", "melee")}.get(self.cat, (self.cat,))
-        items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0]
+        items = [it for it in RX_ITEMS.values() if it["kind"] in cats and it["price"] > 0 and rx_known(it["key"])]
         items.sort(key=lambda it: (it["price"], RX_TIERS.index(it["tier"])))
         tax = float((self.data or {}).get("tax") or 0)
         note = (tr("Click a card to pick it, click again to put it back. Right-click adds more, Shift+click takes one out.")
@@ -102451,6 +102638,10 @@ FR.update({'Competitive': 'Compétitif'})
 FR.update({'DAY': 'JOUR', 'DUSK': 'CRÉPUSCULE', 'NIGHT': 'NUIT', 'DAWN': 'AUBE', 'day in {t}': 'jour dans {t}', 'STORM': 'TEMPÊTE', 'forms in {t}': 'se forme dans {t}', 'ZONE CLOSES IN {t}': 'LA ZONE SE FERME DANS {t}', 'closed': 'fermée', 'opens in {t}': 'ouvre dans {t}'})
 
 FR.update({'R-Extraction: a new HUD: under the compass, three chips anyone can read: the time of day and when it turns, the storm (when it forms, how far each front is, when the zone closes) and where you are. The thin bars on the left are gone': 'R-Extraction : un nouveau HUD : sous la boussole, trois pastilles lisibles d’un coup d’œil : l’heure du jour et quand elle change, la tempête (quand elle se forme, à quelle distance est chaque front, quand la zone se ferme) et où tu es. Les fines barres à gauche ont disparu', 'R-Extraction: door views really work now: from inside, the doorway you face cuts through the grey-out and the dark, so you see whoever camps outside; from right next to a building, you can see who is inside': 'R-Extraction : les vues par les portes marchent vraiment : de l’intérieur, la porte face à toi perce le voile gris et le noir, tu vois qui campe dehors ; collé à un bâtiment, tu vois qui est dedans', 'R-Extraction: the map (M) is solid (no HUD showing through), you get a pulsing ring, and every exit is listed with whether it is open, how far it is and which way': 'R-Extraction : la carte (M) est opaque (plus de HUD derrière), tu as un anneau qui pulse, et chaque sortie est listée : ouverte ou non, à quelle distance et dans quelle direction', 'R-Extraction: bots far from you no longer freeze in place once their area is looted (about 4 in 10 did)': 'R-Extraction : les bots loin de toi ne restent plus figés une fois leur zone pillée (environ 4 sur 10 le faisaient)'})
+
+FR.update({'Old Coins': 'Pièces anciennes', 'Brass Compass': 'Boussole en laiton', 'Field Radio': 'Radio de campagne', 'Jade Figurine': 'Figurine de jade', 'Raw Diamond': 'Diamant brut', 'Meteorite Shard': 'Éclat de météorite', 'Painkillers': 'Antidouleurs', 'Adrenaline Shot': 'Injection d’adrénaline', 'Thermal Blanket': 'Couverture de survie', 'Night Vision Goggles': 'Lunettes de vision nocturne', 'Nothing to heal with': 'Rien pour te soigner', 'Nothing to warm up with': 'Rien pour te réchauffer', 'M to close · wheel to zoom · click to set a waypoint': 'M pour fermer · molette pour zoomer · clic pour placer un point de passage', 'No Trail Map: only the places you have been are shown': 'Pas de carte des sentiers : seuls les endroits où tu es passé sont affichés', 'M shows where you have been': 'M montre où tu es passé', 'exits': 'sorties'})
+
+FR.update({'R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, Jade Figurine, Raw Diamond and Meteorite Shard to bring home, Painkillers and an Adrenaline Shot that work fast, a Thermal Blanket, and Night Vision Goggles that let you see far in the dark': 'R-Extraction : 10 nouveaux objets : Pièces anciennes, Boussole en laiton, Radio de campagne, Figurine de jade, Diamant brut et Éclat de météorite à rapporter, des Antidouleurs et une Injection d’adrénaline qui agissent vite, une Couverture de survie, et des Lunettes de vision nocturne pour voir loin dans le noir', 'R-Extraction: H heals and G warms you up with the best item you carry, from the hotbar, the meds slots or the bag, without picking anything': 'R-Extraction : H te soigne et G te réchauffe avec le meilleur objet que tu portes, depuis la barre rapide, les emplacements de soins ou le sac, sans rien sélectionner', 'R-Extraction: M opens the map even without a Trail Map (it shows where you have been), and a click on the map places a waypoint, shown on the compass with its distance': 'R-Extraction : M ouvre la carte même sans carte des sentiers (elle montre où tu es passé), et un clic sur la carte place un point de passage, affiché sur la boussole avec sa distance'})
 
 
 if __name__ == "__main__":
