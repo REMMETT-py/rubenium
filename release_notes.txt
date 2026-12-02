@@ -1,3 +1,7 @@
-Rubenium 13.5.1
+Rubenium 13.6
 
-- Ranked: your game is sent to spectators 4 times a second instead of 6, a third less traffic during every ranked match
+- Timers: count up or count down. Pick 1, 3, 5, 10, 15, 30 or 60 minutes, or type your own (90, 7:30 or 1:15:00) and save up to 6 of them. A sound and a notification when it reaches zero
+- Coinflip is in the casino now (it is a bet), and the Advent Calendar only shows in December
+- Ranked Hoops can no longer be paused (Esc asks to leave, like online), and in a real R-Extraction raid the menu no longer stops the raid
+- R-Extraction: every bot plays solo: they fight each other far more often, and one fighting you turns on a bot that gets much closer, so they don't gang up on you
+- Performance: the badge collection and every item grid (inventory, shop, market) only draw what is on screen, so long collections with animated badges no longer slow the app down

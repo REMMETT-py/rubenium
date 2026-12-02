@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.5.1"   # the version people see
-BUILD = "2026.12.02.7"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.6"   # the version people see
+BUILD = "2026.12.02.8"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12697,6 +12697,7 @@ def run_clock(seconds: float) -> str:
 
 class TimerEngine(QObject):
     changed = pyqtSignal()
+    rang = pyqtSignal()                # 13.6: a countdown reached zero
 
     def __init__(self, cfg) -> None:
         super().__init__()
@@ -12705,11 +12706,42 @@ class TimerEngine(QObject):
         self._base = 0.0
         self._t0 = 0.0
         self.splits: list = []
+        self._watch = QTimer(self)     # 13.6: watches a countdown while it runs
+        self._watch.setInterval(100)
+        self._watch.timeout.connect(self._check)
 
     def elapsed(self) -> float:
         return self._base + (time.monotonic() - self._t0 if self.state == "running" else 0.0)
 
+    # 13.6: count up (a stopwatch) or count down from a time you choose
+    def mode(self) -> str:
+        return "down" if self.cfg["timer"].get("mode") == "down" else "up"
+
+    def target(self) -> float:
+        try:
+            return max(1.0, float(self.cfg["timer"].get("down_secs", 300)))
+        except (TypeError, ValueError):
+            return 300.0
+
+    def display(self) -> float:
+        e = self.elapsed()
+        return max(0.0, self.target() - e) if self.mode() == "down" else e
+
+    def _check(self) -> None:
+        if self.mode() != "down" or self.state != "running":
+            self._watch.stop()
+            return
+        if self.elapsed() >= self.target():
+            self._base, self.state = self.target(), "paused"
+            self._watch.stop()
+            self.changed.emit()
+            self.rang.emit()
+
     def start_split(self) -> None:
+        if self.mode() == "down" and self.state != "running" and self.elapsed() >= self.target() - 0.05:
+            self.state = "idle"                        # a countdown that already ran out starts again from the top
+        if self.mode() == "down":
+            self._watch.start()
         if self.state == "idle":
             self._base, self._t0, self.splits, self.state = 0.0, time.monotonic(), [], "running"
         elif self.state == "paused":
@@ -12732,7 +12764,7 @@ class TimerEngine(QObject):
         total = self.elapsed()
         self._base, self.state = total, "paused"
         best = self.cfg["timer"]["best"]
-        if total > 0.5 and (best <= 0 or total < best):
+        if self.mode() == "up" and total > 0.5 and (best <= 0 or total < best):
             self.cfg["timer"]["best"] = total
             self.cfg.save()
         self.changed.emit()
@@ -12786,7 +12818,7 @@ class TimerOverlay(QWidget):
         f.setStyleHint(QFont.StyleHint.Monospace)
         p.setFont(f)
         p.setPen(QColor(TEXT) if self.engine.state != "paused" else alpha(TEXT, 0.6))
-        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), run_clock(self.engine.elapsed()))
+        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), run_clock(self.engine.display()))
 
 
 # --------------------------------------------------------------------------- #
@@ -13099,6 +13131,13 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.6', [
+        'Timers: count up or count down. Pick 1, 3, 5, 10, 15, 30 or 60 minutes, or type your own (90, 7:30 or 1:15:00) and save up to 6 of them. A sound and a notification when it reaches zero',
+        'Coinflip is in the casino now (it is a bet), and the Advent Calendar only shows in December',
+        'Ranked Hoops can no longer be paused (Esc asks to leave, like online), and in a real R-Extraction raid the menu no longer stops the raid',
+        "R-Extraction: every bot plays solo: they fight each other far more often, and one fighting you turns on a bot that gets much closer, so they don't gang up on you",
+        'Performance: the badge collection and every item grid (inventory, shop, market) only draw what is on screen, so long collections with animated badges no longer slow the app down',
+    ]),
     ('13.5.1', [
         'Ranked: your game is sent to spectators 4 times a second instead of 6, a third less traffic during every ranked match',
     ]),
@@ -27814,7 +27853,13 @@ class _Shiny(QWidget):
         super().__init__()
         self._shine = QTimer(self)
         self._shine.setInterval(40)
-        self._shine.timeout.connect(self.update)
+        self._shine.timeout.connect(self._shine_tick)
+
+    def _shine_tick(self) -> None:
+        """13.6: only what is on screen is drawn again (a long grid scrolled out of view costs nothing)."""
+        vr = self.visibleRegion()
+        if not vr.isEmpty():
+            self.update(vr.boundingRect())
 
     def shiny(self) -> bool:
         return False
@@ -28363,11 +28408,12 @@ class BadgeGrid(_Shiny):
             sfx.play("pick")
             self.page.open_badge(self.idents[i])
 
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         wearing = {i.split(":")[1] for i in worn(self.ctx) if i.count(":") == 2}
         now = time.monotonic()
+        dirty = QRectF(e.rect()).adjusted(-S(4), -S(4), S(4), S(4))     # 13.6: only the cells being drawn
         for rarity, y, bases in self.heads:
             col = QColor(RARITY_COLOURS[rarity])
             got = sum(1 for b in bases if self.state(b)[1])
@@ -28385,6 +28431,8 @@ class BadgeGrid(_Shiny):
             p.drawText(QRectF(0, y, self.width() - S(9), self.head - S(2)),
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), f"{got} / {len(bases)}")
         for i, (base, cell) in enumerate(self.cells):
+            if not cell.intersects(dirty):
+                continue
             have, best, before = self.state(base)
             d = S(40)
             c = QPointF(cell.center().x(), cell.top() + S(3) + d / 2)
@@ -29931,8 +29979,14 @@ class ItemGrid(QWidget):
         self._hover = -1
         self._timer = QTimer(self)
         self._timer.setInterval(70)
-        self._timer.timeout.connect(self.update)
+        self._timer.timeout.connect(self._tick_visible)
         self._moving = moving and bool(entries)
+
+    def _tick_visible(self) -> None:
+        """13.6: redraw only the part of the grid that is on screen."""
+        vr = self.visibleRegion()
+        if not vr.isEmpty():
+            self.update(vr.boundingRect())
 
     def showEvent(self, _e) -> None:
         if self._moving:
@@ -29967,13 +30021,16 @@ class ItemGrid(QWidget):
                 show_item_tip(self.ctx, self, cell, en.get("item", ""), en.get("worth"))
             self.picked.emit(i)
 
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         now = time.monotonic()
         ec = self.ctx.econ
+        dirty = QRectF(e.rect()).adjusted(-S(4), -S(4), S(4), S(4))      # 13.6: only the cells being drawn
         for i, en in enumerate(self.entries):
             cell = QRectF((i % self.cols) * self.cw, (i // self.cols) * self.ch, self.cw, self.ch).adjusted(S(2), S(2), -S(2), -S(2))
+            if not cell.intersects(dirty):
+                continue
             item = en.get("item", "")
             hov, sel = i == self._hover, i == self.selected
             if en.get("empty"):
@@ -41170,8 +41227,7 @@ class GamesPage(Page):
                                                "the pot (less a small fee).")))
         duels = [("Connect 4", lambda: open_arena(ctx, "c4", "duel")),
                  ("Trifade", lambda: open_arena(ctx, "tri", "bot")),
-                 ("Mazelock", lambda: open_arena(ctx, "maze", "bot")),
-                 ("Coinflip", lambda: open_games_part(ctx, "flip", back="games"))]
+                 ("Mazelock", lambda: open_arena(ctx, "maze", "bot"))]            # 13.6: Coinflip is a bet: it is in the casino
         lay.addWidget(banner_list([GameBanner(n, "duel", fn, 35 * k, hot=k == 0, page=self) for k, (n, fn) in enumerate(duels)]))
         lay.addWidget(help_row(tr("Online"), tr("Play with up to 4 players at once, for fun or for a bet. Ranked is in Competitive.")))
         multi = [("Karting", lambda: open_games_part(ctx, "kart", back="games")),
@@ -41186,8 +41242,10 @@ class GamesPage(Page):
         lay.addWidget(CasinoDoor(lambda: self.open_sub(None), leave=True))   # 9.2: leave the way you came in
         lay.addWidget(CoinBar(self.ctx))
         lay.addWidget(help_row(tr("Games"), tr("Coins only, never real money. The odds favour the house.")))
-        lay.addWidget(banner_list([GameBanner(name, "bet", (lambda i=self.NAMES.index(name): self.enter(i)), 35 * k, hot=k < 2, page=self)
-                                   for k, name in enumerate(GAMBLE_GAMES)]))     # 13.0: one banner per game, most played first
+        hall = [(name, (lambda i=self.NAMES.index(name): self.enter(i))) for name in GAMBLE_GAMES]
+        hall.insert(2, ("Coinflip", lambda: open_games_part(self.ctx, "flip", back="games")))     # 13.6: Coinflip is a bet
+        lay.addWidget(banner_list([GameBanner(name, "bet", fn, 35 * k, hot=k < 2, page=self)
+                                   for k, (name, fn) in enumerate(hall)]))     # 13.0: one banner per game, most played first
 
     # -- quests: small goals for coins, counted by the server
     QUESTS = {"h_rounds": "Play {n} casino rounds", "h_mini": "Play a mini game", "h_bet": "Bet {n} coins in the casino",
@@ -53050,7 +53108,7 @@ class TimeFace(QWidget):
         p.setFont(f)
         state = self.engine.state
         p.setPen(QColor(TEXT) if state == "running" else (ui.accent if state == "paused" else alpha(TEXT, 0.55)))
-        p.drawText(self.rect(), int(Qt.AlignmentFlag.AlignCenter), extras.run_clock(self.engine.elapsed()))
+        p.drawText(self.rect(), int(Qt.AlignmentFlag.AlignCenter), extras.run_clock(self.engine.display()))
 
 
 class TimersPage(Page):
@@ -53061,8 +53119,13 @@ class TimersPage(Page):
         eng = ctx.timer
         cfg = ctx.cfg["timer"]
         lay = vbox(self, 8)
+        mode = Segmented([tr("Count up"), tr("Countdown")], 1 if cfg.get("mode") == "down" else 0)     # 13.6
+        mode.changed.connect(self._set_mode)
+        lay.addWidget(mode)
         self.face = TimeFace(eng)
         lay.addWidget(self.face)
+        if cfg.get("mode") == "down":
+            self._countdown_box(lay, cfg)
         btns = hbox(spacing=8)
         self.b_go = Button("", "primary", 34)
         self.b_pause = Button("", "ghost", 34)
@@ -53124,6 +53187,91 @@ class TimersPage(Page):
         self._tick.timeout.connect(self.face.update)
         self._sync()
 
+    # 13.6: countdowns
+    PRESETS = (60, 180, 300, 600, 900, 1800, 3600)
+
+    def _set_mode(self, i: int) -> None:
+        eng = self.ctx.timer
+        self.ctx.cfg["timer"]["mode"] = "down" if i == 1 else "up"
+        eng.reset()
+        self.ctx.cfg.save()
+        self.ctx.reload_page()
+
+    def _set_down(self, secs: float) -> None:
+        eng = self.ctx.timer
+        self.ctx.cfg["timer"]["down_secs"] = max(1, int(secs))
+        self.ctx.cfg.save()
+        eng.reset()
+        self.ctx.reload_page()
+
+    def _countdown_box(self, lay, cfg) -> None:
+        def label(sec: int) -> str:
+            sec = int(sec)
+            return (f"{sec // 3600} h {sec % 3600 // 60:02d}" if sec >= 3600 else f"{sec // 60} min" if sec % 60 == 0
+                    else f"{sec // 60}:{sec % 60:02d}")
+        cur = int(cfg.get("down_secs", 300))
+        mine = [int(x) for x in (cfg.get("down_saved") or []) if str(x).isdigit()][:6]
+        chips = hbox(spacing=6)
+        for sec in list(self.PRESETS):
+            b = Button(label(sec), "primary" if sec == cur else "ghost", 28)
+            b.clicked.connect(lambda _=False, v=sec: self._set_down(v))
+            chips.addWidget(b)
+        lay.addLayout(chips)
+        if mine:
+            row2 = hbox(spacing=6)
+            row2.addWidget(Label(tr("Yours"), 10.5, TEXT_DIM))
+            for sec in mine:
+                b = Button(label(sec), "primary" if sec == cur else "ghost", 28)
+                b.clicked.connect(lambda _=False, v=sec: self._set_down(v))
+                row2.addWidget(b)
+                x = Button("✕", "ghost", 28)
+                x.setFixedWidth(S(28))
+                x.clicked.connect(lambda _=False, v=sec: self._forget(v))
+                row2.addWidget(x)
+            row2.addStretch(1)
+            lay.addLayout(row2)
+        crow = hbox(spacing=6)
+        self.custom = QLineEdit()
+        self.custom.setPlaceholderText(tr("Custom: 90, 7:30 or 1:15:00"))
+        self.custom.setFixedHeight(S(32))
+        self.custom.setStyleSheet(field_css(12))
+        self.custom.returnPressed.connect(lambda: self._custom(False))
+        crow.addWidget(self.custom, 1)
+        use = Button(tr("Set"), "primary", 32)
+        use.clicked.connect(lambda: self._custom(False))
+        keep = Button(tr("Save"), "ghost", 32)
+        keep.clicked.connect(lambda: self._custom(True))
+        crow.addWidget(use)
+        crow.addWidget(keep)
+        lay.addLayout(crow)
+
+    def _custom(self, save: bool) -> None:
+        txt = self.custom.text().strip().replace(" ", "")
+        try:
+            parts = [float(x) for x in txt.split(":")] if txt else []
+            if not parts or len(parts) > 3 or any(x < 0 for x in parts):
+                raise ValueError
+            secs = 0.0
+            for x in parts:
+                secs = secs * 60 + x
+            if secs < 1 or secs > 99 * 3600:
+                raise ValueError
+        except ValueError:
+            self.ctx.toast(tr("Write the time as seconds (90), minutes:seconds (7:30) or hours:minutes:seconds (1:15:00)"), "warn")
+            return
+        if save:
+            saved = [int(x) for x in (self.ctx.cfg["timer"].get("down_saved") or []) if str(x).isdigit()]
+            if int(secs) not in saved:
+                saved = ([int(secs)] + saved)[:6]
+            self.ctx.cfg["timer"]["down_saved"] = saved
+        self._set_down(secs)
+
+    def _forget(self, secs: int) -> None:
+        saved = [int(x) for x in (self.ctx.cfg["timer"].get("down_saved") or []) if str(x).isdigit() and int(x) != secs]
+        self.ctx.cfg["timer"]["down_saved"] = saved
+        self.ctx.cfg.save()
+        self.ctx.reload_page()
+
     def _reset_best(self) -> None:
         self.ctx.cfg["timer"]["best"] = 0.0
         self.ctx.cfg.save()
@@ -53169,7 +53317,8 @@ class TimersPage(Page):
             b.set_color(TEXT)
         best = self.ctx.cfg["timer"]["best"]
         self.b_best.setEnabled(best > 0)
-        self.best.set_text(tr("Best: {t}", t=extras.run_clock(best)) if best > 0 else "")
+        self.best.set_text(tr("Best: {t}", t=extras.run_clock(best)) if best > 0 and eng.mode() == "up" else
+                           tr("Counting down from {t}", t=extras.run_clock(eng.target())) if eng.mode() == "down" else "")
         self.face.update()
 
 
@@ -56685,7 +56834,8 @@ def advent_card(page, lay) -> None:
         if ctx.online.logged_in() and not ctx.econ.server_old:
             load_advent(ctx, then)
         return
-    if data.get("open") or data.get("admin"):
+    import datetime as _dt
+    if data.get("admin") or (data.get("open") and _dt.date.today().month == 12):     # 13.6: only in December
         lay.addWidget(AdventBanner(page))
 
 
@@ -72016,6 +72166,7 @@ class App(QObject):
         self.session = extras.Session()
         self.sensors.sample.connect(self.session.feed)
         self.timer = extras.TimerEngine(self.cfg)
+        self.timer.rang.connect(self._timer_rang)
         self.timer_overlay = extras.TimerOverlay(self.cfg, self.timer)
         self.hotkeys = extras.Hotkeys(qapp)
         self.hotkeys.triggered.connect(self._on_key)
@@ -73221,6 +73372,17 @@ class App(QObject):
         """Held 5 seconds: game mode off and Rubenium starts again (a way out if anything is stuck)."""
         self.game_lock = False
         self.restart_app()
+
+    def _timer_rang(self) -> None:
+        """13.6: a countdown reached zero: a sound and a notification (also when the menu is closed)."""
+        try:
+            sfx.play("levelup")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.notifier.push("ready", tr("TIMER"), tr("Your countdown is over"))
+        except Exception:  # noqa: BLE001
+            self.toast(tr("Your countdown is over"))
 
     def _key_held(self) -> None:
         """12.0: holding the show / hide key: Panic mode (when it is on) hides Rubenium completely; else it restarts.
@@ -83275,8 +83437,8 @@ class HoopsView(QWidget):
                 return
             self.board = True
             return
-        if key in (Qt.Key.Key_Escape, Qt.Key.Key_P) and self.role:
-            if key == Qt.Key.Key_Escape:              # 9.6: online the match never pauses: Esc asks to leave
+        if key in (Qt.Key.Key_Escape, Qt.Key.Key_P) and (self.role or getattr(self, "no_pause", False)):
+            if key == Qt.Key.Key_Escape:              # 9.6: online the match never pauses: Esc asks to leave (13.6: ranked too)
                 self.quit_req.emit()
             return
         if key in (Qt.Key.Key_Escape, Qt.Key.Key_P):
@@ -83368,7 +83530,7 @@ class HoopsView(QWidget):
         self.lmb = self.rmb = False
         # 11.0: online the match never pauses (it froze the whole match for both players, and with Esc's "leave?"
         # question taking the focus, it stayed frozen: there is no pause menu online to resume it)
-        if self.g.phase in ("play", "count") and self.replay is None and not self.role:
+        if self.g.phase in ("play", "count") and self.replay is None and not self.role and not getattr(self, "no_pause", False):
             self.paused = True
 
     def focusNextPrevChild(self, _n) -> bool:
@@ -83410,7 +83572,7 @@ class HoopsView(QWidget):
             self._frame = now
             self.T += dt
             GamePerf.alive()
-            if self.role and self.paused:                 # 11.0: online there is no pause
+            if (self.role or getattr(self, "no_pause", False)) and self.paused:     # 11.0: online there is no pause (13.6: nor ranked)
                 self.paused = False
             g = self.g
             if not self.paused:
@@ -87810,6 +87972,7 @@ class HoopsRankedLink(HoopsLink):
         self.team = hoops_ranked_team(mmr, int(self.info.get("placements") or 0))
         view = HoopsView(self.level, HOOPS_MATCH_MINS, 0, "", 1, mate_level=self.level if same else None, team_size=self.team)
         view.no_restart = True                              # 11.3: ranked has no restart in the pause menu
+        view.no_pause = True                                # 13.6: and no pause at all: Esc asks to leave
         view.court_i = int(self.info.get("court") or 0)
         view.finished.connect(self._finished)
         view.quit_req.connect(self.win.ask_leave)
@@ -93449,12 +93612,18 @@ class RxGame:
                 bt.seen_t += dt
         bt.scan_t -= dt
         late = self.t > 560 + bt.home_b * 45
-        if bt.scan_t <= 0 and bt.state != "fight" and not late:
+        # 13.6: every bot plays solo: other bots are enemies too. It picks fights with the ones it sees (more often than
+        # before), and one fighting you turns on a bot that comes much closer than you, so they never gang up on you.
+        if bt.scan_t <= 0 and not late and (bt.state != "fight" or (tgt is me and bt.seen_t > 0.6)):
             bt.scan_t = rnd.uniform(0.8, 1.4)
+            dme = (me.x - bt.x) ** 2 + (me.y - bt.y) ** 2
             for o in self.bots:
                 if o is bt or not o.alive or o.extracted or o.dropping > 0 or getattr(o, "in_plane", False):
                     continue
-                if (o.x - bt.x) ** 2 + (o.y - bt.y) ** 2 < 26 * 26 and rnd.random() < 0.035 and self._sees(bt, o, dt) > 0:
+                d2 = (o.x - bt.x) ** 2 + (o.y - bt.y) ** 2
+                if bt.state == "fight" and d2 > dme * 0.36:
+                    continue
+                if d2 < 24 * 24 and rnd.random() < (0.16 if bt.state != "fight" else 0.5) and self._sees(bt, o, dt) > 0:
                     bt.target = tgt = o
                     bt.state = "fight"
                     bt.react = rnd.uniform(0.3, 0.7)
@@ -96732,7 +96901,7 @@ class RxView(QWidget):
         self.last = now
         if self.phase in ("clouds", "plane", "drop"):
             self._plane(dt)
-        if self.phase in ("plane", "drop", "raid") and not self.pause_open:
+        if self.phase in ("plane", "drop", "raid") and (not self.pause_open or not self.game.practice):   # 13.6: real raids never stop
             # 13.0: the world moves by exactly the time that passed (in steps of at most 1/60 s). With whole 1/60 s steps
             # only, a 66 Hz clock left some frames with no step at all: everything hitched every few frames.
             self.acc = min(self.acc + dt, 0.1)
@@ -97232,7 +97401,9 @@ class RxView(QWidget):
         self._pz = []
         x0, w = r.left() + S(24), r.width() - S(48)
         y = r.top() + S(18)
-        rx_text(p, tr("PAUSED"), r.center().x(), y, 15, "#FFC94A", True, "c", int(w))
+        rx_text(p, tr("PAUSED") if self.game.practice else tr("MENU"), r.center().x(), y, 15, "#FFC94A", True, "c", int(w))
+        if not self.game.practice:                            # 13.6: the raid is online: it keeps going behind this menu
+            rx_text(p, tr("The raid keeps going while this is open"), r.center().x(), y + S(22), 9, "#FF8A6A", True, "c", int(w))
         y += S(40)
 
         def btn(rect, text, kind, arg=None, lit=False, col="#E9EDF4") -> None:
@@ -102815,6 +102986,10 @@ FR.update({'Stop the needle on the target. It speeds up the longer you wait.': '
 FR.update({'Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too': 'Jouer est maintenant une seule liste : chaque jeu a sa bannière (ses couleurs, une grande image, une ligne d’explication), les plus joués en premier, et une étiquette qui dit ce que c’est : mini-jeu GRATUIT, mise au CASINO, DUEL ou EN LIGNE. La salle du casino est aussi une liste de bannières', 'Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)': 'Classé : les séries de victoires rapportent de plus en plus (+4 pour la 2e victoire d’affilée, +8 pour la 3e, jusqu’à +30), et casser une série coûte un peu plus qu’une défaite normale. En Rubenite, le karting classé te met face au bot Grand Prix et au Champion du monde (mise à jour du serveur nécessaire)'})
 
 FR.update({'Ranked: your game is sent to spectators 4 times a second instead of 6, a third less traffic during every ranked match': 'Classé : ta partie est envoyée aux spectateurs 4 fois par seconde au lieu de 6, un tiers de trafic en moins pendant chaque match classé'})
+
+FR.update({'Count up': 'Chrono', 'Countdown': 'Compte à rebours', 'Yours': 'Les tiens', 'Custom: 90, 7:30 or 1:15:00': 'Perso : 90, 7:30 ou 1:15:00', 'Set': 'Régler', 'Save': 'Garder', 'Write the time as seconds (90), minutes:seconds (7:30) or hours:minutes:seconds (1:15:00)': 'Écris le temps en secondes (90), minutes:secondes (7:30) ou heures:minutes:secondes (1:15:00)', 'Counting down from {t}': 'Compte à rebours depuis {t}', 'TIMER': 'CHRONO', 'Your countdown is over': 'Ton compte à rebours est terminé', 'MENU': 'MENU', 'The raid keeps going while this is open': 'Le raid continue pendant que ce menu est ouvert'})
+
+FR.update({'Timers: count up or count down. Pick 1, 3, 5, 10, 15, 30 or 60 minutes, or type your own (90, 7:30 or 1:15:00) and save up to 6 of them. A sound and a notification when it reaches zero': 'Chronos : compte à rebours ou chrono. Choisis 1, 3, 5, 10, 15, 30 ou 60 minutes, ou écris le tien (90, 7:30 ou 1:15:00) et garde-en jusqu’à 6. Un son et une notification à zéro', 'Coinflip is in the casino now (it is a bet), and the Advent Calendar only shows in December': 'Pile ou face est maintenant au casino (c’est une mise), et le calendrier de l’Avent n’apparaît qu’en décembre', 'Ranked Hoops can no longer be paused (Esc asks to leave, like online), and in a real R-Extraction raid the menu no longer stops the raid': 'Les Hoops classés ne peuvent plus être mis en pause (Échap propose de quitter, comme en ligne), et dans un vrai raid R-Extraction le menu n’arrête plus le raid', "R-Extraction: every bot plays solo: they fight each other far more often, and one fighting you turns on a bot that gets much closer, so they don't gang up on you": 'R-Extraction : chaque bot joue seul : ils se battent bien plus souvent entre eux, et un bot qui te combat se retourne contre un bot qui s’approche beaucoup plus, ils ne se liguent plus contre toi', 'Performance: the badge collection and every item grid (inventory, shop, market) only draw what is on screen, so long collections with animated badges no longer slow the app down': 'Performances : la collection de badges et chaque grille d’objets (inventaire, boutique, marché) ne dessinent que ce qui est à l’écran, les longues collections de badges animés ne ralentissent plus l’app'})
 
 
 if __name__ == "__main__":
