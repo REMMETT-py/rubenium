@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.5"   # the version people see
-BUILD = "2026.12.02.6"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.5.1"   # the version people see
+BUILD = "2026.12.02.7"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,9 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.5.1', [
+        'Ranked: your game is sent to spectators 4 times a second instead of 6, a third less traffic during every ranked match',
+    ]),
     ('13.5', [
         'Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too',
         'Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)',
@@ -89939,7 +89942,7 @@ class HoopsTutorView(TutorOverlay, HoopsView):
 # buffer and draws the game a moment in the past, between two real states, with the same smoothing as online play.
 class LivePusher(QObject):
     """Sends the ranked game you are playing, for the people watching it."""
-    EVERY = 160
+    EVERY = 250                      # 13.5: 4 a second is plenty for the watchers (it was 6: a lot of traffic during every ranked game)
 
     def __init__(self, ctx, game: str, gid: str, view) -> None:
         super().__init__()
@@ -102810,6 +102813,8 @@ FR.update({'R-Extraction: 10 new items: Old Coins, Brass Compass, Field Radio, J
 FR.update({'Stop the needle on the target. It speeds up the longer you wait.': 'Arrête l’aiguille sur la cible. Elle accélère plus tu attends.', 'Hold to rise, let go to fall. Dodge the walls and spikes as long as you can.': 'Maintiens pour monter, lâche pour descendre. Évite murs et piques le plus longtemps possible.', 'Open every safe cell as fast as you can. A leaderboard for each size.': 'Ouvre chaque case sûre le plus vite possible. Un classement pour chaque taille.', 'Follow the cup with the coin while they shuffle, then pick it.': 'Suis le gobelet avec la pièce pendant le mélange, puis choisis-le.', 'Slide the cars and get the red one out. Easy, Medium or Hard.': 'Fais glisser les voitures et sors la rouge. Facile, Moyen ou Difficile.', 'A colour flashes up, then rebuild it from memory.': 'Une couleur apparaît un instant, puis recrée-la de mémoire.', 'Place the pieces and clear full rows and columns.': 'Place les pièces et vide les lignes et colonnes pleines.', 'Listen to the sound and find the one that matches.': 'Écoute le son et trouve celui qui correspond.', 'Turn two cards at a time and find every pair.': 'Retourne deux cartes à la fois et trouve toutes les paires.', 'Four in a row, against a bot or a friend.': 'Quatre à la suite, contre un bot ou un ami.', 'Noughts and crosses where you only keep your last three marks.': 'Un morpion où tu ne gardes que tes trois derniers signes.', 'Race your pawn across the board, or wall the other one in.': 'Mène ton pion de l’autre côté du plateau, ou enferme l’autre derrière des murs.', 'Heads or tails against another player, for the same bet each.': 'Pile ou face contre un autre joueur, chacun avec la même mise.', 'Race up to 4 karts online, with bots from Rookie to World Champion.': 'Jusqu’à 4 karts en ligne, avec des bots de Débutant à Champion du monde.', 'Basketball on a full court, with a bot team-mate or your friends.': 'Du basket sur terrain complet, avec un coéquipier bot ou tes amis.', 'Up to 4 players on the same course. The fewest strokes wins.': 'Jusqu’à 4 joueurs sur le même parcours. Le moins de coups gagne.', 'Drop the ball and watch it bounce down to a multiplier.': 'Lâche la bille et regarde-la rebondir jusqu’à un multiplicateur.', 'Spin the reels and line up the symbols.': 'Fais tourner les rouleaux et aligne les symboles.', 'Climb floor by floor and cash out before you fall.': 'Monte étage par étage et encaisse avant de tomber.', 'Get closer to 21 than the dealer without going over.': 'Approche-toi plus de 21 que le croupier sans dépasser.', 'Pick your chance to win and roll.': 'Choisis ta chance de gagner et lance.', 'Red, black, a dozen or a single number.': 'Rouge, noir, une douzaine ou un seul numéro.', 'Cash out before the rocket blows up.': 'Encaisse avant que la fusée explose.', 'Open tiles and stay away from the bombs.': 'Ouvre des cases et évite les bombes.', 'FREE · PAYS BY SKILL': 'GRATUIT · PAIE SELON TON NIVEAU', 'CASINO · BET COINS': 'CASINO · MISE DES PIÈCES', 'DUEL · 1 V 1': 'DUEL · 1 CONTRE 1', 'ONLINE · PLAY TOGETHER': 'EN LIGNE · JOUEZ ENSEMBLE', 'MOST PLAYED': 'LES PLUS JOUÉS', 'Online': 'En ligne', 'Play with up to 4 players at once, for fun or for a bet. Ranked is in Competitive.': 'Joue avec jusqu’à 4 joueurs à la fois, pour le plaisir ou pour une mise. Le classé est dans Compétitif.', 'next win +{b} streak bonus': 'prochaine victoire +{b} bonus de série'})
 
 FR.update({'Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too': 'Jouer est maintenant une seule liste : chaque jeu a sa bannière (ses couleurs, une grande image, une ligne d’explication), les plus joués en premier, et une étiquette qui dit ce que c’est : mini-jeu GRATUIT, mise au CASINO, DUEL ou EN LIGNE. La salle du casino est aussi une liste de bannières', 'Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)': 'Classé : les séries de victoires rapportent de plus en plus (+4 pour la 2e victoire d’affilée, +8 pour la 3e, jusqu’à +30), et casser une série coûte un peu plus qu’une défaite normale. En Rubenite, le karting classé te met face au bot Grand Prix et au Champion du monde (mise à jour du serveur nécessaire)'})
+
+FR.update({'Ranked: your game is sent to spectators 4 times a second instead of 6, a third less traffic during every ranked match': 'Classé : ta partie est envoyée aux spectateurs 4 fois par seconde au lieu de 6, un tiers de trafic en moins pendant chaque match classé'})
 
 
 if __name__ == "__main__":

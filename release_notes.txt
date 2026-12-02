@@ -1,4 +1,3 @@
-Rubenium 13.5
+Rubenium 13.5.1
 
-- Play is one scrolling list now: every game has its own banner (its colours, a big picture, one line about it), the most played first, and a chip that says what it is: FREE mini game, CASINO bet, DUEL or ONLINE. The casino hall is a list of banners too
-- Ranked: win streaks pay more and more (+4 rating for the 2nd win in a row, +8 for the 3rd, up to +30), and breaking a streak costs a little more than a normal loss. At Rubenite, ranked karting puts you against the Grand Prix bot and the World Champion (needs the server update)
+- Ranked: your game is sent to spectators 4 times a second instead of 6, a third less traffic during every ranked match
