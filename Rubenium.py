@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.6"   # the version people see
-BUILD = "2026.12.02.8"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.7"   # the version people see
+BUILD = "2026.12.02.9"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.7', [
+        'Karting, Hoops and R-Extraction: a ▲ Slide up button in the top bar pushes Rubenium up out of the way while the game keeps going. A thin bar stays at the top of the screen: click it and the game slides back down (right-click it to switch between black and white and your theme colour)',
+        'R-Extraction balance: bots hit you softer in the low zones (Plains 40% less than before at the top, Summit 10%), and for your first 40 seconds on the ground they notice you more slowly. 13 of 14 Plains raids ended in death about two minutes in',
+    ]),
     ('13.6', [
         'Timers: count up or count down. Pick 1, 3, 5, 10, 15, 30 or 60 minutes, or type your own (90, 7:30 or 1:15:00) and save up to 6 of them. A sound and a notification when it reaches zero',
         'Coinflip is in the casino now (it is a bet), and the Advent Calendar only shows in December',
@@ -78927,6 +78931,70 @@ class GameVolume(QWidget):
             on_change()
 
 
+class GameSlideBar(QWidget):
+    """13.6: while a big game (Karting, Hoops) is slid up out of the way, this thin bar stays at the top of the screen.
+    Click it and the game slides back down. Black and white, or your theme colour (right-click to switch)."""
+
+    def __init__(self, stage) -> None:
+        super().__init__(None)
+        self.stage = stage
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        self._hover = False
+
+    def themed(self) -> bool:
+        try:
+            return bool(self.stage.link.ctx.cfg.get("slide_bar_theme", False))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+        if e.button() == Qt.MouseButton.RightButton:
+            try:
+                cfg = self.stage.link.ctx.cfg
+                cfg["slide_bar_theme"] = not bool(cfg.get("slide_bar_theme", False))
+            except Exception:  # noqa: BLE001
+                pass
+            self.update()
+            return
+        self.stage.slide_down()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect())
+        th = self.themed()
+        bg = QColor(ui.accent) if th else QColor("#0B0B0B")
+        fg = QColor("#FFFFFF") if not th else (QColor("#0B0B0B") if ui.accent.lightness() > 150 else QColor("#FFFFFF"))
+        hh = r.height() if self._hover else S(10)
+        bar = QRectF(r.left(), r.top(), r.width(), hh)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(bg)
+        p.drawRoundedRect(bar.adjusted(0, -S(8), 0, 0), S(8), S(8))
+        p.setPen(QPen(QColor(255, 255, 255, 90) if not th else alpha(fg, 0.5), 1))
+        p.drawLine(QPointF(bar.left() + S(8), bar.bottom() - 0.5), QPointF(bar.right() - S(8), bar.bottom() - 0.5))
+        if self._hover:
+            p.setPen(fg)
+            p.setFont(font(10, QFont.Weight.Bold))
+            p.drawText(bar, int(Qt.AlignmentFlag.AlignCenter), "▼  " + tr("Back to the game") + "  ·  " + tr("right-click: colours"))
+        else:
+            p.setBrush(fg)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawRoundedRect(QRectF(r.center().x() - S(30), S(3), S(60), S(4)), S(2), S(2))
+
+
 class KartStage(QWidget):
     """9.2: the race. 9.3.2: inside the online menu, not a window of its own: the menu first grows sideways (as wide as
     the screen allows), then the race fades in over it; when you leave it fades out and the menu goes back to its
@@ -78945,6 +79013,10 @@ class KartStage(QWidget):
         bl = hbox(self.bar, 8, (S(14), 0, S(10), 0))
         self.title = Label("", 13, TEXT, bold=True)
         bl.addWidget(self.title, 1)
+        self.hide_btn = Button("▲  " + tr("Slide up"), "ghost", 30)     # 13.6: push Rubenium up out of the way
+        self.hide_btn.setToolTip(tr("Slide the game up out of the way. A thin bar stays at the top of the screen: click it to come back."))
+        self.hide_btn.clicked.connect(self.slide_up)
+        bl.addWidget(self.hide_btn)
         self.sound = GameVolume(link.ctx, self.focus, engines=self.ENGINES)   # 9.5: sliders instead of on / off
         bl.addWidget(self.sound)
         self.leave = Button(tr("Leave"), "ghost", 30)
@@ -79002,8 +79074,68 @@ class KartStage(QWidget):
         if self.view is not None:
             self.view.setFocus()
 
+    # 13.6: slide the whole of Rubenium up out of the way, and back
+    def slide_up(self) -> None:
+        from PyQt6.QtCore import QPropertyAnimation, QPoint as _QP
+        h = self.host
+        if getattr(self, "_slid", False):
+            return
+        try:
+            scr = (h.screen() or QGuiApplication.primaryScreen()).geometry()
+            self._slid = True
+            self._home = h.pos()
+            try:
+                h.allow_keys(False)                        # the keyboard goes back to whatever you switch to
+            except (RuntimeError, AttributeError):
+                pass
+            an = QPropertyAnimation(h, b"pos", self)
+            an.setDuration(int(280 * max(0.3, ui.motion)))
+            an.setEasingCurve(QEasingCurve.Type.InCubic)
+            an.setStartValue(h.pos())
+            an.setEndValue(_QP(h.x(), scr.top() - h.height() - S(20)))
+            an.start()
+            self._anim = an
+            g = S(GLOW)
+            bw = max(S(320), h.width() - 2 * g)
+            if getattr(self, "_bar", None) is None:
+                self._bar = GameSlideBar(self)
+            self._bar.setGeometry(h.x() + (h.width() - bw) // 2, scr.top(), bw, S(26))
+            QTimer.singleShot(an.duration(), self._bar.show)
+        except RuntimeError:
+            self._slid = False
+
+    def slide_down(self) -> None:
+        from PyQt6.QtCore import QPropertyAnimation
+        h = self.host
+        if not getattr(self, "_slid", False):
+            return
+        self._slid = False
+        try:
+            if getattr(self, "_bar", None) is not None:
+                self._bar.hide()
+            an = QPropertyAnimation(h, b"pos", self)
+            an.setDuration(int(320 * max(0.3, ui.motion)))
+            an.setEasingCurve(QEasingCurve.Type.OutCubic)
+            an.setStartValue(h.pos())
+            an.setEndValue(self._home)
+            an.start()
+            self._anim = an
+            try:
+                h.allow_keys(True)
+            except (RuntimeError, AttributeError):
+                pass
+            QTimer.singleShot(an.duration() + 20, self.focus)
+        except RuntimeError:
+            pass
+
     def close_stage(self) -> None:
         """The race fades out, then the menu goes back to its size and gives the keyboard back."""
+        if getattr(self, "_slid", False):                  # 13.6: never leave Rubenium up off the screen
+            self.slide_down()
+        if getattr(self, "_bar", None) is not None:
+            self._bar.hide()
+            self._bar.deleteLater()
+            self._bar = None
         if self.closing:
             return
         self.closing = True
@@ -93149,7 +93281,9 @@ class RxGame:
         if not v.alive or (v is self.me and self.adm.get("god")):
             return
         if v is self.me and by is not None and by is not self.me:
-            dmg *= 0.8                                          # 12.0: bots hit a little softer
+            # 12.0: bots hit a little softer. 13.6: by zone: the low zones forgive much more (13 of 14 Plains raids ended
+            # in death, about two minutes in)
+            dmg *= (0.6, 0.68, 0.76, 0.84, 0.9)[max(0, min(4, int(getattr(by, "home_b", 4))))]
         if not raw:
             pr_ = v.prot()
             dmg *= (1.0 - pr_) * v.fx.get("armor", 1.0) * (1.0 + 0.4 * max(0.0, 1.0 - pr_ / 0.3))   # 11.15.2: bare skin takes up to 40% more
@@ -93589,6 +93723,11 @@ class RxGame:
         # senses: you first, then the other bots (they fight each other too, now and then)
         tgt = bt.target if bt.target is not None and bt.target.alive and not bt.target.extracted else None
         rate = self._sees(bt, me, dt)
+        lt_ = getattr(self, "land_t", None)
+        if lt_ is None and me.dropping <= 0:
+            self.land_t = lt_ = self.t
+        if lt_ is not None and self.t - lt_ < 40.0:          # 13.6: the first 40 s on the ground, they notice you slower
+            rate *= 0.45
         if rate > 0:
             bt.sus = min(1.0, bt.sus + rate * dt)
             if bt.sus >= 0.35:
@@ -102990,6 +103129,10 @@ FR.update({'Ranked: your game is sent to spectators 4 times a second instead of 
 FR.update({'Count up': 'Chrono', 'Countdown': 'Compte à rebours', 'Yours': 'Les tiens', 'Custom: 90, 7:30 or 1:15:00': 'Perso : 90, 7:30 ou 1:15:00', 'Set': 'Régler', 'Save': 'Garder', 'Write the time as seconds (90), minutes:seconds (7:30) or hours:minutes:seconds (1:15:00)': 'Écris le temps en secondes (90), minutes:secondes (7:30) ou heures:minutes:secondes (1:15:00)', 'Counting down from {t}': 'Compte à rebours depuis {t}', 'TIMER': 'CHRONO', 'Your countdown is over': 'Ton compte à rebours est terminé', 'MENU': 'MENU', 'The raid keeps going while this is open': 'Le raid continue pendant que ce menu est ouvert'})
 
 FR.update({'Timers: count up or count down. Pick 1, 3, 5, 10, 15, 30 or 60 minutes, or type your own (90, 7:30 or 1:15:00) and save up to 6 of them. A sound and a notification when it reaches zero': 'Chronos : compte à rebours ou chrono. Choisis 1, 3, 5, 10, 15, 30 ou 60 minutes, ou écris le tien (90, 7:30 ou 1:15:00) et garde-en jusqu’à 6. Un son et une notification à zéro', 'Coinflip is in the casino now (it is a bet), and the Advent Calendar only shows in December': 'Pile ou face est maintenant au casino (c’est une mise), et le calendrier de l’Avent n’apparaît qu’en décembre', 'Ranked Hoops can no longer be paused (Esc asks to leave, like online), and in a real R-Extraction raid the menu no longer stops the raid': 'Les Hoops classés ne peuvent plus être mis en pause (Échap propose de quitter, comme en ligne), et dans un vrai raid R-Extraction le menu n’arrête plus le raid', "R-Extraction: every bot plays solo: they fight each other far more often, and one fighting you turns on a bot that gets much closer, so they don't gang up on you": 'R-Extraction : chaque bot joue seul : ils se battent bien plus souvent entre eux, et un bot qui te combat se retourne contre un bot qui s’approche beaucoup plus, ils ne se liguent plus contre toi', 'Performance: the badge collection and every item grid (inventory, shop, market) only draw what is on screen, so long collections with animated badges no longer slow the app down': 'Performances : la collection de badges et chaque grille d’objets (inventaire, boutique, marché) ne dessinent que ce qui est à l’écran, les longues collections de badges animés ne ralentissent plus l’app'})
+
+FR.update({'Slide up': 'Glisser en haut', 'Slide the game up out of the way. A thin bar stays at the top of the screen: click it to come back.': 'Fais glisser le jeu hors de l’écran. Une fine barre reste en haut : clique dessus pour revenir.', 'Back to the game': 'Retour au jeu', 'right-click: colours': 'clic droit : couleurs'})
+
+FR.update({'Karting, Hoops and R-Extraction: a ▲ Slide up button in the top bar pushes Rubenium up out of the way while the game keeps going. A thin bar stays at the top of the screen: click it and the game slides back down (right-click it to switch between black and white and your theme colour)': 'Karting, Hoops et R-Extraction : un bouton ▲ Glisser en haut pousse Rubenium hors de l’écran pendant que le jeu continue. Une fine barre reste en haut de l’écran : clique dessus et le jeu redescend (clic droit pour passer du noir et blanc à la couleur de ton thème)', 'R-Extraction balance: bots hit you softer in the low zones (Plains 40% less than before at the top, Summit 10%), and for your first 40 seconds on the ground they notice you more slowly. 13 of 14 Plains raids ended in death about two minutes in': 'Équilibrage R-Extraction : les bots tapent moins fort dans les zones basses (Plaines 40 % de moins, Sommet 10 %), et pendant tes 40 premières secondes au sol ils te repèrent plus lentement. 13 raids sur 14 en Plaines finissaient par une mort au bout de deux minutes'})
 
 
 if __name__ == "__main__":
