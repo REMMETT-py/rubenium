@@ -1,4 +1,8 @@
 {
+ "2026.12.02.1": {
+  "name": "2026.12.02.1 - Rubenium 13.0",
+  "body": "Rubenium 13.0\n\n- Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)\n- Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first\n- R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn\n- French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)\n"
+ },
  "2026.12.01.16": {
   "name": "2026.12.01.16 - Rubenium 12.9",
   "body": "Rubenium 12.9\n\n- Raid: the door views work: from inside you see out of the door you face (34 m, a narrow cone, drawn faintly); from outside you can look a short way in. They no longer vanish in bad weather or the higher biomes\n- Raid: nights are shorter and darker: 15 s turning to night, 1 minute of full dark, 15 s turning to day\n"

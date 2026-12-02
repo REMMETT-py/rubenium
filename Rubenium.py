@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "12.9"   # the version people see
-BUILD = "2026.12.01.16"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.0"   # the version people see
+BUILD = "2026.12.02.1"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13099,6 +13099,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.0', [
+        'Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)',
+        'Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first',
+        'R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn',
+        'French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)',
+    ]),
     ('12.9', [
         'Raid: the door views work: from inside you see out of the door you face (34 m, a narrow cone, drawn faintly); from outside you can look a short way in. They no longer vanish in bad weather or the higher biomes',
         'Raid: nights are shorter and darker: 15 s turning to night, 1 minute of full dark, 15 s turning to day',
@@ -17054,6 +17060,25 @@ GM_KEY_CHOICES = [("rshift", "Right Shift", 0xA1), ("rctrl", "Right Ctrl", 0xA3)
                   ("f9", "F9", 0x78), ("f10", "F10", 0x79), ("f11", "F11", 0x7A), ("f12", "F12", 0x7B)]
 
 
+class _PanicFilter(QObject):
+    """13.0: while Panic mode has Rubenium hidden, any window that tries to show itself (a toast, a dialog, a timer) is hidden
+    again at once and remembered, so it comes back with the rest when the key is held again."""
+
+    def __init__(self, app_ctx) -> None:
+        super().__init__(None)
+        self.app_ctx = app_ctx
+
+    def eventFilter(self, obj, ev) -> bool:
+        try:
+            if ev.type() == QEvent.Type.Show and getattr(self.app_ctx, "panic_hidden", False) and isinstance(obj, QWidget) and obj.isWindow():
+                if obj not in self.app_ctx._panic_wins:
+                    self.app_ctx._panic_wins.append(obj)
+                QTimer.singleShot(0, obj.hide)
+        except RuntimeError:
+            pass
+        return False
+
+
 class TapKey(QObject):
     """Tap one key (default Right Shift) to show or hide Rubenium. A tap is a short press with no other key: holding
     the key (to run in a game, say) does nothing. It reads the key state, it does not hook the keyboard."""
@@ -17064,6 +17089,7 @@ class TapKey(QObject):
     def __init__(self, parent=None, hold_s: float = 3.0, choices=None) -> None:
         super().__init__(parent)
         self.hold_s = hold_s
+        self.hold_fn = None                 # 13.0: a function giving the hold time (Panic mode: 2 s)
         self.choices = choices or KEY_CHOICES
         self.vk = 0
         self._down_at = 0.0
@@ -17089,7 +17115,7 @@ class TapKey(QObject):
             self._fired = False
         elif down and not self._fired and any(win.key_down(k) for k in self.GAME_KEYS):
             self._fired = True                          # held while playing (running, aiming...): never a restart
-        elif down and not self._fired and now - self._down_at >= self.hold_s:
+        elif down and not self._fired and now - self._down_at >= (self.hold_fn() if self.hold_fn else self.hold_s):
             self._fired = True
             self.held.emit()
         elif not down and self._was and now - self._down_at < 0.35:
@@ -27865,7 +27891,7 @@ class Showcase(_Shiny):
 
 # ================================================================ 5.13 trophies (achievements)
 TROPHY_GAMES = [("blackjack", "Blackjack", "spade"), ("roulette", "Roulette", "sunburst"), ("bombs", "Bombs", "bomb"),
-                ("plinko", "Plinko", "drop"), ("slots", "Slots", "cherry"), ("hilo", "Hi-Lo", "diamond"),
+                ("plinko", "Plinko", "drop"), ("slots", "Slots", "cherry"),
                 ("cups", "Cup Game", "eye"), ("connect4", "Connect 4", "cube"), ("coinflip", "Coinflip", "crown"),
                 ("golf", "Mini Golf", "target"), ("wave", "Wave Rush", "wave"),
                 # 11.11: every other game has its trophies too
@@ -27873,7 +27899,7 @@ TROPHY_GAMES = [("blackjack", "Blackjack", "spade"), ("roulette", "Roulette", "s
                 ("hoops_ranked", "Ranked Hoops", "shield"), ("tower", "Tower", "castle"), ("dice", "Dice", "dice"),
                 ("rocket", "Rocket", "rocket"), ("timing", "Timing", "sunburst"), ("sweeper", "Minesweeper", "gem"),
                 ("colour", "Colour Pick", "drop"), ("sfx", "SFX Match", "note"), ("blocks", "Block Blast", "cube"),
-                ("horses", "Horse Racing", "heart"), ("scratch", "Scratch cards", "star"), ("ships", "Battleships", "anchor")]
+                ("horses", "Horse Racing", "heart"), ("scratch", "Scratch cards", "star")]
 TROPHY_TIERS = {1: ("Bronze", "#CD7F32"), 2: ("Silver", "#C9D2DA"), 3: ("Gold", "#FFC94D"), 4: ("Platinum", "#B8F2FF")}
 
 
@@ -33683,7 +33709,7 @@ class ScratchRow(QWidget):
 
 
 # ================================================================ duels
-DUEL_GAMES = {"tap": "Beat Tap", "memory": "Memory", "park": "Parking"}
+DUEL_GAMES = {"memory": "Memory", "park": "Parking"}      # 13.0: Beat Tap removed
 
 
 def duel_limit(ctx, name: str, page=None) -> int:
@@ -33939,8 +33965,6 @@ def build_minigames(page, lay) -> None:
     cap = int(float(page.ctx.econ.cfg.get("game_window_cap", 300) or 300) * (1 + 0.004 * page.ctx.econ.level))
     del cap
     games = [
-        ("Beat Tap", tr("Hit the notes on the beat. 4 modes: Normal, Rush, Long notes, Chords."), "note",
-         ("#FF5C8A", "#7A1FFF"), "24-100", lambda: page._show_mini(True)),
         ("Parking", tr("Slide the cars and get the red one out. Easy, Medium or Hard."), "grid",
          ("#FF8A3D", "#C2271F"), "24-100", lambda: page._show_park(True)),
         ("Memory", tr("Find the pairs in as few flips as you can. 3 sizes, 3 card styles."), "gem",
@@ -40145,7 +40169,7 @@ class GameTile(QWidget):
 
 
 # -- 9.1: the mini games (skill and free games) and the casino door
-GAMBLE_GAMES = ("Blackjack", "Plinko", "Bombs", "Roulette", "Dice", "Rocket", "Hi-Lo", "Tower", "Slots")
+GAMBLE_GAMES = ("Plinko", "Slots", "Tower", "Blackjack", "Dice", "Roulette", "Rocket", "Bombs")   # 13.0: most played first; Hi-Lo removed
 SKILL_GAMES = ("Timing", "Connect 4", "Cups", "Colour Pick", "SFX Match")
 MINI_COLOURS = {"Timing": ("#3DDC84", "#0F5A3A"), "Connect 4": ("#FF5C5C", "#2A2F9A"), "Cups": ("#F5C04A", "#7A3A0A"),
                 "Colour Pick": ("#FF6FD8", "#4A1AC2"), "SFX Match": ("#35E0A1", "#0B4A6A"),
@@ -40947,8 +40971,7 @@ class GamesPage(Page):
         ctx = self.ctx
         # 11.11: no line under each tile any more ("Pays by skill", "Free coins"...): the heading already says it
         games = [(n, "", (lambda i=self.NAMES.index(n): self.enter(i))) for n in SKILL_GAMES if n != "Connect 4"]
-        games += [("Beat Tap", "", lambda: open_games_part(ctx, None, "mini_open", back="games")),
-                  ("Parking", "", lambda: open_games_part(ctx, None, "park_open", back="games")),
+        games += [("Parking", "", lambda: open_games_part(ctx, None, "park_open", back="games")),
                   ("Memory", "", lambda: open_games_part(ctx, "memory", back="games")),
                   ("Block Blast", "", lambda: open_games_part(ctx, "blocks", back="games")),
                   ("Minesweeper", "", lambda: open_games_part(ctx, "sweeper", back="games")),
@@ -40959,7 +40982,6 @@ class GamesPage(Page):
                                                "against a player, for fun or for the same bet each: the winner takes "
                                                "the pot (less a small fee).")))
         duels = [("Connect 4", "", lambda: open_arena(ctx, "c4", "duel")),
-                 ("Battleships", "", lambda: open_arena(ctx, "ships", "bot")),
                  ("Mazelock", "", lambda: open_arena(ctx, "maze", "bot")),
                  ("Trifade", "", lambda: open_arena(ctx, "tri", "bot")),
                  ("Coinflip", "", lambda: open_games_part(ctx, "flip", back="games"))]    # 11.12: a small tile, with the duels
@@ -42236,11 +42258,11 @@ BOARDS = [("coins", "Richest"), ("worth", "Worth"), ("level", "Level"), ("badges
 # 5.13: the boards in three sections (no more one long row of buttons)
 # 9.1: four sections, the same as the Play screen: the casino, the mini games, the duels
 BOARD_SECTIONS = [("Players", ["coins", "worth", "level", "badges", "trophies", "hours", "streak"]),
-                  ("Casino", ["g:slots", "g:roulette", "g:blackjack", "g:plinko", "g:mines", "g:rocket", "g:hilo",
+                  ("Casino", ["g:slots", "g:roulette", "g:blackjack", "g:plinko", "g:mines", "g:rocket",
                               "g:tower", "g:dice", "horses", "flips"]),
-                  ("Mini games", ["c4", "ships", "maze", "tri", "cups", "g:timing", "g:colour", "g:sfx", "tap", "park",
+                  ("Mini games", ["c4", "maze", "tri", "cups", "g:timing", "g:colour", "g:sfx", "park",
                                   "memory", "blocks", "sweeper"]),
-                  ("Duels", ["arena", "a:c4", "a:ships", "a:maze", "a:tri", "golf", "wave", "kart", "hoops", "hoops_rank"])]
+                  ("Duels", ["arena", "a:c4", "a:maze", "a:tri", "golf", "wave", "kart", "hoops", "hoops_rank"])]
 BOARD_NOTES = {"coins": "Most coins right now", "worth": "What their items are worth", "badges": "Different badges owned",
                "hours": "Hours with Rubenium", "streak": "Days in a row of daily rewards", "tap": "Best Beat Tap score (%)",
                "park": "Parking puzzles solved", "memory": "Memory games finished", "level": "Highest level (by XP)",
@@ -43809,8 +43831,10 @@ class GameModeWindow(FloatWindow):
             pt.toggled_by_user.connect(lambda v: (cfg.__setitem__("panic_mode", bool(v)), self._again()))
             prow.addWidget(pt)
             lay.addLayout(prow)
-            lay.addWidget(Label(tr("Hold the show / hide key for 3 seconds: Rubenium disappears completely. Tap it again and "
-                                   "everything comes back. Holding the key then no longer restarts Rubenium."), 10, TEXT_DIM, wrap_w=S(328)))
+            lay.addWidget(Label(tr("Hold the show / hide key for 2 seconds: Rubenium disappears completely, tray icon and pop-ups "
+                                   "included, and nothing comes back on its own. Hold the key for 2 seconds again to bring "
+                                   "everything back. A short tap does nothing while it is hidden, and holding the key no "
+                                   "longer restarts Rubenium."), 10, TEXT_DIM, wrap_w=S(328)))
         self.centre()
 
     def _key(self, k: str) -> None:
@@ -71817,7 +71841,7 @@ class App(QObject):
         self.tapkey = TapKey(self)                  # tap Right Shift: show or hide Rubenium
         self.tapkey.tapped.connect(self._tap_key)
         self.tapkey.held.connect(self._key_held)
-        pass
+        self.tapkey.hold_fn = lambda: 2.0 if (self.cfg.get("panic_mode") and self.cfg["hotkey"] != "off") else 3.0
         self.game_lock = False
         self.panic_hidden = False
         self._panic_wins: list = []
@@ -73017,9 +73041,12 @@ class App(QObject):
         self.restart_app()
 
     def _key_held(self) -> None:
-        """12.0: holding the show / hide key: Panic mode (when it is on) hides Rubenium completely; else it restarts."""
+        """12.0: holding the show / hide key: Panic mode (when it is on) hides Rubenium completely; else it restarts.
+        13.0: held 2 seconds; holding it again is the only way back (a tap does nothing while hidden)."""
         if self.cfg.get("panic_mode") and self.cfg["hotkey"] != "off":
-            if not self.panic_hidden:
+            if self.panic_hidden:
+                self.panic_show()
+            else:
                 self.panic_hide()
             return
         self.restart_app()
@@ -73031,6 +73058,9 @@ class App(QObject):
             return
         self.panic_hidden = True
         self._panic_wins = []
+        if getattr(self, "_panic_filter", None) is None:     # 13.0: nothing may pop up again while hidden
+            self._panic_filter = _PanicFilter(self)
+        QApplication.instance().installEventFilter(self._panic_filter)
         for w in QApplication.topLevelWidgets():
             try:
                 if w.isWindow() and w.isVisible():
@@ -73045,9 +73075,12 @@ class App(QObject):
             pass
 
     def panic_show(self) -> None:
+        from PyQt6.QtWidgets import QApplication
         if not self.panic_hidden:
             return
         self.panic_hidden = False
+        if getattr(self, "_panic_filter", None) is not None:
+            QApplication.instance().removeEventFilter(self._panic_filter)
         for w in self._panic_wins:
             try:
                 w.show()
@@ -73061,8 +73094,7 @@ class App(QObject):
             pass
 
     def _tap_key(self) -> None:
-        if self.panic_hidden:                              # 12.0: the key brings Rubenium back, exactly as it was
-            self.panic_show()
+        if self.panic_hidden:                              # 13.0: a tap does nothing while hidden: hold the key again to come back
             return
         if self.game_lock:                                # 4.7: the key still opens and closes the menu, to look at it
             for w in {self.window, self.main_window}:
@@ -95232,6 +95264,17 @@ def _ic_body(p, key, col):
             p.setPen(Qt.PenStyle.NoPen)
             _ic_rr(p, -0.27, -0.2, 0.12, 0.05, 0.01)
             _ic_rr(p, 0.15, -0.2, 0.12, 0.05, 0.01)
+        elif k == "workjacket":                       # 13.0: reflective stripes
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#E8E25A"))
+            _ic_rr(p, -0.3, -0.06, 0.6, 0.045, 0.0)
+            _ic_rr(p, -0.3, 0.2, 0.6, 0.045, 0.0)
+        elif k == "trekker":                          # 13.0: a hood and a chest strap
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(base).lighter(130))
+            p.drawEllipse(QRectF(-0.15, -0.4, 0.3, 0.16))
+            p.setBrush(QColor("#E07A3A"))
+            _ic_rr(p, -0.22, -0.12, 0.44, 0.04, 0.01)
     elif k in ("parka", "expedition"):
         base = "#B8602F" if k == "parka" else "#C23B3B"
         _ic_torso(p, QColor(base), 0.2, 0.32, 0.12, 0.3)
@@ -95466,8 +95509,19 @@ def _ic_med(p, key, col):
         _ic_poly(p, [(0.12, 0.12), (0.34, 0.24), (0.3, 0.3), (0.08, 0.18)])
         p.setPen(QPen(QColor("#C24040"), 0.025))
         p.drawLine(QPointF(-0.2, -0.05), QPointF(0.12, -0.05))
-    elif key in ("medkit", "basic_kit", "trauma"):
-        base = {"medkit": "#E4E7EA", "basic_kit": "#5E7B52", "trauma": "#C9632B"}[key]
+    elif key == "basic_kit":                  # 13.0: a soft pouch, not another box
+        p.setBrush(QColor("#5E7B52"))
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(-0.24, -0.12, 0.48, 0.36), 0.14, 0.14)
+        p.drawPath(path)
+        p.setBrush(QColor("#4A6340"))
+        _ic_poly(p, [(-0.24, -0.04), (0.0, 0.08), (0.24, -0.04), (0.24, -0.12), (-0.24, -0.12)])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#E9E9E9"))
+        _ic_rr(p, -0.025, 0.06, 0.05, 0.14, 0.0)
+        _ic_rr(p, -0.07, 0.105, 0.14, 0.05, 0.0)
+    elif key in ("medkit", "trauma"):
+        base = {"medkit": "#E4E7EA", "trauma": "#C9632B"}[key]
         p.setBrush(QColor(base))
         _ic_rr(p, -0.3, -0.16, 0.6, 0.4, 0.05)
         p.setBrush(QColor(base).darker(120))
@@ -95652,39 +95706,70 @@ def _ic_cloak(p, key, col):
     path.closeSubpath()
     p.setBrush(QColor(base))
     p.drawPath(path)
+    p.save()
+    p.setClipPath(path)
     p.setPen(Qt.PenStyle.NoPen)
-    shade = QColor(base).darker(125)
+    shade = QColor(base).darker(130)
     p.setBrush(shade)
-    for x, y in ((-0.2, 0.15), (-0.05, 0.22), (0.12, 0.18), (0.24, 0.24), (-0.12, 0.0), (0.06, 0.04), (0.16, -0.06), (-0.04, -0.14)):
-        _ic_poly(p, [(x - 0.04, y + 0.06), (x, y - 0.06), (x + 0.04, y + 0.06)])
+    if key == "crop_suit":                               # 13.0: each cloak has its own pattern
+        p.setPen(QPen(QColor("#7D6A22"), 0.03))
+        for x in (-0.24, -0.12, 0.0, 0.12, 0.24):
+            p.drawLine(QPointF(x, 0.3), QPointF(x * 0.6, -0.28))
+    elif key == "ghillie":
+        for x, y in ((-0.2, 0.15), (-0.05, 0.22), (0.12, 0.18), (0.24, 0.24), (-0.12, 0.0), (0.06, 0.04), (0.16, -0.06), (-0.04, -0.14)):
+            _ic_poly(p, [(x - 0.04, y + 0.06), (x, y - 0.06), (x + 0.04, y + 0.06)])
+    elif key == "snow_cloak":
+        p.setBrush(QColor("#9FB4C8"))
+        for x, y in ((-0.18, 0.18), (0.0, 0.1), (0.18, 0.2), (-0.08, -0.08), (0.1, -0.16), (0.24, 0.02), (-0.24, 0.02)):
+            p.drawEllipse(QPointF(x, y), 0.035, 0.035)
+    elif key == "rock_cloak":
+        for x, y, r in ((-0.16, 0.14, 0.09), (0.12, 0.2, 0.08), (0.02, -0.06, 0.07), (0.22, -0.02, 0.05), (-0.22, -0.04, 0.05)):
+            p.drawEllipse(QPointF(x, y), r, r * 0.75)
+    elif key == "pine_cloak":
+        p.setBrush(QColor("#1C3A24"))
+        for x in (-0.18, 0.0, 0.18):
+            for k_ in range(2):
+                y = 0.0 + k_ * 0.14
+                _ic_poly(p, [(x - 0.08, y + 0.08), (x, y - 0.1), (x + 0.08, y + 0.08)])
+    p.restore()
+
+
+RX_TOKEN_LOOK = {"tk_steady": ("SH", "#4DA3FF"), "tk_step": ("LS", "#7CE08A"), "tk_socks": ("TS", "#F2A65A"), "tk_loot": ("QH", "#E8B04A"),
+                 "tk_lungs": ("DB", "#7FD8E8"), "tk_mule": ("PM", "#A47C52"), "tk_medic": ("FM", "#FF6B6B"), "tk_eye": ("LP", "#8E9AAF"),
+                 "tk_blood": ("WB", "#E2574C"), "tk_reload": ("TD", "#C9D1DE"), "tk_ghost": ("GH", "#B9A7F2"), "tk_skin": ("IS", "#9AA3AE"),
+                 "tk_fire": ("FS", "#FF8A3C"), "tk_lucky": ("LF", "#5EE08A"), "tk_angler": ("AN", "#3FA7D6"), "tk_adren": ("AR", "#FF4FA0"),
+                 "tk_thermal": ("TC", "#FFB347"), "tk_sense": ("TR", "#FFD54A"), "tk_sharp": ("SS", "#F25C54"), "tk_second": ("SW", "#6FE3C1"),
+                 "tk_fortune": ("FF", "#F4C542")}
+
+
+def _ic_text(p, txt, cx, cy, h, color):
+    """13.0: letters inside an icon (the icon painter is scaled to 1 unit = the icon size)."""
+    path = QPainterPath()
+    f = QFont("Segoe UI")
+    f.setPixelSize(100)
+    f.setBold(True)
+    path.addText(0, 0, f, txt)
+    br = path.boundingRect()
+    k = h / max(1.0, br.height())
+    t = QTransform()
+    t.translate(cx - br.width() * k / 2 - br.left() * k, cy - br.height() * k / 2 - br.top() * k)
+    t.scale(k, k)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(color))
+    p.drawPath(t.map(path))
 
 
 def _ic_token(p, key, col):
-    p.setPen(QPen(col.darker(150), 0.02))
-    p.setBrush(col)
-    p.drawEllipse(QPointF(0, 0), 0.3, 0.3)
-    p.setBrush(QColor(0, 0, 0, 80))
-    p.drawEllipse(QPointF(0, 0), 0.22, 0.22)
-    p.setPen(QPen(QColor("#FFFFFF"), 0.035))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    g = {"tk_steady": "+", "tk_step": ">", "tk_socks": "~", "tk_loot": "?", "tk_lungs": "o", "tk_mule": "#", "tk_medic": "+",
-         "tk_eye": "-", "tk_blood": "*", "tk_reload": "r", "tk_ghost": "g", "tk_skin": "s", "tk_fire": "f", "tk_lucky": "$",
-         "tk_angler": "a", "tk_adren": "!", "tk_thermal": "t", "tk_sense": "e", "tk_sharp": "x", "tk_second": "2", "tk_fortune": "$"}.get(key, "·")
-    k = int(sum(map(ord, key)) % 5)
-    if k == 0:
-        p.drawLine(QPointF(-0.1, 0.0), QPointF(0.1, 0.0))
-        p.drawLine(QPointF(0.0, -0.1), QPointF(0.0, 0.1))
-    elif k == 1:
-        p.drawLine(QPointF(-0.1, 0.08), QPointF(0.0, -0.1))
-        p.drawLine(QPointF(0.0, -0.1), QPointF(0.1, 0.08))
-    elif k == 2:
-        p.drawEllipse(QPointF(0, 0), 0.09, 0.09)
-    elif k == 3:
-        p.drawLine(QPointF(-0.09, -0.09), QPointF(0.09, 0.09))
-        p.drawLine(QPointF(0.09, -0.09), QPointF(-0.09, 0.09))
-    else:
-        _ic_poly(p, [(0, -0.11), (0.1, 0.0), (0, 0.11), (-0.1, 0.0)])
-    _ = g
+    """13.0: every token has its own colour and its initials, so no two look alike."""
+    txt, c = RX_TOKEN_LOOK.get(key, ("?", col.name()))
+    base = QColor(c)
+    p.setPen(QPen(col, 0.035))                          # the tier shows in the rim
+    p.setBrush(base.darker(160))
+    p.drawEllipse(QPointF(0, 0), 0.32, 0.32)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(base)
+    p.drawEllipse(QPointF(0, 0), 0.25, 0.25)
+    _ic_text(p, txt, 0.0, 0.0, 0.2, "#10131A")
 
 
 def _ic_knife(p, col):
@@ -95753,6 +95838,25 @@ def _rx_item_icon_raw(p, key, r: QRectF):
         _ic_cloak(p, key, col)
     elif k in ("heal", "shield", "warm"):
         _ic_med(p, key, col)
+    elif k == "boost" and key == "springs":   # 13.0: a shoe on a coil spring
+        p.setPen(QPen(QColor(0, 0, 0, 150), 0.012))
+        p.setBrush(QColor(col))
+        _ic_poly(p, [(-0.3, -0.25), (0.02, -0.25), (0.08, -0.12), (0.32, -0.06), (0.32, 0.04), (-0.3, 0.04)])
+        p.setPen(QPen(QColor("#C9D1DE"), 0.035))
+        for i_ in range(4):
+            y_ = 0.1 + i_ * 0.06
+            p.drawLine(QPointF(-0.18, y_), QPointF(0.18, y_ + 0.03))
+    elif k == "boost" and key == "hover":     # 13.0: a hover board with glowing pads
+        p.setPen(QPen(QColor(0, 0, 0, 150), 0.012))
+        p.setBrush(QColor(col))
+        _ic_rr(p, -0.38, -0.08, 0.76, 0.14, 0.07)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(110, 220, 255, 190))
+        for x_ in (-0.24, 0.24):
+            p.drawEllipse(QPointF(x_, 0.14), 0.1, 0.04)
+        p.setPen(QPen(QColor("#2B2F3A"), 0.03))
+        p.drawLine(QPointF(0.26, -0.08), QPointF(0.22, -0.34))
+        p.drawLine(QPointF(0.14, -0.34), QPointF(0.3, -0.34))
     elif k == "boost":
         p.setPen(QPen(QColor(0, 0, 0, 150), 0.012))
         p.setBrush(QColor(col))
@@ -95818,6 +95922,18 @@ def _rx_item_icon_raw(p, key, r: QRectF):
             _ic_rr(p, -0.3, -0.12 + dy, 0.6, 0.24, 0.02)
         p.setBrush(QColor("#2E6B3A"))
         p.drawEllipse(QPointF(0, -0.08), 0.07, 0.07)
+    elif k == "tool" and key == "chrono":     # 13.0: a stopwatch, not a second map
+        p.setPen(QPen(QColor(0, 0, 0, 150), 0.014))
+        p.setBrush(QColor("#9AA3AE"))
+        _ic_rr(p, -0.05, -0.36, 0.1, 0.08, 0.02)
+        p.setBrush(QColor("#E9EDF2"))
+        p.drawEllipse(QPointF(0, 0.04), 0.28, 0.28)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(col), 0.04))
+        p.drawEllipse(QPointF(0, 0.04), 0.24, 0.24)
+        p.setPen(QPen(QColor("#20242C"), 0.03))
+        p.drawLine(QPointF(0, 0.04), QPointF(0, -0.14))
+        p.drawLine(QPointF(0, 0.04), QPointF(0.12, 0.1))
     elif k == "tool":                         # a folded map
         p.setPen(QPen(QColor("#8A6E44"), 0.014))
         p.setBrush(QColor("#CDBF95"))
@@ -101943,6 +102059,12 @@ FR.update({   # 11.13: what's new
     'The Merchant: sell him your loot and haggle, his prices change every day. Shop purchases have an 8% tax': 'Le Marchand : vends-lui ton butin et marchande, ses prix changent chaque jour. Les achats en boutique ont une taxe de 8 %',
     'The storm forms on the peak at 6:00 and rolls down, the pads are at the bottom. Boots for mud, snow and ice, a golden safe pocket you lock in, and a minimum loadout for the high biomes': 'La tempête se forme au sommet à 6:00 et descend, les zones d’extraction sont en bas. Des bottes pour la boue, la neige et la glace, une poche sécurisée dorée à verrouiller, et un équipement minimum pour les biomes élevés',
 })
+
+
+# 13.0: French fixes (these win over the older lines above)
+FR.update({'Balaclava': 'Cagoule', 'Basic Medkit': 'Trousse de base', 'Coach Gun': 'Fusil Coach', 'Combat Knife': 'Couteau de combat', 'Composite Vest': 'Gilet composite', 'Falcon Battle Rifle': 'Fusil de combat Falcon', 'Field Cap': 'Casquette de terrain', 'Hot Soup': 'Soupe chaude', 'Hunter Carbine': 'Carabine de chasse', 'Peacemaker Revolver': 'Revolver Peacemaker', 'Rain Poncho': 'Poncho de pluie', 'Ridge Coat': 'Manteau des crêtes', 'Tactical Helmet': 'Casque tactique', 'Trauma Vest': 'Gilet médical', 'Trekker Jacket': 'Veste de randonnée', 'Volt SMG': 'PM Volt', 'Winter Boots': 'Bottes d’hiver', 'Work Boots': 'Chaussures de sécurité', 'Work Jacket': 'Veste de travail', 'Back to the stash': 'Retour à la réserve', 'stash': 'réserve', 'your stash': 'ta réserve', 'safe pocket': 'poche sécurisée', 'KEPT (SAFE POCKET)': 'GARDÉ (POCHE SÉCURISÉE)', 'CHOOSE DROP ZONE': 'CHOISIR LA ZONE DE LARGAGE', 'DEPLOY TO {b}': 'LARGAGE : {b}', 'Dropping into {b}': 'Largage vers {b}', 'Goes in the meds-only slots': 'Va dans les emplacements réservés aux soins', '{d} dmg · {r} rpm · range {g} m': '{d} dégâts · {r} coups/min · portée {g} m', 'Killed {n}': 'Tu as éliminé {n}', 'EXTRACTED': 'EXTRACTION RÉUSSIE', 'Extracted': 'Extraction réussie', 'free': 'gratuite', 'needs {n} R$': 'il faut {n} R$', 'Caught a {f}': 'Tu as attrapé : {f}', 'Opened a container': 'Conteneur ouvert', 'Searching…': 'Fouille en cours…', 'Hold to skip  ·  {n} s': 'Maintiens pour passer  ·  {n} s', 'Deploying…': 'Largage…', 'HOLD TO DEPLOY': 'MAINTIENS POUR TE LARGUER', '{f}% fee': '{f} % de frais', 'Loading your stash…': 'Chargement de ta réserve…', 'Hold the show / hide key for 2 seconds: Rubenium disappears completely, tray icon and pop-ups included, and nothing comes back on its own. Hold the key for 2 seconds again to bring everything back. A short tap does nothing while it is hidden, and holding the key no longer restarts Rubenium.': 'Maintiens la touche afficher / masquer 2 secondes : Rubenium disparaît complètement, icône de la barre des tâches et notifications comprises, et rien ne revient tout seul. Maintiens-la encore 2 secondes pour tout faire revenir. Un simple appui ne fait rien tant qu’il est masqué, et maintenir la touche ne redémarre plus Rubenium.'})
+
+FR.update({'Panic mode: hold the show / hide key for 2 seconds to hide Rubenium completely, and hold it 2 seconds again to bring it back. Nothing pops back up on its own any more (toasts, windows, tray icon)': 'Mode panique : maintiens la touche afficher / masquer 2 secondes pour cacher complètement Rubenium, et encore 2 secondes pour le faire revenir. Plus rien ne réapparaît tout seul (notifications, fenêtres, icône)', 'Battleships, Beat Tap and Hi-Lo are gone. The casino lists its games with the most played first': 'Bataille navale, Beat Tap et Plus ou moins sont retirés. Le casino affiche ses jeux, les plus joués en premier', 'R-Extraction: items that shared a picture have their own now: every token has its own colour and letters, each camo cloak its own pattern, and the Chronometer, Spring Shoes, Hover Scooter, Basic Medkit and some jackets were redrawn': 'R-Extraction : les objets qui partageaient une image ont la leur : chaque jeton a sa couleur et ses lettres, chaque cape de camouflage son motif, et le Chronomètre, les Chaussures à ressorts, la Trottinette volante, la Trousse de base et des vestes ont été redessinés', 'French: 19 R-Extraction items that were still in English are translated, and the same words are used everywhere (réserve, poche sécurisée, largage)': 'Français : 19 objets de R-Extraction encore en anglais sont traduits, et les mêmes mots sont utilisés partout (réserve, poche sécurisée, largage)'})
 
 
 if __name__ == "__main__":
