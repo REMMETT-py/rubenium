@@ -1,4 +1,6 @@
-Rubenium 13.12
+Rubenium 13.13
 
-- Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room or join one: you against another player, no bots, 2 min 30. It runs over the fast live connection (30 updates a second) with the usual way as a backup. A friendly match: no coins and no rating, so nobody can farm prizes
-- R-Extraction: DUO. On the drop zone screen, make a party and give your team-mate the 5-letter code (or join theirs). The leader picks the zone, you both hold Deploy, and you drop on the same map. You see your team-mate on the ground with their name and health, as an arrow at the edge of the screen with how far they are, and as a green dot on the minimap, and you hear when they go down or get out. Each of you keeps your own loot and bots
+- Karting ranked is much harder: the bot ladder was reworked. Levels 100 to 1000 now climb from a beginner to a clean perfect-line driver (that used to be Level 1500), and every level above it gets faster step by step.
+- The bots no longer glide along the perfect trajectory and brake into every corner: each one has its own line that changes lap after lap, commits to corners differently, runs wide when it makes a mistake and drifts more.
+- Ranked rating moves slower: no more win-streak bonus, smaller gains in the higher ranks, and beating a bot well below you is worth half. Ranks cannot be rushed in a day any more.
+- The players' fastest-times board shows the new bot times.

@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.12"   # the version people see
-BUILD = "2026.12.02.15"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.13"   # the version people see
+BUILD = "2026.12.03.1"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13131,6 +13131,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.13', [
+        'Karting ranked is much harder: the bot ladder was reworked. Levels 100 to 1000 now climb from a beginner to a clean perfect-line driver (that used to be Level 1500), and every level above it gets faster step by step.',
+        'The bots no longer glide along the perfect trajectory and brake into every corner: each one has its own line that changes lap after lap, commits to corners differently, runs wide when it makes a mistake and drifts more.',
+        'Ranked rating moves slower: no more win-streak bonus, smaller gains in the higher ranks, and beating a bot well below you is worth half. Ranks cannot be rushed in a day any more.',
+        "The players' fastest-times board shows the new bot times.",
+    ]),
     ('13.12', [
         'Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room or join one: you against another player, no bots, 2 min 30. It runs over the fast live connection (30 updates a second) with the usual way as a backup. A friendly match: no coins and no rating, so nobody can farm prizes',
         'R-Extraction: DUO. On the drop zone screen, make a party and give your team-mate the 5-letter code (or join theirs). The leader picks the zone, you both hold Deploy, and you drop on the same map. You see your team-mate on the ground with their name and health, as an arrow at the edge of the screen with how far they are, and as a green dot on the minimap, and you hear when they go down or get out. Each of you keeps your own loot and bots',
@@ -75272,14 +75278,14 @@ KART_ELOS = [e for e, _n in BOT_LEVELS]                                   # 11.0
 # every level still finishes in the same time as before (see KART_BOT_TIMES).
 #            elo    pace   wobble react  brake_late mistakes drift  boost  avoid  start  corner look0 lookk  gain  damp  pw    gp    line  soft
 _BOT_TABLE = [(100, 0.649, 7.0, 0.16, 0.0, 0.010, 0.35, 0.75, 0.55, 0.32, 0.62, 30.0, 0.32, 3.0, 0.24, 1.00, 1.00, 0.35, 0.42),
-              (300, 0.651, 6.0, 0.13, 0.0, 0.008, 0.45, 0.80, 0.65, 0.26, 0.66, 30.0, 0.32, 3.0, 0.24, 1.00, 1.00, 0.45, 0.47),
-              (500, 0.679, 5.0, 0.11, 0.0, 0.006, 0.60, 0.85, 0.75, 0.20, 0.70, 29.0, 0.31, 3.1, 0.23, 1.00, 1.00, 0.55, 0.52),
-              (750, 0.671, 4.0, 0.09, 0.0, 0.004, 0.72, 0.90, 0.82, 0.16, 0.75, 29.0, 0.31, 3.1, 0.23, 1.00, 1.00, 0.65, 0.58),
-              (1000, 0.701, 3.0, 0.07, 0.0, 0.003, 0.85, 0.95, 0.90, 0.12, 0.80, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 0.75, 0.65),
-              (1250, 0.876, 1.5, 0.035, 0.0, 0.0015, 0.92, 0.98, 0.95, 0.06, 0.90, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 0.88, 0.80),
-              (1500, 1.0, 0.0, 0.0, 0.0, 0.0, 1.00, 1.00, 1.00, 0.0, 1.0, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 1.0, 1.0),
-              (2000, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.218, 34.8, 0.384, 8.0, 0.288, 1.04, 1.15, 1.0, 1.0),
-              (2500, 1.0, 0.0, 0.0, 0.02, 0.0, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35, 1.0, 1.0),
+              (250, 0.651, 6.0, 0.13, 0.0, 0.008, 0.45, 0.80, 0.65, 0.26, 0.66, 30.0, 0.32, 3.0, 0.24, 1.00, 1.00, 0.45, 0.47),
+              (400, 0.679, 5.0, 0.11, 0.0, 0.006, 0.60, 0.85, 0.75, 0.20, 0.70, 29.0, 0.31, 3.1, 0.23, 1.00, 1.00, 0.55, 0.52),
+              (550, 0.671, 4.0, 0.09, 0.0, 0.004, 0.72, 0.90, 0.82, 0.16, 0.75, 29.0, 0.31, 3.1, 0.23, 1.00, 1.00, 0.65, 0.58),
+              (700, 0.701, 3.0, 0.07, 0.0, 0.003, 0.85, 0.95, 0.90, 0.12, 0.80, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 0.75, 0.65),
+              (850, 0.876, 1.5, 0.035, 0.0, 0.0015, 0.92, 0.98, 0.95, 0.06, 0.90, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 0.88, 0.80),
+              (1000, 1.0, 0.0, 0.0, 0.0, 0.0012, 1.00, 1.00, 1.00, 0.0, 1.0, 28.0, 0.30, 3.2, 0.22, 1.00, 1.00, 1.0, 1.0),
+              (2000, 1.0, 0.0, 0.0, 0.02, 0.0004, 0.00, 1.00, 1.00, 0.0, 1.218, 34.8, 0.384, 8.0, 0.288, 1.04, 1.15, 1.0, 1.0),
+              (2500, 1.0, 0.0, 0.0, 0.02, 0.0003, 0.00, 1.00, 1.00, 0.0, 1.32, 34.8, 0.384, 8.0, 0.288, 1.10, 1.35, 1.0, 1.0),
               (3000, 1.0, 0.0, 0.0, 0.00, 0.0, 1.00, 1.00, 1.00, 0.0, WC_CORNER, 34.8, 0.384, 8.0, 0.288, WC_PW, WC_GP, 1.0, 1.0)]
 _BOT_KEYS = ("elo", "pace", "wobble", "react", "late", "mistakes", "drift", "boost", "avoid", "start", "corner",
              "look0", "lookk", "gain", "damp", "pw", "gp", "line", "soft")
@@ -75350,6 +75356,15 @@ def garage_apply_kart(k, setup, bot: bool = False) -> None:
     k.bm = garage_mult("brake", s["brake"], fx)
 
 
+def _lerp_pts(x, pts):
+    if x <= pts[0][0]:
+        return float(pts[0][1])
+    for (a, va), (b, vb) in zip(pts, pts[1:]):
+        if x <= b:
+            return va + (vb - va) * (x - a) / (b - a)
+    return float(pts[-1][1])
+
+
 def bot_params(elo):
     elo = clamp(float(elo), 100.0, 3000.0)
     rows = _BOT_TABLE
@@ -75382,6 +75397,22 @@ class KartBot:
         self.react_q = []
         self.boost_plan = self._plan_boost()
         self.drift_plan = self._plan_drift()
+        # 13.13: every bot drives its own way: a lateral drift along the lap (a different one each lap), a mood for how hard
+        # it commits to each corner, and a side it likes. Nobody follows the perfect trajectory to the centimetre any more
+        e = float(self.elo)
+        self.n_amp = _lerp_pts(e, ((100, 30), (500, 22), (1000, 13), (2000, 5), (2750, 3), (3000, 2.0)))
+        self.c_sig = _lerp_pts(e, ((100, 0.075), (1000, 0.05), (2000, 0.032), (2750, 0.015), (3000, 0.0)))
+        self.side = self.rng.uniform(-1.0, 1.0)                      # likes the inside (-) or the outside (+)
+        self.style = self.rng.uniform(0.0, 1.0)                      # 0 smooth and early, 1 late and aggressive
+        self._lap_seen = -1
+        self._ph = (0.0, 0.0, 0.0)
+        self._cn = []
+
+    def _new_lap(self, lap):
+        r = self.rng
+        self._lap_seen = lap
+        self._ph = tuple(r.uniform(0, 6.2832) for _ in range(3))
+        self._cn = [max(-2.2, min(2.2, r.gauss(0, 1))) * self.c_sig for _ in range(self.tr.n // 30 + 2)]
 
     def _plan_boost(self):
         """Where boosting gains the most: the starts of the longest stretches of full throttle."""
@@ -75474,8 +75505,18 @@ class KartBot:
             self.wide += (self.wide_to - self.wide) * min(1.0, dt * 2.5)
             if self.mistake <= 0:
                 self.wide_to *= 0.98
-        off = tr.line_off[j] * p["line"] + wob + self.avoid + (self.wide if natural else 0.0)
-        off = clamp(off, -tr.hw + 4, tr.hw - 4)
+        if k.lap != self._lap_seen:
+            self._new_lap(k.lap)
+        if not natural:
+            self.wide += (self.wide_to - self.wide) * min(1.0, dt * 2.5)
+            if self.mistake <= 0:
+                self.wide_to *= 0.98
+        fr = j / tr.n * 6.2832
+        ph = self._ph
+        drift = self.n_amp * (0.6 * math.sin(fr * 3 + ph[0]) + 0.3 * math.sin(fr * 7 + ph[1]) + 0.25 * math.sin(fr * 13 + ph[2]))
+        pref = self.side * min(tr.hw * 0.12, self.n_amp * 0.6) * (0.5 + 0.5 * math.sin(fr * 2 + ph[1]))
+        off = tr.line_off[j] * p["line"] + wob + self.avoid + self.wide + drift + pref
+        off = clamp(off, -tr.hw + 6, tr.hw - 6)
         tx, ty = tr.cx[j] + off * tr.nx[j], tr.cy[j] + off * tr.ny[j]
         ang = math.atan2(ty - k.y, tx - k.x)
         err = wrap_pi(ang - k.h)
@@ -75486,11 +75527,12 @@ class KartBot:
             self.mistake -= dt
         elif p["mistakes"] and tr.corner[(i + 25) % tr.n] and not tr.corner[i] and self.rng.random() < p["mistakes"] * dt * 6:
             self.mistake = 0.35 + p["late"] * 2.0
-            if natural:                              # 11.11: it runs a little wide, out towards the outside of the bend
-                c = tr.lcurv[(i + 25) % tr.n]
-                self.wide_to = -(1 if c > 0 else -1) * tr.hw * 0.45
-                self.mistake = 0.9
+            c = tr.lcurv[(i + 25) % tr.n]                 # 13.13: every level runs wide on a mistake, out of the bend
+            self.wide_to = -(1 if c > 0 else -1) * tr.hw * (0.45 if natural else 0.3)
+            self.mistake = 0.9 if natural else 0.7
         cf = p["corner"] * ((1.05 if natural else 1.18) if self.mistake > 0 else 1.0)
+        if self._cn:
+            cf *= 1.0 + self._cn[((i + 25) % tr.n) // 30] + (self.style - 0.5) * 0.03
         if k.gp != self.gp0:                         # 11.11: a garage setup's grip: a little more speed in the corners
             cf *= math.sqrt(k.gp / self.gp0)
         if self.elo >= 2000 and abs(self.avoid) > 10:
@@ -78236,13 +78278,11 @@ def build_kart(page, lay) -> None:
 # 11.0: measured again (3 laps, alone on the circuit, the race code itself), with the World Champion
 # 11.10: measured again for every level (World Champion 3000, six new levels); the 100 to 2500 rows moved a little
 # 11.11: measured again: the levels under Expert drive naturally, Expert and up use their garage setups
+# 13.13: measured again: the ladder was reworked (see _BOT_TABLE); Level 1000 is now what 1500 used to be
 KART_BOT_TIMES = {
-    0: {100: 125.03, 300: 120.68, 500: 116.59, 750: 112.8, 1000: 109.02, 1250: 101.7, 1500: 94.25,
-        1750: 91.4, 2000: 85.71, 2250: 83.24, 2500: 81.78, 2750: 77.94, 3000: 71.12},
-    1: {100: 134.37, 300: 128.98, 500: 122.53, 750: 118.58, 1000: 113.23, 1250: 104.14, 1500: 99.95,
-        1750: 96.93, 2000: 89.93, 2250: 86.33, 2500: 84.12, 2750: 80.51, 3000: 72.08},
-    2: {100: 148.02, 300: 143.63, 500: 136.9, 750: 133.22, 1000: 130.42, 1250: 119.68, 1500: 114.13,
-        1750: 111.71, 2000: 105.22, 2250: 101.7, 2500: 98.88, 2750: 95.3, 3000: 87.97}}
+    0: {100: 125.85, 300: 119.03, 500: 113.44, 750: 106.12, 1000: 96.99, 1250: 95.43, 1500: 91.62, 1750: 90.05, 2000: 85.94, 2250: 83.28, 2500: 81.81, 2750: 78.59, 3000: 71.2},
+    1: {100: 134.17, 300: 126.97, 500: 119.74, 750: 109.98, 1000: 100.22, 1250: 98.67, 1500: 96.66, 1750: 94.43, 2000: 90.12, 2250: 86.69, 2500: 84.31, 2750: 79.63, 3000: 72.31},
+    2: {100: 146.94, 300: 140.45, 500: 134.96, 750: 126.21, 1000: 116.19, 1250: 114.34, 1500: 111.4, 1750: 109.66, 2000: 105.53, 2250: 101.69, 2500: 98.9, 2750: 96.22, 3000: 88.04}}
 
 
 def _kart_times_panel(page, hl, o) -> None:
@@ -104212,6 +104252,8 @@ FR.update({'Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room 
 
 
 FR.update({'Online 1 v 1': '1 contre 1 en ligne', 'You against another player, no bots, 2 min 30. A friendly match: no coins and no rating.': 'Toi contre un autre joueur, sans bots, 2 min 30. Un match amical : ni pièces ni classement.', 'Your room is open: waiting for a player…': 'Ton salon est ouvert : en attente d’un joueur…', 'Make a room': 'Créer un salon', 'No open rooms right now. Make one and a player can join it.': 'Aucun salon ouvert pour l’instant. Crées-en un et un joueur pourra le rejoindre.', '1 v 1': '1 contre 1', 'Hoops online': 'Hoops en ligne', 'The host left the match: no result.': 'L’hôte a quitté le match : pas de résultat.', 'Friendly match: no coins, no rating.': 'Match amical : ni pièces ni classement.', 'Player': 'Joueur', 'The duo connection was lost: leave the duo to drop alone': 'La connexion du duo est perdue : quitte le duo pour partir seul', 'Your drop could not start: check your loadout': 'Ton largage n’a pas pu partir : vérifie ton équipement', 'A party code has 5 letters': 'Un code de groupe a 5 lettres', 'DUO': 'DUO', 'Make a party': 'Créer un groupe', 'Join with a code': 'Rejoindre avec un code', 'type the code': 'tape le code', "Couldn't connect the duo": 'Impossible de connecter le duo', 'Connecting…': 'Connexion…', 'Code {c} · waiting for your team-mate': 'Code {c} · en attente de ton coéquipier', 'With {n}': 'Avec {n}', 'ready': 'prêt', 'getting ready': 'se prépare', 'you are ready': 'tu es prêt', 'Leave': 'Quitter', 'READY · waiting for {n}': 'PRÊT · en attente de {n}', 'your team-mate': 'ton coéquipier', 'In a duo the party leader picks the zone': 'En duo, le chef du groupe choisit la zone', '{n} is down': '{n} est à terre', '{n} got out': '{n} s’en est sorti'})   # 13.12
+FR.update({'Karting ranked is much harder: the bot ladder was reworked. Levels 100 to 1000 now climb from a beginner to a clean perfect-line driver (that used to be Level 1500), and every level above it gets faster step by step.': "Le karting classé est bien plus difficile : l'échelle des bots a été refaite. Les niveaux 100 à 1000 vont maintenant du débutant au pilote parfait (c'était le niveau 1500), et chaque niveau au-dessus est plus rapide.", 'The bots no longer glide along the perfect trajectory and brake into every corner: each one has its own line that changes lap after lap, commits to corners differently, runs wide when it makes a mistake and drifts more.': "Les bots ne suivent plus la trajectoire parfaite en freinant dans chaque virage : chacun a sa propre ligne qui change à chaque tour, aborde les virages différemment, sort large en cas d'erreur et dérape davantage.", 'Ranked rating moves slower: no more win-streak bonus, smaller gains in the higher ranks, and beating a bot well below you is worth half. Ranks cannot be rushed in a day any more.': 'Le classement monte plus lentement : plus de bonus de série de victoires, gains réduits dans les rangs élevés, et battre un bot bien plus faible vaut moitié moins. On ne peut plus monter en un jour.', "The players' fastest-times board shows the new bot times.": 'Le tableau des meilleurs temps affiche les nouveaux temps des bots.'})
+
 
 if __name__ == "__main__":
     sys.exit(main())
