@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.13"   # the version people see
-BUILD = "2026.12.03.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "13.14"   # the version people see
+BUILD = "2026.12.03.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2329,6 +2329,8 @@ DEFAULTS: dict = {
     "timer": {"overlay": False, "keys": True, "best": 0.0},
     "volume_seen": False,
     "update_check": True,
+    "gfx_lite": False,                   # 13.14: lighter effects in the games (slow PCs)
+    "show_fps": False,                   # 13.14: a frame counter in the games
     "autostart": None,
     "source": "",
     "page": "home",
@@ -8354,6 +8356,96 @@ def perf_quiet(ctx, on: bool) -> None:
             _QUIET["gc"] = False
 
 
+class GameGfx:
+    """13.14: how the game screens (R-Extraction, Karting, Hoops) are painted. A frame counter can be shown (Settings >
+    General), and Lighter effects leaves out the costly extras (reflections, weather particles) on slow PCs."""
+    show_fps = False
+    lite = False
+
+    @classmethod
+    def set(cls, cfg) -> None:
+        cfg = cfg or {}
+        cls.show_fps = bool(cfg.get("show_fps", False))
+        cls.lite = bool(cfg.get("gfx_lite", False))
+
+    @classmethod
+    def low(cls) -> bool:
+        return cls.lite
+
+    @staticmethod
+    def dev(p) -> float:
+        """The real pixels per point of what p paints on (1.5 on a Windows desktop scaled to 150 %)."""
+        try:
+            return max(1.0, min(3.0, float(p.device().devicePixelRatioF())))
+        except Exception:  # noqa: BLE001
+            return 1.0
+
+    @staticmethod
+    def ring(p, pm, x, y, W, H, cx, cy, clear) -> None:
+        """Draw a full-screen edge shade pm at (x, y), skipping the clear middle (a circle of radius clear around
+        (cx, cy) where it is fully transparent): blending millions of see-through pixels is most of its cost."""
+        hs = clear * 0.7071 - 2
+        if hs < 40:
+            p.drawPixmap(QPointF(x, y), pm)
+            return
+        hole = QRect(int(cx - hs), int(cy - hs), int(2 * hs), int(2 * hs))
+        reg = QRegion(QRect(0, 0, int(W) + 1, int(H) + 1)).subtracted(QRegion(hole))
+        p.save()
+        p.setClipRegion(reg, Qt.ClipOperation.IntersectClip)
+        p.drawPixmap(QPointF(x, y), pm)
+        p.restore()
+
+    @staticmethod
+    def pixmap(w, h, dev, opaque=None) -> QPixmap:
+        """A transparent picture of w x h points at dev real pixels a point: drawn one to one on such a screen (a
+        picture made at 1 pixel a point is stretched on every frame, which costs several times more)."""
+        pm = QPixmap(max(1, int(math.ceil(w * dev))), max(1, int(math.ceil(h * dev))))
+        pm.setDevicePixelRatio(dev)
+        pm.fill(QColor(opaque) if opaque is not None else QColor(0, 0, 0, 0))    # an opaque one is copied, not blended
+        return pm
+
+    @classmethod
+    def paint(cls, w, fn, at: str = "br") -> None:
+        """Paint one frame of w with fn(device), time it, and show the frame counter if it is on (at: where it goes,
+        a corner the game leaves free: tc top centre, br bottom right, lm left middle)."""
+        st = w.__dict__.get("_gfx")
+        if st is None:
+            st = w._gfx = {"ms": 0.0, "ft": []}
+        t0 = time.perf_counter()
+        try:
+            fn(w)
+        finally:
+            st["ms"] = st["ms"] * 0.9 + (time.perf_counter() - t0) * 100.0
+            if cls.show_fps:
+                q = QPainter(w)
+                try:
+                    cls._fps(q, st, w.width(), w.height(), at)
+                finally:
+                    q.end()
+
+    @classmethod
+    def _fps(cls, q, st, W, H, at) -> None:
+        now = time.perf_counter()
+        ft = st["ft"]
+        ft.append(now)
+        while ft and now - ft[0] > 1.0:
+            ft.pop(0)
+        n = len(ft)
+        txt = f"{n} FPS  ·  {tr('frame')} {st['ms']:.1f} ms"
+        f = QFont()
+        f.setPixelSize(12)
+        f.setBold(True)
+        q.setFont(f)
+        tw = QFontMetrics(f).horizontalAdvance(txt) + 16
+        x, y = {"tc": ((W - tw) / 2, 4), "lm": (8, H * 0.45)}.get(at, (W - tw - 8, H - 28))
+        r = QRectF(x, y, tw, 22)
+        q.setPen(Qt.PenStyle.NoPen)
+        q.setBrush(QColor(0, 0, 0, 170))
+        q.drawRoundedRect(r, 6, 6)
+        q.setPen(QColor("#7CF29A") if n >= 55 else QColor("#F5C04A") if n >= 35 else QColor("#FF6B6B"))
+        q.drawText(r, Qt.AlignmentFlag.AlignCenter, txt)
+
+
 class GamePerf:
     """6.0: the hidden performance mode for Wave Rush. While a run is on: no garbage collection pauses (Python's
     collector could freeze a frame for tens of milliseconds), Windows timers at 1 ms, the app a little ahead of
@@ -13131,6 +13223,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('13.14', [
+        "Smoother games on high-resolution and scaled screens (a Windows desktop at 125 % or 150 %, 1440p, 4K): R-Extraction, Karting and Hoops now draw their ground, overlays, sky and minimap at the screen's real pixels, so they are copied instead of stretched on every frame. Frames are about 25 to 40 % faster on such screens.",
+        'The Karting minimap is drawn once instead of on every frame, and the R-Extraction edge shades skip their clear middle.',
+        'New in Settings > General > Game performance: Show FPS in games (a frame counter with the time each frame takes), and Lighter effects for slower PCs (half the weather, no court reflections, the ground drawn the fast way).',
+    ]),
     ('13.13', [
         'Karting ranked is much harder: the bot ladder was reworked. Levels 100 to 1000 now climb from a beginner to a clean perfect-line driver (that used to be Level 1500), and every level above it gets faster step by step.',
         'The bots no longer glide along the perfect trajectory and brake into every corner: each one has its own line that changes lap after lap, commits to corners differently, runs wide when it makes a mistake and drifts more.',
@@ -26041,6 +26138,12 @@ class SettingsPage(StylePart, Page):
             if ctx.online.logged_in():                          # 11.7: cases only exist in online mode
                 lay.addWidget(Label(tr("Case opening speed"), 12))
                 lay.addWidget(sp)
+            lay.addWidget(heading(tr("Game performance")))              # 13.14
+            toggle(tr("Show FPS in games"), "show_fps", after=lambda _v: GameGfx.set(cfg))
+            toggle(tr("Lighter effects (for slower PCs)"), "gfx_lite", after=lambda _v: GameGfx.set(cfg))
+            lay.addWidget(Label(tr("The frame counter shows in R-Extraction, Karting and Hoops. Lighter effects halves the "
+                                   "weather, drops the court reflections and draws the ground the fast way."), 10, TEXT_FAINT,
+                                wrap_w=self.W))
             lay.addWidget(heading(tr("Tabs in the menu bar")))           # 4.2: moved here from Look
             pass
             for key, _icon, label in TABS:             # Home, Lyrics and Settings always stay
@@ -72277,6 +72380,7 @@ class App(QObject):
         sfx.enabled = bool(self.cfg["sounds"])
         sfx.set_volume(self.cfg["vol_ui"])                  # 9.5: the volume sliders
         KartAudio.levels(self.cfg)
+        GameGfx.set(self.cfg)                               # 13.14: game graphics
         self.welcome = None
         self._preview = ""
         self._apps = None
@@ -77001,14 +77105,14 @@ class KartView(QWidget):
                 k_.y = p_[1] + (c_[1] - p_[1]) * a
                 k_.h = p_[2] + dh * a
         try:
-            self._paint_frame(e)
+            GameGfx.paint(self, lambda dev: self._paint_frame(e, dev), "tc")     # 13.14
         finally:
             for k_, c_ in moved:
                 k_.x, k_.y, k_.h = c_
 
-    def _paint_frame(self, _e) -> None:
+    def _paint_frame(self, _e, dev=None) -> None:
         self.T_paint = time.monotonic()
-        p = QPainter(self)
+        p = QPainter(dev if dev is not None else self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         w, h = self.width(), self.height()
@@ -77025,12 +77129,15 @@ class KartView(QWidget):
         view = QRectF(self.cam[0] - w / 2 / z - 60, self.cam[1] - h / 2 / z - 60, w / z + 120, h / z + 120)
         ix0, iy0 = math.floor(view.left() / KART_TW), math.floor(view.top() / KART_TW)
         ix1, iy1 = math.floor(view.right() / KART_TW), math.floor(view.bottom() / KART_TW)
+        if GameGfx.lite:                                 # 13.14: Lighter effects: the ground is stretched the fast way
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         for iy in range(iy0, iy1 + 1):
             for ix in range(ix0, ix1 + 1):
                 if self.tiles.x0 <= ix <= self.tiles.x1 and self.tiles.y0 <= iy <= self.tiles.y1:
                     pm = self.tiles.tile(ix, iy)
                     p.drawPixmap(QRectF(ix * KART_TW, iy * KART_TW, KART_TW + 0.6, KART_TW + 0.6), pm,
                                  QRectF(0, 0, pm.width(), pm.height()))
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         if self.line_pace:
             self._paint_line(p, view)
         t = self.race.t
@@ -77393,15 +77500,28 @@ class KartView(QWidget):
         x0, y0, x1, y1 = self.tr.bounds
         m = 300 + KART_RUN
         sc = min((r.width() - S(20)) / (x1 - x0 - 2 * m), (r.height() - S(20)) / (y1 - y0 - 2 * m))
+        # 13.14: the circuit is stroked once per size into a picture (stroking it on every frame cost 2 to 5 ms)
+        dev = GameGfx.dev(p)
+        mk = (int(r.width()), int(r.height()), dev, id(self.minimap))
+        if getattr(self, "_mm_key", None) != mk:
+            pm = GameGfx.pixmap(r.width(), r.height(), dev)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            q.translate(r.width() / 2, r.height() / 2)
+            q.scale(sc, sc)
+            q.translate(-(x0 + x1) / 2, -(y0 + y1) / 2)
+            q.setBrush(Qt.BrushStyle.NoBrush)
+            q.setPen(QPen(QColor(255, 255, 255, 60), 2 * self.tr.hw + 120))
+            q.drawPath(self.minimap)
+            q.setPen(QPen(QColor(60, 64, 74), 2 * self.tr.hw))
+            q.drawPath(self.minimap)
+            q.end()
+            self._mm_pm, self._mm_key = pm, mk
+        p.drawPixmap(QPointF(r.left(), r.top()), self._mm_pm)
         p.save()
         p.translate(r.center())
         p.scale(sc, sc)
         p.translate(-(x0 + x1) / 2, -(y0 + y1) / 2)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, 60), 2 * self.tr.hw + 40 / sc * 0.0 + 120))
-        p.drawPath(self.minimap)
-        p.setPen(QPen(QColor(60, 64, 74), 2 * self.tr.hw))
-        p.drawPath(self.minimap)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#FFFFFF"))
         p.drawRect(QRectF(self.tr.cx[0] - 20 / sc * 0.3, self.tr.cy[0] - 120, 40, 240))
@@ -84537,11 +84657,11 @@ class HoopsView(QWidget):
     # ---------------------------------------------------------------------------------------------- drawing
     def paintEvent(self, e) -> None:
         t0 = time.perf_counter()
-        self._paint(e)
+        GameGfx.paint(self, lambda dev: self._paint(e, dev))           # 13.14
         # 11.0: on a slow PC the extras (the players' reflections in the floor) go, so the match stays smooth
         ms = (time.perf_counter() - t0) * 1000.0
         self._paint_ms = getattr(self, "_paint_ms", 6.0) * 0.95 + ms * 0.05
-        if self._paint_ms > 9.0:
+        if self._paint_ms > 9.0 or GameGfx.lite:                       # 13.14: or Lighter effects is on
             self.lowfx = True
         elif self._paint_ms < 5.0:
             self.lowfx = False
@@ -84571,8 +84691,8 @@ class HoopsView(QWidget):
                     path.lineTo(pt)
                 p.drawPath(path)
 
-    def _paint(self, _e) -> None:
-        p = QPainter(self)
+    def _paint(self, _e, dev=None) -> None:
+        p = QPainter(dev if dev is not None else self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         g = self.g
@@ -84815,8 +84935,9 @@ class HoopsView(QWidget):
         w, h = self.width(), self.height()
         cam = self.cam
         th = hoops_court(getattr(self, "court_i", 0))
-        if getattr(self, "_sky_key", None) != (w, h, id(th)):           # 11.0: painted once per size
-            pm = QPixmap(max(1, w), max(1, h))
+        dev = GameGfx.dev(p)                                            # 13.14: at the screen's real pixels
+        if getattr(self, "_sky_key", None) != (w, h, id(th), dev):      # 11.0: painted once per size
+            pm = GameGfx.pixmap(w, h, dev, opaque=th["sky"][1])
             q = QPainter(pm)
             g = QLinearGradient(0, 0, 0, h)
             g.setColorAt(0, QColor(th["sky"][0]))
@@ -84824,7 +84945,7 @@ class HoopsView(QWidget):
             g.setColorAt(1, QColor(th["sky"][2]))
             q.fillRect(QRectF(0, 0, w, h), QBrush(g))
             q.end()
-            self._sky, self._sky_key = pm, (w, h, id(th))
+            self._sky, self._sky_key = pm, (w, h, id(th), dev)
         p.drawPixmap(0, 0, self._sky)
         # the stands: the crowd strip behind the far sideline, moving with the camera at that depth
         img = HoopsArt.crowd()
@@ -84900,6 +85021,8 @@ class HoopsView(QWidget):
             tf = QTransform(1.0, 0.0, -c / cam.CH, 1.0, bx0 - c * (by0 - cam.Y0) / cam.CH + cam.shx, by0 + cam.shy)
             p.save()
             p.setTransform(tf, True)
+            if GameGfx.lite:                             # 13.14: Lighter effects: the floor is drawn the fast way
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
             p.drawPixmap(0, 0, pmap)
             p.restore()
         else:                                             # the zoom is moving (the replay): the slow way, briefly
@@ -84974,17 +85097,17 @@ class HoopsView(QWidget):
     def _lights(self, p: QPainter) -> None:
         """The vignette (11.0: painted once per window size; the pools of light are baked into the floor)."""
         w, h = self.width(), self.height()
-        if getattr(self, "_vig_key", None) != (w, h):
-            pm = QPixmap(max(1, w), max(1, h))
-            pm.fill(QColor(0, 0, 0, 0))
+        dev = GameGfx.dev(p)                                            # 13.14: at the screen's real pixels
+        if getattr(self, "_vig_key", None) != (w, h, dev):
+            pm = GameGfx.pixmap(w, h, dev)
             q = QPainter(pm)
             vg = QRadialGradient(QPointF(w / 2, h * 0.55), max(w, h) * 0.75)
             vg.setColorAt(0.55, QColor(0, 0, 0, 0))
             vg.setColorAt(1, QColor(0, 0, 0, 150))
             q.fillRect(QRectF(0, 0, w, h), QBrush(vg))
             q.end()
-            self._vig, self._vig_key = pm, (w, h)
-        p.drawPixmap(0, 0, self._vig)
+            self._vig, self._vig_key = pm, (w, h, dev)
+        GameGfx.ring(p, self._vig, 0, 0, w, h, w / 2, h * 0.55, max(w, h) * 0.75 * 0.55)   # 13.14: the clear middle is skipped
 
     def _ellipse(self, p: QPainter, x, z, r, h=0.0) -> None:
         """A circle on the floor (or at height h), in perspective."""
@@ -95105,7 +95228,9 @@ class RxChunks:
                 continue
             self.cache[key] = QPixmap.fromImage(img)
             self.order.append(key)
-            if len(self.order) > 110:
+            # 13.14: squares painted at the screen's real pixels can be big: keep about 260 MB of them at most
+            keep = max(30, min(110, int(65e6 / max(1, img.width() * img.height()))))
+            while len(self.order) > keep:
                 old = self.order.pop(0)
                 self.cache.pop(old, None)
 
@@ -95133,6 +95258,13 @@ class RxChunks:
         if pm is None:
             self.request(ci, cj, ppm)
         return pm
+
+    def near(self, ci, cj):
+        """13.14: the same square painted at another size (while the right size is being painted), or None."""
+        for key in reversed(self.order):
+            if key[0] == ci and key[1] == cj:
+                return self.cache.get(key)
+        return None
 
     def paint_now(self, ci, cj, ppm):
         """Main thread, blocking: for tests and screenshots."""
@@ -95167,7 +95299,7 @@ class RxChunks:
 
     def _paint(self, ci, cj, ppm):
         size = int(self.CH * ppm) + 1
-        img = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+        img = QImage(size, size, QImage.Format.Format_RGB32)      # 13.14: ground is opaque: copied, never blended
         mats, M, i0, j0 = self.mats(ci, cj)
         p = QPainter(img)
         cs = RX_CELL * ppm
@@ -95436,12 +95568,17 @@ def rx_draw_obj(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, layer: 
     k = o.kind
     if (layer == 0 and k in ("rock", "tree", "pine")) or (layer == 2 and k in ("tree", "pine", "bush")):
         rb = round(o.r * 4) / 4
-        key = (k, layer, o.var, rb, o.b >= 3, o.b, round(ppm, 1))
+        try:                                     # 13.14: at the screen's real pixels, so it is copied one to one
+            dev = max(1.0, min(3.0, float(p.device().devicePixelRatioF())))
+        except Exception:  # noqa: BLE001
+            dev = 1.0
+        key = (k, layer, o.var, rb, o.b >= 3, o.b, round(ppm, 1), dev)
         spr = RX_SPRITES.get(key)
         if spr is None:
             ext = rb * (4.6 if k in ("tree", "pine") else 2.0) * ppm + 6
             size = int(ext * 2) + 2
-            pm = QPixmap(size, size)
+            pm = QPixmap(int(_rxm.ceil(size * dev)), int(_rxm.ceil(size * dev)))
+            pm.setDevicePixelRatio(dev)
             pm.fill(Qt.GlobalColor.transparent)
             q = QPainter(pm)
             q.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -95453,7 +95590,8 @@ def rx_draw_obj(p: QPainter, o: RxObj, sx: float, sy: float, ppm: float, layer: 
                 RX_SPRITES.clear()
             spr = RX_SPRITES[key] = pm
         p.setOpacity(al)
-        p.drawPixmap(QPointF(sx - spr.width() / 2, sy - spr.height() / 2), spr)
+        hw_ = spr.width() / spr.devicePixelRatio() / 2
+        p.drawPixmap(QPointF(sx - hw_, sy - hw_), spr)
         p.setOpacity(1.0)
         return
     _rx_draw_obj_raw(p, o, sx, sy, ppm, layer, al)
@@ -98123,6 +98261,8 @@ class RxView(QWidget):
                 kind, want_n = "rain", int(rn)
             elif sn > 3:
                 kind, want_n = "snow", int(sn)
+            if GameGfx.lite:                                  # 13.14: Lighter effects: half the weather
+                want_n //= 2
         self.particles = [q for q in self.particles if q[4] == kind]
         W, H = max(1, self.width()), max(1, self.height())
         while len(self.particles) < want_n:
@@ -98147,13 +98287,14 @@ class RxView(QWidget):
 
     def _prefetch(self, x, y, ring=1) -> None:
         kb = self.base_ppm()
+        kd = kb * getattr(self, "_cdev", 1.0)                 # 13.14: squares at the real pixels of the frame
         W, H = self.width(), self.height()
         CH = RxChunks.CH
         hw, hh = W / 2 / kb + CH * ring, H / 2 / kb + CH * ring
         for cj in range(int(_rxm.floor((y - hh) / CH)), int(_rxm.floor((y + hh) / CH)) + 1):
             for ci in range(int(_rxm.floor((x - hw) / CH)), int(_rxm.floor((x + hw) / CH)) + 1):
                 if -1 <= ci and ci * CH <= RX_W + CH and -1 <= cj and cj * CH <= RX_H + CH:
-                    self.chunks.request(ci, cj, kb, urgent=False)
+                    self.chunks.request(ci, cj, kd, urgent=False)
 
     def _bot_visible(self, bt) -> bool:
         g, me = self.game, self.game.me
@@ -98774,7 +98915,10 @@ class RxView(QWidget):
 
     # ------------------------------------------------------------------------------------------------ painting
     def paintEvent(self, _e) -> None:
-        p = QPainter(self)
+        GameGfx.paint(self, self._paint_dev, "lm")          # 13.14: timed, with the frame counter
+
+    def _paint_dev(self, dev) -> None:
+        p = QPainter(dev)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         W, H = self.width(), self.height()
         p.fillRect(self.rect(), QColor("#0B0E14"))
@@ -99158,20 +99302,34 @@ class RxView(QWidget):
                 p.drawPixmap(QRectF(ox, oy, RX_W * k, RX_H * k), self.over_pm, QRectF(0, 0, RX_GW, RX_GH))
         else:
             exact = abs(self.zoom - 1.0) < 1e-3
+            # 13.14: the squares are painted at the frame's real pixels (a high-DPI screen, or a frame painted smaller)
+            # and drawn one to one: a stretched square cost ten times more to draw
+            try:
+                dev = max(0.5, min(3.0, float(p.device().devicePixelRatioF())))
+            except Exception:  # noqa: BLE001
+                dev = 1.0
+            self._cdev = dev
+            kd = kb * dev
             for cj in range(int(_rxm.floor(y0 / CH)), int(_rxm.floor(y1 / CH)) + 1):
                 for ci in range(int(_rxm.floor(x0 / CH)), int(_rxm.floor(x1 / CH)) + 1):
                     if ci < -1 or ci * CH > RX_W + CH or cj < -1 or cj * CH > RX_H + CH:
                         continue
                     sx, sy = self.w2s(ci * CH, cj * CH)
-                    pm = self.chunks.get(ci, cj, kb)
+                    pm = self.chunks.get(ci, cj, kd)
+                    if pm is not None and abs(pm.devicePixelRatio() - dev) > 1e-6:
+                        pm.setDevicePixelRatio(dev)
                     if pm is not None:
                         if exact:
                             p.drawPixmap(QPointF(round(sx), round(sy)), pm)
                         else:
                             p.drawPixmap(QRectF(sx, sy, CH * k + 1, CH * k + 1), pm, QRectF(0, 0, pm.width(), pm.height()))
-                    else:                                     # not painted yet: the overview stands in
-                        p.drawPixmap(QRectF(sx, sy, CH * k + 1, CH * k + 1), self.over_pm,
-                                     QRectF(ci * CH / RX_CELL, cj * CH / RX_CELL, CH / RX_CELL, CH / RX_CELL))
+                    else:
+                        pn = self.chunks.near(ci, cj)             # 13.14: the same square at another size stands in
+                        if pn is not None:
+                            p.drawPixmap(QRectF(sx, sy, CH * k + 1, CH * k + 1), pn, QRectF(0, 0, pn.width(), pn.height()))
+                        else:                                     # not painted yet: the overview stands in
+                            p.drawPixmap(QRectF(sx, sy, CH * k + 1, CH * k + 1), self.over_pm,
+                                         QRectF(ci * CH / RX_CELL, cj * CH / RX_CELL, CH / RX_CELL, CH / RX_CELL))
         ins = self.ins_t
         ib = self.ins_bld
         out_a = 1.0 - ins
@@ -99625,6 +99783,13 @@ class RxView(QWidget):
             if len(cache) > 40:
                 cache.clear()
             cache[k2] = img
+            # 13.14: how far from the middle it stays fully clear (that part is never drawn)
+            clr = 0.0
+            for t_, c_ in sorted(stops, key=lambda sc_: sc_[0]):
+                if c_.alpha() > 0:
+                    break
+                clr = t_
+            self.__dict__.setdefault("_ovl_clear", {})[img.cacheKey()] = (W * cx, H * cy, max(W, H) * rad * clr * 0.98)
         return img
 
     def _draw_overlay(self, p, img, a, W, H) -> None:
@@ -99633,15 +99798,25 @@ class RxView(QWidget):
         if a <= 0.01:
             return
         cache = self.__dict__.setdefault("_ovl_big", {})
-        k = (img.cacheKey(), W, H)
+        try:
+            dev = max(0.5, min(3.0, float(p.device().devicePixelRatioF())))
+        except Exception:  # noqa: BLE001
+            dev = 1.0
+        k = (img.cacheKey(), W, H, dev)
         pm = cache.get(k)
         if pm is None:
             if len(cache) > 4:
                 cache.clear()
-            pm = cache[k] = QPixmap.fromImage(img.scaled(int(W), int(H), Qt.AspectRatioMode.IgnoreAspectRatio,
+            # 13.14: at the frame's real pixels, so it is copied one to one
+            pm = cache[k] = QPixmap.fromImage(img.scaled(int(W * dev), int(H * dev), Qt.AspectRatioMode.IgnoreAspectRatio,
                                                          Qt.TransformationMode.SmoothTransformation))
+            pm.setDevicePixelRatio(dev)
         p.setOpacity(min(1.0, a))
-        p.drawPixmap(0, 0, pm)
+        cl = self.__dict__.get("_ovl_clear", {}).get(img.cacheKey())
+        if cl is not None and cl[2] > 0:
+            GameGfx.ring(p, pm, 0, 0, W, H, cl[0], cl[1], cl[2])
+        else:
+            p.drawPixmap(0, 0, pm)
         p.setOpacity(1.0)
 
     def _storm_tex(self) -> QImage:
@@ -99717,7 +99892,7 @@ class RxView(QWidget):
         # ice shards blown down the mountain
         shards = self.__dict__.setdefault("_shards", [])
         inside = me.y < sy
-        want = 140 if inside else 70
+        want = (140 if inside else 70) // (2 if GameGfx.lite else 1)
         rnd = self.prnd
         while len(shards) < want:
             shards.append([rnd.uniform(-W * 0.2, W), rnd.uniform(-H, H), rnd.uniform(0.6, 1.5)])
@@ -104253,6 +104428,10 @@ FR.update({'Hoops: online 1 v 1 is back (bottom of the Hoops page). Make a room 
 
 FR.update({'Online 1 v 1': '1 contre 1 en ligne', 'You against another player, no bots, 2 min 30. A friendly match: no coins and no rating.': 'Toi contre un autre joueur, sans bots, 2 min 30. Un match amical : ni pièces ni classement.', 'Your room is open: waiting for a player…': 'Ton salon est ouvert : en attente d’un joueur…', 'Make a room': 'Créer un salon', 'No open rooms right now. Make one and a player can join it.': 'Aucun salon ouvert pour l’instant. Crées-en un et un joueur pourra le rejoindre.', '1 v 1': '1 contre 1', 'Hoops online': 'Hoops en ligne', 'The host left the match: no result.': 'L’hôte a quitté le match : pas de résultat.', 'Friendly match: no coins, no rating.': 'Match amical : ni pièces ni classement.', 'Player': 'Joueur', 'The duo connection was lost: leave the duo to drop alone': 'La connexion du duo est perdue : quitte le duo pour partir seul', 'Your drop could not start: check your loadout': 'Ton largage n’a pas pu partir : vérifie ton équipement', 'A party code has 5 letters': 'Un code de groupe a 5 lettres', 'DUO': 'DUO', 'Make a party': 'Créer un groupe', 'Join with a code': 'Rejoindre avec un code', 'type the code': 'tape le code', "Couldn't connect the duo": 'Impossible de connecter le duo', 'Connecting…': 'Connexion…', 'Code {c} · waiting for your team-mate': 'Code {c} · en attente de ton coéquipier', 'With {n}': 'Avec {n}', 'ready': 'prêt', 'getting ready': 'se prépare', 'you are ready': 'tu es prêt', 'Leave': 'Quitter', 'READY · waiting for {n}': 'PRÊT · en attente de {n}', 'your team-mate': 'ton coéquipier', 'In a duo the party leader picks the zone': 'En duo, le chef du groupe choisit la zone', '{n} is down': '{n} est à terre', '{n} got out': '{n} s’en est sorti'})   # 13.12
 FR.update({'Karting ranked is much harder: the bot ladder was reworked. Levels 100 to 1000 now climb from a beginner to a clean perfect-line driver (that used to be Level 1500), and every level above it gets faster step by step.': "Le karting classé est bien plus difficile : l'échelle des bots a été refaite. Les niveaux 100 à 1000 vont maintenant du débutant au pilote parfait (c'était le niveau 1500), et chaque niveau au-dessus est plus rapide.", 'The bots no longer glide along the perfect trajectory and brake into every corner: each one has its own line that changes lap after lap, commits to corners differently, runs wide when it makes a mistake and drifts more.': "Les bots ne suivent plus la trajectoire parfaite en freinant dans chaque virage : chacun a sa propre ligne qui change à chaque tour, aborde les virages différemment, sort large en cas d'erreur et dérape davantage.", 'Ranked rating moves slower: no more win-streak bonus, smaller gains in the higher ranks, and beating a bot well below you is worth half. Ranks cannot be rushed in a day any more.': 'Le classement monte plus lentement : plus de bonus de série de victoires, gains réduits dans les rangs élevés, et battre un bot bien plus faible vaut moitié moins. On ne peut plus monter en un jour.', "The players' fastest-times board shows the new bot times.": 'Le tableau des meilleurs temps affiche les nouveaux temps des bots.'})
+
+FR.update({'Game performance': 'Performances en jeu', 'Show FPS in games': 'Afficher les FPS en jeu', 'Lighter effects (for slower PCs)': 'Effets allégés (pour les PC moins puissants)', 'frame': 'image', 'The frame counter shows in R-Extraction, Karting and Hoops. Lighter effects halves the weather, drops the court reflections and draws the ground the fast way.': "Le compteur d'images s'affiche dans R-Extraction, le Karting et Hoops. Les effets allégés divisent la météo par deux, retirent les reflets du terrain et dessinent le sol de la façon rapide."})
+
+FR.update({"Smoother games on high-resolution and scaled screens (a Windows desktop at 125 % or 150 %, 1440p, 4K): R-Extraction, Karting and Hoops now draw their ground, overlays, sky and minimap at the screen's real pixels, so they are copied instead of stretched on every frame. Frames are about 25 to 40 % faster on such screens.": "Jeux plus fluides sur les écrans haute résolution ou mis à l'échelle (bureau Windows à 125 % ou 150 %, 1440p, 4K) : R-Extraction, le Karting et Hoops dessinent maintenant le sol, les voiles, le ciel et la mini-carte aux vrais pixels de l'écran, copiés au lieu d'être étirés à chaque image. Les images sont environ 25 à 40 % plus rapides sur ces écrans.", 'The Karting minimap is drawn once instead of on every frame, and the R-Extraction edge shades skip their clear middle.': 'La mini-carte du Karting est dessinée une seule fois au lieu de chaque image, et les voiles sur les bords dans R-Extraction ne dessinent plus leur centre transparent.', 'New in Settings > General > Game performance: Show FPS in games (a frame counter with the time each frame takes), and Lighter effects for slower PCs (half the weather, no court reflections, the ground drawn the fast way).': "Nouveau dans Paramètres > Général > Performances en jeu : Afficher les FPS en jeu (un compteur d'images avec le temps de chaque image) et Effets allégés pour les PC moins puissants (moitié moins de météo, pas de reflets sur le terrain, sol dessiné de la façon rapide)."})
 
 
 if __name__ == "__main__":

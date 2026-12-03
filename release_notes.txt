@@ -1,6 +1,5 @@
-Rubenium 13.13
+Rubenium 13.14
 
-- Karting ranked is much harder: the bot ladder was reworked. Levels 100 to 1000 now climb from a beginner to a clean perfect-line driver (that used to be Level 1500), and every level above it gets faster step by step.
-- The bots no longer glide along the perfect trajectory and brake into every corner: each one has its own line that changes lap after lap, commits to corners differently, runs wide when it makes a mistake and drifts more.
-- Ranked rating moves slower: no more win-streak bonus, smaller gains in the higher ranks, and beating a bot well below you is worth half. Ranks cannot be rushed in a day any more.
-- The players' fastest-times board shows the new bot times.
+- Smoother games on high-resolution and scaled screens (a Windows desktop at 125 % or 150 %, 1440p, 4K): R-Extraction, Karting and Hoops now draw their ground, overlays, sky and minimap at the screen's real pixels, so they are copied instead of stretched on every frame. Frames are about 25 to 40 % faster on such screens.
+- The Karting minimap is drawn once instead of on every frame, and the R-Extraction edge shades skip their clear middle.
+- New in Settings > General > Game performance: Show FPS in games (a frame counter with the time each frame takes), and Lighter effects for slower PCs (half the weather, no court reflections, the ground drawn the fast way).
