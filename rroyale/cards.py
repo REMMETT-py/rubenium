@@ -341,7 +341,7 @@ card("core_warden", "Core Warden", "Gardien du Noyau", "M", 10, 6, "troop", "sup
      "Ability, Overcharge: friendly troops near him move and hit 35 % faster for 5 s.",
      "Capacité, Surcharge : les troupes alliées proches bougent et frappent 35 % plus vite pendant 5 s.")
 card("vault_phantom", "Vault Phantom", "Fantôme du coffre", "M", 10, 4, "troop", "minitank melee dps mythic",
-     dict(hp=1080, dmg=245, hit=1.2, rng=0.9, spd=1.5, tgt="g", rad=0.5, mass=6, ability=("phase", 1, 20.0)),
+     dict(hp=1000, dmg=230, hit=1.2, rng=0.9, spd=1.5, tgt="g", rad=0.5, mass=6, ability=("phase", 1, 20.0)),
      "Ability, Phase Step: she steps through her target, untouchable, and hits three times as hard.",
      "Capacité, Pas de phase : elle traverse sa cible, intouchable, et frappe trois fois plus fort.")
 card("overflow", "Overflow", "Débordement", "E", 10, 3, "spell", "spell_small antibuilding",
