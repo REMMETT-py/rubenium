@@ -10,7 +10,7 @@ from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QLineEdit, QWidget
 
-from . import art, econ, hub, net, view
+from . import art, book, econ, hub, net, view
 from . import bots as B
 from .cards import RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
 from .hub import (CardGrid, CardInfo, CardStrip, ChestRow, ArenaHero, QuestRow, Tabs, call, cname, deck_of, fr, fmt_time,
@@ -25,6 +25,7 @@ def bind(mod) -> None:
     hub.bind(mod)
     view.bind(mod)
     net.bind(mod)
+    book.bind(mod)
 
 
 def tr(_text: str, **kw) -> str:
@@ -36,7 +37,7 @@ def S(v: float) -> int:
 
 
 TABS = [("battle", "Battle"), ("cards", "Cards"), ("decks", "Decks"), ("road", "Arenas"), ("social", "Social"),
-        ("shop", "Shop"), ("help", "Help")]
+        ("shop", "Shop"), ("help", "Book")]
 
 
 # ------------------------------------------------------------------------------------------------ the page
@@ -60,6 +61,8 @@ def build(page, lay) -> None:
         return
     tab = getattr(ctx, "rr_tab", "battle")
     dots = hub.has_claimable(ctx)
+    if book.new_pages(ctx, state(ctx)):
+        dots["help"] = True                                   # a strategy page just opened
 
     def pick(k: str) -> None:
         ctx.rr_tab = k
@@ -963,39 +966,12 @@ def _paint_chest_widget(w, kind) -> None:
 
 # ------------------------------------------------------------------------------------------------ Help
 def tab_help(page, lay, ctx, W) -> None:
-    L = lambda t, c=R.TEXT: lay.addWidget(R.Label(t, 10.5, c, wrap_w=W))      # noqa: E731
-    lay.addWidget(R.heading(tr("How a battle works")))
-    for t in [
-        "Each side has 3 towers: two Princess Towers in front and the King Tower behind. A river cuts the arena in two; ground "
-        "troops cross it on the two bridges, flying ones anywhere.",
-        "You bring 8 cards. 4 are in your hand, and the next one waits on the left. Playing a card sends it to the back: it comes "
-        "back to your hand after 4 more plays. Knowing when a card comes back is half the game.",
-        "Cards cost Rubium. It fills up by itself, 1 every 2.8 seconds, up to 10. Don't sit at 10: what fills past it is lost.",
-        "Pick a card (click it or press 1 to 4) and place it on your half, or drag it there. Spells go anywhere. Troops then walk "
-        "to the nearest enemy and fight by themselves: your skill is what you play, where and when.",
-        "A Princess Tower is worth 1 crown, the King Tower 3 and the battle. The King Tower sleeps until it is hit or one of its "
-        "Princess Towers falls. When a Princess Tower falls, you may also place troops in front of the hole it left.",
-        "3 minutes. The last minute fills Rubium twice as fast. A tie goes to 2 minutes of overtime (2x, then 3x Rubium): the first "
-        "tower to fall wins. Still tied: the side whose weakest tower has more health left wins.",
-        "Rubium Surge (only in Ruben Royale): destroy 14 Rubium worth of enemy troops and your next card costs 2 less, once per "
-        "battle. It rewards good trades, not time.",
-        "Mythic cards have an ability: press Q (or the round button) while one is on the arena."]:
-        L(tr(t))
+    """The Strategy Book, then the few tools that used to live in Help: replays by code, the trophy table and the
+    battle settings."""
+    lay.addWidget(book.StrategyBook(ctx, state(ctx), W))
+    lay.addSpacing(S(10))
     lay.addWidget(R.heading(tr("Trophies")))
-    L(tr("Win against someone at your level: about +30. Lose: about -30. The bigger the gap, the more it leans: beating someone "
-         "far below you gives almost nothing and losing to them costs a lot; beating someone far above you gives a lot. A "
-         "three-crown win gives 10 % more. No loss under 100 trophies. Trophies never reset."))
     lay.addWidget(TrophyTable(W))
-    L(tr("Bots play exactly like people: same cards, same Rubium, same levels as yours, no peeking at your hand. They get "
-         "faster, smarter and harder to read the higher you are."), R.TEXT_DIM)
-    lay.addWidget(R.heading(tr("Cards and levels")))
-    L(tr("Cards come from chests and the shop. Copies and gold level a card up (Commons start at level 1, Rares at 3, Epics at 6, "
-         "Legendaries at 9, Mythics at 11). Each level is 8 % more health and damage, and gives King XP: the King level is your "
-         "towers' level."))
-    L(tr("In a battle, cards and towers can't go above your arena's level cap (Arena 1: 3, then one more each arena up to 12), "
-         "for both sides. So trophies show skill, not how long you have played."))
-    L(tr("Legendaries start in Arena 5 and Mythics in Arena 8. There is a pity counter: after 12 chests without an Epic (from "
-         "Arena 4), 90 without a Legendary (from Arena 5) or 160 without a Mythic (from Arena 8), the next chest has one."))
     lay.addWidget(R.heading(tr("Watch a replay")))
     row = R.hbox(spacing=8)
     box = QLineEdit()
@@ -1006,12 +982,6 @@ def tab_help(page, lay, ctx, W) -> None:
     b.clicked.connect(lambda: Battle.replay(ctx, box.text().strip().replace("RRR-", "")) if box.text().strip() else None)
     row.addWidget(b)
     lay.addLayout(row)
-    lay.addWidget(R.heading(tr("Glossary")))
-    for t in ["Cycle: playing cheap cards to get a certain card back sooner.", "Counter-push: attacking with the troops that just "
-              "defended.", "Win condition: a card that goes for the towers on its own.", "Tank: lots of health, in front of the others.",
-              "Splash: damage to everything around the target.", "Pocket: the space in front of a fallen Princess Tower.",
-              "Trade: what your troops destroyed against what you lost, in Rubium."]:
-        L("•  " + tr(t), R.TEXT_DIM)
     lay.addWidget(R.Label(tr("Replay the tutorial from Settings > General > Replay a tutorial."), 10, R.TEXT_FAINT, wrap_w=W))
     lay.addWidget(R.heading(tr("Battle settings")))
     for key, label, default in (("rr_cb", "Colour-blind friendly enemy colour (orange instead of red)", False),

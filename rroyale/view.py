@@ -674,7 +674,7 @@ class RoyaleView(QWidget):
         "cycle": ("Your cycle", "Your 8 cards in order: your hand, then the ones waiting. A card you play goes to the back."),
         "arena": ("Reading the battle", "Their Rubium, counted from what they played (attack when they are low), and the lane bars: "
                   "whose troops are worth more in each lane."),
-        "keys": ("Keys", "1-4 pick a card · Q ability · E emotes · H this guide · Esc leave."),
+        "keys": ("Controls", "1-4 pick a card · Q ability · E emotes · H this guide · Esc leave."),
     }
 
     def _paint_guide_btn(self, p, r: QRectF) -> None:

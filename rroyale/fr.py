@@ -11,3 +11,53 @@ FR_RR.update({
         "Termine le tutoriel pour ouvrir les combats : relance-le depuis l'onglet Combat. Ça prend environ 3 minutes.",
     '+1 Rubium': '+1 Rubium',
 })
+FR_RR.update({
+    '1-4 pick a card · Q ability · E emotes · H this guide · Esc leave.': '1-4 choisir une carte · Q capacité · E émotes · H ce guide · Échap quitter.',
+    'Arena {n}: {name}': 'Arène {n} : {name}',
+    'Around {t} trophies  ·  searching ±{n}': 'Autour de {t} trophées  ·  recherche à ±{n}',
+    'BATTLE finds an opponent of your level: the higher your trophies, the longer the search and the stronger the opponent.':
+        "COMBAT trouve un adversaire de ton niveau : plus tu as de trophées, plus la recherche est longue et l'adversaire fort.",
+    'Cards and towers at level {n} at most for both sides  ·  battle in {s}': "Cartes et tours au niveau {n} au plus des deux côtés  ·  combat dans {s}",
+    'Click a card (or press 1-4), then click on your half, or drag it there. The gem is its Rubium cost.':
+        'Clique une carte (ou appuie sur 1-4), puis clique sur ta moitié, ou fais-la glisser. La gemme est son coût en Rubium.',
+    'Destroy 14 Rubium of enemy troops to fill it: your next card then costs 2 less. Once per battle.':
+        'Détruis 14 Rubium de troupes ennemies pour la remplir : ta carte suivante coûte alors 2 de moins. Une fois par combat.',
+    'Emotes': 'Émotes',
+    "Every card they have played. Dim cards were played in their last 4 moves: they can't be in their hand yet, so attack when their answer is out.":
+        "Chaque carte jouée par l'adversaire. Les grisées datent de ses 4 derniers coups : elles ne peuvent pas être dans sa main, attaque quand sa réponse est sortie.",
+    'Everything that happened, newest first: who played what, and for how much Rubium.':
+        "Tout ce qui s'est passé, le plus récent d'abord : qui a joué quoi, et pour combien de Rubium.",
+    "Fills by itself up to 10. Don't sit at 10: what fills past it is lost.": "Se remplit seul jusqu'à 10. Ne reste pas à 10 : ce qui dépasse est perdu.",
+    'Finding an opponent…': "Recherche d'un adversaire…",
+    'Higher trophies take a little longer to match.': 'Plus de trophées, un peu plus de recherche.',
+    'King level {k}': 'Niveau du Roi {k}',
+    'Leave the battle? It counts as a loss (no trophies lost under 100).': 'Quitter le combat ? Ça compte comme une défaite (aucun trophée perdu sous 100).',
+    'Leave the battle? It counts as a loss: you will lose {n} trophies.': 'Quitter le combat ? Ça compte comme une défaite : tu perdras {n} trophées.',
+    'Leave the battle? It counts as a placement loss, and your starting trophies will be lower.':
+        'Quitter le combat ? Ça compte comme une défaite de placement, et tes trophées de départ seront plus bas.',
+    'Leave the battle? Nothing is lost in this mode.': "Quitter le combat ? Rien n'est perdu dans ce mode.",
+    'Name, trophies, crowns taken and the health of each of their towers.': 'Nom, trophées, couronnes prises et vie de chacune de ses tours.',
+    'Reading the battle': 'Lire le combat',
+    'Rubium': 'Rubium',
+    'Rubium Surge': 'Surcharge de Rubium',
+    'Say something to your opponent (or press E).': 'Dis quelque chose à ton adversaire (ou appuie sur E).',
+    'The battle is paused while you read. Click anywhere to carry on.': 'Le combat est en pause pendant ta lecture. Clique n’importe où pour continuer.',
+    'The battle keeps going! Click anywhere or press H to close this guide.': 'Le combat continue ! Clique n’importe où ou appuie sur H pour fermer ce guide.',
+    'The card that joins your hand after your next play.': 'La carte qui rejoint ta main après ton prochain coup.',
+    'The card you are holding: its numbers, what it beats and what beats it.': 'La carte que tu tiens : ses chiffres, ce qu’elle bat et ce qui la bat.',
+    'Their Rubium, counted from what they played (attack when they are low), and the lane bars: whose troops are worth more in each lane.':
+        'Son Rubium, compté à partir de ses cartes (attaque quand il est bas), et les barres des couloirs : qui a les troupes qui valent le plus dans chaque couloir.',
+    'Their deck so far': "Son deck pour l'instant",
+    'Time left. In the last minute Rubium comes twice as fast; in overtime, three times as fast.':
+        'Temps restant. Dans la dernière minute le Rubium arrive deux fois plus vite ; en prolongation, trois fois.',
+    'VS': 'VS',
+    'Your 8 cards in order: your hand, then the ones waiting. A card you play goes to the back.':
+        'Tes 8 cartes dans l’ordre : ta main, puis celles en attente. Une carte jouée passe à la fin.',
+    "Your Mythic's power (Q). It costs Rubium and recharges.": 'Le pouvoir de ta Mythique (Q). Il coûte du Rubium et se recharge.',
+    "Your crowns and your towers' health. The King sleeps until he is hit or loses a tower.":
+        "Tes couronnes et la vie de tes tours. Le Roi dort tant qu'il n'est pas touché ou n'a pas perdu de tour.",
+    'Your hand': 'Ta main',
+    'Your opponent': 'Ton adversaire',
+    'Book': 'Livre',
+    'Clock': 'Horloge',
+})
