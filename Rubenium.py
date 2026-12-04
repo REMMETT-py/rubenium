@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "14.0.3"   # the version people see
-BUILD = "2026.12.04.5"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "14.0.4"   # the version people see
+BUILD = "2026.12.04.6"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13222,6 +13222,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('14.0.4', [
+        'Ruben Royale: doors open when you arrive and shut when you leave. Inside, the side menu slides away for one big EXIT button.',
+        'Ruben Royale: your gold and keys are big and bright at the top. Click them to open the shop.',
+        'Ruben Royale: a bigger shop, best offers first, never the same card twice: Royal Chest, a Legendary, two Epics, two Rares, two Commons and the free gold.',
+        'Ruben Royale: card previews rebuilt as real little battles, with towers, health bars, attacks and spells, looping.',
+        'Ruben Royale: the first 250 trophies are gentle, then opponents get much stronger arena after arena, and every battle weighs more the higher you climb.',
+        'Admin: Ruben Royale autoplay. The best bot plays your cards and shows its thinking beside the arena (practice, training and test mode only).',
+    ]),
     ('14.0.3', [
         'Ruben Royale: a much cleaner battle screen. The sides only show your opponent, the cards they have played and the card you are holding.',
         'Ruben Royale: far less text everywhere. The queue, the VS screen, the results and the menus show only what matters.',
@@ -48164,6 +48172,17 @@ class AdminPage(Page):
         self._grid(lay, [lk, tm], 2)
         lay.addWidget(Label("Test mode: cheats and test buttons, nothing saved, everything back to normal when you leave.",
                             9.5, TEXT_FAINT, wrap_w=self.W))
+        row = hbox(spacing=8)                                   # 14.0.2: the autoplay bot, with its thinking on screen
+        col = vbox(spacing=0)
+        col.addWidget(Label("Autoplay", 11.5, TEXT, bold=True))
+        col.addWidget(Label("The best bot plays your cards, its thinking shown beside the arena. Practice, training and "
+                            "test mode only: never in a real ranked battle. Off when Rubenium closes.", 9.5, TEXT_DIM,
+                            wrap_w=self.W - S(80)))
+        row.addLayout(col, 1)
+        t = Toggle(bool(getattr(self.ctx, "rr_autoplay", False)))
+        t.toggled_by_user.connect(lambda v: (setattr(self.ctx, "rr_autoplay", bool(v)), self.ctx.reload_page("admin")))
+        row.addWidget(t)
+        lay.addLayout(row)
 
     def _locks(self, lay) -> None:
         d = self.fetch("rb_admin_features", {})
@@ -64948,6 +64967,77 @@ class GameSide(QWidget):
             p.setOpacity(self.level)
 
 
+class ExitRail(QWidget):
+    """14.0.2: in a ranked game (Ruben Royale, ranked Hoops, ranked karting) the rail slides away and this one big
+    button takes its place: the only way out is clear, no hunting for it."""
+    clicked = pyqtSignal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        self._hover = False
+        self._t0 = time.monotonic()
+        self._pulse = QTimer(self)
+        self._pulse.setInterval(60)
+        self._pulse.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        self._t0 = time.monotonic()
+        self._pulse.start()
+
+    def hideEvent(self, _e) -> None:
+        self._pulse.stop()
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton:
+            sfx.play("pick")
+            self.clicked.emit()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(S(6), S(8), -S(6), -S(8))
+        el = time.monotonic() - self._t0
+        glow = 0.5 + 0.5 * math.sin(el * 3.0) if el < 4.0 else 0.0     # it says hello for a few seconds, then stays calm
+        c1, c2 = cta_colors()
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())
+        g.setColorAt(0, c1 if self._hover else alpha(c1, 0.85))
+        g.setColorAt(1, c2 if self._hover else alpha(c2, 0.85))
+        if glow > 0:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha(c1, 0.25 * glow))
+            p.drawRoundedRect(r.adjusted(-S(4), -S(4), S(4), S(4)), S(16), S(16))
+        p.setPen(QPen(alpha("#FFFFFF", 0.35), 1))
+        p.setBrush(g)
+        p.drawRoundedRect(r, S(14), S(14))
+        cx, cy = r.center().x(), r.top() + r.height() * 0.38
+        path = QPainterPath()
+        k = S(13)
+        path.moveTo(cx + k * 0.6, cy - k)
+        path.lineTo(cx - k * 0.6, cy)
+        path.lineTo(cx + k * 0.6, cy + k)
+        p.setPen(QPen(QColor("#FFFFFF"), S(4), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        p.setFont(font(11, QFont.Weight.Black, 0.6))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(r.left(), r.top() + r.height() * 0.62, r.width(), S(22)), int(Qt.AlignmentFlag.AlignCenter),
+                   tr("EXIT").upper())
+
+
+RANKED_SUBS = ("royale", "ranked", "kart_ranked", "rquests")
+FR.update({"EXIT": "RETOUR", "Finish the battle you are in first": "Termine d'abord ton combat en cours"})
+
+
 class OnlineBody(QWidget):
     """9.0: the online menu's frame: a top bar (wordmark, level, wallet, leave) and a rail of sections on the left;
     the page in use fills the rest."""
@@ -64971,12 +65061,72 @@ class OnlineBody(QWidget):
         self.side_l = GameSide(window, "info", self)    # 9.1: beside a game while the menu is wide
         self.side_r = GameSide(window, "play", self)
         self.rail.raise_()                              # 9.0.1: the page host spans the full width; the rail sits on top
+        self.exit_rail = ExitRail(self)                 # 14.0.2: in a ranked game the rail slides away for one EXIT button
+        self.exit_rail.clicked.connect(self._exit_ranked)
+        self.exit_rail.hide()
+        self.rail_k = Tween(self, 0.0, self._place_rail, QEasingCurve.Type.InOutCubic)
         self.to_ball.clicked.connect(window.ask_leave)
         self.stow.clicked.connect(window.collapse)
         self._press = None
 
     def set_tabs(self) -> None:
         self.win.relayout()
+
+    # 14.0.2: the rail away in ranked games, with one EXIT button in its place
+    def in_ranked(self) -> bool:
+        ctx = self.win.ctx
+        return (getattr(self.win, "current", "") == "games" and getattr(ctx, "games_sub", None) in RANKED_SUBS
+                and not ctx.casino)
+
+    def watch_rail(self) -> None:
+        if getattr(self.win.ctx, "games_sub", None) != "royale" or getattr(self.win, "current", "") != "games":
+            self.win.ctx.rr_in = False                        # the doors play again next time
+        want = 1.0 if self.in_ranked() else 0.0
+        if abs(self.rail_k.target - want) > 0.01:
+            if want > 0:
+                self.exit_rail.show()
+                self.exit_rail.raise_()
+            self.rail.show()
+            self.rail_k.to(want, int(420 * max(0.3, ui.motion)))
+
+    def _place_rail(self) -> None:
+        k = self.rail_k.level
+        h = self.height() - S(HEAD_H) - S(BOTTOM)
+        self.rail.setGeometry(int(-S(RAIL_W) * k), S(HEAD_H), S(RAIL_W), h)
+        self.rail.setVisible(k < 0.999)
+        self.exit_rail.setGeometry(int(-S(RAIL_W) * (1.0 - k)), S(HEAD_H), S(RAIL_W), S(110))
+        self.exit_rail.setVisible(k > 0.001)
+        self.exit_rail.raise_()
+
+    def _exit_ranked(self) -> None:
+        """Out of the ranked game to the Ranked menu; out of the Ranked menu to Home. Never stuck."""
+        ctx = self.win.ctx
+        try:
+            if royale_battle_busy(ctx):
+                return self.win.toast(tr("Finish the battle you are in first"), "warn")
+        except Exception:  # noqa: BLE001
+            pass
+        if getattr(self, "_exiting", False):
+            return
+        delay = 0
+        if getattr(ctx, "games_sub", None) == "royale":
+            try:
+                mod = royale_mod()
+                mod.screens.reset_folds(ctx)
+                mod.hub.Curtain(self.host, False)               # the doors shut on the game
+                delay = int(300 * max(0.3, ui.motion))
+            except Exception:  # noqa: BLE001
+                pass
+        self._exiting = True
+
+        def go() -> None:
+            self._exiting = False
+            ctx.rr_in = False
+            ctx.games_sub = "ranked_home"
+            ctx.back_to = None
+            self.win.reload_page("games")
+            QTimer.singleShot(0, self.watch_rail)
+        QTimer.singleShot(delay, go)
 
     def offset(self) -> int:
         return 0
@@ -65011,7 +65161,7 @@ class OnlineBody(QWidget):
         left = S(PAD) + S(190)                     # clear of the wordmark, the online dot and the music dots
         xw = max(S(120), min(S(300), right_end - left))
         self.xp.setGeometry(int(right_end - xw), (S(HEAD_H) - self.xp.height()) // 2, int(xw), self.xp.height())
-        self.rail.setGeometry(0, S(HEAD_H), S(RAIL_W), self.height() - S(HEAD_H) - S(BOTTOM))
+        self._place_rail()
         top = S(HEAD_H)
         self.host.setGeometry(0, top, self.width(), max(1, self.height() - top - S(BOTTOM)))
         sw, col = self.side_w(), self.col_rect()
@@ -65022,6 +65172,7 @@ class OnlineBody(QWidget):
             side.set_level(min(1.0, sw / S(WIDE_SIDE)) if sw > S(120) else 0.0)
             side.raise_()
         self.rail.raise_()
+        self.exit_rail.raise_()
         self.win.place_columns()
         if self.cover.isVisible():
             self.cover.setGeometry(self.host.rect())
@@ -65254,6 +65405,10 @@ def _make_class():
         def _wide_watch(self) -> None:
             """Wide while a game (not the free spin) is on screen; back to normal anywhere else."""
             ctx = self.ctx
+            try:
+                self.body.watch_rail()                       # 14.0.2: the rail away in ranked games
+            except (AttributeError, RuntimeError):
+                pass
             want = (self.phase == "shown" and self.current == "games" and bool(ctx.casino)
                     and ctx.cfg["game"] != GamesPage.PICKER) or bool(getattr(ctx, "kart_wide", False))
             if want != getattr(self, "_wide_on", False):
@@ -73175,6 +73330,33 @@ class App(QObject):
                     pump(0.3)
                     b.win.host = ow
                     check(ow)
+                    # 14.0.2: in a ranked game the rail slides away for the EXIT button, and EXIT always gets out
+                    old_cur, old_sub = ow.current, getattr(self, "games_sub", None)
+                    ow.current, self.games_sub = "games", "royale"
+                    b_cur, rr_b = rr.Battle.cur, None
+                    rr.Battle.cur = None
+                    ow.body.watch_rail()
+                    pump(0.7)
+                    if not ow.body.exit_rail.isVisible() or ow.body.rail.isVisible():
+                        raise RuntimeError("royale flow: the EXIT button did not replace the rail")
+                    if os.environ.get("RB_SHOTS"):
+                        ow.grab().save(os.path.join(os.environ["RB_SHOTS"], "royale_exit_rail.png"))
+                    reloads = []
+                    real_reload = ow.reload_page
+                    ow.reload_page = lambda k=None: reloads.append(k)
+                    try:
+                        ow.body._exit_ranked()
+                        pump(0.6)
+                    finally:
+                        ow.reload_page = real_reload
+                    if self.games_sub != "ranked_home" or not reloads:
+                        raise RuntimeError("royale flow: EXIT did not leave the ranked game")
+                    ow.body.watch_rail()
+                    pump(0.7)
+                    if ow.body.exit_rail.isVisible() or not ow.body.rail.isVisible():
+                        raise RuntimeError("royale flow: the rail did not come back")
+                    ow.current, self.games_sub = old_cur, old_sub
+                    rr.Battle.cur = b_cur
                 finally:
                     b.win.host = old_host
                     ow.hide()
@@ -92267,6 +92449,15 @@ def load_ranked_tops(ctx) -> None:
     ctx.online.ask("rb_kart_ranked_top", {}, make("kart_top"))
 
 
+def royale_battle_busy(ctx) -> bool:
+    """14.0.2: a Ruben Royale battle (or its queue) is on."""
+    try:
+        q = getattr(ctx, "rr_queue", None)
+        return bool(royale_mod().screens.Battle.busy(ctx)) or bool(q is not None and getattr(q, "alive", False))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def royale_mod():
     """14.0: Ruben Royale lives in the rroyale package (the match, the bots, the screens); it gets Rubenium's helpers
     from this module."""
@@ -92616,6 +92807,8 @@ FR.update({'Trading is back to normal: you can add coins to a trade again.': 'Le
 FR.update({'Slide up now stays up: Rubenium no longer slides back down by itself and leaves the game unresponsive. Click the bar at the top to bring it back, fully working.': 'Glisser vers le haut reste en haut : Rubenium ne redescend plus tout seul en laissant le jeu sans réaction. Clique sur la barre en haut pour le faire revenir, entièrement fonctionnel.', 'Ruben Royale: the upgrade is right under each card, with bars for copies and gold. Cards you can upgrade have a green UP badge and come first in the collection.': "Ruben Royale : l'amélioration est juste sous chaque carte, avec des barres pour les copies et l'or. Les cartes à améliorer ont un badge vert UP et passent en premier dans la collection.", 'Ruben Royale: tidier pages. Rules, stats, deck codes and the trophy table fold into a few dropdowns; quests open by themselves when one is ready to claim.': "Ruben Royale : des pages plus claires. Les règles, les stats, les codes de deck et la table des trophées se rangent dans quelques menus déroulants ; les quêtes s'ouvrent seules quand une est prête.", 'Ruben Royale: the battle guide now shows one part of the screen at a time, the tutorial text no longer covers the game or gets cut off, and winning the tutorial says so.': "Ruben Royale : le guide du combat montre maintenant une partie de l'écran à la fois, le texte du tutoriel ne couvre plus le jeu et n'est plus coupé, et gagner le tutoriel l'affiche bien.", 'Ruben Royale: a coach gives short tips during your first battles and in practice (it can be turned off in the Book tab).': "Ruben Royale : un coach donne de courts conseils pendant tes premiers combats et à l'entraînement (désactivable dans l'onglet Livre)."})
 
 FR.update({'Ruben Royale: a much cleaner battle screen. The sides only show your opponent, the cards they have played and the card you are holding.': "Ruben Royale : un écran de combat bien plus clair. Les côtés ne montrent que ton adversaire, les cartes qu'il a jouées et la carte que tu tiens.", 'Ruben Royale: far less text everywhere. The queue, the VS screen, the results and the menus show only what matters.': "Ruben Royale : beaucoup moins de texte partout. La recherche, l'écran VS, les résultats et les menus ne montrent que l'essentiel.", 'Ruben Royale: you only meet opponents from your own arena, new players start at 0 trophies in Arena 1 (no more placement battles), and practice only offers arenas you have reached.': "Ruben Royale : tu ne rencontres que des adversaires de ton arène, les nouveaux joueurs commencent à 0 trophée dans l'arène 1 (plus de combats de placement), et l'entraînement ne propose que les arènes atteintes.", "Ruben Royale: troops can't be hit, pushed or targeted until they have landed.": "Ruben Royale : les troupes ne peuvent être ni touchées, ni poussées, ni ciblées avant d'avoir atterri.", 'Ruben Royale: a trophy graph on the Battle tab, and battle settings behind the ⚙ button.': "Ruben Royale : un graphique des trophées dans l'onglet Combat, et les réglages des combats derrière le bouton ⚙.", 'Ruben Royale: the tutorial goes through all its steps in order and no longer shows a wrong result.': "Ruben Royale : le tutoriel suit toutes ses étapes dans l'ordre et n'affiche plus un mauvais résultat.", 'Admin: the Ruben Royale test mode button works, and the Dev panel has one tab per game with its buttons in a grid.': 'Admin : le bouton du mode test de Ruben Royale fonctionne, et le panneau Dev a un onglet par jeu avec ses boutons en grille.', 'Ruben Royale settings are now kept after Rubenium closes.': 'Les réglages de Ruben Royale sont maintenant gardés après la fermeture de Rubenium.'})
+
+FR.update({'Ruben Royale: doors open when you arrive and shut when you leave. Inside, the side menu slides away for one big EXIT button.': "Ruben Royale : des portes s'ouvrent à ton arrivée et se ferment quand tu pars. À l'intérieur, le menu de côté s'efface pour un grand bouton RETOUR.", 'Ruben Royale: your gold and keys are big and bright at the top. Click them to open the shop.': 'Ruben Royale : ton or et tes clés sont bien visibles en haut. Clique dessus pour ouvrir la boutique.', 'Ruben Royale: a bigger shop, best offers first, never the same card twice: Royal Chest, a Legendary, two Epics, two Rares, two Commons and the free gold.': "Ruben Royale : une boutique plus grande, les meilleures offres d'abord, jamais deux fois la même carte : Coffre royal, une Légendaire, deux Épiques, deux Rares, deux Communes et l'or gratuit.", 'Ruben Royale: card previews rebuilt as real little battles, with towers, health bars, attacks and spells, looping.': 'Ruben Royale : les aperçus des cartes refaits en vrais petits combats, avec tours, barres de vie, attaques et sorts, en boucle.', 'Ruben Royale: the first 250 trophies are gentle, then opponents get much stronger arena after arena, and every battle weighs more the higher you climb.': "Ruben Royale : les 250 premiers trophées sont doux, puis les adversaires deviennent bien plus forts d'arène en arène, et chaque combat compte plus à mesure que tu montes.", 'Admin: Ruben Royale autoplay. The best bot plays your cards and shows its thinking beside the arena (practice, training and test mode only).': "Admin : jeu automatique pour Ruben Royale. Le meilleur bot joue tes cartes et montre son raisonnement à côté de l'arène (entraînement, camp et mode test seulement)."})
 
 
 if __name__ == "__main__":

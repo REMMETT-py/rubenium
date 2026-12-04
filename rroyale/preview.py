@@ -1,273 +1,227 @@
-"""A card in action: a tiny looping battle (the real rules) on a corner of its arena, against still training
-dummies that can't hit back. Mythics use their ability in it."""
+"""A card in action, the way Clash Royale shows it: a real little battle (the real rules, real towers, the battle
+screen's own drawing) zoomed on the spot where the card does its job, looping. 14.0.2: rebuilt on the battle view, so
+units walk, attack, shoot, splash and die exactly as in a battle, with health bars and damage numbers."""
 from __future__ import annotations
 
-import math
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRadialGradient
-from PyQt6.QtWidgets import QWidget
+from . import view as V
+from .cards import CARDS, RARITY_COLOUR
+from .sim import RUB_MAX, Match
 
-from . import art
-from .cards import CARDS
-from .sim import BUILDING, RUB_MAX, TROOP, Match
-
-VIEW = (3.5, 16.5, 15.5, 28.5)          # x0, y0, x1, y1 in tiles: our half, below the river
+FILL = ["key_knight", "coin_archers", "spark_arrows", "pocket_bomber", "vault_giant", "crystal_sharpshooter", "ember_orb",
+        "gilded_brute", "ribbon_imps", "frost_moths", "spear_sprites", "coin_cannon"]
+LOOP = 10 * 20                         # ticks before it starts again, at most
 
 
-class CardPreview(QWidget):
-    def __init__(self, cid: str, w: int, h: int, label_fn=None) -> None:
-        super().__init__()
+def _deck(first: str) -> list:
+    out = [first] + [c for c in FILL if c != first]
+    return out[:8]
+
+
+class Scene:
+    """What happens in the little battle for one card: who comes, where the card lands, when."""
+
+    def __init__(self, cid: str) -> None:
         self.cid = cid
-        self.setFixedSize(w, h)
-        self.label_fn = label_fn or (lambda s: s)
-        self.m = None
-        self.fx = []
-        self.t = 0.0
-        self.age = 0
-        self.floor = None
-        self.flash = {}
-        self._tm = QTimer(self)
-        self._tm.setInterval(50)
-        self._tm.timeout.connect(self._tick)
-        self.note = ""
-        self._reset()
-
-    def showEvent(self, _e) -> None:
-        self._tm.start()
-
-    def hideEvent(self, _e) -> None:
-        self._tm.stop()
-
-    # -- the little scene
-    def _dummy(self, uid: str, x: float, y: float, fly: bool = False):
-        m = self.m
-        e = m._spawn_token(1, uid, x, y, 1.0, dep=0)
-        e.spd = 0.0
-        e.dmg = 0.0
-        e.hp = e.hpmax = e.hpmax * 6
-        e.fly = fly or e.fly
-        return e
-
-    def _reset(self) -> None:
-        cid = self.cid
         c = CARDS[cid]
         sp = c["spec"]
-        filler = [x for x in ("key_knight", "coin_archers", "spark_arrows", "pocket_bomber", "vault_giant", "crystal_sharpshooter",
-                              "ember_orb", "gilded_brute") if x != cid]
-        deck = [cid] + filler[:7]
-        self.m = m = Match(7, [deck, list(filler[:7]) + ["tin_soldiers"]], events=True, record=False)
-        for e in m.ents:                                   # no towers in a preview
-            e.alive = False
-            e.hp = 0
-        m.ents = []
-        for tm in m.teams:
-            tm.king = None
-            tm.towers = []
-        m.teams[0].rub = RUB_MAX
-        self.age = 0
-        self.note = ""
-        tg = sp.get("tgt", "g")
+        tags = set(c.get("tags") or ())
+        self.kind = c["kind"]
+        self.foes = []                 # (tick, cid, x, y)
+        self.play_t, self.play_xy = 6, (14.5, 21.5)
+        self.cam = (13.0, 19.0)
         if c["kind"] == "spell":
-            for i, (ox, oy) in enumerate(((0, 0), (-0.8, 0.4), (0.8, 0.4), (-0.4, -0.6), (0.5, -0.7))):
-                self._dummy("key_brawler" if i == 0 else "star_sprite", 12 + ox, 22.5 + oy)
-                if i:
-                    m.ents[-1].hp = m.ents[-1].hpmax = 70.0
             if "summon" in sp or "shower" in sp:
-                self._dummy("key_brawler", 12, 21.0)
-            self.cast = 12
-        elif tg == "b" or sp.get("ram"):
-            b = m._new(1, BUILDING, "coin_cannon", "coin_cannon", 13.5, 22.5, CARDS["coin_cannon"]["spec"], 6.0)
-            b.dmg = 0.0
-            b.decay = 0.0
-            self.cast = 0
-            self._place_card(5.0 if sp.get("ram") else 8.0, 22.5)
+                self.foes = [(0, "key_knight", 14.5, 17.5)]
+                self.play_t, self.play_xy = 14, (14.5, 20.5)
+            else:
+                foe = "ribbon_imps" if "spell_small" in tags or sp.get("rad", 2) < 2.6 else "coin_archers"
+                self.foes = [(0, foe, 14.5, 17.5), (0, "key_knight", 14.5, 16.5)]
+                self.play_t, self.play_xy = 22, None            # cast on the group when it is in the middle
+                if "roll" in sp:
+                    self.play_t, self.play_xy = 22, (14.5, 22.5)
+            self.cam = (13.0, 19.5)
+        elif sp.get("tgt") == "b" or "wincon" in tags or "siege" in tags:
+            self.play_t, self.play_xy = 2, (14.5, 10.5 if "siege" not in tags else 13.5)   # straight at their tower
+            self.cam = (13.0, 9.5)
+        elif c["kind"] == "building":
+            foe = "vault_giant" if "building_def" in tags else "key_knight"
+            self.foes = [(0, foe, 14.5, 16.5)]
+            self.play_t, self.play_xy = 2, (12.5, 21.5)
+            self.cam = (12.5, 19.5)
         else:
-            self._dummy("key_brawler", 12.5, 21.5)
-            self._dummy("star_sprite", 12.0, 23.0)
-            self._dummy("key_brawler", 13.2, 23.8)
-            if tg in ("ga", "a"):
-                self._dummy("cloudlet", 11.6, 22.2, True)
-            self.cast = 0
-            rng = float(sp.get("rng", 1))
-            if "heal" in sp:                               # a hurt friend to look after
-                f = m._spawn_token(0, "key_brawler", 9.6, 22.5, 1.0, dep=0)
-                f.spd = 0.0
-                f.dmg = 0.0
-                f.hp = f.hpmax * 0.35
-            if c["kind"] == "building":                    # a building can't walk: put it just in range of the dummies
-                self._place_card(max(5.0, min(8.5, 11.6 - rng)), 22.5)
-            elif "charge" in sp or "dash" in sp:           # room to build up speed
-                self._place_card(5.0, 22.5)
-            else:                                          # close enough that even the slow ones arrive quickly
-                self._place_card(max(4.5, min(9.0, 10.3 - rng)), 22.5)
+            if sp.get("tgt") == "a" or ("antiair" in tags and sp.get("tgt") != "g"):
+                foe = "frost_moths"
+            elif "splash" in tags:
+                foe = "ribbon_imps"
+            elif "tank" in tags or "minitank" in tags:
+                foe = "gilded_brute"
+            else:
+                foe = "key_knight"
+            self.foes = [(0, foe, 14.5, 16.5)]
+            if "heal" in sp:
+                self.foes = [(0, "gilded_brute", 14.5, 16.5)]
+                self.foes_mine = [(0, "key_knight", 14.5, 20.5)]
+            self.play_t, self.play_xy = 10, (14.5, 22.5)
+            self.cam = (13.0, 19.5)
+        self.ability_t = self.play_t + 50 if sp.get("ability") else None
 
-    def _place_card(self, x: float, y: float) -> None:
-        m = self.m
-        c = CARDS[self.cid]
-        if c["spec"].get("burrow"):
-            m._deploy(0, self.cid, 10.5, 22.5, False)
-            return
-        m._deploy(0, self.cid, x, y, False)
+    def mine(self) -> list:
+        return getattr(self, "foes_mine", [])
 
-    def _tick(self) -> None:
+
+class PreviewView(V.RoyaleView):
+    """The battle view, without the hand, the sides or any input: just the arena, zoomed on the scene, looping."""
+
+    def __init__(self, cid: str, w: int, h: int, label_fn=None) -> None:
+        self.cid = cid
+        self.scene = Scene(cid)
+        self.label_fn = label_fn or (lambda s: s)
+        a = max(1, min(10, int(CARDS[cid]["arena"])))
+        cfg = dict(mode="practice", seed=7, decks=[_deck(cid), _deck("key_knight")], arena=a, names=("", ""),
+                   levels=[{}, {}], king_lvls=(9, 9), cap=9, dmg_numbers=False, shake=False, me=0)
+        super().__init__(cfg)
+        self.setMinimumSize(10, 10)
+        self.setFixedSize(w, h)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setMouseTracking(False)
+        self.countdown = 0.0
+        self.timer.setInterval(33)
+        self.timer.stop()
+        self.note = ""
+        self._restart()
+
+    # -- the loop
+    def _restart(self) -> None:
+        c = self.cfg
+        lv = {x: 9 for x in c["decks"][0]}, {x: 9 for x in c["decks"][1]}
+        self.m = Match(7, c["decks"], levels=list(lv), king_lvls=(9, 9), cap=9, names=("", ""), record=False)
+        self.age = 0
+        self.fx, self.nums, self.flash, self.lunge = [], [], {}, {}
+        self.note = ""
+        self.end_t = None
+        self._done_at = None
+
+    def _step(self) -> None:
         m = self.m
-        self.t += 0.05
-        self.age += 1
-        if self.cast and self.age == self.cast:
-            m._deploy(0, self.cid, 12.0, 25.5 if "roll" in CARDS[self.cid]["spec"] else 22.5, False)
-        abil = CARDS[self.cid]["spec"].get("ability")
-        if abil and self.age in (60, 61, 62):
+        sc = self.scene
+        a = self.age
+        for t, cid, x, y in sc.foes:
+            if a == t:
+                m._deploy(1, cid, x, y, False)
+        for t, cid, x, y in sc.mine():
+            if a == t:
+                m._deploy(0, cid, x, y, False)
+        if a == sc.play_t:
+            xy = sc.play_xy
+            if xy is None:                                  # a spell: on the middle of the group
+                foes = [e for e in m.ents if e.alive and e.team == 1 and e.kind != "tower" and e.uid != "princess" and e.uid != "king"]
+                foes = [e for e in foes if e.dep <= 0] or foes
+                xy = (sum(e.x for e in foes) / len(foes), sum(e.y for e in foes) / len(foes)) if foes else (14.5, 19.5)
             m.teams[0].rub = RUB_MAX
-            if m._ability(0):
-                self.note = self.label_fn("Ability!")
-        for e in m.ents:                                   # no towers to walk to here: let our side see the dummies
-            if e.team == 0 and e.sight < 14.0:
-                e.sight = 14.0
-            if e.team == 0 and "pump" in e.spec and e.pump_t > 40 and self.age < 60:
-                e.pump_t = 40                              # show the first Rubium quickly
-        
-        m.step()
-        for ev in m.events or ():
-            k = ev[0]
-            if k == "hit":
-                self.flash[ev[1]] = self.t
-            elif k in ("boom",):
-                self.fx.append(("ring", ev[1], ev[2], ev[3], self.t, QColor("#FFB347")))
-            elif k == "spell":
-                sp = CARDS[ev[2]]["spec"]
-                self.fx.append(("ring", ev[3], ev[4], float(sp.get("rad", 2.0)), self.t, QColor(art.SPELL_COL.get(ev[2], "#FFFFFF"))))
-            elif k == "zap":
-                a = next((e for e in m.ents if e.id == ev[1]), None)
-                b = next((e for e in m.ents if e.id == ev[2]), None)
-                if a and b:
-                    self.fx.append(("zap", a.x, a.y, (b.x, b.y), self.t, QColor("#9FE7FF")))
-            elif k == "pump":
-                e = next((x for x in m.ents if x.id == ev[1]), None)
-                if e:
-                    self.fx.append(("ring", e.x, e.y, 1.6, self.t, QColor("#FF4FD8")))
-                    self.note = self.label_fn("+1 Rubium")
-            elif k == "ability":
-                e = next((x for x in m.ents if x.id == ev[3]), None)
-                if e:
-                    self.fx.append(("ring", e.x, e.y, 3.0, self.t, QColor("#FF3D6E")))
-        foes = [e for e in m.ents if e.alive and e.team == 1]
-        if self.age > 170 or (not foes and self.age > 40):
-            self._reset()
-        self.update()
+            m._deploy(0, self.cid, xy[0], xy[1], False)
+        if sc.ability_t is not None and a in (sc.ability_t, sc.ability_t + 1, sc.ability_t + 2):
+            m.teams[0].rub = RUB_MAX
+            try:
+                if m._ability(0):
+                    self.note = self.label_fn("Ability!")
+            except Exception:  # noqa: BLE001
+                pass
+        m.teams[1].rub = 0
+        quiet, V.sfx = V.sfx, (lambda _n: None)                 # previews make no sound
+        try:
+            m.step()
+            for ev in m.events or ():
+                self._event(ev)
+        finally:
+            V.sfx = quiet
+        self.age += 1
+        towers = {"princess", "king"}
+        foes = [e for e in m.ents if e.alive and e.team == 1 and e.uid not in towers]
+        mine = [e for e in m.ents if e.alive and e.team == 0 and e.uid not in towers]
+        settled = a > sc.play_t + 20 and ((sc.foes and not foes) or not mine)
+        if settled and self._done_at is None:
+            self._done_at = self.age
+        if self.age >= LOOP or m.over or (self._done_at is not None and self.age - self._done_at > 30):
+            self._restart()
 
-    def _xy(self, x: float, y: float):
-        """A 12-tile wide window on the scene, as tall as the widget allows, centred on row 22.5."""
-        s = self.width() / 12.0
-        x0 = 3.5
-        y0 = 22.5 - self.height() / s / 2
-        return (x - x0) * s, (y - y0) * s, s
+    def _frame(self) -> None:
+        self.countdown = 0.0
+        self.paused = False
+        super()._frame()
 
-    def paintEvent(self, _e) -> None:
+    def _ended(self) -> None:
+        self._restart()
+
+    # -- the camera: about 10 tiles across, centred on the scene
+    def _layout(self) -> None:
+        w, h = self.width(), self.height()
+        self.ts = max(4.0, min(w / 10.5, h / 8.5))        # about 8 tiles tall: the whole fight in view
+        cx, cy = self.scene.cam
+        half_w, half_h = w / self.ts / 2, h / self.ts / 2
+        cx = max(half_w, min(18 - half_w, cx))
+        cy = max(half_h, min(32 - half_h, cy))
+        self.ox = w / 2 - cx * self.ts
+        self.oy = h / 2 - cy * self.ts
+        self.floor = None
+        self.zone_pm = None
+
+    def _paint_all(self) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        dev = max(1.0, min(3.0, self.devicePixelRatioF()))
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         clip = QPainterPath()
         clip.addRoundedRect(r, 14, 14)
         p.setClipPath(clip)
-        dev = max(1.0, self.devicePixelRatioF())
-        _, _, ts = self._xy(0, 0)
-        n = max(1, min(10, CARDS[self.cid]["arena"]))
-        key = (n, round(ts, 2), dev)
-        if self.floor is None or self.floor[0] != key:
-            self.floor = (key, art.arena_floor(n, 18 * ts, 32 * ts, ts, dev))
-        fx0, fy0, _ = self._xy(0, 0)
-        p.drawPixmap(QPointF(fx0, fy0), self.floor[1])
-        p.fillRect(r, QColor(8, 6, 16, 70 if n >= 6 else 30))      # calmer floor: the units are what matters here
-        m = self.m
-        items = sorted((e for e in m.ents if e.alive), key=lambda e: (e.fly, e.y))
-        for e in items:
-            sx, sy, _ = self._xy(e.x, e.y)
-            rel = 0 if e.team == 0 else 1
-            if e.burrow > 0:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(90, 70, 50, 170))
-                p.drawEllipse(QPointF(sx, sy), ts * 0.35, ts * 0.22)
-                continue
-            px = art.unit_px(e.uid, ts) if e.kind == TROOP else int(ts * 2.2)
-            pm, wh = art.sprite(e.uid, rel, px, dev, building=e.kind == BUILDING)
-            pw = pm.width() / pm.devicePixelRatio()
-            lift = ts * 0.6 if e.fly else 0.0
-            if e.air_t > 0 and e.air_land is not None:
-                f = 1.0 - e.air_t / float(e.air_land[2] or 1)
-                lift = math.sin(f * math.pi) * ts * 1.2
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(0, 0, 0, 70))
-            p.drawEllipse(QPointF(sx, sy + px * 0.32), px * 0.36, px * 0.14)
-            if e.team == 1:
-                p.setOpacity(0.75)
-            if e.invis > 0:
-                p.setOpacity(0.3)
-            if e.dep > 0:
-                p.setOpacity(0.55)
-            p.drawPixmap(QPointF(sx - pw / 2, sy - pw / 2 - lift), pm)
-            if self.t - self.flash.get(e.id, -9) < 0.12:
-                p.setOpacity(0.5)
-                p.drawPixmap(QPointF(sx - pw / 2, sy - pw / 2 - lift), wh)
-            p.setOpacity(1.0)
-            if e.stun > 0:
-                p.setBrush(QColor(170, 225, 255, 90))
-                p.drawEllipse(QPointF(sx, sy - lift), px * 0.45, px * 0.45)
-            if e.shield > 0:
-                p.setPen(QPen(QColor(220, 220, 255, 180), max(1.0, ts * 0.08)))
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawEllipse(QPointF(sx, sy - lift), px * 0.5, px * 0.5)
-                p.setPen(Qt.PenStyle.NoPen)
-            if "ramp" in e.spec and e.attacking and e.target is not None and e.target.alive:
-                tx, ty, _ = self._xy(e.target.x, e.target.y)
-                p.setPen(QPen(QColor(255, 120, 50), max(1.5, ts * 0.15)))
-                p.drawLine(QPointF(sx, sy - lift), QPointF(tx, ty))
-                p.setPen(Qt.PenStyle.NoPen)
-        for pr in m.projs:
-            sx, sy, _ = self._xy(pr.x, pr.y)
-            g = QRadialGradient(QPointF(sx, sy), ts * 0.3)
-            g.setColorAt(0, QColor(255, 255, 255))
-            g.setColorAt(1, QColor(255, 220, 140, 0))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(g)
-            p.drawEllipse(QPointF(sx, sy), ts * 0.3, ts * 0.3)
-        for z in m.zones:
-            if z["k"] in ("dot", "pull", "shower"):
-                sx, sy, _ = self._xy(z["x"], z["y"])
-                col = QColor(art.SPELL_COL.get(z["cid"], "#FFFFFF"))
-                p.setPen(QPen(art.a_(col, 0.7), max(1.0, ts * 0.08)))
-                p.setBrush(art.a_(col, 0.18))
-                p.drawEllipse(QPointF(sx, sy), z["rad"] * ts, z["rad"] * ts)
-            elif z["k"] == "roll":
-                sx, sy, _ = self._xy(z["x"], z["y"])
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor("#6E4FA8"))
-                p.drawRoundedRect(QRectF(sx - 1.8 * ts, sy - 0.45 * ts, 3.6 * ts, 0.9 * ts), 0.4 * ts, 0.4 * ts)
-        keep = []
-        for f in self.fx:
-            k = (self.t - f[4]) / 0.5
-            if k >= 1:
-                continue
-            keep.append(f)
-            sx, sy, _ = self._xy(f[1], f[2])
-            if f[0] == "ring":
-                rr = f[3] * ts * (0.4 + 0.6 * k)
-                p.setPen(QPen(art.a_(f[5], 0.8 * (1 - k)), max(1.0, ts * 0.1)))
-                p.setBrush(art.a_(f[5], 0.2 * (1 - k)))
-                p.drawEllipse(QPointF(sx, sy), rr, rr)
-            else:
-                ex, ey, _ = self._xy(*f[3])
-                p.setPen(QPen(art.a_(f[5], 1 - k), max(1.5, ts * 0.1)))
-                p.drawLine(QPointF(sx, sy), QPointF(ex, ey))
-        self.fx = keep
+        if self.floor is None or self.floor_key != (self.arena, round(self.ts, 2), dev):
+            from . import art
+            self.floor = art.arena_floor(self.arena, 18 * self.ts, 32 * self.ts, self.ts, dev)
+            self.floor_key = (self.arena, round(self.ts, 2), dev)
+        p.fillRect(r, QColor(12, 10, 20))
+        p.drawPixmap(QPointF(self.ox, self.oy), self.floor)
+        alpha = min(1.0, self._acc / V.DT) if not self.m.over else 0.0
+        self._paint_zones_fx(p)
+        self._paint_world(p, alpha, dev)
+        self._paint_fx(p)
         p.setClipping(False)
-        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setPen(QPen(QColor(RARITY_COLOUR.get(CARDS[self.cid]["rar"], "#FFFFFF")).darker(110), 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, 14, 14)
-        f = QPainter.font(p)
-        f.setPixelSize(max(9, int(ts * 0.55)))
-        f.setBold(True)
-        p.setFont(f)
-        p.setPen(QColor(255, 255, 255, 200))
-        p.drawText(r.adjusted(8, 4, -8, -4), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop),
-                   self.label_fn("Preview") + ("  ·  " + self.note if self.note else ""))
+        if self.note:
+            f = p.font()
+            f.setPixelSize(max(10, int(self.ts * 0.5)))
+            f.setBold(True)
+            p.setFont(f)
+            p.setPen(QColor("#FF9AE8"))
+            p.drawText(r.adjusted(10, 6, -10, -6), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop), self.note)
+        p.end()
+
+    # -- no input, no sound, no timer while hidden
+    def mousePressEvent(self, e) -> None:
+        e.ignore()
+
+    def mouseMoveEvent(self, e) -> None:
+        e.ignore()
+
+    def mouseReleaseEvent(self, e) -> None:
+        e.ignore()
+
+    def keyPressEvent(self, e) -> None:
+        e.ignore()
+
+    def wheelEvent(self, e) -> None:
+        e.ignore()
+
+    def showEvent(self, e) -> None:
+        self._last = __import__("time").perf_counter()
+        self.timer.start()
+
+    def hideEvent(self, e) -> None:
+        self.timer.stop()
+
+
+def CardPreview(cid: str, w: int, h: int, label_fn=None):
+    return PreviewView(cid, w, h, label_fn)

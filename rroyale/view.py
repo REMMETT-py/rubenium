@@ -74,6 +74,7 @@ class RoyaleView(QWidget):
         self.m = Match(int(cfg["seed"]), cfg["decks"], levels=cfg.get("levels"), king_lvls=cfg.get("king_lvls", (9, 9)),
                        cap=int(cfg.get("cap", 12)), names=tuple(self.names))
         self.bot = cfg.get("bot")
+        self.auto = cfg.get("auto")                  # 14.0.2: the admin autoplay (a bot playing your side), with its debug
         self.net = cfg.get("net")
         self.script = cfg.get("script")              # the tutorial's director
         self.replay_log = list(cfg.get("log") or [])
@@ -184,6 +185,13 @@ class RoyaleView(QWidget):
                 self._bot_errors = getattr(self, "_bot_errors", 0) + 1
                 if self._bot_errors == 1 and R is not None:
                     R.log.exception("Ruben Royale bot")
+        if self.auto is not None and not self.guide:
+            try:
+                self.auto.update(m)
+            except Exception:  # noqa: BLE001
+                self._auto_errors = getattr(self, "_auto_errors", 0) + 1
+                if self._auto_errors == 1 and R is not None:
+                    R.log.exception("Ruben Royale autoplay")
         if self.script is not None:
             self.script.update(self, m)
         if self.net is not None:
@@ -1544,6 +1552,29 @@ class RoyaleView(QWidget):
         if self.width() - rx < ts * 6:
             return
         rw = min(self.width() - rx - ts * 0.4, ts * 13)
+        if self.auto is not None:                                  # 14.0.2: the admin autoplay's thinking
+            try:
+                lines = self.auto.debug_lines(m)
+            except Exception as ex:  # noqa: BLE001
+                lines = ["debug: " + str(ex)]
+            dr = QRectF(rx, top, rw, ts * (1.4 + 0.62 * len(lines)))
+            p.setPen(QPen(QColor(255, 79, 216, 150), 1))
+            p.setBrush(QColor(20, 10, 28, 225))
+            p.drawRoundedRect(dr, ts * 0.5, ts * 0.5)
+            p.setFont(self._f(ts * 0.42))
+            p.setPen(QColor("#FF9AE8"))
+            p.drawText(QRectF(dr.left() + ts * 0.4, dr.top() + ts * 0.2, dr.width() - ts * 0.6, ts * 0.8),
+                       int(Qt.AlignmentFlag.AlignVCenter), "AUTOPLAY  ·  debug")
+            mono = QFont("Consolas")
+            mono.setStyleHint(QFont.StyleHint.Monospace)
+            mono.setPixelSize(max(8, int(ts * 0.36)))
+            p.setFont(mono)
+            p.setPen(QColor(225, 225, 235))
+            for k, ln in enumerate(lines):
+                p.drawText(QRectF(dr.left() + ts * 0.4, dr.top() + ts * (1.1 + 0.62 * k), dr.width() - ts * 0.6, ts * 0.6),
+                           int(Qt.AlignmentFlag.AlignVCenter), p.fontMetrics().elidedText(ln, Qt.TextElideMode.ElideRight,
+                                                                                         int(dr.width() - ts * 0.6)))
+            top = dr.bottom() + ts * 0.4
         hold = me_t.hand[self.sel] if 0 <= self.sel < 4 else None
         if hold is not None:
             ci = QRectF(rx, top, rw, ts * 7.4)

@@ -163,9 +163,10 @@ class Diagram(QWidget):
 class Paper(QWidget):
     """One page of the book: parchment, ink, a picture, sections and two live cards."""
 
-    def __init__(self, book, index: int, lang: str, width: int, height: int = 0) -> None:
+    def __init__(self, book, index: int, lang: str, width: int, height: int = 0, measure: bool = False) -> None:
         super().__init__()
         self.book, self.index, self.lang = book, index, lang
+        self.measure = measure                    # 14.0.2: only measuring the height: no live previews
         self.setFixedWidth(width)
         pg = PAGES[index]
         L = (lambda pair: pair[1] if lang == "fr" else pair[0])
@@ -207,8 +208,12 @@ class Paper(QWidget):
             pw = int((inner - S(12)) / 2)
             for cid in pg["cards"]:
                 col = R.vbox(spacing=4)
-                pv = CardPreview(cid, pw, int(pw * 0.62), label_fn=lambda s: s)
-                self.previews.append(pv)
+                if self.measure:
+                    pv = QWidget()
+                    pv.setFixedSize(pw, int(pw * 0.62))
+                else:
+                    pv = CardPreview(cid, pw, int(pw * 0.62), label_fn=lambda s: s)
+                    self.previews.append(pv)
                 col.addWidget(pv)
                 c = CARDS[cid]
                 col.addWidget(R.Label(c["fr" if lang == "fr" else "en"], 12, INK_HEAD, bold=True))
@@ -370,10 +375,10 @@ class StrategyBook(QWidget):
             for i in range(len(PAGES)):
                 st_all = {"best": 99999}
                 fake = type("B", (), {"st": st_all})()
-                pp = Paper(fake, i, self.lang, self.W)
+                pp = Paper(fake, i, self.lang, self.W, measure=True)
                 h = max(h, pp.natural)
                 for pv in pp.previews:
-                    pv._tm.stop()
+                    pv.timer.stop()
                 pp.deleteLater()
             StrategyBook._height_cache[key] = h
         return h
@@ -388,7 +393,7 @@ class StrategyBook(QWidget):
     def _show(self, i: int) -> None:
         if self.paper is not None:
             for pv in self.paper.previews:
-                pv._tm.stop()
+                pv.timer.stop()
             self.paper.setParent(None)
             self.paper.deleteLater()
         self.index = i

@@ -252,8 +252,32 @@ class TestMode:
             slot = int(a.get("slot") or 0)
             if slot in bought:
                 raise ValueError("rb_already_claimed")
+            from .selftest_data import sample_lists
+            offers = sample_lists()[3]
+            if not 0 <= slot < len(offers) or offers[slot].get("none"):
+                raise ValueError("rb_bad_choice")
+            o = offers[slot]
+            price = int(o.get("price") or 0)
+            if o.get("cur") == "gold":
+                if int(st.get("gold") or 0) < price:
+                    raise ValueError("rb_rr_gold")
+                st["gold"] = int(st.get("gold") or 0) - price
+            elif o.get("cur") == "keys":
+                if int(st.get("keys") or 0) < price:
+                    raise ValueError("rb_need_keys")
+                st["keys"] = int(st.get("keys") or 0) - price
             st["shop_bought"] = bought + [slot]
-            return {"got": {"gold": 100}, "state": self.state()}
+            if o.get("cid"):
+                cards = st.setdefault("cards", {})
+                if o["cid"] in cards:
+                    cards[o["cid"]]["c"] = int(cards[o["cid"]].get("c") or 0) + int(o["n"])
+                got = {"cards": [{"cid": o["cid"], "n": int(o["n"])}]}
+            elif o.get("chest"):
+                got = {"chest": self._roll(o["chest"])}
+            else:
+                st["gold"] = int(st.get("gold") or 0) + int(o.get("gold") or 0)
+                got = {"gold": int(o.get("gold") or 0)}
+            return {"got": got, "state": self.state()}
         if fn in ("rb_rr_history", "rb_rr_live_list", "rb_rr_top", "rb_rr_profile"):
             from .selftest_data import sample_lists
             hist, top, live, _shop = sample_lists()

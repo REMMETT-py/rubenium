@@ -1,10 +1,8 @@
-Rubenium 14.0.3
+Rubenium 14.0.4
 
-- Ruben Royale: a much cleaner battle screen. The sides only show your opponent, the cards they have played and the card you are holding.
-- Ruben Royale: far less text everywhere. The queue, the VS screen, the results and the menus show only what matters.
-- Ruben Royale: you only meet opponents from your own arena, new players start at 0 trophies in Arena 1 (no more placement battles), and practice only offers arenas you have reached.
-- Ruben Royale: troops can't be hit, pushed or targeted until they have landed.
-- Ruben Royale: a trophy graph on the Battle tab, and battle settings behind the ⚙ button.
-- Ruben Royale: the tutorial goes through all its steps in order and no longer shows a wrong result.
-- Admin: the Ruben Royale test mode button works, and the Dev panel has one tab per game with its buttons in a grid.
-- Ruben Royale settings are now kept after Rubenium closes.
+- Ruben Royale: doors open when you arrive and shut when you leave. Inside, the side menu slides away for one big EXIT button.
+- Ruben Royale: your gold and keys are big and bright at the top. Click them to open the shop.
+- Ruben Royale: a bigger shop, best offers first, never the same card twice: Royal Chest, a Legendary, two Epics, two Rares, two Commons and the free gold.
+- Ruben Royale: card previews rebuilt as real little battles, with towers, health bars, attacks and spells, looping.
+- Ruben Royale: the first 250 trophies are gentle, then opponents get much stronger arena after arena, and every battle weighs more the higher you climb.
+- Admin: Ruben Royale autoplay. The best bot plays your cards and shows its thinking beside the arena (practice, training and test mode only).

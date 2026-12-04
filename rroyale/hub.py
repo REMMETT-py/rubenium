@@ -1102,6 +1102,125 @@ def reset_folds(ctx) -> None:
     ctx.rr_folds = {}
 
 
+class Curtain(QWidget):
+    """14.0.2: Ruben Royale's doors. In: they are shut when you arrive, the crown and the name light up, then they swing
+    open on the game. Out: they slam shut on the game and open on where you were going. Never takes a click."""
+
+    def __init__(self, parent, entering: bool) -> None:
+        super().__init__(parent)
+        self.entering = entering
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setGeometry(parent.rect())
+        self.t0 = time.monotonic()
+        self.dur = 1.25 if entering else 0.8
+        self._tm = QTimer(self)
+        self._tm.setInterval(16)
+        self._tm.timeout.connect(self._step)
+        self._tm.start()
+        self.show()
+        self.raise_()
+        try:
+            R.sfx.play("levelup" if entering else "off")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _step(self) -> None:
+        if time.monotonic() - self.t0 >= self.dur:
+            self._tm.stop()
+            self.hide()
+            self.deleteLater()
+            return
+        try:
+            self.setGeometry(self.parent().rect())
+        except (RuntimeError, AttributeError):
+            pass
+        self.raise_()
+        self.update()
+
+    def _shut(self, t: float) -> float:
+        """How shut the doors are, 0 (open) to 1 (shut), at t in 0..1."""
+        if self.entering:
+            if t < 0.45:
+                return 1.0
+            k = (t - 0.45) / 0.55
+            return max(0.0, 1.0 - (k * k * (3 - 2 * k)))
+        if t < 0.35:
+            k = t / 0.35
+            return k * k
+        if t < 0.5:
+            return 1.0
+        k = (t - 0.5) / 0.5
+        return max(0.0, 1.0 - k * k * (3 - 2 * k))
+
+    def paintEvent(self, _e) -> None:
+        t = max(0.0, min(1.0, (time.monotonic() - self.t0) / self.dur))
+        shut = self._shut(t)
+        if shut <= 0.001:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        half = w / 2 * shut
+        for side in (0, 1):
+            r = QRectF(0, 0, half, h) if side == 0 else QRectF(w - half, 0, half, h)
+            g = QLinearGradient(r.topLeft(), r.topRight())
+            dark, mid = QColor(26, 16, 44), QColor(58, 34, 92)
+            g.setColorAt(0, dark if side == 0 else mid)
+            g.setColorAt(1, mid if side == 0 else dark)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(g)
+            p.drawRect(r)
+            for k in range(1, 6):                              # gold studs and bands
+                y = h * k / 6
+                p.setBrush(QColor(255, 211, 77, 60))
+                p.drawRect(QRectF(r.left(), y - S(2), r.width(), S(4)))
+            edge = r.right() if side == 0 else r.left()
+            eg = QLinearGradient(QPointF(edge - S(8), 0), QPointF(edge + S(8), 0))
+            eg.setColorAt(0, QColor(255, 211, 77, 0))
+            eg.setColorAt(0.5, QColor(255, 222, 120, 230))
+            eg.setColorAt(1, QColor(255, 211, 77, 0))
+            p.setBrush(eg)
+            p.drawRect(QRectF(edge - S(8), 0, S(16), h))
+        # the emblem on the seam: a crown and the name
+        a = shut ** 4
+        if a > 0.05:
+            cx, cy = w / 2, h * 0.42
+            pop = 1.0
+            if self.entering:
+                pop = min(1.0, t / 0.25)
+                pop = 1.0 + 0.25 * math.sin(pop * math.pi) if pop < 1 else 1.0
+            rad = S(46) * pop
+            gl = QRadialGradient(QPointF(cx, cy), rad * 2.2)
+            gl.setColorAt(0, QColor(255, 211, 77, int(150 * a)))
+            gl.setColorAt(1, QColor(255, 211, 77, 0))
+            p.setBrush(gl)
+            p.drawEllipse(QPointF(cx, cy), rad * 2.2, rad * 2.2)
+            crown = QPainterPath()
+            cw = rad * 1.5
+            crown.moveTo(cx - cw / 2, cy + rad * 0.45)
+            crown.lineTo(cx - cw / 2, cy - rad * 0.25)
+            crown.lineTo(cx - cw / 4, cy + rad * 0.05)
+            crown.lineTo(cx, cy - rad * 0.55)
+            crown.lineTo(cx + cw / 4, cy + rad * 0.05)
+            crown.lineTo(cx + cw / 2, cy - rad * 0.25)
+            crown.lineTo(cx + cw / 2, cy + rad * 0.45)
+            crown.closeSubpath()
+            cg = QLinearGradient(QPointF(cx, cy - rad), QPointF(cx, cy + rad))
+            cg.setColorAt(0, QColor("#FFF1A8"))
+            cg.setColorAt(1, QColor("#E8A51E"))
+            p.setOpacity(a)
+            p.setPen(QPen(QColor("#7A4A0A"), S(2)))
+            p.setBrush(cg)
+            p.drawPath(crown)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FF4FD8"))
+            p.drawEllipse(QPointF(cx, cy + rad * 0.15), rad * 0.13, rad * 0.13)
+            p.setFont(R.font(26 * min(1.0, pop), R.QFont.Weight.Black))
+            p.setPen(QColor("#FFD34D"))
+            p.drawText(QRectF(0, cy + rad * 0.8, w, S(48)), int(Qt.AlignmentFlag.AlignCenter), "RUBEN ROYALE")
+            p.setOpacity(1.0)
+
+
 def has_claimable(ctx) -> dict:
     st = state(ctx)
     out = {"battle": False, "cards": False, "road": False}

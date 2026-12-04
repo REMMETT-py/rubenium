@@ -16,7 +16,7 @@ def sample_state() -> dict:
             "pity": {"E": 3, "L": 41, "M": 0}, "free_in": 0, "crowns_n": 7, "crown_in": 0, "road": [100, 200, 250, 300],
             "quests": [{"k": "win", "n": 3, "got": 2, "claimed": False}, {"k": "play", "n": 40, "got": 40, "claimed": False},
                        {"k": "three", "n": 1, "got": 1, "claimed": True}],
-            "week_wins": 12, "week_claimed": False, "shop_day": "2026-12-04", "shop_seed": 1, "shop_bought": [0],
+            "week_wins": 12, "week_claimed": False, "shop_day": "2026-12-04", "shop_seed": 1, "shop_bought": [8],
             "wild": {"C": 2, "R": 1, "E": 0, "L": 0}, "season": "2026-12", "season_crowns": 74, "season_claimed": [1, 2, 3],
             "bot_mem": [], "played": {}, "tut": False, "skin": 0, "chest_seq": 12, "keys": 14, "coins": 52000, "name": "Ruben",
             "cards": cards,
@@ -38,9 +38,11 @@ def sample_lists():
            "my_rank": 3, "season": [{"name": "Lena", "crowns": 140}, {"name": "Ruben", "crowns": 74}]}
     live = [{"id": "l1", "kind": "pvp", "n1": "Lena", "n2": "Max", "t1": 4620, "t2": 4105, "arena": 10, "tick": 1200,
              "watchers": 3, "friend": True}]
-    shop = [{"gold": 120, "price": 0, "cur": "free"}, {"cid": "coin_archers", "n": 10, "price": 100, "cur": "gold"},
-            {"cid": "pocket_bomber", "n": 10, "price": 100, "cur": "gold"}, {"cid": "sled_courier", "n": 3, "price": 300, "cur": "gold"},
-            {"cid": "frost_drakeling", "n": 1, "price": 1000, "cur": "gold"}, {"chest": "royal", "price": 5, "cur": "keys"}]
+    shop = [{"chest": "royal", "price": 5, "cur": "keys"}, {"none": True},
+            {"cid": "frost_drakeling", "n": 2, "price": 2000, "cur": "gold"}, {"cid": "winter_case", "n": 1, "price": 1000, "cur": "gold"},
+            {"cid": "sled_courier", "n": 5, "price": 500, "cur": "gold"}, {"cid": "crystal_sharpshooter", "n": 3, "price": 300, "cur": "gold"},
+            {"cid": "coin_archers", "n": 20, "price": 200, "cur": "gold"}, {"cid": "pocket_bomber", "n": 10, "price": 100, "cur": "gold"},
+            {"gold": 120, "price": 0, "cur": "free"}]
     return hist, top, live, shop
 
 

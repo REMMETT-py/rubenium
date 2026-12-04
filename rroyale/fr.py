@@ -164,4 +164,5 @@ FR_RR.update({                     # 14.0.2: less text
     'Tower down!': 'Tour à terre !',
     'No ranked battles yet': 'Pas encore de combat classé',
     'Trophies': 'Trophées',
+    'Shop': 'Boutique',
 })

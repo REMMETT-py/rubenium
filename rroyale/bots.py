@@ -63,13 +63,18 @@ EMOTES = 8
 _SK_A, _SK_B = 115.0, 299.0
 
 
+# 14.0.2: easy for the first 250 trophies, then a steep climb: 250-500 is a big step up, and every arena after it asks more
+SKILL_CURVE = ((0, 0.02), (250, 0.07), (500, 0.24), (1000, 0.38), (1500, 0.48), (2000, 0.57), (2500, 0.65), (3000, 0.73),
+               (3500, 0.80), (4000, 0.87), (4500, 0.94), (5000, 1.0))
+
+
 def skill_of(trophies: float) -> float:
-    """The bot's skill for a player's trophies: 0.02 at 0, 1 at 5000, chosen so that every 500 trophies the bots get
-    the same amount stronger (a player settles where their skill matches the bots')."""
-    x = max(0.0, min(1.0, float(trophies) / 5000.0))
-    r = (_SK_A + _SK_B) * x
-    s = (-_SK_B + math.sqrt(_SK_B * _SK_B + 4.0 * _SK_A * r)) / (2.0 * _SK_A)
-    return max(0.02, min(1.0, s))
+    """The bot's skill for a player's trophies (see SKILL_CURVE: straight lines between the points)."""
+    t = max(0.0, min(5000.0, float(trophies)))
+    for (t0, s0), (t1, s1) in zip(SKILL_CURVE, SKILL_CURVE[1:]):
+        if t <= t1:
+            return max(0.02, min(1.0, s0 + (s1 - s0) * (t - t0) / max(1.0, t1 - t0)))
+    return 1.0
 
 
 def gauss(rng: random.Random, sigma: float) -> float:
@@ -246,6 +251,8 @@ class Bot:
         self.emoted = 0
         self.pending = 0                               # Rubium promised to an input not yet applied
         self.counted_plays = 0
+        self.log = []                                  # 14.0.2: the admin autoplay's debug: the last plays and why
+        self.last_why = None
 
     # -- frame: the bot always thinks as if it played at the bottom
     def fy(self, y: float) -> float:
@@ -376,6 +383,31 @@ class Bot:
         self.pending = m.surge_cost(self.team, cid)
         self.pending_tick = m.tick
         self.plays.append((m.tick, cid))
+        why = getattr(self, "last_why", None)
+        self.log.append((m.tick, cid, round(wx, 1), round(wy, 1), why[0] if why else ("?",)))
+        del self.log[:-8]
+
+    def debug_lines(self, m) -> list:
+        """14.0.2: what the bot sees and why it played what it played (the admin autoplay overlay)."""
+        my = m.teams[self.team]
+        out = ["skill %.2f  ·  %s  ·  think %d t  ·  react %d t" % (self.s, self.arch, int(self.think_every), int(self.react)),
+               "rubium %.1f  ·  their rubium ~%.1f  ·  pending %.1f" % (my.rub / RUB, self.guess_enemy_rub(), self.pending)]
+        try:
+            th = self.threats(m)
+            out.append("threat L %.1f (mine %.1f)  ·  R %.1f (mine %.1f)" % (th[0]["value"], th[0]["mine"], th[1]["value"], th[1]["mine"]))
+        except Exception:  # noqa: BLE001
+            pass
+        if self.job is not None:
+            out.append("thinking: comparing %d answers" % len(self.job.get("opts") or []))
+        lw = self.last_why
+        if lw:
+            why, sc, top = lw
+            out.append("last choice: %s%s" % (" ".join(str(w) for w in why), "  (score %.2f)" % sc if sc is not None else ""))
+            if top:
+                out.append("options: " + "  ".join("%s %.2f" % (c, v) for v, c in top))
+        for t, cid, x, y, why in reversed(self.log[-5:]):
+            out.append("%5.1fs  %s @ %.1f,%.1f  [%s]" % (t / TPS, cid, x, y, " ".join(str(w) for w in why)))
+        return out
 
     def _fix(self, m, slot, cid, x, y):
         """Nudge an illegal spot to the nearest legal tile."""
@@ -495,6 +527,7 @@ class Bot:
                 ch = c
                 break
         sc, slot, cid, pos, why = ch
+        self.last_why = (why, sc, [(round(t[0], 2), t[2]) for t in top[:3]])
         if sc < 0.15 and why[0] != "cycle":
             return None
         if self.hold and why[0] == "off":
@@ -614,6 +647,7 @@ class Bot:
             self.last_def[why[1]] = m.tick
         if why[0] == "off":
             self.push_lane, self.push_tick = why[1], m.tick
+        self.last_why = (why, None, [])
         return my.hand.index(cid), cid, x, y
 
     def _rollout(self, j, opt) -> float:

@@ -45,10 +45,15 @@ TABS = [("battle", "Battle"), ("cards", "Cards"), ("decks", "Decks"), ("road", "
 def build(page, lay) -> None:
     ctx = page.ctx
     W = page.W
-    top = R.hbox(spacing=8)
-    back = R.IconButton("back", 32, tip=tr("Back"))
-    back.clicked.connect(lambda: (reset_folds(ctx), page.open_sub("ranked_home")))
-    top.addWidget(back)
+    if not getattr(ctx, "rr_in", False):                   # 14.0.2: the doors open on Ruben Royale
+        ctx.rr_in = True
+        host = getattr(getattr(ctx.window, "body", None), "host", None)
+        if host is not None and not getattr(ctx, "selftest_quiet", False):
+            try:
+                hub.Curtain(host, True)
+            except Exception:  # noqa: BLE001
+                pass
+    top = R.hbox(spacing=8)                                # 14.0.2: the EXIT button on the left replaces the back arrow
     top.addWidget(R.Label(tr("Ruben Royale"), 17, "#FFD34D", bold=True), 1)
     st = state(ctx)
     admin = bool(getattr(ctx.econ, "admin", False))
@@ -63,8 +68,7 @@ def build(page, lay) -> None:
     gear.clicked.connect(lambda: settings_menu(ctx))
     top.addWidget(gear)
     if st:
-        top.addWidget(R.Label(tr("{g} gold", g=fmt_num(st.get("gold", 0))) + "   🔑 " + str(st.get("keys", 0)), 11, "#FFE08A",
-                              bold=True).fit())
+        top.addWidget(Purse(ctx, st))
     lay.addLayout(top)
     if R.lock_strip(ctx, lay, "royale", W):                 # paused from the admin menu: say so, nothing else
         lay.addWidget(R.Label(tr("Your cards, chests and trophies are safe. Come back in a little while."), 11, R.TEXT_DIM, wrap_w=W))
@@ -169,6 +173,14 @@ PVP_ON = False
 
 
 # ------------------------------------------------------------------------------------------------ tutorial gate
+def autoplay_ok(ctx, kind: str) -> bool:
+    """14.0.2: the admin autoplay (switched on in Admin > Dev > Ruben Royale) runs in practice, training and every test
+    mode battle. Never in a real ranked battle: no trophies are won by a bot."""
+    if not getattr(ctx, "rr_autoplay", False) or not getattr(ctx.econ, "admin", False):
+        return False
+    return kind in ("practice", "drill", "tutorial") or testmode.active(ctx)
+
+
 def tut_ok(ctx) -> bool:
     """The tutorial was finished once (the server knows; this PC remembers too, for the moment before the server answers)."""
     st = state(ctx)
@@ -955,24 +967,84 @@ def tab_shop(page, lay, ctx, W) -> None:
         lay.addWidget(R.Label(tr("Loading…"), 11, R.TEXT_DIM))
         return
     bought = set(st.get("shop_bought") or [])
+    lay.addWidget(ShopInfo(ctx, W))                        # 14.0.2: your money and the clock, in one bar on top
     tw = (W - S(10)) // 2
-    for i in range(0, len(offers), 2):
+    items = [(j, o) for j, o in enumerate(offers or []) if isinstance(o, dict) and not o.get("none")]   # best first
+    for i in range(0, len(items), 2):
         row = R.hbox(spacing=10)
-        for j in (i, i + 1):
-            if j < len(offers):
-                row.addWidget(ShopTile(ctx, j, offers[j], j in bought, tw))
-            else:
-                row.addWidget(ShopInfo(ctx, tw))
+        for j, o in items[i:i + 2]:
+            row.addWidget(ShopTile(ctx, j, o, j in bought, tw))
+        if len(items[i:i + 2]) == 1:
+            row.addStretch(1)
         lay.addLayout(row)
 
 
+class Purse(QWidget):
+    """14.0.2: your gold and keys, big and bright at the top of every Ruben Royale page. Click: the shop."""
+
+    def __init__(self, ctx, st: dict) -> None:
+        super().__init__()
+        self.ctx = ctx
+        self.gold, self.keys = int(st.get("gold") or 0), int(st.get("keys") or 0)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        f = R.font(13, R.QFont.Weight.Black)
+        from PyQt6.QtGui import QFontMetrics
+        fm = QFontMetrics(f)
+        self.wg = fm.horizontalAdvance(fmt_num(self.gold)) + S(52)
+        self.wk = fm.horizontalAdvance(str(self.keys)) + S(48)
+        self.setFixedSize(self.wg + self.wk + S(8), S(36))
+        self.setToolTip(tr("Shop"))
+
+    def mousePressEvent(self, _e) -> None:
+        self.ctx.rr_tab = "shop"
+        self.ctx.rr_card = None
+        reset_folds(self.ctx)
+        self.ctx.reload_page("games")
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        h = self.height()
+        for x, w, col, txt, kind in ((0, self.wg, "#FFD34D", fmt_num(self.gold), "gold"),
+                                     (self.wg + S(8), self.wk, "#7FD4FF", str(self.keys), "key")):
+            r = QRectF(x + 1, 1, w - 2, h - 2)
+            c = QColor(col)
+            g = QLinearGradient(r.topLeft(), r.bottomLeft())
+            g.setColorAt(0, art.a_(c, 0.30))
+            g.setColorAt(1, art.a_(c, 0.14))
+            p.setPen(QPen(art.a_(c, 0.8), 1.4))
+            p.setBrush(g)
+            p.drawRoundedRect(r, h / 2, h / 2)
+            ic = QRectF(r.left() + S(6), r.top() + S(5), h - S(12), h - S(12))
+            p.setPen(Qt.PenStyle.NoPen)
+            if kind == "gold":                                  # a little stack of gold bars
+                for k, (dx, dy) in enumerate(((0.0, 0.5), (0.5, 0.5), (0.25, 0.1))):
+                    b = QRectF(ic.left() + ic.width() * dx * 0.9, ic.top() + ic.height() * dy, ic.width() * 0.5, ic.height() * 0.36)
+                    bg = QLinearGradient(b.topLeft(), b.bottomLeft())
+                    bg.setColorAt(0, QColor("#FFE88A"))
+                    bg.setColorAt(1, QColor("#E0A21E"))
+                    p.setBrush(bg)
+                    p.drawRoundedRect(b, S(2), S(2))
+            else:                                               # a key
+                p.setBrush(c)
+                p.drawEllipse(QRectF(ic.left(), ic.top() + ic.height() * 0.2, ic.height() * 0.6, ic.height() * 0.6))
+                p.drawRect(QRectF(ic.left() + ic.height() * 0.5, ic.center().y() - S(2), ic.width() * 0.5, S(4)))
+                p.drawRect(QRectF(ic.right() - S(6), ic.center().y(), S(3), S(6)))
+                p.setBrush(QColor(20, 30, 40))
+                p.drawEllipse(QRectF(ic.left() + ic.height() * 0.18, ic.top() + ic.height() * 0.38, ic.height() * 0.24, ic.height() * 0.24))
+            p.setFont(R.font(13, R.QFont.Weight.Black))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(ic.right() + S(6), r.top(), r.right() - ic.right() - S(14), r.height()),
+                       int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), txt)
+
+
 class ShopInfo(QWidget):
-    """The tile next to the last offer: when the shop changes, and your gold and Wild Cards."""
+    """14.0.2: one bar above the offers: when they change, your gold, your keys and your Wild Cards. Icons, no sentences."""
 
     def __init__(self, ctx, width: int) -> None:
         super().__init__()
         self.ctx = ctx
-        self.setFixedSize(width, S(150))
+        self.setFixedSize(width, S(46))
         self._t = QTimer(self)
         self._t.setInterval(1000)
         self._t.timeout.connect(self.update)
@@ -984,33 +1056,27 @@ class ShopInfo(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        R.paint_surface(p, r, S(14), 0.03, 0.0)
+        R.paint_surface(p, r, S(12), 0.04, 0.0)
         now = datetime.datetime.now()
         left = int((datetime.datetime.combine(now.date() + datetime.timedelta(days=1), datetime.time()) - now).total_seconds())
-        p.setFont(R.font(10, R.QFont.Weight.Bold))
-        p.setPen(QColor("#FFD34D"))
-        p.drawText(QRectF(r.left() + S(14), r.top() + S(12), r.width() - S(28), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("New offers in {t}", t=fmt_time(left)))
-        p.setFont(R.font(10))
-        p.setPen(QColor(220, 220, 230))
-        y = r.top() + S(42)
-        for txt in (tr("Your gold: {n}", n=int(st.get("gold") or 0)), tr("Your keys: {n}", n=int(st.get("keys") or 0))):
-            p.drawText(QRectF(r.left() + S(14), y, r.width() - S(28), S(20)), int(Qt.AlignmentFlag.AlignVCenter), txt)
-            y += S(22)
+        p.setFont(R.font(11, R.QFont.Weight.Bold))
         x = r.left() + S(14)
-        for k, v in (st.get("wild") or {}).items():
+        for txt, col in (("⏱ " + tr("New offers in {t}", t=fmt_time(left)), "#C9C4D6"),):
+            p.setPen(QColor(col))
+            w = p.fontMetrics().horizontalAdvance(txt) + S(22)
+            p.drawText(QRectF(x, r.top(), w, r.height()), int(Qt.AlignmentFlag.AlignVCenter), txt)
+            x += w
+        p.setFont(R.font(10, R.QFont.Weight.Bold))
+        xr = r.right() - S(10)
+        for k, v in reversed([(k, v) for k, v in (st.get("wild") or {}).items() if int(v or 0) > 0]):
             col = QColor(RARITY_COLOUR.get(k, "#FFFFFF"))
+            chip = QRectF(xr - S(56), r.center().y() - S(12), S(56), S(24))
             p.setPen(QPen(col, 1))
             p.setBrush(art.a_(col, 0.15))
-            chip = QRectF(x, y + S(6), S(58), S(24))
             p.drawRoundedRect(chip, S(8), S(8))
             p.setPen(col)
             p.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), f"🃏 {v}")
-            x += S(64)
-        p.setFont(R.font(8.5))
-        p.setPen(QColor(160, 160, 175))
-        p.drawText(QRectF(r.left() + S(14), r.bottom() - S(24), r.width() - S(28), S(18)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Wild Cards by rarity: use them on a card's page."))
+            xr -= S(62)
 
 
 class ShopTile(QWidget):
@@ -1722,6 +1788,10 @@ class Battle(QObject):
         if self.kind in ("ranked", "placement", "practice", "pvp", "friendly") and n_guided < 3:
             cfg["guide_pulse"] = True                          # the ? pulses in your first battles
             self.ctx.cfg["rr_guide_n"] = n_guided + 1
+        if autoplay_ok(self.ctx, self.kind) and cfg.get("mode") not in ("replay", "spectate") and cfg.get("decks"):
+            me = int(cfg.get("me", 0) or 0)                    # 14.0.2: admin autoplay: the best bot plays your cards
+            cfg["auto"] = B.Bot(me, 1.0, list(cfg["decks"][me]), int(cfg.get("seed", 0)) + 977, "beatdown", nerves=0.5)
+            cfg["coach"] = False
         v = view.RoyaleView(cfg)
         v.finished.connect(self._finished)
         v.quit_req.connect(self.win.ask_leave)

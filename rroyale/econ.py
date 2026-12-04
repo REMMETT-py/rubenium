@@ -85,16 +85,24 @@ def expected(me: float, opp: float) -> float:
     return 1.0 / (1.0 + 10 ** ((opp - me) / SCALE))
 
 
+def stakes(me: int):
+    """14.0.2: (win K, loss K): the higher you are, the more every battle weighs, and losses more than wins.
+    About +25/-25 at 0, +29/-35 at 2 500, +33/-45 at 5 000 for an even battle."""
+    x = max(0.0, min(1.0, me / 5000.0))
+    return 50.0 + 16.0 * x, 50.0 + 40.0 * x
+
+
 def trophy_change(me: int, opp: int, result: float, crowns: int = 1) -> int:
     """result 1 win, 0 loss, 0.5 draw."""
     e = expected(me, opp)
+    kw, kl = stakes(me)
     if result >= 1:
-        d = max(1, min(2 * K, round(K * (1 - e))))
+        d = max(1, min(2 * K, round(kw * (1 - e))))
         if crowns >= 3:
             d = round(d * 1.1)
         return d
     if result <= 0:
-        d = max(1, min(2 * K, round(K * e)))
+        d = max(1, min(2 * K, round(kl * e)))
         if me < 100:
             return 0
         return -min(d, me)
