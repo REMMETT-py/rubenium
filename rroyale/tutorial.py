@@ -116,6 +116,7 @@ class Tutorial(Director):
 
     def update(self, view, m) -> None:
         if m.tick == 0:
+            view.guide = True                                  # first, what each part of the screen is (paused)
             tm = m.teams[0]
             tm.hand = ["key_knight", "vault_giant", "gilded_brute", "coin_archers"]
             tm.queue = ["spark_arrows", "coin_cannon", "pocket_bomber", "ember_orb"]

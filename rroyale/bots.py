@@ -1052,5 +1052,5 @@ def pick_bot(trophies: int, pool, memory=(), seed: int = None, skill: float = No
     arch = rng.choice(usable)
     avoid = {tuple(r[1]) for r in recent}
     deck = build_deck(pool, arch, rng, s, avoid=avoid)
-    name = rng.choice(BOT_NAMES)
+    name = "Bot %04d" % rng.randint(1000, 9999)             # plain: it says what it is
     return dict(arch=arch, deck=deck, skill=s, name=name, seed=rng.randrange(1 << 30))

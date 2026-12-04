@@ -6,7 +6,7 @@ import json
 import random
 import time
 
-from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QLineEdit, QWidget
 
@@ -72,6 +72,11 @@ def build(page, lay) -> None:
     lay.addWidget(R._Poll(15000, lambda: load(ctx)))
 
 
+# Online player-vs-player (lockstep over Supabase Realtime) is built but switched off until it has been tested between two
+# real PCs: ranked battles are against bots of your level until then.
+PVP_ON = False
+
+
 # ------------------------------------------------------------------------------------------------ tutorial gate
 def tut_ok(ctx) -> bool:
     """The tutorial was finished once (the server knows; this PC remembers too, for the moment before the server answers)."""
@@ -115,15 +120,16 @@ def tab_battle(page, lay, ctx, W) -> None:
             lay.addWidget(R.Label(tr("Placement battles are against calibrated bots, every card at level 9 for both sides. "
                                      "Your 3 results set where you start: 300, 650, 1 000 or 1 400 trophies."), 10, R.TEXT_DIM, wrap_w=W))
         else:
-            lay.addWidget(R.Label(tr("BATTLE looks for a real player first (the search widens every few seconds). If nobody is "
-                                     "free, a bot of your level plays you instead."), 10, R.TEXT_FAINT, wrap_w=W))
+            lay.addWidget(R.Label(tr("BATTLE finds an opponent of your level: the higher your trophies, the longer the search "
+                                     "and the stronger the opponent."), 10, R.TEXT_FAINT, wrap_w=W))
         row = R.hbox(spacing=8)
         pr = R.Button(tr("Practice"), "ghost", 38)
         pr.clicked.connect(lambda: practice_menu(ctx))
         row.addWidget(pr, 1)
-        fb = R.Button(tr("Friendly battle"), "ghost", 38)
-        fb.clicked.connect(lambda: friendly_menu(ctx))
-        row.addWidget(fb, 1)
+        if PVP_ON:
+            fb = R.Button(tr("Friendly battle"), "ghost", 38)
+            fb.clicked.connect(lambda: friendly_menu(ctx))
+            row.addWidget(fb, 1)
         tc = R.Button(tr("Training camp"), "ghost", 38)
         tc.clicked.connect(lambda: training_menu(ctx))
         row.addWidget(tc, 1)
@@ -772,7 +778,7 @@ def profile_page(ctx, lay, W, name: str) -> None:
         wb = R.Button(tr("Watch live"), "primary", 34)
         wb.clicked.connect(lambda: Battle.watch(ctx, d["live"]))
         row.addWidget(wb)
-    if d.get("friend"):
+    if d.get("friend") and PVP_ON:
         fb = R.Button(tr("Friendly battle"), "ghost", 34)
         fb.clicked.connect(lambda: Battle.friendly(ctx, d.get("name")))
         row.addWidget(fb)
@@ -1133,7 +1139,7 @@ def make_stage_class():
         def ask_leave(self) -> None:
             if not self.link.racing():
                 return self.link.close()
-            msg = tr("Leave the battle? It counts as a loss.") if self.link.ranked else tr("Leave the battle?")
+            msg = self.link.leave_text() if hasattr(self.link, "leave_text") else tr("Leave the battle?")
             try:
                 self.host.confirm(msg, self.link.leave, yes=tr("Leave"), on_no=self.focus)
                 self.host.confirm_w.raise_()
@@ -1141,6 +1147,152 @@ def make_stage_class():
                 self.link.leave()
     return RoyaleStage
 
+
+
+class MatchIntro(QWidget):
+    """Before a ranked battle: the search (a ring, the time, how wide the search is), then the VS screen with both
+    players, their trophies and King levels and the arena, then the battle opens. Esc or Cancel leaves."""
+    found = pyqtSignal()
+
+    def __init__(self, battle, secs: float, st: dict) -> None:
+        super().__init__()
+        self.battle, self.secs, self.st = battle, secs, st
+        self.t0 = time.monotonic()
+        self.phase = "search"
+        self.vs = None
+        self.t_vs = 0.0
+        self.done_cb = None
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.trophies = int(st.get("trophies") or 0)
+        self.arena = max(1, min(10, self.trophies // 500 + 1)) if int(st.get("placed") or 0) >= 3 else 1
+        lay = R.vbox(self, 0, (0, 0, 0, 0))
+        lay.addStretch(1)
+        row = R.hbox(spacing=0)
+        row.addStretch(1)
+        self.cancel = R.Button(tr("Cancel"), "ghost", 40)
+        self.cancel.setFixedWidth(S(200))
+        self.cancel.clicked.connect(battle.close)
+        row.addWidget(self.cancel)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addSpacing(S(40))
+        self._t = QTimer(self)
+        self._t.setInterval(33)
+        self._t.timeout.connect(self._tick)
+        self._t.start()
+        R.sfx.play("on")
+
+    def stop(self) -> None:
+        self._t.stop()
+
+    def _tick(self) -> None:
+        now = time.monotonic()
+        if self.phase == "search" and now - self.t0 >= self.secs:
+            self.phase = "wait"                                    # asking the server for the battle
+            self.found.emit()
+        if self.phase == "vs" and now - self.t_vs >= 3.6:
+            self.phase = "go"
+            self._t.stop()
+            if self.done_cb is not None:
+                cb, self.done_cb = self.done_cb, None
+                cb()
+                return
+        self.update()
+
+    def show_vs(self, cfg: dict, king: int, king_bot: int, done) -> None:
+        self.vs = (cfg, king, king_bot)
+        self.arena = int(cfg.get("arena") or self.arena)
+        self.phase = "vs"
+        self.t_vs = time.monotonic()
+        self.done_cb = done
+        self.cancel.hide()
+        R.sfx.play("unlock") if False else R.sfx.play("on")
+        self.update()
+
+    def keyPressEvent(self, e) -> None:
+        if e.key() == Qt.Key.Key_Escape and self.phase in ("search", "wait"):
+            self.battle.close()
+            return
+        super().keyPressEvent(e)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        r = QRectF(0, 0, w, h)
+        art.paint_arena_card(p, r, self.arena, time.monotonic() - self.t0, False, max(1.0, self.devicePixelRatioF()), wide=True)
+        p.fillRect(r, QColor(8, 6, 16, 175))
+        now = time.monotonic()
+        acc = QColor(ARENAS[self.arena - 1]["accent"])
+        if self.phase in ("search", "wait"):
+            c = QPointF(w / 2, h * 0.40)
+            rad = min(w, h) * 0.11
+            p.setPen(QPen(QColor(255, 255, 255, 30), max(3.0, rad * 0.1)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(c, rad, rad)
+            a0 = int((now * 300) % 360)
+            p.setPen(QPen(acc, max(3.0, rad * 0.1), cap=Qt.PenCapStyle.RoundCap))
+            p.drawArc(QRectF(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad), -a0 * 16, 100 * 16)
+            el = int(now - self.t0)
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(R.font(26, True))
+            p.drawText(QRectF(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad), int(Qt.AlignmentFlag.AlignCenter), "%d:%02d" % (el // 60, el % 60))
+            p.setFont(R.font(20, True))
+            p.drawText(QRectF(0, c.y() + rad * 1.35, w, S(36)), int(Qt.AlignmentFlag.AlignCenter), tr("Finding an opponent…"))
+            p.setFont(R.font(12))
+            p.setPen(QColor(220, 215, 235))
+            spread = 60 + int(30 * (now - self.t0))
+            sub = tr("Around {t} trophies  ·  searching ±{n}", t=self.trophies, n=spread) if int(self.st.get("placed") or 0) >= 3 \
+                else tr("Placement battle {n}/3", n=int(self.st.get("placed") or 0) + 1)
+            p.drawText(QRectF(0, c.y() + rad * 1.35 + S(38), w, S(24)), int(Qt.AlignmentFlag.AlignCenter), sub)
+            p.setPen(QColor(170, 165, 190))
+            p.setFont(R.font(10.5))
+            p.drawText(QRectF(0, c.y() + rad * 1.35 + S(66), w, S(22)), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("Higher trophies take a little longer to match."))
+            return
+        if self.vs is None:
+            return
+        cfg, king, king_bot = self.vs
+        k = min(1.0, (now - self.t_vs) / 0.45)
+        ease = 1 - (1 - k) ** 3
+        names, tro = cfg.get("names", ("", "")), cfg.get("trophies", (None, None))
+        for side in (0, 1):
+            col = QColor("#3D8BFF") if side == 0 else QColor("#FF4A5C")
+            cx = w * (0.27 if side == 0 else 0.73) + (1 - ease) * (-w * 0.5 if side == 0 else w * 0.5)
+            box = QRectF(cx - w * 0.19, h * 0.28, w * 0.38, h * 0.34)
+            g = QLinearGradient(box.topLeft(), box.bottomLeft())
+            g.setColorAt(0, QColor(col.red(), col.green(), col.blue(), 150))
+            g.setColorAt(1, QColor(20, 16, 30, 230))
+            p.setPen(QPen(col, 2))
+            p.setBrush(g)
+            p.drawRoundedRect(box, S(18), S(18))
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(R.font(22, True))
+            p.drawText(QRectF(box.left(), box.top() + box.height() * 0.12, box.width(), box.height() * 0.25),
+                       int(Qt.AlignmentFlag.AlignCenter), str(names[side]))
+            p.setFont(R.font(16, True))
+            p.setPen(QColor("#FFD34D"))
+            t = tro[side]
+            p.drawText(QRectF(box.left(), box.top() + box.height() * 0.42, box.width(), box.height() * 0.2),
+                       int(Qt.AlignmentFlag.AlignCenter), ("🏆 %d" % t) if t is not None else "")
+            p.setFont(R.font(12))
+            p.setPen(QColor(225, 220, 240))
+            p.drawText(QRectF(box.left(), box.top() + box.height() * 0.66, box.width(), box.height() * 0.2),
+                       int(Qt.AlignmentFlag.AlignCenter), tr("King level {k}", k=king if side == 0 else king_bot))
+        p.setOpacity(ease)
+        p.setFont(R.font(44, True))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(0, h * 0.37, w, h * 0.12), int(Qt.AlignmentFlag.AlignCenter), tr("VS"))
+        a = ARENAS[self.arena - 1]
+        p.setFont(R.font(15, True))
+        p.setPen(acc)
+        p.drawText(QRectF(0, h * 0.68, w, S(30)), int(Qt.AlignmentFlag.AlignCenter),
+                   tr("Arena {n}: {name}", n=self.arena, name=a["fr" if fr() else "en"]))
+        left = max(0, 3.6 - (now - self.t_vs))
+        p.setFont(R.font(12))
+        p.setPen(QColor(220, 215, 235))
+        p.drawText(QRectF(0, h * 0.68 + S(34), w, S(24)), int(Qt.AlignmentFlag.AlignCenter),
+                   tr("Cards and towers at level {n} at most for both sides  ·  battle in {s}", n=cfg.get("cap", 1), s=int(left) + 1))
 
 class ResultOverlay(QWidget):
     def __init__(self, parent, results: QWidget, link) -> None:
@@ -1192,6 +1344,27 @@ class Battle(QObject):
         b = cls.cur
         return b is not None and b.alive
 
+    def leave_text(self) -> str:
+        """What leaving costs, said plainly before you confirm."""
+        try:
+            info = self.info or {}
+            if self.kind == "placement":
+                return tr("Leave the battle? It counts as a placement loss, and your starting trophies will be lower.")
+            if self.kind == "ranked":
+                me, opp = int(info.get("trophies") or 0), int(info.get("bot_t") or 0)
+            elif self.kind == "pvp":
+                side = int(info.get("side") or 0)
+                t = (int(info.get("t1") or 0), int(info.get("t2") or 0))
+                me, opp = t[side], t[1 - side]
+            else:
+                return tr("Leave the battle? Nothing is lost in this mode.")
+            loss = -econ.trophy_change(me, opp, 0.0, 0)
+            if loss <= 0:
+                return tr("Leave the battle? It counts as a loss (no trophies lost under 100).")
+            return tr("Leave the battle? It counts as a loss: you will lose {n} trophies.", n=loss)
+        except Exception:  # noqa: BLE001
+            return tr("Leave the battle? It counts as a loss.")
+
     @classmethod
     def need_tut(cls, ctx) -> bool:
         """Every battle waits for the tutorial, once."""
@@ -1208,8 +1381,8 @@ class Battle(QObject):
         if cls.need_tut(ctx):
             return
         st = state(ctx)
-        if int(st.get("placed") or 0) < 3:
-            return cls(ctx, "ranked").start_bot()
+        if not PVP_ON or int(st.get("placed") or 0) < 3:
+            return cls(ctx, "ranked").search()
         q = getattr(ctx, "rr_queue", None)
         if q is not None and q.alive:
             return
@@ -1284,6 +1457,7 @@ class Battle(QObject):
         self._push.setInterval(10000)
         self._push.timeout.connect(self._live_push)
         self._spec = None
+        self.intro = None
 
     # what KartStage asks of its link
     def racing(self) -> bool:
@@ -1301,6 +1475,12 @@ class Battle(QObject):
             return
         self.closed = True
         self._push.stop()
+        if self.intro is not None:
+            self.intro.stop()
+        if self.mid and self.view is None and not self.sent and self.kind in ("ranked", "placement", "practice"):
+            # left on the VS screen: the server voids a battle left in its first seconds
+            self.sent = True
+            self.ctx.econ.call("rb_rr_leave", {"mid": self.mid}, lambda ok, d: load(self.ctx))
         if self._spec is not None:
             self._spec.stop()
         if self.netlink is not None:
@@ -1371,6 +1551,10 @@ class Battle(QObject):
         cfg.setdefault("dmg_numbers", bool(self.ctx.cfg.get("rr_dmg", True)))
         cfg.setdefault("shake", bool(self.ctx.cfg.get("rr_shake", True)))
         cfg.setdefault("emotes", econ.emotes_unlocked(int(state(self.ctx).get("best") or 0)))
+        n_guided = int(self.ctx.cfg.get("rr_guide_n", 0) or 0)
+        if self.kind in ("ranked", "placement", "practice", "pvp", "friendly") and n_guided < 3:
+            cfg["guide_pulse"] = True                          # the ? pulses in your first battles
+            self.ctx.cfg["rr_guide_n"] = n_guided + 1
         v = view.RoyaleView(cfg)
         v.finished.connect(self._finished)
         v.quit_req.connect(self.win.ask_leave)
@@ -1381,6 +1565,19 @@ class Battle(QObject):
                 "friendly": tr("Friendly"), "tutorial": tr("Tutorial"), "drill": tr("Training camp"), "replay": tr("Replay"),
                 "spectate": tr("Watching live")}.get(cfg.get("mode") if cfg.get("mode") != "bot" else self.kind, "")
         self.win.title.set_text(tr("Ruben Royale") + "  ·  " + what + "  ·  " + str(names[0]) + " " + tr("vs") + " " + str(names[1]))
+
+    # -- the queue screen, then the pre-match screen
+    def search(self) -> None:
+        """Ranked: a short search (longer the higher you are), the opponent appears on a VS screen, then the battle."""
+        st = state(self.ctx)
+        self._open_stage()
+        t = int(st.get("trophies") or 0)
+        placed = int(st.get("placed") or 0) >= 3
+        rnd = random.Random()
+        secs = (2.5 + 8.5 * min(1.0, t / 5000.0) + rnd.uniform(0.0, 2.5)) if placed else rnd.uniform(2.5, 4.0)
+        self.intro = MatchIntro(self, secs, st)
+        self.win.set_view(self.intro)
+        self.intro.found.connect(self.start_bot)
 
     # -- against a bot
     def start_bot(self) -> None:
@@ -1422,9 +1619,24 @@ class Battle(QObject):
         self.bot = bot
         me_name = str(state(self.ctx).get("name") or tr("You"))
         cfg = dict(mode="bot", seed=seed, decks=[my_deck, pick["deck"]], levels=[lv_me, lv_bot], king_lvls=(king, king_bot), cap=cap,
-                   me=0, arena=arena, names=(me_name, pick["name"] + "  🤖"), trophies=(int(d.get("trophies") or 0), bt), bot=bot,
+                   me=0, arena=arena, names=(me_name, pick["name"]), trophies=(int(d.get("trophies") or 0), bt), bot=bot,
                    hint=self._hint())
         self.bot_lv = lv_bot
+        intro = getattr(self, "intro", None)
+        if intro is not None:
+            intro.show_vs(cfg, king, king_bot, lambda: self._intro_done(cfg))
+        else:
+            self._open_view(cfg)
+
+    def _intro_done(self, cfg: dict) -> None:
+        if self.closed:
+            return
+        intro = getattr(self, "intro", None)
+        if intro is not None:
+            intro.stop()
+            intro.setParent(None)
+            intro.deleteLater()
+            self.intro = None
         self._open_view(cfg)
         if self.kind in ("ranked", "placement"):
             self._push.start()

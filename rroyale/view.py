@@ -82,6 +82,10 @@ class RoyaleView(QWidget):
                 self.m.push_input(inp)
         self.speed = 1.0
         self.paused = False
+        self.guide = False                     # the labelled tour of the battle screen (? or H)
+        self.guide_btn = QRectF()
+        self.spots = []                         # (rect, key) of each part of the screen, from the last frame
+        self.guide_pulse = bool(cfg.get("guide_pulse", False))
         self.sel = -1
         self.drag = False
         self.mouse = QPointF(-1, -1)
@@ -147,7 +151,8 @@ class RoyaleView(QWidget):
                 sfx("gun")
             self.update()
             return
-        if not self.paused and not self.m.over:
+        local_pause = self.guide and self.mode in ("practice", "tutorial", "drill")
+        if not self.paused and not local_pause and not self.m.over:
             self._acc += dt * self.speed
             steps = 0
             while self._acc >= DT and steps < 12:
@@ -387,6 +392,16 @@ class RoyaleView(QWidget):
         self.setFocus()
         pos = e.position()
         self.mouse = pos
+        if self.guide:                                  # any click closes the guide
+            self.guide = False
+            self.update()
+            return
+        if self.guide_btn.contains(pos):
+            self.guide = True
+            self.guide_pulse = False
+            self.sel = -1
+            self.update()
+            return
         if self.mode in ("replay", "spectate"):
             for i, rr in enumerate(self.speed_rects):
                 if rr.contains(pos):
@@ -434,6 +449,15 @@ class RoyaleView(QWidget):
 
     def keyPressEvent(self, e) -> None:
         k = e.key()
+        if k in (Qt.Key.Key_H, Qt.Key.Key_F1, Qt.Key.Key_Question):
+            self.guide = not self.guide
+            self.guide_pulse = False
+            self.update()
+            return
+        if self.guide and k == Qt.Key.Key_Escape:
+            self.guide = False
+            self.update()
+            return
         if k == Qt.Key.Key_Escape:
             if self.sel >= 0 or self.emote_open:
                 self.sel = -1
@@ -573,6 +597,7 @@ class RoyaleView(QWidget):
                 R.log.exception("Ruben Royale frame")
 
     def _paint_all(self) -> None:
+        self.spots = []
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         dev = max(1.0, min(3.0, self.devicePixelRatioF()))
@@ -626,9 +651,110 @@ class RoyaleView(QWidget):
             self._center_text(p, self.wait_msg, ar.center().y() - self.ts * 4, 16, "#FFFFFF")
         if self.paused and self.mode in ("practice", "tutorial"):
             self._center_text(p, tr("Paused (P to carry on)"), ar.center().y(), 18, "#FFFFFF")
-        if self.script is not None:
+        if self.script is not None and not self.guide:
             self.script.paint(self, p)
+        if self.guide:
+            self._paint_guide(p)
         p.end()
+
+    GUIDE = {
+        "timer": ("Clock", "Time left. In the last minute Rubium comes twice as fast; in overtime, three times as fast."),
+        "hand": ("Your hand", "Click a card (or press 1-4), then click on your half, or drag it there. The gem is its Rubium cost."),
+        "next": ("Next", "The card that joins your hand after your next play."),
+        "rub": ("Rubium", "Fills by itself up to 10. Don't sit at 10: what fills past it is lost."),
+        "surge": ("Rubium Surge", "Destroy 14 Rubium of enemy troops to fill it: your next card then costs 2 less. Once per battle."),
+        "emote": ("Emotes", "Say something to your opponent (or press E)."),
+        "ability": ("Mythic ability", "Your Mythic's power (Q). It costs Rubium and recharges."),
+        "op": ("Your opponent", "Name, trophies, crowns taken and the health of each of their towers."),
+        "me": ("You", "Your crowns and your towers' health. The King sleeps until he is hit or loses a tower."),
+        "seen": ("Their deck so far", "Every card they have played. Dim cards were played in their last 4 moves: they can't be in "
+                 "their hand yet, so attack when their answer is out."),
+        "feed": ("Battle feed", "Everything that happened, newest first: who played what, and for how much Rubium."),
+        "card": ("Picked card", "The card you are holding: its numbers, what it beats and what beats it."),
+        "cycle": ("Your cycle", "Your 8 cards in order: your hand, then the ones waiting. A card you play goes to the back."),
+        "arena": ("Reading the battle", "Their Rubium, counted from what they played (attack when they are low), and the lane bars: "
+                  "whose troops are worth more in each lane."),
+        "keys": ("Keys", "1-4 pick a card · Q ability · E emotes · H this guide · Esc leave."),
+    }
+
+    def _paint_guide_btn(self, p, r: QRectF) -> None:
+        if self.mode in ("replay", "spectate"):
+            self.guide_btn = QRectF()
+            return
+        self.guide_btn = r
+        ts = self.ts
+        if self.guide_pulse:
+            k = 0.5 + 0.5 * math.sin(self.T * 5)
+            g = QRadialGradient(r.center(), r.width())
+            g.setColorAt(0, QColor(255, 211, 77, int(160 * k)))
+            g.setColorAt(1, QColor(255, 211, 77, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(g)
+            p.drawEllipse(r.center(), r.width(), r.width())
+        p.setPen(QPen(QColor(255, 211, 77, 220), max(1.5, ts * 0.08)))
+        p.setBrush(QColor(10, 8, 16, 200))
+        p.drawEllipse(r)
+        p.setFont(self._f(ts * 0.7))
+        p.setPen(QColor("#FFD34D"))
+        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), "?")
+
+    def _paint_guide(self, p) -> None:
+        """Every part of the screen outlined, with what it is for. Any click or H closes it."""
+        ts = self.ts
+        p.save()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(6, 4, 12, 150))
+        p.drawRect(QRectF(self.rect()))
+        placed = []
+        big_first = sorted(self.spots, key=lambda sp: -(sp[0].width() * sp[0].height()))
+        for r, key in big_first:
+            if key not in self.GUIDE or r.width() < 4:
+                continue
+            title, text = self.GUIDE[key]
+            p.setPen(QPen(QColor(255, 211, 77, 230), max(1.5, ts * 0.09), Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(-2, -2, 2, 2), ts * 0.4, ts * 0.4)
+            big = r.width() > ts * 8 and r.height() > ts * 3.5
+            bw = min(r.width() - ts * 0.6, ts * 12.5) if big else ts * 11.5
+            p.setFont(self._f(ts * 0.42, False))
+            fm = p.fontMetrics()
+            body = fm.boundingRect(QRectF(0, 0, bw - ts * 0.6, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), tr(text))
+            bh = body.height() + ts * 1.25
+            if big:
+                box = QRectF(r.center().x() - bw / 2, r.center().y() - bh / 2, bw, bh)
+            else:                                   # small parts: the first free place around them, kept on screen
+                g = ts * 0.3
+                cands = []
+                for dy in range(0, 12):
+                    up = r.top() - bh - g - dy * (bh * 0.5)
+                    cands += [QRectF(r.center().x() - bw / 2, up, bw, bh), QRectF(r.left() - bw - g, up + bh + g, bw, bh),
+                              QRectF(r.right() + g, up + bh + g, bw, bh)]
+                box = None
+                for c in cands:
+                    c.moveLeft(max(g, min(self.width() - bw - g, c.left())))
+                    c.moveTop(max(g, min(self.height() - bh - g, c.top())))
+                    if not any(c.intersects(o) for o in placed) and not c.intersects(r):
+                        box = c
+                        break
+                if box is None:
+                    box = cands[0]
+            placed.append(box)
+            p.setPen(QPen(QColor(255, 211, 77, 200), 1))
+            p.setBrush(QColor(22, 17, 34, 245))
+            p.drawRoundedRect(box, ts * 0.35, ts * 0.35)
+            p.setFont(self._f(ts * 0.5))
+            p.setPen(QColor("#FFD34D"))
+            p.drawText(QRectF(box.left() + ts * 0.3, box.top() + ts * 0.15, bw - ts * 0.6, ts * 0.8),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), tr(title))
+            p.setFont(self._f(ts * 0.42, False))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(box.left() + ts * 0.3, box.top() + ts * 0.95, bw - ts * 0.6, bh - ts * 1.0),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), tr(text))
+        msg = tr("The battle is paused while you read. Click anywhere to carry on.") if self.mode in ("practice", "tutorial", "drill") \
+            else tr("The battle keeps going! Click anywhere or press H to close this guide.")
+        ar = self.arena_rect()
+        self._center_text(p, msg, ar.center().y(), 13, "#FFD34D")
+        p.restore()
 
     def _f(self, px: float, bold: bool = True) -> QFont:
         f = QFont()
@@ -1047,6 +1173,8 @@ class RoyaleView(QWidget):
         me, op = m.teams[self.me], m.teams[1 - self.me]
         # top: time and crowns
         top = QRectF(ar.right() - ts * 4.6, ar.top() + ts * 0.25, ts * 4.3, ts * 1.6)
+        self.spots.append((top, "timer"))
+        self._paint_guide_btn(p, QRectF(ar.right() - ts * 1.55, ar.top() + ts * 2.75, ts * 1.25, ts * 1.25))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(10, 8, 16, 190))
         p.drawRoundedRect(top, ts * 0.5, ts * 0.5)
@@ -1090,6 +1218,12 @@ class RoyaleView(QWidget):
             self._paint_replay_bar(p, panel)
             return
         rub = self.rub_now()
+        x_hand = panel.left() + ts * 3.1
+        self.spots.append((QRectF(x_hand - ts * 0.1, panel.top() + ts * 0.15, 4 * ts * 2.8 + 3 * ts * 0.25 + ts * 0.2, ts * 3.75), "hand"))
+        self.spots.append((QRectF(panel.left() + ts * 0.3, panel.top() + ts * 0.2, ts * 2.5, ts * 3.4), "next"))
+        self.spots.append((QRectF(x_hand - ts * 1.4, panel.top() + ts * 3.95, 4 * ts * 2.8 + 3 * ts * 0.25 + ts * 1.5, ts * 1.15), "rub"))
+        self.spots.append((QRectF(panel.right() - ts * 2.3, panel.top() + ts * 0.2, ts * 2.0, ts * 2.4), "surge"))
+        self.spots.append((QRectF(panel.left() + ts * 0.6, panel.top() + ts * 3.85, ts * 1.9, ts * 1.2), "emote"))
         cw, chh = ts * 2.8, ts * 3.45
         x0 = panel.left() + ts * 3.1
         self.hand_rects = []
@@ -1181,6 +1315,7 @@ class RoyaleView(QWidget):
             art.paint_gem(p, QPointF(ab.right() - ts * 0.15, ab.top() + ts * 0.2), ts * 0.32, str(cost), dim=not ready)
             if u is not None:
                 self.ability_rect = ab
+            self.spots.append((ab.adjusted(-ts * 0.15, -ts * 0.15, ts * 0.15, ts * 0.15), "ability"))
         # emote button
         self.emote_btn = QRectF(panel.left() + ts * 0.75, panel.top() + ts * 3.95, ts * 1.6, ts * 1.0)
         p.setPen(QPen(QColor(255, 255, 255, 60), 1))
@@ -1269,6 +1404,7 @@ class RoyaleView(QWidget):
         # -- the two players
         for k, team in enumerate((1 - self.me, self.me)):
             r = QRectF(lx, top if k == 0 else bottom - ts * 5.0, lw, ts * 5.0)
+            self.spots.append((r, "op" if k == 0 else "me"))
             col = art.team_col(0 if team == self.me else 1)
             p.setPen(QPen(art.a_(col, 0.55), 1))
             p.setBrush(QColor(20, 16, 30, 210))
@@ -1318,6 +1454,7 @@ class RoyaleView(QWidget):
         cw = (lw - ts * 1.2) / 4
         mid = QRectF(lx, top + ts * 5.4, lw, ts * 1.25 + 2 * (cw * 1.2 + ts * 0.2) + ts * 1.25)
         self._panel(p, mid, tr("Their deck so far ({n}/8)", n=len(seen)))
+        self.spots.append((mid, "seen"))
         recent = [c for _t, c in op_t.cards_played[-4:]]
         for i in range(8):
             r = QRectF(mid.left() + ts * 0.4 + (i % 4) * (cw + ts * 0.13), mid.top() + ts * 1.1 + (i // 4) * (cw * 1.2 + ts * 0.2),
@@ -1340,6 +1477,7 @@ class RoyaleView(QWidget):
         fd = QRectF(lx, mid.bottom() + ts * 0.4, lw, (bottom - ts * 5.4) - (mid.bottom() + ts * 0.4))
         if fd.height() > ts * 3:
             self._panel(p, fd, tr("Battle feed"))
+            self.spots.append((fd, "feed"))
             rows = int((fd.height() - ts * 1.3) // (ts * 0.95))
             y = fd.top() + ts * 1.1
             for t0, team, kind, val in self.feed[-rows:][::-1]:
@@ -1375,9 +1513,11 @@ class RoyaleView(QWidget):
         hold = me_t.hand[self.sel] if 0 <= self.sel < 4 else None
         ci = QRectF(rx, top, rw, ts * 10.2)
         self._card_panel(p, ci, hold, dev)
+        self.spots.append((ci, "card"))
         # your cycle: the order cards come back in
         cy = QRectF(rx, ci.bottom() + ts * 0.4, rw, ts * 4.6)
         self._panel(p, cy, tr("Your cycle"))
+        self.spots.append((cy, "cycle"))
         order = list(me_t.hand) + list(me_t.queue)
         ccw = (rw - ts * 1.2) / 8
         for i, c in enumerate(order):
@@ -1394,6 +1534,7 @@ class RoyaleView(QWidget):
         if ai.height() > ts * 3:
             a = ARENAS[self.arena - 1]
             self._panel(p, ai, tr("Arena {n}", n=self.arena))
+            self.spots.append((ai, "arena"))
             p.setFont(self._f(ts * 0.52))
             p.setPen(QColor(a["accent"]))
             p.drawText(QRectF(ai.left() + ts * 0.4, ai.top() + ts * 1.0, ai.width() - ts * 0.6, ts * 0.9),
@@ -1456,6 +1597,7 @@ class RoyaleView(QWidget):
         # the keys
         kr = QRectF(rx, bottom - ctl_h, rw, ctl_h)
         self._panel(p, kr, tr("Controls"))
+        self.spots.append((kr, "keys"))
         lines = [tr("1-4 or click: pick a card  ·  click or drag onto your side"), tr("Q: your Mythic's ability  ·  E: emotes"),
                  tr("Right-click: drop the card  ·  Esc: leave")]
         p.setFont(self._f(ts * 0.36, False))

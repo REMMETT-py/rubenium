@@ -72841,6 +72841,36 @@ class App(QObject):
         from rroyale import selftest_data
         from rroyale import bots as RB
         rr = royale_mod()
+        if what in ("queue_vs", "queue_end"):
+            b = rr.Battle.cur
+            if b is None or b.intro is None and what == "queue_vs":
+                raise RuntimeError("royale flow: no queue screen open")
+            if what == "queue_vs":                               # skip the wait: the opponent is found, VS screen
+                b.intro.t0 -= 60
+                for _ in range(6):
+                    b.intro._tick()
+                    QApplication.processEvents()
+                if b.intro is None or b.intro.phase != "vs":
+                    raise RuntimeError("royale flow: no VS screen")
+                b.intro.t_vs -= 1.0                               # the slide-in done, for the picture
+                shot_w = b.win
+            else:                                                 # the VS screen ends: the battle opens
+                b.intro.t_vs -= 10
+                b.intro._tick()
+                QApplication.processEvents()
+                if b.view is None:
+                    raise RuntimeError("royale flow: the battle did not open after the VS screen")
+                b.view.guide = True                               # the battle-screen guide
+                shot_w = b.win
+            if os.environ.get("RB_SHOTS"):
+                shot_w.resize(1280, 800)
+                QApplication.processEvents()
+                shot_w.grab().save(os.path.join(os.environ["RB_SHOTS"], "royale_flow_%s.png" % what))
+            log.info("SELFTEST royale flow %s ok", what)
+            if what == "queue_end":
+                b.close()
+                self.econ.call = self._rr_real_call
+            return
         if what.endswith("_end"):
             b = rr.Battle.cur
             if b is None or b.view is None:
@@ -72878,6 +72908,16 @@ class App(QObject):
         self.econ.call = selftest_data.fake_server(self)
         if what == "ranked":
             rr.Battle(self, "ranked").start_bot()
+        elif what == "queue":
+            self.rr["tut"] = True
+            rr.Battle.ranked(self)
+            b = rr.Battle.cur
+            if b is None or b.intro is None:
+                raise RuntimeError("royale flow: BATTLE did not open the queue screen")
+            if os.environ.get("RB_SHOTS"):
+                b.win.resize(1280, 800)
+                QApplication.processEvents()
+                b.win.grab().save(os.path.join(os.environ["RB_SHOTS"], "royale_flow_queue.png"))
         elif what == "tutorial":
             rr.Battle.tutorial(self)
         else:
@@ -72912,7 +72952,7 @@ class App(QObject):
         steps += [lambda n=n: self._selftest_casino(n) for n in GAMBLE_GAMES]
         steps += [lambda t=t: self._selftest_royale(t) for t in ("battle_new", "battle", "cards", "card", "decks", "road", "social",
                                                                  "shop", "help", "match")]
-        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("ranked", "ranked_end", "tutorial", "tutorial_end",
+        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("queue", "queue_vs", "queue_end", "ranked", "ranked_end", "tutorial", "tutorial_end",
                                                                       "replay", "replay_end")]
 
         def run(i: int = 0) -> None:
