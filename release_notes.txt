@@ -1,8 +1,5 @@
-Rubenium 14.0.4
+Rubenium 14.0.5
 
-- Ruben Royale: doors open when you arrive and shut when you leave. Inside, the side menu slides away for one big EXIT button.
-- Ruben Royale: your gold and keys are big and bright at the top. Click them to open the shop.
-- Ruben Royale: a bigger shop, best offers first, never the same card twice: Royal Chest, a Legendary, two Epics, two Rares, two Commons and the free gold.
-- Ruben Royale: card previews rebuilt as real little battles, with towers, health bars, attacks and spells, looping.
-- Ruben Royale: the first 250 trophies are gentle, then opponents get much stronger arena after arena, and every battle weighs more the higher you climb.
-- Admin: Ruben Royale autoplay. The best bot plays your cards and shows its thinking beside the arena (practice, training and test mode only).
+- Ruben Royale: every card now starts at level 1, whatever its rarity, and you build every card up from there.
+- Ruben Royale: Arenas 1 and 2 only have Common cards. Rares come in Arena 3, Epics in Arena 4, Legendaries in Arena 5 and Mythics in Arena 8.
+- Ruben Royale: your cards kept their place: each one moved to the matching level on the new scale, with all its copies.

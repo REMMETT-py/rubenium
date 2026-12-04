@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "14.0.4"   # the version people see
-BUILD = "2026.12.04.6"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "14.0.5"   # the version people see
+BUILD = "2026.12.04.7"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13222,6 +13222,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('14.0.5', [
+        'Ruben Royale: every card now starts at level 1, whatever its rarity, and you build every card up from there.',
+        'Ruben Royale: Arenas 1 and 2 only have Common cards. Rares come in Arena 3, Epics in Arena 4, Legendaries in Arena 5 and Mythics in Arena 8.',
+        'Ruben Royale: your cards kept their place: each one moved to the matching level on the new scale, with all its copies.',
+    ]),
     ('14.0.4', [
         'Ruben Royale: doors open when you arrive and shut when you leave. Inside, the side menu slides away for one big EXIT button.',
         'Ruben Royale: your gold and keys are big and bright at the top. Click them to open the shop.',
@@ -92809,6 +92814,8 @@ FR.update({'Slide up now stays up: Rubenium no longer slides back down by itself
 FR.update({'Ruben Royale: a much cleaner battle screen. The sides only show your opponent, the cards they have played and the card you are holding.': "Ruben Royale : un écran de combat bien plus clair. Les côtés ne montrent que ton adversaire, les cartes qu'il a jouées et la carte que tu tiens.", 'Ruben Royale: far less text everywhere. The queue, the VS screen, the results and the menus show only what matters.': "Ruben Royale : beaucoup moins de texte partout. La recherche, l'écran VS, les résultats et les menus ne montrent que l'essentiel.", 'Ruben Royale: you only meet opponents from your own arena, new players start at 0 trophies in Arena 1 (no more placement battles), and practice only offers arenas you have reached.': "Ruben Royale : tu ne rencontres que des adversaires de ton arène, les nouveaux joueurs commencent à 0 trophée dans l'arène 1 (plus de combats de placement), et l'entraînement ne propose que les arènes atteintes.", "Ruben Royale: troops can't be hit, pushed or targeted until they have landed.": "Ruben Royale : les troupes ne peuvent être ni touchées, ni poussées, ni ciblées avant d'avoir atterri.", 'Ruben Royale: a trophy graph on the Battle tab, and battle settings behind the ⚙ button.': "Ruben Royale : un graphique des trophées dans l'onglet Combat, et les réglages des combats derrière le bouton ⚙.", 'Ruben Royale: the tutorial goes through all its steps in order and no longer shows a wrong result.': "Ruben Royale : le tutoriel suit toutes ses étapes dans l'ordre et n'affiche plus un mauvais résultat.", 'Admin: the Ruben Royale test mode button works, and the Dev panel has one tab per game with its buttons in a grid.': 'Admin : le bouton du mode test de Ruben Royale fonctionne, et le panneau Dev a un onglet par jeu avec ses boutons en grille.', 'Ruben Royale settings are now kept after Rubenium closes.': 'Les réglages de Ruben Royale sont maintenant gardés après la fermeture de Rubenium.'})
 
 FR.update({'Ruben Royale: doors open when you arrive and shut when you leave. Inside, the side menu slides away for one big EXIT button.': "Ruben Royale : des portes s'ouvrent à ton arrivée et se ferment quand tu pars. À l'intérieur, le menu de côté s'efface pour un grand bouton RETOUR.", 'Ruben Royale: your gold and keys are big and bright at the top. Click them to open the shop.': 'Ruben Royale : ton or et tes clés sont bien visibles en haut. Clique dessus pour ouvrir la boutique.', 'Ruben Royale: a bigger shop, best offers first, never the same card twice: Royal Chest, a Legendary, two Epics, two Rares, two Commons and the free gold.': "Ruben Royale : une boutique plus grande, les meilleures offres d'abord, jamais deux fois la même carte : Coffre royal, une Légendaire, deux Épiques, deux Rares, deux Communes et l'or gratuit.", 'Ruben Royale: card previews rebuilt as real little battles, with towers, health bars, attacks and spells, looping.': 'Ruben Royale : les aperçus des cartes refaits en vrais petits combats, avec tours, barres de vie, attaques et sorts, en boucle.', 'Ruben Royale: the first 250 trophies are gentle, then opponents get much stronger arena after arena, and every battle weighs more the higher you climb.': "Ruben Royale : les 250 premiers trophées sont doux, puis les adversaires deviennent bien plus forts d'arène en arène, et chaque combat compte plus à mesure que tu montes.", 'Admin: Ruben Royale autoplay. The best bot plays your cards and shows its thinking beside the arena (practice, training and test mode only).': "Admin : jeu automatique pour Ruben Royale. Le meilleur bot joue tes cartes et montre son raisonnement à côté de l'arène (entraînement, camp et mode test seulement)."})
+
+FR.update({'Ruben Royale: every card now starts at level 1, whatever its rarity, and you build every card up from there.': 'Ruben Royale : chaque carte commence maintenant au niveau 1, quelle que soit sa rareté, et tu les fais toutes progresser à partir de là.', 'Ruben Royale: Arenas 1 and 2 only have Common cards. Rares come in Arena 3, Epics in Arena 4, Legendaries in Arena 5 and Mythics in Arena 8.': "Ruben Royale : les arènes 1 et 2 n'ont que des cartes Communes. Les Rares arrivent dans l'arène 3, les Épiques dans l'arène 4, les Légendaires dans l'arène 5 et les Mythiques dans l'arène 8.", 'Ruben Royale: your cards kept their place: each one moved to the matching level on the new scale, with all its copies.': 'Ruben Royale : tes cartes gardent leur place : chacune passe au niveau correspondant sur la nouvelle échelle, avec toutes ses copies.'})
 
 
 if __name__ == "__main__":

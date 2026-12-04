@@ -38,3 +38,11 @@ at a time. Pity: an Epic within 12 chests (Arena 4+), a Legendary within 90 (Are
 | Strong | day 2 | day 13 | day 34 | day 37–39 | day 219–251 |
 
 Nothing meaningful can be completed in a day; the collection takes most of a year even for strong players.
+
+## 14.0.4: every card starts at level 1
+
+- Every rarity starts at level 1 and goes to 12. The rarer the card, the fewer copies a level takes
+  (Common 2 → 1500, Rare 1 → 500, Epic 1 → 50, Legendary 1 → 10, Mythic 1 → 3); gold per level is the same for all.
+- Arenas 1-2 only have Commons (the 4 Rares of Arena 1 became Commons). Rares come from Arena 3, Epics from 4,
+  Legendaries from 5, Mythics from 8. Chests in Arenas 1-2 give Commons instead of Rares.
+- Existing cards moved to the same place on their ladder: new level = old level − old starting level + 1.

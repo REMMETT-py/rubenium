@@ -32,7 +32,7 @@ RARITIES = ("C", "R", "E", "L", "M")
 RARITY_NAME = {"C": ("Common", "Commune"), "R": ("Rare", "Rare"), "E": ("Epic", "Épique"),
                "L": ("Legendary", "Légendaire"), "M": ("Mythic", "Mythique")}
 RARITY_COLOUR = {"C": "#B8C2CC", "R": "#3D9BFF", "E": "#B65CFF", "L": "#FFB020", "M": "#FF3D6E"}   # grey, blue, purple, gold, red
-START_LEVEL = {"C": 1, "R": 3, "E": 6, "L": 9, "M": 11}
+START_LEVEL = {"C": 1, "R": 1, "E": 1, "L": 1, "M": 1}      # 14.0.4: every card starts at level 1
 
 # The towers, at level 9. Their level in a match is the (capped) King level.
 TOWERS = {
@@ -78,19 +78,19 @@ card("pocket_bomber", "Pocket Bomber", "Bombardier de poche", "C", 1, 2, "troop"
      dict(hp=350, dmg=225, hit=1.8, rng=4.5, spd=1.0, tgt="g", rad=0.4, mass=3, proj=8, spl=1.5),
      "Keeps his bombs in his pockets. Do not ask how many pockets.",
      "Il garde ses bombes dans ses poches. Ne demande pas combien de poches.")
-card("vault_giant", "Vault Giant", "Géant du coffre", "R", 1, 5, "troop", "wincon tank",
+card("vault_giant", "Vault Giant", "Géant du coffre", "C", 1, 5, "troop", "wincon tank",
      dict(hp=3600, dmg=222, hit=1.5, rng=1.2, sight=7.5, spd=0.75, tgt="b", rad=0.95, mass=18),
      "He carries a vault on his back and only cares about towers.",
      "Il porte un coffre-fort sur le dos et ne pense qu'aux tours.")
-card("crystal_sharpshooter", "Crystal Sharpshooter", "Tireuse de cristal", "R", 1, 4, "troop", "support antiair",
+card("crystal_sharpshooter", "Crystal Sharpshooter", "Tireuse de cristal", "C", 1, 4, "troop", "support antiair",
      dict(hp=700, dmg=176, hit=1.1, rng=6.0, spd=1.0, tgt="ga", rad=0.45, mass=4, proj=16),
      "Her rifle is cut from one Rubenium crystal. So is her aim.",
      "Son fusil est taillé dans un seul cristal de Rubenium. Sa visée aussi.")
-card("ember_orb", "Ember Orb", "Orbe de braise", "R", 1, 4, "spell", "spell_mid",
+card("ember_orb", "Ember Orb", "Orbe de braise", "C", 1, 4, "spell", "spell_mid",
      dict(rad=2.5, dmg=650, tower_pct=0.3, travel=10.0, knock=1.0),
      "A ball of molten Rubium. It knocks the small ones back.",
      "Une boule de Rubium en fusion. Elle repousse les petits.")
-card("gilded_brute", "Gilded Brute", "Brute dorée", "R", 1, 4, "troop", "minitank melee dps",
+card("gilded_brute", "Gilded Brute", "Brute dorée", "C", 1, 4, "troop", "minitank melee dps",
      dict(hp=1250, dmg=680, hit=1.6, rng=0.9, spd=1.5, tgt="g", rad=0.55, mass=5),
      "Small, gold-plated and furious. Hits like a falling safe.",
      "Petite, plaquée or et furieuse. Frappe comme un coffre qui tombe.")
