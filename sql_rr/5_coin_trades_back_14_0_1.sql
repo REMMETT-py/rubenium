@@ -1,0 +1,4 @@
+-- 14.0.1 (already applied): coin trading between players restored exactly as before 14.0 (rb_trade_offer and
+-- rb_trade_confirm as they were), and the Ruben Royale gold pack (Rubenium coins -> gold) removed from the shop:
+-- rb_rr_shop_offer / rb_rr_shop / rb_rr_shop_buy now have 6 offers (0..5) and refuse any coin price.
+-- See the Supabase migration "restore_coin_trades_remove_gold_pack_14_0_1" for the full text.

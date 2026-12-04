@@ -94,3 +94,5 @@ FR_RR.update({
     'Your cards, chests and trophies are safe. Come back in a little while.': 'Tes cartes, coffres et trophées sont en sécurité. Reviens dans un petit moment.',
 })
 FR_RR.update({'Ready for level {l} ({h}/{n} copies)': 'Prête pour le niveau {l} ({h}/{n} copies)'})
+FR_RR.update({"Rubenium coins can't buy anything in Ruben Royale: gold is only earned by playing. Nothing costs real money.":
+              "Les pièces Rubenium n'achètent rien dans Ruben Royale : l'or se gagne seulement en jouant. Rien ne coûte d'argent réel."})

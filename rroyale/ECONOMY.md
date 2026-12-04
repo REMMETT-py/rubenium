@@ -7,8 +7,8 @@ The server (`sql_rr/`) is the authority; `rroyale/econ.py` holds the same number
 - **Gold** (Ruben Royale's own money): chests, quests, the Trophy Road, the season, the daily shop. Levels cards up.
 - **Wild Cards** (by rarity): one copy of any card you own of that rarity.
 - **Rubenium keys**: open a chest at once (1 key per 2 hours left) or buy the daily Royal Chest (5 keys).
-- **Rubenium coins**: only the once-a-day gold pack (25 000 coins → 1 000 gold). Coins can no longer be moved
-  between players anywhere in Rubenium (14.0: trades swap items and keys only).
+- **Rubenium coins**: buy nothing in Ruben Royale (14.0.1: the daily gold pack was removed). Gold is only earned by
+  playing.
 
 ## Card levels
 

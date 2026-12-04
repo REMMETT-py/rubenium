@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "14.0"   # the version people see
-BUILD = "2026.12.04.2"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "14.0.1"   # the version people see
+BUILD = "2026.12.04.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13215,6 +13215,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('14.0.1', [
+        'Trading is back to normal: you can add coins to a trade again.',
+        "Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.",
+    ]),
     ('14.0', [
         'NEW: Ruben Royale, a real-time card battle game in Competitive. 66 original cards (Common, Rare, Epic, Legendary and Mythic), 10 arenas from Training Meadow to The Rubenium Core, one every 500 trophies up to 5 000.',
         'Ruben Royale ranked: 3 placement battles set where you start, then a queue screen and a VS screen before each battle against an opponent of your level. Opponents match your card levels, so you only climb by playing better. Trophies never reset.',
@@ -32758,7 +32762,7 @@ def build_trade(page, lay) -> None:
     items = d.get("items") or []
     mine = [i for i in items if i.get("side") == me]
     theirs = [i for i in items if i.get("side") == other]
-    my_coins, their_coins = 0, 0                                   # 14.0: coins are no longer part of trades
+    my_coins, their_coins = int(d.get(me + "_coins") or 0), int(d.get(other + "_coins") or 0)
     my_keys, their_keys = int(d.get(me + "_keys") or 0), int(d.get(other + "_keys") or 0)      # 3.2: keys can be traded
     my_ready, their_ready = bool(d.get(me + "_ready")), bool(d.get(other + "_ready"))
     my_ok, their_ok = bool(d.get(me + "_ok")), bool(d.get(other + "_ok"))
@@ -32767,7 +32771,7 @@ def build_trade(page, lay) -> None:
     version = int(d.get("version") or 0)
 
     def offer(ids: list, coins, keys: int = None) -> None:
-        link.act("rb_trade_offer", {"items": ids, "coins": 0,            # 14.0: no coins in trades
+        link.act("rb_trade_offer", {"items": ids, "coins": my_coins if coins is None else coins,
                                     "keys": my_keys if keys is None else keys})
 
     # who is ready: both players, side by side, flashing when it just changed
@@ -32789,10 +32793,14 @@ def build_trade(page, lay) -> None:
             grid.setToolTip(tr("Click an item to take it back"))
             grid.picked.connect(lambda i: offer([r["id"] for k, r in enumerate(mine) if k != i], None))
         lay.addWidget(grid)
-        lay.addWidget(AmountRow(0, keys, tr("Worth about {v}", v=coins_text(total)), skip_zero=True))
+        lay.addWidget(AmountRow(coins, keys, tr("Worth about {v}", v=coins_text(total))))
         if not removable:
             return
-        pass                                            # 14.0: coins can't be traded any more (items and keys only)
+        pass
+        if ec.coins > 0:
+            cs = AmountSlider(tr("Coins"), 0, int(ec.coins), coins, coins_text, label_w=50)
+            cs.released.connect(lambda v: offer([r["id"] for r in mine], int(v)) if int(v) != coins else None)
+            lay.addWidget(cs)
         if ec.keys > 0:
             ks = AmountSlider(tr("Keys"), 0, min(99, int(ec.keys)), keys, str, label_w=50)
             ks.released.connect(lambda v: offer([r["id"] for r in mine], None, int(v)) if int(v) != keys else None)
@@ -45725,7 +45733,7 @@ class FriendsPage(StylePart, Page):
                 for row in (songs.get("rows") or [])[:10]:
                     self.lay.addWidget(HistoryRow(row, self.W))
 
-    PERKS = [("users", "Chat", "Send messages"), ("swap", "Trading", "Swap items and keys"),
+    PERKS = [("users", "Chat", "Send messages"), ("swap", "Trading", "Swap items and coins"),
              ("gift", "Gifts", "Send cases to each other"), ("perf", "Full profile", "Stats, history, last seen"),
              ("spark", "Online", "See when they are on"), ("chip", "Leaderboard", "Compare in the Friends top")]
 
@@ -92378,6 +92386,8 @@ FR.update({'PLAY': 'JOUER', 'Trophies {n}  ·  Arena {a}': 'Trophées {n}  ·  A
            "Your friend didn't join": "Ton ami n'a pas rejoint", 'Ability!': 'Capacité !', 'Preview': 'Aperçu', 'Got it': 'Compris',
            'Collect': 'Récupérer', 'Nice!': 'Super !', 'Swap items and keys': 'Échange des objets et des clés'})
 FR.update({'NEW: Ruben Royale, a real-time card battle game in Competitive. 66 original cards (Common, Rare, Epic, Legendary and Mythic), 10 arenas from Training Meadow to The Rubenium Core, one every 500 trophies up to 5 000.': "NOUVEAU : Ruben Royale, un jeu de combat de cartes en temps réel dans Compétitif. 66 cartes originales (Commune, Rare, Épique, Légendaire et Mythique), 10 arènes de la Prairie d'entraînement au Noyau de Rubenium, une tous les 500 trophées jusqu'à 5 000.", 'Ruben Royale ranked: 3 placement battles set where you start, then a queue screen and a VS screen before each battle against an opponent of your level. Opponents match your card levels, so you only climb by playing better. Trophies never reset.': "Ruben Royale classé : 3 combats de placement fixent ton départ, puis un écran de recherche et un écran VS avant chaque combat contre un adversaire de ton niveau. Les adversaires ont tes niveaux de cartes : on ne monte qu'en jouant mieux. Les trophées ne sont jamais remis à zéro.", 'The Strategy Book: a page for every arena, unlocked as you climb, with pictures drawn on the arena, live card previews and ways to attack and defend. English or French at the top.': "Le Livre de stratégie : une page par arène, débloquée en montant, avec des schémas sur l'arène, des aperçus animés des cartes et des façons d'attaquer et de défendre. Anglais ou français en haut.", 'Ruben Royale starts with a short tutorial that shows what every part of the battle screen does; press H or ? in any battle to see it again. After that the tutorial lives in Settings > General > Replay a tutorial, like Hoops and Karting.': "Ruben Royale commence par un court tutoriel qui montre à quoi sert chaque partie de l'écran de combat ; appuie sur H ou ? en combat pour le revoir. Ensuite, le tutoriel se trouve dans Réglages > Général > Rejouer un tutoriel, comme Hoops et Karting.", 'Ruben Royale: chests, card levels, Wild Cards, daily quests, the Trophy Road, a monthly crown season and a daily shop. Rubenium keys open chests at once; the Rubium Surge rewards good trades.': 'Ruben Royale : coffres, niveaux de cartes, Jokers, quêtes du jour, la Route des trophées, une saison de couronnes chaque mois et une boutique du jour. Les clés Rubenium ouvrent les coffres tout de suite ; la Surcharge de Rubium récompense les bons échanges.', "Ruben Royale: watch battles live, replays of your last 30 battles with share codes, anyone's profile and deck (copy it in one click), deck codes and a Training camp.": "Ruben Royale : regarde les combats en direct, les rediffusions de tes 30 derniers combats avec des codes à partager, le profil et le deck de n'importe qui (copie-le en un clic), des codes de deck et un Camp d'entraînement.", 'Ruben Royale shop: every offer says what it gives and what you are missing, asks before you pay, and gold now looks like gold bars so it is never mixed up with Rubenium coins.': "Boutique de Ruben Royale : chaque offre dit ce qu'elle donne et ce qu'il te manque, demande avant de payer, et l'or ressemble à des lingots pour ne jamais le confondre avec les pièces Rubenium.", 'Admins can lock Ruben Royale in one click from the admin menu, and test it in a test mode where nothing is saved.': "Les admins peuvent verrouiller Ruben Royale en un clic depuis le menu admin, et le tester dans un mode test où rien n'est enregistré.", 'Trades now swap items and keys only: coins can no longer be sent from one player to another.': "Les échanges portent maintenant seulement sur les objets et les clés : les pièces ne peuvent plus être envoyées d'un joueur à un autre."})
+
+FR.update({'Trading is back to normal: you can add coins to a trade again.': 'Les échanges redeviennent normaux : tu peux de nouveau ajouter des pièces à un échange.', "Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.": "Ruben Royale : le pack d'or a disparu de la boutique. Les pièces Rubenium n'achètent pas d'or de Ruben Royale ; l'or se gagne seulement en jouant."})
 
 
 if __name__ == "__main__":

@@ -907,7 +907,7 @@ def tab_shop(page, lay, ctx, W) -> None:
     for t in ("Gold (the gold bars) is Ruben Royale's own money. You get it from chests, quests, the Trophy Road and the "
               "season, and you spend it here and to level cards up.",
               "Rubenium keys open a chest at once (1 key for each 2 hours left) and buy the Royal Chest here.",
-              "Rubenium coins can only be turned into gold with the daily gold pack. Nothing in Ruben Royale costs real money.",
+              "Rubenium coins can't buy anything in Ruben Royale: gold is only earned by playing. Nothing costs real money.",
               "Every offer asks before you pay, and shows what is missing when you can't afford it yet."):
         lay.addWidget(R.Label("•  " + tr(t), 10, R.TEXT_DIM, wrap_w=W))
 

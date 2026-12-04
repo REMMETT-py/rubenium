@@ -40,8 +40,7 @@ def sample_lists():
              "watchers": 3, "friend": True}]
     shop = [{"gold": 120, "price": 0, "cur": "free"}, {"cid": "coin_archers", "n": 10, "price": 100, "cur": "gold"},
             {"cid": "pocket_bomber", "n": 10, "price": 100, "cur": "gold"}, {"cid": "sled_courier", "n": 3, "price": 300, "cur": "gold"},
-            {"cid": "frost_drakeling", "n": 1, "price": 1000, "cur": "gold"}, {"chest": "royal", "price": 5, "cur": "keys"},
-            {"gold": 1000, "price": 25000, "cur": "coins"}]
+            {"cid": "frost_drakeling", "n": 1, "price": 1000, "cur": "gold"}, {"chest": "royal", "price": 5, "cur": "keys"}]
     return hist, top, live, shop
 
 

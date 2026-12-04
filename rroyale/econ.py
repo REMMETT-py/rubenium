@@ -144,7 +144,6 @@ WEEKLY = ("Win {n} ranked battles this week", "Gagne {n} combats classés cette 
 # ---------------------------------------------------------------- the shop
 PRICE = {"C": 10, "R": 100, "E": 1000, "L": 40000, "M": 60000}      # gold a copy
 COPIES_OFFER = {"C": 10, "R": 3, "E": 1, "L": 1, "M": 1}
-GOLD_PACK = (1000, 25000)                                          # 1 000 gold for 25 000 Rubenium coins, once a day
 
 # ---------------------------------------------------------------- the season (monthly, no trophy reset)
 SEASON_TIERS = 30

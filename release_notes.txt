@@ -1,11 +1,4 @@
-Rubenium 14.0
+Rubenium 14.0.1
 
-- NEW: Ruben Royale, a real-time card battle game in Competitive. 66 original cards (Common, Rare, Epic, Legendary and Mythic), 10 arenas from Training Meadow to The Rubenium Core, one every 500 trophies up to 5 000.
-- Ruben Royale ranked: 3 placement battles set where you start, then a queue screen and a VS screen before each battle against an opponent of your level. Opponents match your card levels, so you only climb by playing better. Trophies never reset.
-- The Strategy Book: a page for every arena, unlocked as you climb, with pictures drawn on the arena, live card previews and ways to attack and defend. English or French at the top.
-- Ruben Royale starts with a short tutorial that shows what every part of the battle screen does; press H or ? in any battle to see it again. After that the tutorial lives in Settings > General > Replay a tutorial, like Hoops and Karting.
-- Ruben Royale: chests, card levels, Wild Cards, daily quests, the Trophy Road, a monthly crown season and a daily shop. Rubenium keys open chests at once; the Rubium Surge rewards good trades.
-- Ruben Royale: watch battles live, replays of your last 30 battles with share codes, anyone's profile and deck (copy it in one click), deck codes and a Training camp.
-- Ruben Royale shop: every offer says what it gives and what you are missing, asks before you pay, and gold now looks like gold bars so it is never mixed up with Rubenium coins.
-- Admins can lock Ruben Royale in one click from the admin menu, and test it in a test mode where nothing is saved.
-- Trades now swap items and keys only: coins can no longer be sent from one player to another.
+- Trading is back to normal: you can add coins to a trade again.
+- Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.
