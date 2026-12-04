@@ -17,6 +17,7 @@ hidden += ["winrt.windows.media.control", "winrt.windows.storage.streams", "winr
            "winrt.windows.foundation.collections", "winrt.windows.media", "psutil", "audioop"]
 
 hidden += ["PyQt6.QtWebSockets", "PyQt6.QtNetwork"]
+hidden += collect_submodules("rroyale")          # 14.0: Ruben Royale (the match, bots, screens)
 
 EXCLUDES = ["tkinter", "unittest", "pydoc", "doctest", "test", "lib2to3", "sqlite3", "numpy", "PIL",
             "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtSql", "PyQt6.QtSvg", "PyQt6.QtTest",
