@@ -1004,9 +1004,23 @@ class Bot:
         return False
 
 
-def bot_levels(deck, trophies: int, skill: float, cap: int, rng: random.Random):
-    """The levels a player of this rank and skill would have: near the arena's cap at the top of an arena, a bit
-    under it at the bottom, a little higher for stronger bots, never above the cap. Returns (levels, king level)."""
+def bot_levels(deck, trophies: int, skill: float, cap: int, rng: random.Random, mine: dict = None, king_me: int = None):
+    """The bot's card levels. In ranked play (mine = the player's levels in this battle, already capped) the bot
+    mirrors them: on average exactly the player's level, a card or two half a level either way, so levels never decide
+    a ranked battle and playing more without getting better doesn't climb. Without the player's levels: near the
+    arena's cap at the top of an arena, a bit under it at the bottom. Returns (levels, king level)."""
+    if mine:
+        avg = sum(mine.values()) / float(len(mine))
+        total = int(round(avg * len(deck)))                  # the same total of levels as the player's deck
+        base = total // len(deck)
+        up = set(rng.sample(range(len(deck)), total - base * len(deck)))
+        lv = {}
+        for i, c in enumerate(deck):
+            r = CARDS[c]["rar"]
+            v = base + (1 if i in up else 0)
+            lv[c] = max(1, min(cap, max(v, min(cap, START_LEVEL[r]))))
+        king = max(1, min(cap, int(king_me if king_me is not None else round(avg))))
+        return lv, king
     frac = (max(0, int(trophies)) % 500) / 500.0
     base = cap - 1.4 + 1.2 * frac + 0.6 * (skill - skill_of(trophies))
     lv = {}

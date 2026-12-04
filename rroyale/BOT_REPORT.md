@@ -28,8 +28,9 @@ answer that ends best.
 - 8 archetypes (beatdown, cycle, control, siege, bait, air, split, spell). A bot builds its deck from the cards
   unlocked at its arena around a win condition; weaker bots build looser decks (worse cost curve, fewer answers),
   stronger ones score candidate decks against the duel matrix. Air decks carry up to 3 flyers.
-- Levels: near the arena cap at the top of an arena, a bit under at its bottom, a little higher for stronger bots,
-  Epics and up a bit lower, never above the cap (`bot_levels`).
+- Levels: in ranked battles the bot **mirrors your levels** (the same total of levels as your deck, spread over its
+  cards, its King at your King's level), so card levels never decide a ranked battle against a bot and grinding
+  without getting better does not climb. Practice bots keep levels from their rank (near the arena cap).
 - Variety: each player's last 10 bots are remembered (server-side); the next one avoids the last archetype and any
   archetype met twice in the last 6, and has a different name.
 
@@ -61,6 +62,12 @@ twice each with different seeds. "Expected" is where the bots are as strong as t
 
 Every player settles a little under the line (no easy climbing), the five are cleanly ordered, and nobody drifts
 far above their level.
+
+## Climbing takes getting better, not playing more
+
+Each battle is about +30 / -30 against a bot at your own trophies (±60). Bots get a little stronger with every
+trophy and match your card levels, so a player who plays all day without improving stays where they are (the
+reference players above flatten out after their first days). Only better decisions move the line.
 
 ## Honest limits
 

@@ -1411,8 +1411,10 @@ class Battle(QObject):
         my_deck = list(d.get("deck") or [])
         lv_me = {c: min(cap, int((d.get("levels") or {}).get(c, 1))) for c in my_deck}
         rnd = random.Random(seed ^ 0x5EED)
-        lv_bot, king_bot = B.bot_levels(pick["deck"], bt, pick["skill"], cap, rnd)      # its own levels, from its rank
         king = int(d.get("king") or 1)
+        # ranked: the bot mirrors your levels, so only how you play decides (practice keeps levels from its rank)
+        lv_bot, king_bot = B.bot_levels(pick["deck"], bt, pick["skill"], cap, rnd,
+                                        mine=lv_me if self.kind == "ranked" else None, king_me=min(king, cap))
         if self.kind == "placement":
             lv_bot = {c: 9 for c in pick["deck"]}
             king_bot = king
