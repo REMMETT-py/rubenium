@@ -72933,7 +72933,16 @@ class App(QObject):
             page.resize(page.W, page.content_height())
             sweep(page, 0)
             # the painted widgets that take clicks (cards, chests, shop tiles, arenas, rows): a 3 x 3 grid of clicks each
-            from PyQt6.QtTest import QTest
+            from PyQt6.QtGui import QMouseEvent                 # (QtTest is not in the Windows build: plain events)
+
+            def click_at(w, x: int, y: int) -> None:
+                pos = QPointF(x, y)
+                gpos = QPointF(w.mapToGlobal(QPoint(x, y)))
+                for typ in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
+                    ev = QMouseEvent(typ, pos, gpos, Qt.MouseButton.LeftButton,
+                                     Qt.MouseButton.LeftButton if typ == QEvent.Type.MouseButtonPress else Qt.MouseButton.NoButton,
+                                     Qt.KeyboardModifier.NoModifier)
+                    QApplication.sendEvent(w, ev)
             pressed = 0
             with wide_pages():
                 page2 = GamesPage(self)
@@ -72946,8 +72955,7 @@ class App(QObject):
                         try:
                             if not w.isVisibleTo(page2) and w.parent() is not None and not w.isVisible():
                                 pass
-                            QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                                             QPoint(int(w.width() * fx), int(w.height() * fy)))
+                            click_at(w, int(w.width() * fx), int(w.height() * fy))
                             pressed += 1
                         except RuntimeError:                # the click rebuilt the page under it: fine
                             break
