@@ -454,6 +454,19 @@ class RoyaleView(QWidget):
             self.guide_pulse = False
             self.update()
             return
+        if self.cfg.get("test") and self.mode not in ("replay", "spectate", "pvp") and not self.m.over:
+            if k == Qt.Key.Key_F5:                          # admin test mode only: never in a real battle
+                self.m._end(self.me, "test")
+                return
+            if k == Qt.Key.Key_F6:
+                self.m._end(1 - self.me, "test")
+                return
+            if k == Qt.Key.Key_F7:
+                self.m.teams[self.me].rub = RUB_MAX
+                return
+            if k == Qt.Key.Key_F8:
+                self.speed = 1.0 if self.speed > 1.0 else 4.0
+                return
         if self.guide and k == Qt.Key.Key_Escape:
             self.guide = False
             self.update()

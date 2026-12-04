@@ -67,3 +67,30 @@ FR_RR.update({
     '{c}: click anywhere on the arena to cast it  ·  right-click to cancel': "{c} : clique n'importe où dans l'arène pour la lancer  ·  clic droit pour annuler",
     '{c}: click a spot on your half to place it  ·  right-click to cancel': '{c} : clique un endroit de ta moitié pour la poser  ·  clic droit pour annuler',
 })
+FR_RR.update({
+    'You need {n} more {u}': 'Il te manque {n} {u}',
+    'coins': 'pièces',
+    '{n} Rubenium keys': '{n} clés Rubenium',
+    '{n} Rubenium coins': '{n} pièces Rubenium',
+    'Buy {what} for {price}?': 'Acheter {what} pour {price} ?',
+    'Buy': 'Acheter',
+    'You have {h}/{n} copies for level {l}': 'Tu as {h}/{n} copies pour le niveau {l}',
+    'Copies to level this card up': 'Des copies pour améliorer cette carte',
+    '{n} cards, at least 1 Epic': '{n} cartes, au moins 1 Épique',
+    'A daily gift: tap to collect': 'Un cadeau du jour : touche pour le prendre',
+    'Turn Rubenium coins into gold, once a day': 'Change des pièces Rubenium en or, une fois par jour',
+    '{n} keys': '{n} clés',
+    '{n} coins': '{n} pièces',
+    'Need {n} more': 'Il manque {n}',
+    'How the money works': "Comment marche l'argent",
+    "Gold (the gold bars) is Ruben Royale's own money. You get it from chests, quests, the Trophy Road and the season, and you spend it here and to level cards up.":
+        "L'or (les lingots) est la monnaie de Ruben Royale. Tu l'obtiens dans les coffres, les quêtes, la Route des trophées et la saison, et tu le dépenses ici et pour améliorer les cartes.",
+    'Rubenium keys open a chest at once (1 key for each 2 hours left) and buy the Royal Chest here.':
+        "Les clés Rubenium ouvrent un coffre tout de suite (1 clé par tranche de 2 heures restantes) et achètent le Coffre royal ici.",
+    'Rubenium coins can only be turned into gold with the daily gold pack. Nothing in Ruben Royale costs real money.':
+        "Les pièces Rubenium ne servent qu'à acheter de l'or avec le pack du jour. Rien dans Ruben Royale ne coûte d'argent réel.",
+    "Every offer asks before you pay, and shows what is missing when you can't afford it yet.":
+        "Chaque offre demande avant de payer, et montre ce qui manque quand tu ne peux pas encore l'acheter.",
+    'Your cards, chests and trophies are safe. Come back in a little while.': 'Tes cartes, coffres et trophées sont en sécurité. Reviens dans un petit moment.',
+})
+FR_RR.update({'Ready for level {l} ({h}/{n} copies)': 'Prête pour le niveau {l} ({h}/{n} copies)'})

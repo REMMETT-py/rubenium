@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "13.15"   # the version people see
-BUILD = "2026.12.04.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "14.0"   # the version people see
+BUILD = "2026.12.04.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -9722,7 +9722,8 @@ LOCK_NAMES = {"wave": "Wave Rush", "trading": "Trading", "market": "The Market",
               "casino": "The casino", "minigames": "Mini games", "golf": "Mini Golf", "wheel": "The free spin",
               "scratch": "Scratch cards", "advent": "The advent calendar", "cases": "Cases", "shop": "The shop",
               "chat": "The chat", "giveaways": "Giveaways", "quests": "Quests", "coupons": "XP coupons",
-              "gifts": "Gifts", "online": "Online mode", "notifications": "Notifications"}
+              "gifts": "Gifts", "online": "Online mode", "notifications": "Notifications",
+              "royale": "Ruben Royale"}
 
 
 class LockStrip(QWidget):
@@ -13214,6 +13215,17 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('14.0', [
+        'NEW: Ruben Royale, a real-time card battle game in Competitive. 66 original cards (Common, Rare, Epic, Legendary and Mythic), 10 arenas from Training Meadow to The Rubenium Core, one every 500 trophies up to 5 000.',
+        'Ruben Royale ranked: 3 placement battles set where you start, then a queue screen and a VS screen before each battle against an opponent of your level. Opponents match your card levels, so you only climb by playing better. Trophies never reset.',
+        'The Strategy Book: a page for every arena, unlocked as you climb, with pictures drawn on the arena, live card previews and ways to attack and defend. English or French at the top.',
+        'Ruben Royale starts with a short tutorial that shows what every part of the battle screen does; press H or ? in any battle to see it again. After that the tutorial lives in Settings > General > Replay a tutorial, like Hoops and Karting.',
+        'Ruben Royale: chests, card levels, Wild Cards, daily quests, the Trophy Road, a monthly crown season and a daily shop. Rubenium keys open chests at once; the Rubium Surge rewards good trades.',
+        "Ruben Royale: watch battles live, replays of your last 30 battles with share codes, anyone's profile and deck (copy it in one click), deck codes and a Training camp.",
+        'Ruben Royale shop: every offer says what it gives and what you are missing, asks before you pay, and gold now looks like gold bars so it is never mixed up with Rubenium coins.',
+        'Admins can lock Ruben Royale in one click from the admin menu, and test it in a test mode where nothing is saved.',
+        'Trades now swap items and keys only: coins can no longer be sent from one player to another.',
+    ]),
     ('13.15', [
         'Games are capped at 40 FPS (Karting and Hoops) for a smoother, steadier feel on every PC.',
         'Slide up fixed: Rubenium no longer drops back down by itself and breaks the game; it stays out of the way until you click the bar.',
@@ -47021,6 +47033,9 @@ class AdminPage(Page):
 
     def _dev(self, lay) -> None:
         """11.3: set your own levels, ranks, XP, coins, keys and reward level."""
+        d = self.fetch("rb_admin_features", {})
+        if d:
+            self._royale_admin(lay, d)
         me = self.ctx.online.username() or ""
         lay.addWidget(heading(f"Dev: {me}"))
         lay.addWidget(Label("Only changes your own account.", 10, TEXT_DIM, wrap_w=self.W))
@@ -48049,7 +48064,30 @@ class AdminPage(Page):
                 "cases": ("Cases", "Buying and opening"), "shop": ("Shop", "Buying in the shop and Bon Plan"),
                 "chat": ("Chat", "Messages and reactions"), "giveaways": ("Giveaways", "Joining"),
                 "quests": ("Quests", "Claiming rewards"), "coupons": ("XP coupons", "Using coupons"),
-                "gifts": ("Gifts", "Sending items to friends")}
+                "gifts": ("Gifts", "Sending items to friends"),
+                "royale": ("Ruben Royale", "New battles and the queue; a battle already running can finish")}
+
+    def _royale_admin(self, lay, d: dict) -> None:
+        """14.0: Ruben Royale's own block: lock or unlock it in one click, and its test mode (nothing saved)."""
+        lay.addWidget(heading("Ruben Royale"))
+        locked = any(f.get("name") == "royale" and f.get("locked") for f in (d or {}).get("features") or [])
+        row = hbox(spacing=8)
+        lk = Button("Unlock Ruben Royale" if locked else "LOCK Ruben Royale", "ghost" if locked else "primary", 38, icon="lock")
+        lk.clicked.connect(lambda: self._feature("royale", "Ruben Royale", not locked))
+        row.addWidget(lk, 1)
+        tm = Button("Test mode (nothing saved)", "ghost", 38)
+
+        def test() -> None:
+            mod = royale_mod()
+            mod.testmode.enter(self.ctx)
+            open_games_part(self.ctx, "royale", back="admin")
+        tm.clicked.connect(test)
+        row.addWidget(tm, 1)
+        lay.addLayout(row)
+        lay.addWidget(Label("Locking stops new battles for players at once (the game shows a 'paused' note; cards, chests and "
+                            "trophies are safe). Test mode is a sandbox with cheats: no trophies, chests, cards, stats, "
+                            "history or replays are saved, and everything goes back to normal when you leave it.",
+                            10, TEXT_DIM, wrap_w=self.W))
 
     def _locks(self, lay) -> None:
         d = self.fetch("rb_admin_features", {})
@@ -48057,6 +48095,8 @@ class AdminPage(Page):
             return lay.addWidget(Label(en("Loading…"), 12, TEXT_DIM))
         if not d:
             return lay.addWidget(Label(en("Run the 4.0 server update first."), 11, TEXT_DIM, wrap_w=self.W))
+        self._royale_admin(lay, d)
+        lay.addWidget(heading("Every part of Rubenium"))
         down = bool(d.get("lockdown"))
         feats = d.get("features") or []
         locked = {f["name"] for f in feats if f.get("locked")}
@@ -92329,6 +92369,8 @@ FR.update({'PLAY': 'JOUER', 'Trophies {n}  ·  Arena {a}': 'Trophées {n}  ·  A
            'You can only invite friends': 'Tu ne peux inviter que des amis', 'Nobody has that name': 'Personne ne porte ce nom',
            "Your friend didn't join": "Ton ami n'a pas rejoint", 'Ability!': 'Capacité !', 'Preview': 'Aperçu', 'Got it': 'Compris',
            'Collect': 'Récupérer', 'Nice!': 'Super !', 'Swap items and keys': 'Échange des objets et des clés'})
+FR.update({'NEW: Ruben Royale, a real-time card battle game in Competitive. 66 original cards (Common, Rare, Epic, Legendary and Mythic), 10 arenas from Training Meadow to The Rubenium Core, one every 500 trophies up to 5 000.': "NOUVEAU : Ruben Royale, un jeu de combat de cartes en temps réel dans Compétitif. 66 cartes originales (Commune, Rare, Épique, Légendaire et Mythique), 10 arènes de la Prairie d'entraînement au Noyau de Rubenium, une tous les 500 trophées jusqu'à 5 000.", 'Ruben Royale ranked: 3 placement battles set where you start, then a queue screen and a VS screen before each battle against an opponent of your level. Opponents match your card levels, so you only climb by playing better. Trophies never reset.': "Ruben Royale classé : 3 combats de placement fixent ton départ, puis un écran de recherche et un écran VS avant chaque combat contre un adversaire de ton niveau. Les adversaires ont tes niveaux de cartes : on ne monte qu'en jouant mieux. Les trophées ne sont jamais remis à zéro.", 'The Strategy Book: a page for every arena, unlocked as you climb, with pictures drawn on the arena, live card previews and ways to attack and defend. English or French at the top.': "Le Livre de stratégie : une page par arène, débloquée en montant, avec des schémas sur l'arène, des aperçus animés des cartes et des façons d'attaquer et de défendre. Anglais ou français en haut.", 'Ruben Royale starts with a short tutorial that shows what every part of the battle screen does; press H or ? in any battle to see it again. After that the tutorial lives in Settings > General > Replay a tutorial, like Hoops and Karting.': "Ruben Royale commence par un court tutoriel qui montre à quoi sert chaque partie de l'écran de combat ; appuie sur H ou ? en combat pour le revoir. Ensuite, le tutoriel se trouve dans Réglages > Général > Rejouer un tutoriel, comme Hoops et Karting.", 'Ruben Royale: chests, card levels, Wild Cards, daily quests, the Trophy Road, a monthly crown season and a daily shop. Rubenium keys open chests at once; the Rubium Surge rewards good trades.': 'Ruben Royale : coffres, niveaux de cartes, Jokers, quêtes du jour, la Route des trophées, une saison de couronnes chaque mois et une boutique du jour. Les clés Rubenium ouvrent les coffres tout de suite ; la Surcharge de Rubium récompense les bons échanges.', "Ruben Royale: watch battles live, replays of your last 30 battles with share codes, anyone's profile and deck (copy it in one click), deck codes and a Training camp.": "Ruben Royale : regarde les combats en direct, les rediffusions de tes 30 derniers combats avec des codes à partager, le profil et le deck de n'importe qui (copie-le en un clic), des codes de deck et un Camp d'entraînement.", 'Ruben Royale shop: every offer says what it gives and what you are missing, asks before you pay, and gold now looks like gold bars so it is never mixed up with Rubenium coins.': "Boutique de Ruben Royale : chaque offre dit ce qu'elle donne et ce qu'il te manque, demande avant de payer, et l'or ressemble à des lingots pour ne jamais le confondre avec les pièces Rubenium.", 'Admins can lock Ruben Royale in one click from the admin menu, and test it in a test mode where nothing is saved.': "Les admins peuvent verrouiller Ruben Royale en un clic depuis le menu admin, et le tester dans un mode test où rien n'est enregistré.", 'Trades now swap items and keys only: coins can no longer be sent from one player to another.': "Les échanges portent maintenant seulement sur les objets et les clés : les pièces ne peuvent plus être envoyées d'un joueur à un autre."})
+
 
 if __name__ == "__main__":
     sys.exit(main())

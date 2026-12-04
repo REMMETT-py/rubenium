@@ -61,6 +61,11 @@ def load(ctx, then=None) -> None:
     """Fetch everything from the server (rb_rr_me) and redraw Ruben Royale if it is showing."""
     if getattr(ctx, "rr_loading", False):
         return
+    if getattr(ctx, "rr_test", None) is not None:            # admin test mode: the sandbox is the truth, nothing is fetched
+        refresh(ctx)
+        if then is not None:
+            then()
+        return
     ctx.rr_loading = True
 
     def back(ok, d):

@@ -265,6 +265,7 @@ begin
     prev := public.rb_done(me, req);
     if prev is not null then return prev; end if;
     perform public.rb_rate(me, 'rr_start', 10);
+    perform public.rb_need_feature('royale');                                       -- the admin switch
     r := public.rb_rr_row(me);
     if not r.tut then raise exception 'rb_rr_tutorial_first'; end if;                 -- the tutorial comes first, once
     if kind not in ('ranked', 'practice') then raise exception 'rb_bad_choice'; end if;
@@ -806,6 +807,7 @@ begin
         return jsonb_build_object('left', true);
     end if;
     if action = 'join' then
+        perform public.rb_need_feature('royale');
         if not r.tut then raise exception 'rb_rr_tutorial_first'; end if;
         if r.placed < 3 and (friend is null or friend = '') then raise exception 'rb_rr_place_first'; end if;
         d := r.decks -> greatest(0, least(4, deck));

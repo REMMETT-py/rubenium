@@ -10,7 +10,7 @@ from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QLineEdit, QWidget
 
-from . import art, book, econ, hub, net, view
+from . import art, book, econ, hub, net, testmode, view
 from . import bots as B
 from .cards import RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
 from .hub import (CardGrid, CardInfo, CardStrip, ChestRow, ArenaHero, QuestRow, Tabs, call, cname, deck_of, fr, fmt_time,
@@ -26,6 +26,7 @@ def bind(mod) -> None:
     view.bind(mod)
     net.bind(mod)
     book.bind(mod)
+    testmode.bind(mod)
 
 
 def tr(_text: str, **kw) -> str:
@@ -50,9 +51,21 @@ def build(page, lay) -> None:
     top.addWidget(back)
     top.addWidget(R.Label(tr("Ruben Royale"), 17, "#FFD34D", bold=True), 1)
     st = state(ctx)
+    admin = bool(getattr(ctx.econ, "admin", False))
+    if admin and not testmode.active(ctx):
+        tb = R.Button("Test mode", "ghost", 30)
+        tb.setToolTip("Admin: a sandbox with cheats and test buttons. Nothing is saved.")
+        tb.clicked.connect(lambda: (testmode.enter(ctx), ctx.reload_page("games")))
+        top.addWidget(tb)
     if st:
-        top.addWidget(R.Label("🪙 " + str(st.get("gold", 0)) + "   🔑 " + str(st.get("keys", 0)), 11, "#FFFFFF", bold=True).fit())
+        top.addWidget(R.Label(tr("{g} gold", g=fmt_num(st.get("gold", 0))) + "   🔑 " + str(st.get("keys", 0)), 11, "#FFE08A",
+                              bold=True).fit())
     lay.addLayout(top)
+    if R.lock_strip(ctx, lay, "royale", W):                 # paused from the admin menu: say so, nothing else
+        lay.addWidget(R.Label(tr("Your cards, chests and trophies are safe. Come back in a little while."), 11, R.TEXT_DIM, wrap_w=W))
+        return
+    if testmode.active(ctx):
+        test_bar(ctx, lay, W)
     if not st:
         load(ctx)
         msg = tr("Ruben Royale needs the server update. It is on its way.") if getattr(ctx, "rr_missing", False) else tr("Loading…")
@@ -73,6 +86,76 @@ def build(page, lay) -> None:
     {"battle": tab_battle, "cards": tab_cards, "decks": tab_decks, "road": tab_road, "social": tab_social,
      "shop": tab_shop, "help": tab_help}.get(tab, tab_battle)(page, lay, ctx, W)
     lay.addWidget(R._Poll(15000, lambda: load(ctx)))
+
+
+def fmt_num(n) -> str:
+    try:
+        return "{:,}".format(int(n)).replace(",", " ")
+    except (TypeError, ValueError):
+        return str(n)
+
+
+# ------------------------------------------------------------------------------------------------ admin test mode
+def test_bar(ctx, lay, W) -> None:
+    """The pink strip of the admin test mode, with the test tools and the way out."""
+    bar = QWidget()
+    bl = R.hbox(bar, 8, (S(10), S(6), S(10), S(6)))
+    bl.addWidget(R.Label("TEST MODE  ·  nothing is saved: no trophies, chests, cards, stats, history or replays", 10.5,
+                         "#FF9AE8", bold=True, wrap_w=W - S(330)), 1)
+    tools = R.Button("Test tools", "primary", 32)
+    tools.clicked.connect(lambda: test_tools(ctx))
+    bl.addWidget(tools)
+    out = R.Button("Exit test mode", "ghost", 32)
+    out.clicked.connect(lambda: (testmode.leave(ctx), ctx.reload_page("games")))
+    bl.addWidget(out)
+    bar.setStyleSheet("background: rgba(255, 79, 216, 38); border-radius: %dpx;" % S(10))
+    lay.addWidget(bar)
+
+
+def test_tools(ctx) -> None:
+    tm = ctx.rr_test
+    body = QWidget()
+    body.setFixedWidth(S(560))
+    lay = R.vbox(body, 8)
+    lay.addWidget(R.Label("Ruben Royale test tools", 16, "#FFFFFF", bold=True))
+    lay.addWidget(R.Label("Everything here only changes the test copy. Exit test mode and your real account is untouched. "
+                          "In a test battle: F5 win now · F6 lose now · F7 full Rubium · F8 speed x4.", 10.5, R.TEXT_DIM,
+                          wrap_w=S(540)))
+    holder = {"ov": None}
+
+    def act(fn, then_battle=None):
+        def go() -> None:
+            holder["ov"].close_me()
+            fn()
+            hub.refresh(ctx)
+            if then_battle is not None:
+                QTimer.singleShot(300, then_battle)
+        return go
+
+    def row(items):
+        r = R.hbox(spacing=6)
+        for label, fn in items:
+            b = R.Button(label, "ghost", 32)
+            b.clicked.connect(fn)
+            r.addWidget(b, 1)
+        lay.addLayout(r)
+    lay.addWidget(R.heading("Trophies and arenas"))
+    row([(str(t), act(lambda t=t: tm.set_trophies(t))) for t in (0, 500, 1000, 1500, 2000, 2500)])
+    row([(str(t), act(lambda t=t: tm.set_trophies(t))) for t in (3000, 3500, 4000, 4500, 4990, 5000)])
+    row([("Next win: +600 (new arena screen)", act(lambda: setattr(tm, "next_win_delta", 600))),
+         ("Placement again", act(lambda: tm.st.update(placed=0, place_w=0)))])
+    lay.addWidget(R.heading("Cards, gold and chests"))
+    row([("Unlock every card", act(tm.unlock_all)), ("+100 000 gold, +50 Wild Cards", act(tm.riches))])
+    row([("Fill the chest slots", act(tm.fill_chests)), ("Starter account", act(tm.starter))])
+    lay.addWidget(R.heading("Screens"))
+    row([("Brand-new player (tutorial first)", act(tm.fresh_player)),
+         ("Tutorial", act(lambda: None, lambda: Battle.tutorial(ctx)))])
+    row([("Queue + VS + ranked battle", act(lambda: None, lambda: Battle.ranked(ctx))),
+         ("Every book page", act(lambda: tm.st.update(best=5000)))])
+    lay.addWidget(R.heading("Practice against a bot (any arena)"))
+    row([("A%d" % a, act(lambda: None, lambda a=a: Battle.practice(ctx, a * 500 - 250))) for a in range(1, 6)])
+    row([("A%d" % a, act(lambda: None, lambda a=a: Battle.practice(ctx, a * 500 - 250))) for a in range(6, 11)])
+    holder["ov"] = hub.Overlay(ctx.window, body, tr("Close"))
 
 
 # Online player-vs-player (lockstep over Supabase Realtime) is built but switched off until it has been tested between two
@@ -820,8 +903,13 @@ def tab_shop(page, lay, ctx, W) -> None:
             else:
                 row.addWidget(ShopInfo(ctx, tw))
         lay.addLayout(row)
-    lay.addWidget(R.Label(tr("Gold is Ruben Royale's own money (from chests, quests and the road): it levels cards up. The Royal "
-                             "Chest takes Rubenium keys; the gold pack takes Rubenium coins, once a day."), 9.5, R.TEXT_FAINT, wrap_w=W))
+    lay.addWidget(R.heading(tr("How the money works")))
+    for t in ("Gold (the gold bars) is Ruben Royale's own money. You get it from chests, quests, the Trophy Road and the "
+              "season, and you spend it here and to level cards up.",
+              "Rubenium keys open a chest at once (1 key for each 2 hours left) and buy the Royal Chest here.",
+              "Rubenium coins can only be turned into gold with the daily gold pack. Nothing in Ruben Royale costs real money.",
+              "Every offer asks before you pay, and shows what is missing when you can't afford it yet."):
+        lay.addWidget(R.Label("•  " + tr(t), 10, R.TEXT_DIM, wrap_w=W))
 
 
 class ShopInfo(QWidget):
@@ -889,30 +977,78 @@ class ShopTile(QWidget):
         self.hover = False
         self.update()
 
+    def _short(self) -> int:
+        """How much is missing to pay for it (0 when you can)."""
+        st = state(self.ctx)
+        cur, price = self.o.get("cur"), int(self.o.get("price") or 0)
+        have = {"gold": st.get("gold"), "keys": st.get("keys"), "coins": st.get("coins")}.get(cur)
+        if cur == "free" or have is None:
+            return 0
+        return max(0, price - int(have or 0))
+
+    def _what(self) -> str:
+        o = self.o
+        if o.get("cid"):
+            return f"{cname(o['cid'])} x{o.get('n')}"
+        if o.get("chest"):
+            return econ.CHESTS[o["chest"]][1 if fr() else 0]
+        return tr("{n} gold", n=o.get("gold"))
+
     def mousePressEvent(self, _e) -> None:
         if self.bought:
             return
+        short = self._short()
+        cur, price = self.o.get("cur"), int(self.o.get("price") or 0)
+        if short > 0:
+            R.sfx.play("off")
+            unit = {"gold": tr("gold"), "keys": tr("keys"), "coins": tr("coins")}.get(cur, "")
+            self.ctx.toast(tr("You need {n} more {u}", n=fmt_num(short), u=unit), "warn")
+            return
         R.sfx.play("pick")
-        call(self.ctx, "rb_rr_shop_buy", {"slot": self.slot},
-             lambda ok, d: show_reward(self.ctx, (d or {}).get("got") or {}, tr("Bought!")) if ok else None)
+
+        def buy() -> None:
+            call(self.ctx, "rb_rr_shop_buy", {"slot": self.slot},
+                 lambda ok, d: show_reward(self.ctx, (d or {}).get("got") or {}, tr("Bought!")) if ok else None)
+        if cur == "free":
+            return buy()
+        price_txt = {"gold": tr("{n} gold", n=fmt_num(price)), "keys": tr("{n} Rubenium keys", n=price),
+                     "coins": tr("{n} Rubenium coins", n=fmt_num(price))}.get(cur, str(price))
+        try:
+            self.ctx.window.confirm(tr("Buy {what} for {price}?", what=self._what(), price=price_txt), buy, yes=tr("Buy"))
+        except Exception:  # noqa: BLE001
+            buy()
 
     def paintEvent(self, _e) -> None:
         o = self.o
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        st = state(self.ctx)
         if o.get("cid"):
             col = QColor(RARITY_COLOUR[CARDS[o["cid"]]["rar"]])
             name = f"{cname(o['cid'])}  x{o.get('n')}"
             sub = rar_name(CARDS[o["cid"]]["rar"])
+            mine = (st.get("cards") or {}).get(o["cid"]) or {}
+            nxt = econ.next_upgrade(o["cid"], int(mine.get("l") or 1)) if mine else None
+            have = int(mine.get("c") or 0)
+            if not nxt:
+                detail = tr("Copies to level this card up")
+            elif have >= nxt[0]:
+                detail = tr("Ready for level {l} ({h}/{n} copies)", h=have, n=nxt[0], l=int(mine.get("l")) + 1)
+            else:
+                detail = tr("You have {h}/{n} copies for level {l}", h=have, n=nxt[0], l=int(mine.get("l")) + 1)
         elif o.get("chest"):
             col = QColor(econ.CHEST_COL.get(o["chest"], "#FFFFFF"))
             name = econ.CHESTS[o["chest"]][1 if fr() else 0]
             sub = tr("Opens right away")
+            arena = max(1, min(10, int(st.get("trophies") or 0) // 500 + 1))
+            detail = tr("{n} cards, at least 1 Epic", n=econ.chest_cards(o["chest"], arena))
         else:
             col = QColor("#FFD34D")
             name = tr("{n} gold", n=o.get("gold"))
             sub = tr("Free today") if o.get("cur") == "free" else tr("Gold pack")
+            detail = tr("A daily gift: tap to collect") if o.get("cur") == "free" else \
+                tr("Turn Rubenium coins into gold, once a day")
         R.paint_surface(p, r, S(14), 0.06 if self.hover else 0.04, 0.0, edge=art.a_(col, 0.35 if self.bought else 0.75),
                         tint=col, tint_a=0.08)
         pic = QRectF(r.left() + S(12), r.top() + S(12), S(72), S(90))
@@ -922,15 +1058,19 @@ class ShopTile(QWidget):
         elif o.get("chest"):
             hub.paint_chest(p, pic.center(), S(26), o["chest"], 0.0)
         else:
-            for k in range(7):                               # a little pile of gold coins
-                x = pic.center().x() + (k % 3 - 1) * S(16) + (S(8) if k >= 3 else 0)
-                y = pic.bottom() - S(18) - (k // 3) * S(14)
-                g = QLinearGradient(QPointF(x, y - S(8)), QPointF(x, y + S(8)))
-                g.setColorAt(0, QColor("#FFE58A"))
-                g.setColorAt(1, QColor("#C9901E"))
+            # gold bars (Ruben Royale gold), so it never looks like Rubenium coins
+            from PyQt6.QtGui import QPolygonF
+            for k, (dx, dy) in enumerate(((-S(16), 0), (S(16), 0), (0, -S(15)))):
+                cx, cy = pic.center().x() + dx, pic.bottom() - S(22) + dy
+                top_w, bot_w, hh = S(18), S(28), S(14)
+                poly = QPolygonF([QPointF(cx - top_w / 2, cy - hh / 2), QPointF(cx + top_w / 2, cy - hh / 2),
+                                  QPointF(cx + bot_w / 2, cy + hh / 2), QPointF(cx - bot_w / 2, cy + hh / 2)])
+                g = QLinearGradient(QPointF(cx, cy - hh / 2), QPointF(cx, cy + hh / 2))
+                g.setColorAt(0, QColor("#FFF1A8"))
+                g.setColorAt(1, QColor("#D49A1C"))
                 p.setPen(QPen(QColor("#8C6318"), 1))
                 p.setBrush(g)
-                p.drawEllipse(QPointF(x, y), S(11), S(8))
+                p.drawPolygon(poly)
         p.setFont(R.font(11.5, R.QFont.Weight.Bold))
         p.setPen(QColor("#FFFFFF") if not self.bought else QColor(150, 150, 160))
         tx = pic.right() + S(12)
@@ -938,13 +1078,20 @@ class ShopTile(QWidget):
                    int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), name)
         p.setFont(R.font(9.5))
         p.setPen(col)
-        p.drawText(QRectF(tx, r.top() + S(54), r.right() - tx - S(8), S(18)), int(Qt.AlignmentFlag.AlignVCenter), sub)
+        p.drawText(QRectF(tx, r.top() + S(50), r.right() - tx - S(8), S(18)), int(Qt.AlignmentFlag.AlignVCenter), sub)
+        p.setFont(R.font(9))
+        p.setPen(QColor(200, 196, 214))
+        p.drawText(QRectF(tx, r.top() + S(68), r.right() - tx - S(8), S(30)),
+                   int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), detail)
         cur, price = o.get("cur"), int(o.get("price") or 0)
-        lab = tr("Bought") if self.bought else (tr("Free") if cur == "free" else (f"{price} " + tr("gold") if cur == "gold" else
-              (f"{price} " + tr("keys") if cur == "keys" else tr("{n} coins", n=f"{price:,}".replace(",", " ")))))
+        short = 0 if self.bought else self._short()
+        lab = tr("Bought") if self.bought else (tr("Free") if cur == "free" else (tr("{n} gold", n=fmt_num(price)) if cur == "gold" else
+              (tr("{n} keys", n=price) if cur == "keys" else tr("{n} coins", n=fmt_num(price)))))
+        if short > 0:
+            lab = tr("Need {n} more", n=fmt_num(short))
         btn = QRectF(tx, r.bottom() - S(46), r.right() - tx - S(12), S(34))
         g = QLinearGradient(btn.topLeft(), btn.bottomLeft())
-        if self.bought:
+        if self.bought or short > 0:
             g.setColorAt(0, QColor(60, 58, 70))
             g.setColorAt(1, QColor(45, 43, 55))
         else:
@@ -954,7 +1101,7 @@ class ShopTile(QWidget):
         p.setBrush(g)
         p.drawRoundedRect(btn, S(10), S(10))
         p.setFont(R.font(11, R.QFont.Weight.Black))
-        p.setPen(QColor(150, 150, 160) if self.bought else QColor("#1B1406"))
+        p.setPen(QColor(150, 150, 160) if self.bought else (QColor("#FF9AA6") if short > 0 else QColor("#1B1406")))
         p.drawText(btn, int(Qt.AlignmentFlag.AlignCenter), lab)
 
 
@@ -1522,6 +1669,7 @@ class Battle(QObject):
         cfg.setdefault("dmg_numbers", bool(self.ctx.cfg.get("rr_dmg", True)))
         cfg.setdefault("shake", bool(self.ctx.cfg.get("rr_shake", True)))
         cfg.setdefault("emotes", econ.emotes_unlocked(int(state(self.ctx).get("best") or 0)))
+        cfg["test"] = testmode.active(self.ctx)
         n_guided = int(self.ctx.cfg.get("rr_guide_n", 0) or 0)
         if self.kind in ("ranked", "placement", "practice", "pvp", "friendly") and n_guided < 3:
             cfg["guide_pulse"] = True                          # the ? pulses in your first battles
@@ -1655,6 +1803,8 @@ class Battle(QObject):
                                "arch": self.bot_info["arch"]} if self.bot_info else None,
                    "bot": {"arch": self.bot_info["arch"], "deck": sorted(self.bot_info["deck"]),
                            "op": (self.bot.plays[0][1] if self.bot.plays else "")} if self.bot_info else None}
+        if str(self.mid or "").startswith("test-") and not testmode.active(self.ctx):
+            return                                          # a test battle outlived test mode: never sent anywhere
         self.ctx.econ.call("rb_rr_finish", {"mid": self.mid, "res": payload}, self._finished_server, once=True)
 
     def _finished_server(self, ok: bool, d) -> None:
