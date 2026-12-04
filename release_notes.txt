@@ -1,4 +1,7 @@
-Rubenium 14.0.1
+Rubenium 14.0.2
 
-- Trading is back to normal: you can add coins to a trade again.
-- Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.
+- Slide up now stays up: Rubenium no longer slides back down by itself and leaves the game unresponsive. Click the bar at the top to bring it back, fully working.
+- Ruben Royale: the upgrade is right under each card, with bars for copies and gold. Cards you can upgrade have a green UP badge and come first in the collection.
+- Ruben Royale: tidier pages. Rules, stats, deck codes and the trophy table fold into a few dropdowns; quests open by themselves when one is ready to claim.
+- Ruben Royale: the battle guide now shows one part of the screen at a time, the tutorial text no longer covers the game or gets cut off, and winning the tutorial says so.
+- Ruben Royale: a coach gives short tips during your first battles and in practice (it can be turned off in the Book tab).

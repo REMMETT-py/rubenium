@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QLineEdit, QWidget
 from . import art, book, econ, hub, net, testmode, view
 from . import bots as B
 from .cards import RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
-from .hub import (CardGrid, CardInfo, CardStrip, ChestRow, ArenaHero, QuestRow, Tabs, call, cname, deck_of, fr, fmt_time,
+from .hub import (fold, reset_folds, CardGrid, CardInfo, CardStrip, ChestRow, ArenaHero, QuestRow, Tabs, call, cname, deck_of, fr, fmt_time,
                   load, my_level, rar_name, show_reward, state)
 
 R = None
@@ -47,7 +47,7 @@ def build(page, lay) -> None:
     W = page.W
     top = R.hbox(spacing=8)
     back = R.IconButton("back", 32, tip=tr("Back"))
-    back.clicked.connect(lambda: page.open_sub("ranked_home"))
+    back.clicked.connect(lambda: (reset_folds(ctx), page.open_sub("ranked_home")))
     top.addWidget(back)
     top.addWidget(R.Label(tr("Ruben Royale"), 17, "#FFD34D", bold=True), 1)
     st = state(ctx)
@@ -80,6 +80,7 @@ def build(page, lay) -> None:
     def pick(k: str) -> None:
         ctx.rr_tab = k
         ctx.rr_card = None
+        reset_folds(ctx)                                       # 14.0.2: dropdowns close when you change tab
         ctx.reload_page("games")
     lay.addWidget(Tabs(ctx, [(k, tr(n), dots.get(k, False)) for k, n in TABS], tab, W, pick))
     lay.addSpacing(S(4))
@@ -205,9 +206,6 @@ def tab_battle(page, lay, ctx, W) -> None:
         if placed < 3:
             lay.addWidget(R.Label(tr("Placement battles are against calibrated bots, every card at level 9 for both sides. "
                                      "Your 3 results set where you start: 300, 650, 1 000 or 1 400 trophies."), 10, R.TEXT_DIM, wrap_w=W))
-        else:
-            lay.addWidget(R.Label(tr("BATTLE finds an opponent of your level: the higher your trophies, the longer the search "
-                                     "and the stronger the opponent."), 10, R.TEXT_FAINT, wrap_w=W))
         row = R.hbox(spacing=8)
         pr = R.Button(tr("Practice"), "ghost", 38)
         pr.clicked.connect(lambda: practice_menu(ctx))
@@ -226,37 +224,63 @@ def tab_battle(page, lay, ctx, W) -> None:
                               10, "#FF9AA6", wrap_w=W))
     lay.addWidget(R.heading(tr("Chests")))
     lay.addWidget(ChestRow(ctx, W))
-    lay.addWidget(R.Label(tr("Win a battle to get a chest (when a slot is free). One chest unlocks at a time; Rubenium keys open "
-                             "one at once (1 key for each 2 hours left). The free chest comes every 4 hours, the crown chest "
-                             "after 10 crowns."), 9.5, R.TEXT_FAINT, wrap_w=W))
-    lay.addWidget(R.heading(tr("Today's quests")))
-    for i, qq in enumerate(st.get("quests") or []):
-        lay.addWidget(QuestRow(ctx, i, qq, W))
-    ww = int(st.get("week_wins") or 0)
-    wk = R.hbox(spacing=8)
-    wk.addWidget(R.Label(tr("This week: {n}/20 ranked wins for a Magic Chest", n=min(20, ww)), 10.5,
-                         "#7CF29A" if ww >= 20 and not st.get("week_claimed") else R.TEXT_DIM), 1)
-    if ww >= 20 and not st.get("week_claimed"):
-        cb = R.Button(tr("Claim"), "primary", 30)
-        cb.clicked.connect(lambda: call(ctx, "rb_rr_quest_claim", {"i": -1},
-                                        lambda ok, d: show_reward(ctx, (d or {}).get("got") or {}, tr("Weekly quest")) if ok else None))
-        wk.addWidget(cb)
-    lay.addLayout(wk)
+    # 14.0.2: the deck right under the chests (it is what you battle with), the quests in a dropdown that opens by
+    # itself when something is ready to claim, and the rules in one more dropdown at the bottom
     lay.addWidget(R.heading(tr("Your deck")))
     d = deck_of(ctx)
     levels = {c: my_level(ctx, c) for c in d}
-    strip = CardStrip(d, W, levels, per_row=8)
-    lay.addWidget(strip)
+    lay.addWidget(CardStrip(d, W, levels, per_row=8))
     info = R.hbox(spacing=8)
     info.addWidget(R.Label(tr("Average cost {a}", a=f"{deck_avg(d):.1f}"), 10.5, R.TEXT_DIM), 1)
+    ups = sum(1 for c in d if _ready(ctx, c))
+    if ups:
+        ub = R.Button(tr("{n} cards can be upgraded", n=ups) if ups > 1 else tr("1 card can be upgraded"), "primary", 30)
+        ub.clicked.connect(lambda: (setattr(ctx, "rr_tab", "cards"), setattr(ctx, "rr_sort", "up"), setattr(ctx, "rr_card", None),
+                                    reset_folds(ctx), ctx.reload_page("games")))
+        info.addWidget(ub)
     ed = R.Button(tr("Edit decks"), "ghost", 30)
-    ed.clicked.connect(lambda: (setattr(ctx, "rr_tab", "decks"), ctx.reload_page("games")))
+    ed.clicked.connect(lambda: (setattr(ctx, "rr_tab", "decks"), reset_folds(ctx), ctx.reload_page("games")))
     info.addWidget(ed)
     lay.addLayout(info)
-    lay.addWidget(R.heading(tr("Season {s}", s=str(st.get("season") or ""))))
+    qs = st.get("quests") or []
+    ww = int(st.get("week_wins") or 0)
+    week_ready = ww >= 20 and not st.get("week_claimed")
+    q_ready = sum(1 for qq in qs if int(qq.get("got") or 0) >= int(qq.get("n") or 1) and not qq.get("claimed")) \
+        + (1 if week_ready else 0)
+    done = sum(1 for qq in qs if int(qq.get("got") or 0) >= int(qq.get("n") or 1))
+    summ = tr("{n} ready to claim", n=q_ready) if q_ready else tr("{a} of {b} done", a=done, b=len(qs))
+    if fold(ctx, lay, "quests", tr("Today's quests"), W, summ, default=q_ready > 0, hot=q_ready > 0):
+        for i, qq in enumerate(qs):
+            lay.addWidget(QuestRow(ctx, i, qq, W))
+        wk = R.hbox(spacing=8)
+        wk.addWidget(R.Label(tr("This week: {n}/20 ranked wins for a Magic Chest", n=min(20, ww)), 10.5,
+                             "#7CF29A" if week_ready else R.TEXT_DIM), 1)
+        if week_ready:
+            cb = R.Button(tr("Claim"), "primary", 30)
+            cb.clicked.connect(lambda: call(ctx, "rb_rr_quest_claim", {"i": -1},
+                                            lambda ok, d: show_reward(ctx, (d or {}).get("got") or {}, tr("Weekly quest")) if ok else None))
+            wk.addWidget(cb)
+        lay.addLayout(wk)
     sc = int(st.get("season_crowns") or 0)
-    lay.addWidget(R.Label(tr("{n} crowns this month: every 10 crowns unlock a season reward (Arenas tab). Trophies never reset.",
-                             n=sc), 10.5, R.TEXT_DIM, wrap_w=W))
+    if fold(ctx, lay, "rules", tr("How battles, chests and the season work"), W):
+        for t in (tr("BATTLE finds an opponent of your level: the higher your trophies, the longer the search "
+                     "and the stronger the opponent."),
+                  tr("Win a battle to get a chest (when a slot is free). One chest unlocks at a time; Rubenium keys open "
+                     "one at once (1 key for each 2 hours left). The free chest comes every 4 hours, the crown chest "
+                     "after 10 crowns."),
+                  tr("Season {s}", s=str(st.get("season") or "")) + ": " +
+                  tr("{n} crowns this month: every 10 crowns unlock a season reward (Arenas tab). Trophies never reset.", n=sc)):
+            lay.addWidget(R.Label("•  " + t, 10, R.TEXT_DIM, wrap_w=W))
+
+
+def _ready(ctx, c) -> bool:
+    """A card of yours with enough copies and gold for its next level."""
+    st = state(ctx)
+    m = (st.get("cards") or {}).get(c)
+    if not m:
+        return False
+    nx = econ.next_upgrade(c, int(m["l"]))
+    return bool(nx) and int(m.get("c") or 0) >= nx[0] and int(st.get("gold") or 0) >= nx[1]
 
 
 class QueuePanel(QWidget):
@@ -303,12 +327,12 @@ class QueuePanel(QWidget):
 def tab_cards(page, lay, ctx, W) -> None:
     cur = getattr(ctx, "rr_card", None)
     if cur:
-        lay.addWidget(CardInfo(ctx, cur, W, lambda: (setattr(ctx, "rr_card", None), ctx.reload_page("games"))))
+        lay.addWidget(CardInfo(ctx, cur, W, lambda: (setattr(ctx, "rr_card", None), reset_folds(ctx), ctx.reload_page("games"))))
         return
     st = state(ctx)
     mine = st.get("cards") or {}
     filt = getattr(ctx, "rr_filter", "all")
-    sort = getattr(ctx, "rr_sort", "rar")
+    sort = getattr(ctx, "rr_sort", "up")
     chips = RarityChips(ctx, filt, W)
     lay.addWidget(chips)
     row = R.hbox(spacing=6)
@@ -327,11 +351,7 @@ def tab_cards(page, lay, ctx, W) -> None:
     rk = {"C": 0, "R": 1, "E": 2, "L": 3, "M": 4}
 
     def ready(c):
-        m = mine.get(c)
-        if not m:
-            return 0
-        nx = econ.next_upgrade(c, int(m["l"]))
-        return 1 if nx and int(m.get("c") or 0) >= nx[0] else 0
+        return 1 if _ready(ctx, c) else 0
     keyf = {"arena": lambda c: (c not in mine, CARDS[c]["arena"], CARDS[c]["cost"]),
             "cost": lambda c: (c not in mine, CARDS[c]["cost"], CARDS[c]["arena"]),
             "rar": lambda c: (c not in mine, rk[CARDS[c]["rar"]], CARDS[c]["cost"], CARDS[c]["arena"]),
@@ -339,11 +359,16 @@ def tab_cards(page, lay, ctx, W) -> None:
             "up": lambda c: (c not in mine, -ready(c), CARDS[c]["arena"])}[sort]
     ids.sort(key=keyf)
     got = sum(1 for c in CARD_IDS if c in mine)
+    ups = sum(1 for c in mine if c in CARDS and _ready(ctx, c))
+    if ups:                                               # 14.0.2: upgrades first, no scrolling to find them
+        lay.addWidget(R.Label(tr("{n} cards are ready to upgrade: they have a green ▲ UP badge. Tap one to upgrade it.", n=ups)
+                              if ups > 1 else tr("1 card is ready to upgrade: it has a green ▲ UP badge. Tap it to upgrade it."),
+                              10.5, "#7CF29A", bold=True, wrap_w=W))
     lay.addWidget(R.Label(tr("Found {a} of {b} cards  ·  Wild Cards: {w}", a=got, b=len(CARD_IDS),
                              w=", ".join(f"{rar_name(k)} {v}" for k, v in (st.get("wild") or {}).items() if int(v) > 0) or "0"),
                           10.5, R.TEXT_DIM, wrap_w=W))
     grid = CardGrid(ctx, ids, W, per=5)
-    grid.picked.connect(lambda c: (setattr(ctx, "rr_card", c), ctx.reload_page("games")))
+    grid.picked.connect(lambda c: (setattr(ctx, "rr_card", c), reset_folds(ctx), ctx.reload_page("games")))
     lay.addWidget(grid)
 
 
@@ -455,34 +480,35 @@ def tab_decks(page, lay, ctx, W) -> None:
     sg.clicked.connect(suggest)
     btns.addWidget(sg, 1)
     lay.addLayout(btns)
-    code_row = R.hbox(spacing=8)
-    code = QLineEdit()
-    code.setPlaceholderText(tr("Paste a deck code"))
-    code.setText("")
-    code.setFixedHeight(S(32))
-    code_row.addWidget(code, 1)
-    cp = R.Button(tr("Copy my code"), "ghost", 32)
+    if fold(ctx, lay, "codes", tr("Share a deck with a code"), W):            # 14.0.2: used now and then: a dropdown
+        code_row = R.hbox(spacing=8)
+        code = QLineEdit()
+        code.setPlaceholderText(tr("Paste a deck code"))
+        code.setText("")
+        code.setFixedHeight(S(32))
+        code_row.addWidget(code, 1)
+        cp = R.Button(tr("Copy my code"), "ghost", 32)
 
-    def copy() -> None:
-        from PyQt6.QtWidgets import QApplication
-        QApplication.clipboard().setText(deck_code(d))
-        ctx.toast(tr("Deck code copied: {c}", c=deck_code(d)), "ok")
-    cp.clicked.connect(copy)
-    code_row.addWidget(cp)
-    ps = R.Button(tr("Use code"), "ghost", 32)
+        def copy() -> None:
+            from PyQt6.QtWidgets import QApplication
+            QApplication.clipboard().setText(deck_code(d))
+            ctx.toast(tr("Deck code copied: {c}", c=deck_code(d)), "ok")
+        cp.clicked.connect(copy)
+        code_row.addWidget(cp)
+        ps = R.Button(tr("Use code"), "ghost", 32)
 
-    def use() -> None:
-        nd = parse_code(code.text())
-        if nd is None:
-            return ctx.toast(tr("That is not a deck code"), "warn")
-        missing = [c for c in nd if c not in mine]
-        if missing:
-            return ctx.toast(tr("You don't have {list} yet", list=", ".join(cname(c) for c in missing)), "warn")
-        ctx.rr_work = (edit, nd)
-        ctx.reload_page("games")
-    ps.clicked.connect(use)
-    code_row.addWidget(ps)
-    lay.addLayout(code_row)
+        def use() -> None:
+            nd = parse_code(code.text())
+            if nd is None:
+                return ctx.toast(tr("That is not a deck code"), "warn")
+            missing = [c for c in nd if c not in mine]
+            if missing:
+                return ctx.toast(tr("You don't have {list} yet", list=", ".join(cname(c) for c in missing)), "warn")
+            ctx.rr_work = (edit, nd)
+            ctx.reload_page("games")
+        ps.clicked.connect(use)
+        code_row.addWidget(ps)
+        lay.addLayout(code_row)
     if 0 <= slot < 8:
         lay.addWidget(R.Label(tr("Pick a card below to swap it with {c}.", c=cname(d[slot])), 11, "#7CF29A", bold=True))
     else:
@@ -560,9 +586,6 @@ def tab_road(page, lay, ctx, W) -> None:
     st = state(ctx)
     best = int(st.get("best") or 0)
     claimed = set(st.get("road") or [])
-    lay.addWidget(R.Label(tr("One arena every 500 trophies, 5 000 at the top. Each arena brings new cards to find in chests and "
-                             "a higher level cap. Rewards wait for you on the road: gold every 100 trophies, a Golden Chest every "
-                             "250, a Magic Chest every 500."), 10.5, R.TEXT_DIM, wrap_w=W))
     ready = [(t, rw) for t, rw in econ.road() if t <= best and t not in claimed]
     if ready:
         b = R.Button(tr("Claim {n} rewards on the road", n=len(ready)), "primary", 40)
@@ -573,6 +596,24 @@ def tab_road(page, lay, ctx, W) -> None:
                      lambda ok, d, t=t: show_reward(ctx, (d or {}).get("got") or {}, tr("{t} trophies", t=t)) if ok else None)
         b.clicked.connect(claim_all)
         lay.addWidget(b)
+    # 14.0.2: the season sits on top (its claim button was at the very bottom, under ten arenas)
+    sc = int(st.get("season_crowns") or 0)
+    got = set(st.get("season_claimed") or [])
+    lay.addWidget(R.heading(tr("Royal Season")))
+    lay.addWidget(SeasonBar(ctx, W))
+    nxt = [t for t in range(1, econ.SEASON_TIERS + 1) if t * econ.CROWNS_PER_TIER <= sc and t not in got]
+    if nxt:
+        b = R.Button(tr("Claim season tier {n}", n=nxt[0]), "primary", 36)
+        b.clicked.connect(lambda: call(ctx, "rb_rr_season_claim", {"tier": nxt[0]},
+                                       lambda ok, d: show_reward(ctx, (d or {}).get("got") or {}, tr("Season reward")) if ok else None))
+        lay.addWidget(b)
+    if fold(ctx, lay, "road_rules", tr("How the Trophy Road and the season work"), W):
+        for t in (tr("One arena every 500 trophies, 5 000 at the top. Each arena brings new cards to find in chests and "
+                     "a higher level cap. Rewards wait for you on the road: gold every 100 trophies, a Golden Chest every "
+                     "250, a Magic Chest every 500."),
+                  tr("Every crown you take this month counts. Trophies stay where they are when the month ends.")):
+            lay.addWidget(R.Label("•  " + t, 10, R.TEXT_DIM, wrap_w=W))
+    lay.addWidget(R.heading(tr("Trophy Road")))
     for n in range(10, 0, -1):
         lay.addWidget(ArenaCard(ctx, n, W))
         steps = [(t, rw) for t, rw in econ.road() if ARENAS[n - 1]["at"] < t <= ARENAS[n - 1]["at"] + 500]
@@ -582,18 +623,6 @@ def tab_road(page, lay, ctx, W) -> None:
             what = rw.get("chest") and econ.CHESTS[rw["chest"]][1 if fr() else 0] or tr("{g} gold", g=rw.get("gold"))
             txt.append(f"{mark} {t}: {what}")
         lay.addWidget(R.Label("   ".join(txt), 9, R.TEXT_FAINT, wrap_w=W))
-    lay.addWidget(R.heading(tr("Royal Season")))
-    sc = int(st.get("season_crowns") or 0)
-    got = set(st.get("season_claimed") or [])
-    lay.addWidget(R.Label(tr("Every crown you take this month counts. Trophies stay where they are when the month ends."), 10.5,
-                          R.TEXT_DIM, wrap_w=W))
-    lay.addWidget(SeasonBar(ctx, W))
-    nxt = [t for t in range(1, econ.SEASON_TIERS + 1) if t * econ.CROWNS_PER_TIER <= sc and t not in got]
-    if nxt:
-        b = R.Button(tr("Claim season tier {n}", n=nxt[0]), "primary", 36)
-        b.clicked.connect(lambda: call(ctx, "rb_rr_season_claim", {"tier": nxt[0]},
-                                       lambda ok, d: show_reward(ctx, (d or {}).get("got") or {}, tr("Season reward")) if ok else None))
-        lay.addWidget(b)
 
 
 class SeasonBar(QWidget):
@@ -903,7 +932,8 @@ def tab_shop(page, lay, ctx, W) -> None:
             else:
                 row.addWidget(ShopInfo(ctx, tw))
         lay.addLayout(row)
-    lay.addWidget(R.heading(tr("How the money works")))
+    if not fold(ctx, lay, "money", tr("How the money works"), W):
+        return
     for t in ("Gold (the gold bars) is Ruben Royale's own money. You get it from chests, quests, the Trophy Road and the "
               "season, and you spend it here and to level cards up.",
               "Rubenium keys open a chest at once (1 key for each 2 hours left) and buy the Royal Chest here.",
@@ -1117,8 +1147,8 @@ def tab_help(page, lay, ctx, W) -> None:
     battle settings."""
     lay.addWidget(book.StrategyBook(ctx, state(ctx), W))
     lay.addSpacing(S(10))
-    lay.addWidget(R.heading(tr("Trophies")))
-    lay.addWidget(TrophyTable(W))
+    if fold(ctx, lay, "trophies", tr("Trophies: what a win and a loss are worth"), W):
+        lay.addWidget(TrophyTable(W))
     lay.addWidget(R.heading(tr("Watch a replay")))
     row = R.hbox(spacing=8)
     box = QLineEdit()
@@ -1132,7 +1162,8 @@ def tab_help(page, lay, ctx, W) -> None:
     lay.addWidget(R.Label(tr("Replay the tutorial from Settings > General > Replay a tutorial."), 10, R.TEXT_FAINT, wrap_w=W))
     lay.addWidget(R.heading(tr("Battle settings")))
     for key, label, default in (("rr_cb", "Colour-blind friendly enemy colour (orange instead of red)", False),
-                                ("rr_dmg", "Show damage numbers", True), ("rr_shake", "Screen shake on big hits", True)):
+                                ("rr_dmg", "Show damage numbers", True), ("rr_shake", "Screen shake on big hits", True),
+                                ("rr_coach", "Coach tips in my first battles and in practice", True)):
         on = bool(ctx.cfg.get(key, default))
         b = R.Button(("✓  " if on else "○  ") + tr(label), "primary" if on else "ghost", 34)
 
@@ -1670,6 +1701,10 @@ class Battle(QObject):
         cfg.setdefault("shake", bool(self.ctx.cfg.get("rr_shake", True)))
         cfg.setdefault("emotes", econ.emotes_unlocked(int(state(self.ctx).get("best") or 0)))
         cfg["test"] = testmode.active(self.ctx)
+        st = state(self.ctx)
+        played = int(st.get("wins") or 0) + int(st.get("losses") or 0) + int(st.get("draws") or 0)
+        cfg["coach"] = self.kind in ("ranked", "placement", "practice") and self.ctx.cfg.get("rr_coach", True) is not False \
+            and (played < 25 or self.kind == "practice")
         n_guided = int(self.ctx.cfg.get("rr_guide_n", 0) or 0)
         if self.kind in ("ranked", "placement", "practice", "pvp", "friendly") and n_guided < 3:
             cfg["guide_pulse"] = True                          # the ? pulses in your first battles
@@ -1922,8 +1957,14 @@ class ResultCard(QWidget):
         won = w == me
         if battle.kind in ("tutorial", "drill"):
             ok = d.get("local_ok")
-            lay.addWidget(R.Label(tr("Well done!") if ok else tr("Not quite"), 22, "#FFD34D" if ok else "#FF9AA6", bold=True,
-                                  align=Qt.AlignmentFlag.AlignCenter))
+            if battle.kind == "tutorial":
+                title, col = (tr("Tutorial complete!"), "#FFD34D") if ok else (tr("Tutorial not finished"), "#C9C4D6")
+            else:
+                title, col = (tr("Drill passed!"), "#FFD34D") if ok else (tr("Drill not passed yet"), "#C9C4D6")
+            lay.addWidget(R.Label(title, 22, col, bold=True, align=Qt.AlignmentFlag.AlignCenter))
+            if won and not ok:
+                lay.addWidget(R.Label(tr("You won the battle, but the drill's goal wasn't met:"), 11, "#7CF29A",
+                                      wrap_w=width, align=Qt.AlignmentFlag.AlignCenter))
             lay.addWidget(R.Label(d.get("local_text") or "", 11, R.TEXT, wrap_w=width, align=Qt.AlignmentFlag.AlignCenter))
             return
         title = tr("Victory!") if won else (tr("Draw") if w == 2 else tr("Defeat"))

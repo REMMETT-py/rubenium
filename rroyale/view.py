@@ -7,7 +7,7 @@ import random
 import time
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF, QRadialGradient
+from PyQt6.QtGui import QPainterPath, QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF, QRadialGradient
 from PyQt6.QtWidgets import QWidget
 
 from . import art
@@ -82,7 +82,13 @@ class RoyaleView(QWidget):
                 self.m.push_input(inp)
         self.speed = 1.0
         self.paused = False
-        self.guide = False                     # the labelled tour of the battle screen (? or H)
+        self.coach = None
+        if cfg.get("coach") and self.mode in ("bot", "practice"):
+            from . import coach as _coach
+            _coach.bind(tr)
+            self.coach = _coach.Coach(self.me)
+        self.guide = False                     # the step-by-step tour of the battle screen (? or H)
+        self.guide_i = 0
         self.guide_btn = QRectF()
         self.spots = []                         # (rect, key) of each part of the screen, from the last frame
         self.guide_pulse = bool(cfg.get("guide_pulse", False))
@@ -187,6 +193,10 @@ class RoyaleView(QWidget):
         self.pending = [p for p in self.pending if p[0] > m.tick]
         for ev in m.events or ():
             self._event(ev)
+            if self.coach is not None:
+                self.coach.event(m, ev)
+        if self.coach is not None and not self.guide:
+            self.coach.update(self, m)
         tm = m.teams[self.me]
         if tm.rub >= RUB_MAX and m.tick > 40:
             if not self.leak_on:
@@ -392,12 +402,15 @@ class RoyaleView(QWidget):
         self.setFocus()
         pos = e.position()
         self.mouse = pos
-        if self.guide:                                  # any click closes the guide
-            self.guide = False
+        if self.guide:                                  # a click goes to the next part (right-click: back)
+            if e.button() == Qt.MouseButton.RightButton:
+                self.guide_i = max(0, self.guide_i - 1)
+            else:
+                self._guide_next()
             self.update()
             return
         if self.guide_btn.contains(pos):
-            self.guide = True
+            self.open_guide()
             self.guide_pulse = False
             self.sel = -1
             self.update()
@@ -450,8 +463,20 @@ class RoyaleView(QWidget):
     def keyPressEvent(self, e) -> None:
         k = e.key()
         if k in (Qt.Key.Key_H, Qt.Key.Key_F1, Qt.Key.Key_Question):
-            self.guide = not self.guide
+            if self.guide:
+                self.guide = False
+            else:
+                self.open_guide()
             self.guide_pulse = False
+            self.update()
+            return
+        if self.guide:
+            if k == Qt.Key.Key_Escape:
+                self.guide = False
+            elif k in (Qt.Key.Key_Left, Qt.Key.Key_Backspace):
+                self.guide_i = max(0, self.guide_i - 1)
+            elif k in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Right):
+                self._guide_next()
             self.update()
             return
         if self.cfg.get("test") and self.mode not in ("replay", "spectate", "pvp") and not self.m.over:
@@ -467,10 +492,6 @@ class RoyaleView(QWidget):
             if k == Qt.Key.Key_F8:
                 self.speed = 1.0 if self.speed > 1.0 else 4.0
                 return
-        if self.guide and k == Qt.Key.Key_Escape:
-            self.guide = False
-            self.update()
-            return
         if k == Qt.Key.Key_Escape:
             if self.sel >= 0 or self.emote_open:
                 self.sel = -1
@@ -658,6 +679,8 @@ class RoyaleView(QWidget):
         self._paint_hud(p, dev)
         self._paint_side(p, dev)
         self._paint_place_hint(p)
+        if self.coach is not None and not self.guide:
+            self.coach.paint(self, p)
         self._paint_banner(p)
         if self.countdown > 0:
             self._paint_count(p)
@@ -712,62 +735,90 @@ class RoyaleView(QWidget):
         p.setPen(QColor("#FFD34D"))
         p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), "?")
 
+    GUIDE_ORDER = ("hand", "rub", "next", "timer", "op", "me", "seen", "feed", "card", "cycle", "arena", "surge",
+                   "ability", "emote", "keys")
+
+    def open_guide(self) -> None:
+        self.guide = True
+        self.guide_i = 0
+        self.sel = -1
+
+    def _guide_steps(self) -> list:
+        have = {key: r for r, key in self.spots if r.width() > 4}
+        return [(key, have[key]) for key in self.GUIDE_ORDER if key in have]
+
+    def _guide_next(self) -> None:
+        self.guide_i += 1
+        if self.guide_i >= len(self._guide_steps()):
+            self.guide = False
+            self.guide_i = 0
+
     def _paint_guide(self, p) -> None:
-        """Every part of the screen outlined, with what it is for. Any click or H closes it."""
+        """One part of the screen at a time: lit up, everything else dimmed, what it is for, and the way on."""
+        steps = self._guide_steps()
+        if not steps:
+            return
+        i = max(0, min(self.guide_i, len(steps) - 1))
+        key, r = steps[i]
+        title, text = self.GUIDE[key]
         ts = self.ts
+        W, H = float(self.width()), float(self.height())
+        hole = r.adjusted(-ts * 0.2, -ts * 0.2, ts * 0.2, ts * 0.2)
         p.save()
+        shade = QPainterPath()
+        shade.addRect(QRectF(0, 0, W, H))
+        cut = QPainterPath()
+        cut.addRoundedRect(hole, ts * 0.4, ts * 0.4)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(6, 4, 12, 150))
-        p.drawRect(QRectF(self.rect()))
-        placed = []
-        big_first = sorted(self.spots, key=lambda sp: -(sp[0].width() * sp[0].height()))
-        for r, key in big_first:
-            if key not in self.GUIDE or r.width() < 4:
-                continue
-            title, text = self.GUIDE[key]
-            p.setPen(QPen(QColor(255, 211, 77, 230), max(1.5, ts * 0.09), Qt.PenStyle.DashLine))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(r.adjusted(-2, -2, 2, 2), ts * 0.4, ts * 0.4)
-            big = r.width() > ts * 8 and r.height() > ts * 3.5
-            bw = min(r.width() - ts * 0.6, ts * 12.5) if big else ts * 11.5
-            p.setFont(self._f(ts * 0.42, False))
-            fm = p.fontMetrics()
-            body = fm.boundingRect(QRectF(0, 0, bw - ts * 0.6, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), tr(text))
-            bh = body.height() + ts * 1.25
-            if big:
-                box = QRectF(r.center().x() - bw / 2, r.center().y() - bh / 2, bw, bh)
-            else:                                   # small parts: the first free place around them, kept on screen
-                g = ts * 0.3
-                cands = []
-                for dy in range(0, 12):
-                    up = r.top() - bh - g - dy * (bh * 0.5)
-                    cands += [QRectF(r.center().x() - bw / 2, up, bw, bh), QRectF(r.left() - bw - g, up + bh + g, bw, bh),
-                              QRectF(r.right() + g, up + bh + g, bw, bh)]
-                box = None
-                for c in cands:
-                    c.moveLeft(max(g, min(self.width() - bw - g, c.left())))
-                    c.moveTop(max(g, min(self.height() - bh - g, c.top())))
-                    if not any(c.intersects(o) for o in placed) and not c.intersects(r):
-                        box = c
-                        break
-                if box is None:
-                    box = cands[0]
-            placed.append(box)
-            p.setPen(QPen(QColor(255, 211, 77, 200), 1))
-            p.setBrush(QColor(22, 17, 34, 245))
-            p.drawRoundedRect(box, ts * 0.35, ts * 0.35)
-            p.setFont(self._f(ts * 0.5))
-            p.setPen(QColor("#FFD34D"))
-            p.drawText(QRectF(box.left() + ts * 0.3, box.top() + ts * 0.15, bw - ts * 0.6, ts * 0.8),
-                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), tr(title))
-            p.setFont(self._f(ts * 0.42, False))
-            p.setPen(QColor("#FFFFFF"))
-            p.drawText(QRectF(box.left() + ts * 0.3, box.top() + ts * 0.95, bw - ts * 0.6, bh - ts * 1.0),
-                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), tr(text))
-        msg = tr("The battle is paused while you read. Click anywhere to carry on.") if self.mode in ("practice", "tutorial", "drill") \
-            else tr("The battle keeps going! Click anywhere or press H to close this guide.")
-        ar = self.arena_rect()
-        self._center_text(p, msg, ar.center().y(), 13, "#FFD34D")
+        p.setBrush(QColor(6, 4, 12, 185))
+        p.drawPath(shade.subtracted(cut))
+        k = 0.5 + 0.5 * math.sin(self.T * 4)
+        p.setPen(QPen(QColor(255, 211, 77, int(170 + 80 * k)), max(2.0, ts * 0.12)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(hole, ts * 0.4, ts * 0.4)
+        # the card with the words: beside the part, on the side with more room, always fully on screen
+        bw = min(ts * 13.0, W * 0.42)
+        p.setFont(self._f(ts * 0.5, False))
+        fm = p.fontMetrics()
+        body_h = fm.boundingRect(QRectF(0, 0, bw - ts * 0.8, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), tr(text)).height()
+        bh = body_h + ts * 2.6
+        g = ts * 0.5
+        room = {"right": W - hole.right(), "left": hole.left(), "below": H - hole.bottom(), "above": hole.top()}
+        if room["right"] >= bw + 2 * g or room["left"] >= bw + 2 * g:
+            x = hole.right() + g if room["right"] >= room["left"] else hole.left() - g - bw
+            y = hole.center().y() - bh / 2
+        else:
+            x = hole.center().x() - bw / 2
+            y = hole.bottom() + g if room["below"] >= room["above"] else hole.top() - g - bh
+        x = max(g, min(W - bw - g, x))
+        y = max(g, min(H - bh - g, y))
+        box = QRectF(x, y, bw, bh)
+        p.setPen(QPen(QColor(255, 211, 77, 220), 1.5))
+        p.setBrush(QColor(22, 17, 34, 250))
+        p.drawRoundedRect(box, ts * 0.4, ts * 0.4)
+        p.setFont(self._f(ts * 0.42))
+        p.setPen(QColor(255, 211, 77, 200))
+        p.drawText(QRectF(box.left() + ts * 0.4, box.top() + ts * 0.25, bw - ts * 0.8, ts * 0.6),
+                   int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), tr("{a} of {b}", a=i + 1, b=len(steps)))
+        p.setFont(self._f(ts * 0.62))
+        p.setPen(QColor("#FFD34D"))
+        p.drawText(QRectF(box.left() + ts * 0.4, box.top() + ts * 0.8, bw - ts * 0.8, ts * 0.8),
+                   int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), tr(title))
+        p.setFont(self._f(ts * 0.5, False))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(box.left() + ts * 0.4, box.top() + ts * 1.65, bw - ts * 0.8, body_h + ts * 0.2),
+                   int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), tr(text))
+        last = i == len(steps) - 1
+        p.setFont(self._f(ts * 0.4, False))
+        p.setPen(QColor(200, 195, 220))
+        foot = tr("Click or Space: got it, start!") if last else tr("Click or Space: next  ·  right-click: back  ·  Esc: close")
+        p.drawText(QRectF(box.left() + ts * 0.4, box.bottom() - ts * 0.75, bw - ts * 0.8, ts * 0.6),
+                   int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), foot)
+        if self.mode not in ("practice", "tutorial", "drill"):
+            p.setFont(self._f(ts * 0.42))
+            p.setPen(QColor("#FF9AA6"))
+            p.drawText(QRectF(0, H - ts * 0.8, W, ts * 0.6), int(Qt.AlignmentFlag.AlignCenter),
+                       tr("The battle keeps going while the guide is open."))
         p.restore()
 
     def _f(self, px: float, bold: bool = True) -> QFont:

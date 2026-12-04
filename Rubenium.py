@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "14.0.1"   # the version people see
-BUILD = "2026.12.04.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "14.0.2"   # the version people see
+BUILD = "2026.12.04.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -13215,6 +13215,13 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('14.0.2', [
+        'Slide up now stays up: Rubenium no longer slides back down by itself and leaves the game unresponsive. Click the bar at the top to bring it back, fully working.',
+        'Ruben Royale: the upgrade is right under each card, with bars for copies and gold. Cards you can upgrade have a green UP badge and come first in the collection.',
+        'Ruben Royale: tidier pages. Rules, stats, deck codes and the trophy table fold into a few dropdowns; quests open by themselves when one is ready to claim.',
+        'Ruben Royale: the battle guide now shows one part of the screen at a time, the tutorial text no longer covers the game or gets cut off, and winning the tutorial says so.',
+        'Ruben Royale: a coach gives short tips during your first battles and in practice (it can be turned off in the Book tab).',
+    ]),
     ('14.0.1', [
         'Trading is back to normal: you can add coins to a trade again.',
         "Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.",
@@ -65214,7 +65221,12 @@ def _make_class():
             x = wa.center().x() - w // 2
             y = wa.top() + S(6) if h < wa.height() - 2 * g - S(10) else wa.top() + (wa.height() - h) // 2
             banner = QRect(x, y, w, h)
-            self.setGeometry(banner.adjusted(-g, -g, g, g))
+            canvas = banner.adjusted(-g, -g, g, g)
+            if getattr(self, "slid_off", False):                   # 14.0.2: slid up: a re-layout keeps it up there
+                self._slid_home = canvas.topLeft()
+                scr = (self.screen() or QGuiApplication.primaryScreen()).geometry()
+                canvas.moveTop(scr.top() - canvas.height() - S(20))
+            self.setGeometry(canvas)
             self._max_l = QRectF(g, g, w, h)
             self._ball_l = QRectF(g + w / 2 - BD() / 2, g, BD(), BD())
             self.card_max_h = h
@@ -65598,6 +65610,8 @@ def _make_class():
         def heal(self, force: bool = False) -> None:
             """4.5: never stuck half drawn: shown means the banner, its pages and its place on the screen are right."""
             if getattr(self, "modal", False):
+                return
+            if getattr(self, "slid_off", False):           # 14.0.2: slid up out of the way: stay up there
                 return
             if self.phase == "shown":
                 if not self.isVisible():
@@ -73003,7 +73017,8 @@ class App(QObject):
                 QApplication.processEvents()
                 if b.view is None:
                     raise RuntimeError("royale flow: the battle did not open after the VS screen")
-                b.view.guide = True                               # the battle-screen guide
+                b.view.open_guide()                               # the battle-screen guide, step 1
+                b.view.guide_i = 4
                 shot_w = b.win
             if os.environ.get("RB_SHOTS"):
                 shot_w.resize(1280, 800)
@@ -73013,6 +73028,56 @@ class App(QObject):
             if what == "queue_end":
                 b.close()
                 self.econ.call = self._rr_real_call
+            return
+        if what == "slide":                                       # 14.0.2: slid up stays up, whatever re-lays the menu out
+            b = rr.Battle.cur
+            if b is None or b.win is None:
+                raise RuntimeError("royale flow: no battle open for slide")
+
+            def pump(sec: float) -> None:
+                t_end = time.monotonic() + sec
+                while time.monotonic() < t_end:
+                    QApplication.processEvents()
+
+            def check(h) -> None:
+                home = h.pos()
+                b.win.slide_up()
+                pump(0.6)
+                for fn in (lambda: h.heal(force=True), h.heal, lambda: h._place(), b.win.focus):
+                    try:
+                        fn()
+                    except TypeError:
+                        pass
+                    pump(0.4)
+                scr = (h.screen() or QGuiApplication.primaryScreen()).geometry()
+                if h.y() + h.height() > scr.top() + S(4):
+                    raise RuntimeError("royale flow: slid-up %s came back down by itself (y=%d)" % (type(h).__name__, h.y()))
+                b.win.slide_down()
+                pump(0.7)
+                if getattr(b.win, "_slid", False) or getattr(h, "slid_off", False) or abs(h.y() - home.y()) > S(40):
+                    raise RuntimeError("royale flow: slide down did not bring %s back (y=%d, home %d)"
+                                       % (type(h).__name__, h.y(), home.y()))
+                log.info("SELFTEST royale flow slide ok (%s)", type(h).__name__)
+            check(b.win.host)
+            ow = getattr(self, "_online_win", None)                 # and the online menu, where Ruben Royale is played
+            made = ow is None
+            if made:
+                ow = online_window(self, self.main_window)
+            if ow is not None and ow is not b.win.host:
+                old_host, old_phase = b.win.host, getattr(ow, "phase", "stowed")
+                try:
+                    ow.phase = "shown"
+                    ow.show()
+                    ow._place()
+                    pump(0.3)
+                    b.win.host = ow
+                    check(ow)
+                finally:
+                    b.win.host = old_host
+                    ow.hide()
+                    ow.phase = old_phase
+                    if made:
+                        ow.deleteLater()
             return
         if what.endswith("_end"):
             b = rr.Battle.cur
@@ -73110,7 +73175,7 @@ class App(QObject):
                                                                  "shop", "help", "match")]
         steps += [lambda t=t: self._selftest_royale_sweep(t) for t in ("battle", "cards", "card", "decks", "road", "social", "shop",
                                                                        "help")]
-        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("queue", "queue_vs", "queue_end", "ranked", "ranked_end", "tutorial", "tutorial_end",
+        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("queue", "queue_vs", "queue_end", "ranked", "slide", "ranked_end", "tutorial", "tutorial_end",
                                                                       "replay", "replay_end")]
 
         def run(i: int = 0) -> None:
@@ -79820,6 +79885,8 @@ class KartStage(QWidget):
         self.focus()
 
     def focus(self) -> None:
+        if getattr(self, "_slid", False):                  # 14.0.2: slid up: the keyboard stays with what you switched to
+            return
         try:
             self.host.raise_()
             self.host.activateWindow()
@@ -79857,9 +79924,40 @@ class KartStage(QWidget):
                 self._bar = GameSlideBar(self)
             self._bar.setGeometry(h.x() + (h.width() - bw) // 2, scr.top(), bw, S(26))
             QTimer.singleShot(an.duration(), self._bar.show)
+            if getattr(self, "_slid_t", None) is None:      # 14.0.2: a watchdog: nothing may pull it back half way
+                self._slid_t = QTimer(self)
+                self._slid_t.setInterval(250)
+                self._slid_t.timeout.connect(self._slid_watch)
+            self._slid_t.start()
         except RuntimeError:
             self._slid = False
             h.slid_off = False
+
+    def _slid_watch(self) -> None:
+        """14.0.2: while slid up, Rubenium stays up out of the way and the bar stays on top, until the bar is clicked."""
+        if not getattr(self, "_slid", False):
+            if getattr(self, "_slid_t", None) is not None:
+                self._slid_t.stop()
+            return
+        try:
+            h = self.host
+            an = getattr(self, "_anim", None)
+            if an is not None and an.state() == an.State.Running:
+                return
+            scr = (h.screen() or QGuiApplication.primaryScreen()).geometry()
+            up = scr.top() - h.height() - S(20)
+            if h.y() > up + S(4):                              # something moved it back: put it back up
+                if h.y() > scr.top() - h.height() // 2:
+                    h._slid_home = h.pos()
+                h.move(h.x(), up)
+            if not h.slid_off:
+                h.slid_off = True
+            if getattr(self, "_bar", None) is not None and not self._bar.isVisible():
+                self._bar.show()
+            if getattr(self, "_bar", None) is not None:
+                self._bar.raise_()
+        except (RuntimeError, AttributeError):
+            pass
 
     def slide_down(self) -> None:
         from PyQt6.QtCore import QPropertyAnimation
@@ -79868,7 +79966,11 @@ class KartStage(QWidget):
             return
         self._slid = False
         h.slid_off = False
+        if getattr(self, "_slid_t", None) is not None:
+            self._slid_t.stop()
         try:
+            if getattr(self, "_anim", None) is not None:
+                self._anim.stop()
             if getattr(self, "_bar", None) is not None:
                 self._bar.hide()
             an = QPropertyAnimation(h, b"pos", self)
@@ -92388,6 +92490,8 @@ FR.update({'PLAY': 'JOUER', 'Trophies {n}  ·  Arena {a}': 'Trophées {n}  ·  A
 FR.update({'NEW: Ruben Royale, a real-time card battle game in Competitive. 66 original cards (Common, Rare, Epic, Legendary and Mythic), 10 arenas from Training Meadow to The Rubenium Core, one every 500 trophies up to 5 000.': "NOUVEAU : Ruben Royale, un jeu de combat de cartes en temps réel dans Compétitif. 66 cartes originales (Commune, Rare, Épique, Légendaire et Mythique), 10 arènes de la Prairie d'entraînement au Noyau de Rubenium, une tous les 500 trophées jusqu'à 5 000.", 'Ruben Royale ranked: 3 placement battles set where you start, then a queue screen and a VS screen before each battle against an opponent of your level. Opponents match your card levels, so you only climb by playing better. Trophies never reset.': "Ruben Royale classé : 3 combats de placement fixent ton départ, puis un écran de recherche et un écran VS avant chaque combat contre un adversaire de ton niveau. Les adversaires ont tes niveaux de cartes : on ne monte qu'en jouant mieux. Les trophées ne sont jamais remis à zéro.", 'The Strategy Book: a page for every arena, unlocked as you climb, with pictures drawn on the arena, live card previews and ways to attack and defend. English or French at the top.': "Le Livre de stratégie : une page par arène, débloquée en montant, avec des schémas sur l'arène, des aperçus animés des cartes et des façons d'attaquer et de défendre. Anglais ou français en haut.", 'Ruben Royale starts with a short tutorial that shows what every part of the battle screen does; press H or ? in any battle to see it again. After that the tutorial lives in Settings > General > Replay a tutorial, like Hoops and Karting.': "Ruben Royale commence par un court tutoriel qui montre à quoi sert chaque partie de l'écran de combat ; appuie sur H ou ? en combat pour le revoir. Ensuite, le tutoriel se trouve dans Réglages > Général > Rejouer un tutoriel, comme Hoops et Karting.", 'Ruben Royale: chests, card levels, Wild Cards, daily quests, the Trophy Road, a monthly crown season and a daily shop. Rubenium keys open chests at once; the Rubium Surge rewards good trades.': 'Ruben Royale : coffres, niveaux de cartes, Jokers, quêtes du jour, la Route des trophées, une saison de couronnes chaque mois et une boutique du jour. Les clés Rubenium ouvrent les coffres tout de suite ; la Surcharge de Rubium récompense les bons échanges.', "Ruben Royale: watch battles live, replays of your last 30 battles with share codes, anyone's profile and deck (copy it in one click), deck codes and a Training camp.": "Ruben Royale : regarde les combats en direct, les rediffusions de tes 30 derniers combats avec des codes à partager, le profil et le deck de n'importe qui (copie-le en un clic), des codes de deck et un Camp d'entraînement.", 'Ruben Royale shop: every offer says what it gives and what you are missing, asks before you pay, and gold now looks like gold bars so it is never mixed up with Rubenium coins.': "Boutique de Ruben Royale : chaque offre dit ce qu'elle donne et ce qu'il te manque, demande avant de payer, et l'or ressemble à des lingots pour ne jamais le confondre avec les pièces Rubenium.", 'Admins can lock Ruben Royale in one click from the admin menu, and test it in a test mode where nothing is saved.': "Les admins peuvent verrouiller Ruben Royale en un clic depuis le menu admin, et le tester dans un mode test où rien n'est enregistré.", 'Trades now swap items and keys only: coins can no longer be sent from one player to another.': "Les échanges portent maintenant seulement sur les objets et les clés : les pièces ne peuvent plus être envoyées d'un joueur à un autre."})
 
 FR.update({'Trading is back to normal: you can add coins to a trade again.': 'Les échanges redeviennent normaux : tu peux de nouveau ajouter des pièces à un échange.', "Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.": "Ruben Royale : le pack d'or a disparu de la boutique. Les pièces Rubenium n'achètent pas d'or de Ruben Royale ; l'or se gagne seulement en jouant."})
+
+FR.update({'Slide up now stays up: Rubenium no longer slides back down by itself and leaves the game unresponsive. Click the bar at the top to bring it back, fully working.': 'Glisser vers le haut reste en haut : Rubenium ne redescend plus tout seul en laissant le jeu sans réaction. Clique sur la barre en haut pour le faire revenir, entièrement fonctionnel.', 'Ruben Royale: the upgrade is right under each card, with bars for copies and gold. Cards you can upgrade have a green UP badge and come first in the collection.': "Ruben Royale : l'amélioration est juste sous chaque carte, avec des barres pour les copies et l'or. Les cartes à améliorer ont un badge vert UP et passent en premier dans la collection.", 'Ruben Royale: tidier pages. Rules, stats, deck codes and the trophy table fold into a few dropdowns; quests open by themselves when one is ready to claim.': "Ruben Royale : des pages plus claires. Les règles, les stats, les codes de deck et la table des trophées se rangent dans quelques menus déroulants ; les quêtes s'ouvrent seules quand une est prête.", 'Ruben Royale: the battle guide now shows one part of the screen at a time, the tutorial text no longer covers the game or gets cut off, and winning the tutorial says so.': "Ruben Royale : le guide du combat montre maintenant une partie de l'écran à la fois, le texte du tutoriel ne couvre plus le jeu et n'est plus coupé, et gagner le tutoriel l'affiche bien.", 'Ruben Royale: a coach gives short tips during your first battles and in practice (it can be turned off in the Book tab).': "Ruben Royale : un coach donne de courts conseils pendant tes premiers combats et à l'entraînement (désactivable dans l'onglet Livre)."})
 
 
 if __name__ == "__main__":

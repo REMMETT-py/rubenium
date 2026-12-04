@@ -627,6 +627,14 @@ class CardGrid(QWidget):
                 p.setBrush(QColor("#7CF29A") if have >= need else QColor("#3D8BFF"))
                 p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * f, bar.height()), S(6), S(6))
                 txt = f"{have}/{need}"
+                if have >= need and int(state(self.ctx).get("gold") or 0) >= nxt[1]:   # 14.0.2: ready: a badge you can't miss
+                    badge = QRectF(r.center().x() - S(20), r.top() - S(4), S(40), S(16))
+                    p.setBrush(QColor("#2FBF5B"))
+                    p.drawRoundedRect(badge, S(8), S(8))
+                    p.setFont(R.font(7.5, R.QFont.Weight.Black))
+                    p.setPen(QColor("#FFFFFF"))
+                    p.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), "▲ " + tr("UP"))
+                    p.setPen(Qt.PenStyle.NoPen)
             p.setFont(R.font(8, R.QFont.Weight.Bold))
             p.setPen(QColor("#FFFFFF"))
             p.drawText(bar, int(Qt.AlignmentFlag.AlignCenter), txt)
@@ -675,66 +683,124 @@ class CardInfo(QWidget):
         from .preview import CardPreview
         row.addWidget(CardPreview(cid, width - S(144), S(200), tr))
         lay.addLayout(row)
-        row = R.hbox(spacing=14)
-        col = R.vbox(spacing=6)
-        col.addWidget(R.Label(c["ffr"] if fr() else c["fen"], 11, R.TEXT_DIM, wrap_w=width - S(160)))
+        # 14.0.2: the upgrade comes first, right under the card: no scrolling to find it
+        if mine:
+            lay.addWidget(UpgradeBox(ctx, cid, mine, lv, width))
+        else:
+            lay.addWidget(R.Label(tr("Not found yet: it can come from chests once you reach Arena {a}.", a=c["arena"]), 10.5,
+                                  "#FF9AA6", wrap_w=width))
         kind = {"troop": tr("Troop"), "spell": tr("Spell"), "building": tr("Building")}[c["kind"]]
-        col.addWidget(R.Label(tr("{k} · costs {n} Rubium · Arena {a}", k=kind, n=c["cost"], a=c["arena"]), 10.5, "#FFD34D",
-                              wrap_w=width - S(160)))
-        if not mine:
-            col.addWidget(R.Label(tr("Not found yet: it can come from chests once you reach Arena {a}.", a=c["arena"]), 10.5,
-                                  "#FF9AA6", wrap_w=width - S(160)))
-        col.addStretch(1)
-        row.addLayout(col, 1)
-        lay.addLayout(row)
-        lay.addWidget(StatTable(cid, lv, width))
+        lay.addWidget(R.Label(tr("{k} · costs {n} Rubium · Arena {a}", k=kind, n=c["cost"], a=c["arena"]), 10.5, "#FFD34D",
+                              wrap_w=width))
+        lay.addWidget(R.Label(c["ffr"] if fr() else c["fen"], 11, R.TEXT_DIM, wrap_w=width))
+        if fold(ctx, lay, "card_stats", tr("Stats"), width, tr("level {n}", n=lv)):
+            lay.addWidget(StatTable(cid, lv, width))
         good, weak = matchups(cid)
         if sp.get("tgt") == "b" or c["kind"] in ("spell",) and ("summon" in sp or "shower" in sp):
             good = []                                     # it doesn't defend: only who stops it matters
         attacker_only = sp.get("tgt") == "b" or "summon" in sp or "shower" in sp
-        if good or weak:
-            if not attacker_only:
-                lay.addWidget(R.heading(tr("Good against")))
-                lay.addWidget(CardStrip(good, width, per_row=6, small=True) if good else
-                              R.Label(tr("Nothing stands out: it is an all-rounder."), 10, R.TEXT_FAINT))
-            lay.addWidget(R.heading(tr("Weak against")))
-            lay.addWidget(CardStrip(weak, width, per_row=6, small=True) if weak else
-                          R.Label(tr("No hard counter in the duel table."), 10, R.TEXT_FAINT))
         tips = special_lines(cid)
-        if tips:
-            lay.addWidget(R.heading(tr("What makes it special")))
-            for t in tips:
-                lay.addWidget(R.Label("•  " + t, 10.5, R.TEXT, wrap_w=width))
-        if mine:
-            nxt = econ.next_upgrade(cid, lv)
-            if nxt is None:
-                lay.addWidget(R.Label(tr("Level {n}: the highest level.", n=lv), 11, "#7CF29A", bold=True))
-            else:
-                copies, gold, xp = nxt
-                have = int(mine.get("c") or 0)
-                st = state(ctx)
-                ok = have >= copies and int(st.get("gold") or 0) >= gold
-                lay.addWidget(R.Label(tr("Next level: {c} copies (you have {h}) and {g} gold. It gives {x} King XP.",
-                                         c=copies, h=have, g=gold, x=xp), 10.5, R.TEXT_DIM, wrap_w=width))
-                up = R.Button(tr("Upgrade to level {n}", n=lv + 1), "primary", 42, icon="up" if False else "")
-                up.setEnabled(ok)
-
-                def go() -> None:
-                    def done(ok2, d):
-                        if ok2:
-                            R.sfx.play("levelup")
-                            ctx.toast(tr("{c} is now level {n}!", c=cname(cid), n=lv + 1), "ok")
-                    call(ctx, "rb_rr_upgrade", {"card": cid}, done)
-                up.clicked.connect(go)
-                lay.addWidget(up)
-                wild = int((state(ctx).get("wild") or {}).get(c["rar"], 0)) if c["rar"] in ("C", "R", "E", "L") else 0
-                if wild > 0:
-                    wb = R.Button(tr("Use a Wild Card ({n} left)", n=wild), "ghost", 34)
-                    wb.clicked.connect(lambda: call(ctx, "rb_rr_wild", {"card": cid, "n": 1}))
-                    lay.addWidget(wb)
-            if mine.get("new"):
-                ctx.econ.call("rb_rr_seen", {"cids": [cid]}, lambda ok, d: None)
+        if (good or weak or tips) and fold(ctx, lay, "card_how", tr("How to play it"), width,
+                                           tr("good and weak against, tips")):
+            if good or weak:
+                if not attacker_only:
+                    lay.addWidget(R.heading(tr("Good against")))
+                    lay.addWidget(CardStrip(good, width, per_row=6, small=True) if good else
+                                  R.Label(tr("Nothing stands out: it is an all-rounder."), 10, R.TEXT_FAINT))
+                lay.addWidget(R.heading(tr("Weak against")))
+                lay.addWidget(CardStrip(weak, width, per_row=6, small=True) if weak else
+                              R.Label(tr("No hard counter in the duel table."), 10, R.TEXT_FAINT))
+            if tips:
+                lay.addWidget(R.heading(tr("What makes it special")))
+                for t in tips:
+                    lay.addWidget(R.Label("•  " + t, 10.5, R.TEXT, wrap_w=width))
+        if mine and mine.get("new"):
+            ctx.econ.call("rb_rr_seen", {"cids": [cid]}, lambda ok, d: None)
         lay.addStretch(1)
+
+
+class UpgradeBox(QWidget):
+    """14.0.2: the card's level, what the next one costs (with bars for copies and gold) and the Upgrade button, together."""
+
+    def __init__(self, ctx, cid: str, mine: dict, lv: int, width: int) -> None:
+        super().__init__()
+        self.setFixedWidth(width)
+        c = CARDS[cid]
+        st = state(ctx)
+        lay = R.vbox(self, 6, margins=(S(14), S(10), S(10), S(10)))
+        nxt = econ.next_upgrade(cid, lv)
+        if nxt is None:
+            lay.addWidget(R.Label(tr("Level {n}: the highest level.", n=lv), 12, "#7CF29A", bold=True))
+            return
+        copies, gold, xp = nxt
+        have, my_gold = int(mine.get("c") or 0), int(st.get("gold") or 0)
+        ok = have >= copies and my_gold >= gold
+        row = R.hbox(spacing=10)
+        col = R.vbox(spacing=4)
+        col.addWidget(R.Label(tr("Level {a} → {b}", a=lv, b=lv + 1), 12, "#FFFFFF", bold=True))
+        bars = R.hbox(spacing=10)
+        bw = max(S(110), min(S(200), (width - S(200)) // 2))
+        bars.addWidget(_Bar(tr("Copies"), have, copies, "#5DC8FF", bw))
+        bars.addWidget(_Bar(tr("Gold"), my_gold, gold, "#FFD34D", bw))
+        bars.addStretch(1)
+        col.addLayout(bars)
+        row.addLayout(col, 1)
+        up = R.Button(tr("Upgrade") if ok else (tr("Need {n} more copies", n=copies - have) if have < copies
+                                                 else tr("Need {n} more gold", n=gold - my_gold)), "primary" if ok else "ghost", 44)
+        up.setEnabled(ok)
+        up.setToolTip(tr("It gives {x} King XP.", x=xp))
+
+        def go() -> None:
+            def done(ok2, d):
+                if ok2:
+                    R.sfx.play("levelup")
+                    ctx.toast(tr("{c} is now level {n}!", c=cname(cid), n=lv + 1), "ok")
+            call(ctx, "rb_rr_upgrade", {"card": cid}, done)
+        up.clicked.connect(go)
+        row.addWidget(up)
+        lay.addLayout(row)
+        wild = int((st.get("wild") or {}).get(c["rar"], 0)) if c["rar"] in ("C", "R", "E", "L") else 0
+        if wild > 0 and have < copies:
+            wb = R.Button(tr("Use a Wild Card ({n} left)", n=wild), "ghost", 32)
+            wb.clicked.connect(lambda: call(ctx, "rb_rr_wild", {"card": cid, "n": 1}))
+            lay.addWidget(wb)
+        self.ok = ok
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        R.paint_surface(p, r, S(12), 0.05, 0.0)
+        if getattr(self, "ok", False):
+            p.setPen(QPen(QColor("#7CF29A"), S(1.4)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, S(12), S(12))
+
+
+class _Bar(QWidget):
+    """A small labelled progress bar: Copies 12/20."""
+
+    def __init__(self, label: str, have: int, need: int, colour: str, width: int) -> None:
+        super().__init__()
+        self.label, self.have, self.need, self.colour = label, have, need, colour
+        self.setFixedSize(width, S(30))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setFont(R.font(9, R.QFont.Weight.Bold))
+        done = self.have >= self.need
+        p.setPen(QColor("#7CF29A") if done else QColor(200, 200, 212))
+        p.drawText(QRectF(0, 0, self.width(), S(14)), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                   f"{self.label}  {self.have:,}/{self.need:,}".replace(",", " "))
+        bar = QRectF(0, S(17), self.width(), S(9))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 28))
+        p.drawRoundedRect(bar, S(4.5), S(4.5))
+        f = max(0.0, min(1.0, self.have / max(1, self.need)))
+        if f > 0:
+            p.setBrush(QColor("#7CF29A" if done else self.colour))
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(S(9), bar.width() * f), bar.height()), S(4.5), S(4.5))
 
 
 def special_lines(cid: str) -> list:
@@ -959,6 +1025,84 @@ class Tabs(QWidget):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor("#FF4F64"))
                 p.drawEllipse(QPointF(cell.right() - S(8), cell.top() + S(7)), S(4), S(4))
+
+
+class FoldHead(QWidget):
+    """14.0.2: a dropdown's header: the less used parts of a page fold away. Closed again whenever you leave the page."""
+
+    def __init__(self, ctx, key: str, title: str, summary: str, is_open: bool, width: int, hot: bool = False) -> None:
+        super().__init__()
+        self.ctx, self.key, self.title, self.summary, self.is_open, self.hot = ctx, key, title, summary, is_open, hot
+        self._hover = False
+        self.setFixedSize(width, S(36))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() != Qt.MouseButton.LeftButton:
+            return
+        R.sfx.play("pick")
+        folds = getattr(self.ctx, "rr_folds", None)
+        if not isinstance(folds, dict):
+            folds = self.ctx.rr_folds = {}
+        folds[self.key] = not self.is_open
+        self.ctx.reload_page("games")
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        R.paint_surface(p, r, S(10), 0.07 if self._hover else 0.04, 0.0)
+        if self.hot:
+            p.setPen(QPen(QColor("#FFD34D"), S(1.2)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, S(10), S(10))
+        cx, cy = r.left() + S(16), r.center().y()
+        path = QPainterPath()
+        k = S(4.5)
+        if self.is_open:
+            path.moveTo(cx - k, cy - k * 0.5)
+            path.lineTo(cx + k, cy - k * 0.5)
+            path.lineTo(cx, cy + k * 0.7)
+        else:
+            path.moveTo(cx - k * 0.5, cy - k)
+            path.lineTo(cx - k * 0.5, cy + k)
+            path.lineTo(cx + k * 0.7, cy)
+        path.closeSubpath()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#FFD34D"))
+        p.drawPath(path)
+        p.setFont(R.font(10.5, R.QFont.Weight.Bold))
+        p.setPen(QColor(235, 235, 242))
+        tr_ = r.adjusted(S(30), 0, -S(10), 0)
+        p.drawText(tr_, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), self.title)
+        if self.summary:
+            tw = p.fontMetrics().horizontalAdvance(self.title)
+            p.setFont(R.font(9.5))
+            p.setPen(QColor("#FFD34D") if self.hot else QColor(170, 170, 185))
+            sr = tr_.adjusted(tw + S(12), 0, 0, 0)
+            p.drawText(sr, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                       p.fontMetrics().elidedText(self.summary, Qt.TextElideMode.ElideRight, int(sr.width())))
+
+
+def fold(ctx, lay, key: str, title: str, width: int, summary: str = "", default: bool = False, hot: bool = False) -> bool:
+    """14.0.2: adds a dropdown header; True when it is open (the caller then adds what is inside). Not saved: every
+    dropdown is closed again (or back to its default) when you change tab, card or leave Ruben Royale."""
+    folds = getattr(ctx, "rr_folds", None)
+    is_open = bool(folds.get(key, default)) if isinstance(folds, dict) else default
+    lay.addWidget(FoldHead(ctx, key, title, summary, is_open, width, hot))
+    return is_open
+
+
+def reset_folds(ctx) -> None:
+    ctx.rr_folds = {}
 
 
 def has_claimable(ctx) -> dict:

@@ -61,19 +61,31 @@ class Director:
             return
         ts = view.ts
         ar = view.arena_rect()
-        r = QRectF(ar.left() + ts * 0.6, ar.top() + ts * 8.2, ar.width() - ts * 1.2, ts * (3.6 if self.sub else 2.4))
         p.save()
+        # the box fits its words: measured first, then placed on the enemy side just above the river (it grows upward)
+        w = ar.width() - ts * 1.0
+        inner = w - ts * 1.0
+        f_main, f_sub = view._f(ts * 0.56), view._f(ts * 0.44, False)
+        p.setFont(f_main)
+        h_main = p.fontMetrics().boundingRect(QRectF(0, 0, inner, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), self.text).height()
+        h_sub = 0
+        if self.sub:
+            p.setFont(f_sub)
+            h_sub = p.fontMetrics().boundingRect(QRectF(0, 0, inner, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), self.sub).height()
+        h = h_main + (h_sub + ts * 0.3 if self.sub else 0) + ts * 0.8
+        bottom = view.to_screen(9, 14.6)[1]
+        r = QRectF(ar.left() + ts * 0.5, max(ar.top() + ts * 0.3, bottom - h), w, h)
         p.setPen(QPen(QColor(255, 211, 77, 200), max(1.5, ts * 0.08)))
-        p.setBrush(QColor(16, 12, 26, 235))
+        p.setBrush(QColor(16, 12, 26, 240))
         p.drawRoundedRect(r, ts * 0.5, ts * 0.5)
         p.setPen(QColor("#FFFFFF"))
-        p.setFont(view._f(ts * 0.62))
-        p.drawText(r.adjusted(ts * 0.5, ts * 0.3, -ts * 0.5, -ts * 0.3),
+        p.setFont(f_main)
+        p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.4, inner, h_main + 2),
                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap), self.text)
         if self.sub:
             p.setPen(QColor(255, 230, 160))
-            p.setFont(view._f(ts * 0.45, False))
-            p.drawText(QRectF(r.left() + ts * 0.5, r.bottom() - ts * 1.3, r.width() - ts, ts * 1.1),
+            p.setFont(f_sub)
+            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.4 + h_main + ts * 0.3, inner, h_sub + 2),
                        int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self.sub)
         a = self.arrow
         k = 0.5 + 0.5 * math.sin(view.T * 6)
@@ -116,7 +128,7 @@ class Tutorial(Director):
 
     def update(self, view, m) -> None:
         if m.tick == 0:
-            view.guide = True                                  # first, what each part of the screen is (paused)
+            view.open_guide()                                  # first, a tour of the screen, one part at a time (paused)
             tm = m.teams[0]
             tm.hand = ["key_knight", "vault_giant", "gilded_brute", "coin_archers"]
             tm.queue = ["spark_arrows", "coin_cannon", "pocket_bomber", "ember_orb"]
@@ -207,8 +219,13 @@ class Tutorial(Director):
                 self.ok = True
                 m._end(0 if m.teams[0].crowns >= m.teams[1].crowns else 1, "tutorial")
 
+    def passed(self, view) -> bool:
+        """Done unless you left it: winning early, or the clock running out, still counts."""
+        m = view.m
+        return self.ok or (m.over and getattr(m, "end_reason", "") != "left")
+
     def verdict(self, view) -> str:
-        if not self.ok:
+        if not self.passed(view):
             return tr("Finish the tutorial to open battles: start it again from the Battle tab. It takes about 3 minutes.")
         return tr("Tutorial done. Your reward: a Silver Chest and 200 gold. Next: 3 placement battles to set your trophies.")
 

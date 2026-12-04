@@ -96,3 +96,50 @@ FR_RR.update({
 FR_RR.update({'Ready for level {l} ({h}/{n} copies)': 'Prête pour le niveau {l} ({h}/{n} copies)'})
 FR_RR.update({"Rubenium coins can't buy anything in Ruben Royale: gold is only earned by playing. Nothing costs real money.":
               "Les pièces Rubenium n'achètent rien dans Ruben Royale : l'or se gagne seulement en jouant. Rien ne coûte d'argent réel."})
+FR_RR.update({'Tutorial complete!': 'Tutoriel terminé !', 'Tutorial not finished': 'Tutoriel pas terminé',
+              'Drill passed!': 'Exercice réussi !', 'Drill not passed yet': 'Exercice pas encore réussi',
+              "You won the battle, but the drill's goal wasn't met:": "Tu as gagné le combat, mais l'objectif de l'exercice n'est pas atteint :"})
+FR_RR.update({
+    'Coach tips in my first battles and in practice': "Conseils du coach dans mes premiers combats et à l'entraînement",
+    'Your Rubium is full: play a card, or what fills from now on is lost.': 'Ton Rubium est plein : joue une carte, sinon ce qui se remplit maintenant est perdu.',
+    'They are attacking your left tower! Place a defender between your two towers: it pulls the attacker into the fire of both.':
+        "Ils attaquent ta tour de gauche ! Pose un défenseur entre tes deux tours : il attire l'attaquant sous le tir des deux.",
+    'They are attacking your right tower! Place a defender between your two towers: it pulls the attacker into the fire of both.':
+        "Ils attaquent ta tour de droite ! Pose un défenseur entre tes deux tours : il attire l'attaquant sous le tir des deux.",
+    'Good defence! Your troops that survived keep walking: add one card behind them for a cheap counter-attack.':
+        'Belle défense ! Tes troupes survivantes continuent : ajoute une carte derrière elles pour une contre-attaque pas chère.',
+    'Easy! Three cards in a row with nothing to answer leaves you empty when they attack. Wait for their move, then answer it.':
+        "Doucement ! Trois cartes d'affilée sans rien à contrer, et tu seras vide quand ils attaqueront. Attends leur coup, puis réponds.",
+    'They have spent almost all their Rubium: this is a good moment to attack.': "Ils ont dépensé presque tout leur Rubium : c'est le bon moment pour attaquer.",
+    'Last minute: Rubium fills twice as fast. Big pushes are possible now.': 'Dernière minute : le Rubium se remplit deux fois plus vite. Les grosses attaques sont possibles.',
+    '{a} of {b}': '{a} sur {b}',
+    'Click or Space: got it, start!': "Clic ou Espace : compris, c'est parti !",
+    'Click or Space: next  ·  right-click: back  ·  Esc: close': 'Clic ou Espace : suivant  ·  clic droit : retour  ·  Échap : fermer',
+    'The battle keeps going while the guide is open.': 'Le combat continue pendant que le guide est ouvert.',
+})
+
+FR_RR.update({                     # 14.0.2: upgrades up front, dropdowns for the rest
+    'level {n}': 'niveau {n}',
+    'How to play it': 'Comment la jouer',
+    'good and weak against, tips': 'fort et faible contre, conseils',
+    'Level {a} → {b}': 'Niveau {a} → {b}',
+    'Copies': 'Copies',
+    'Upgrade': 'Améliorer',
+    'Need {n} more copies': 'Encore {n} copies',
+    'Need {n} more gold': 'Encore {n} or',
+    'It gives {x} King XP.': "Elle rapporte {x} XP de Roi.",
+    'UP': 'UP',
+    '{n} cards can be upgraded': '{n} cartes à améliorer',
+    '1 card can be upgraded': '1 carte à améliorer',
+    '{n} ready to claim': '{n} à récupérer',
+    '{a} of {b} done': '{a} sur {b} faites',
+    'How battles, chests and the season work': 'Comment marchent les combats, les coffres et la saison',
+    'How the Trophy Road and the season work': 'Comment marchent la Route des trophées et la saison',
+    'Trophy Road': 'Route des trophées',
+    'Trophies: what a win and a loss are worth': "Trophées : ce que valent une victoire et une défaite",
+    'Share a deck with a code': 'Partager un deck avec un code',
+    '{n} cards are ready to upgrade: they have a green ▲ UP badge. Tap one to upgrade it.':
+        "{n} cartes peuvent être améliorées : elles ont un badge vert ▲ UP. Touche-en une pour l'améliorer.",
+    '1 card is ready to upgrade: it has a green ▲ UP badge. Tap it to upgrade it.':
+        "1 carte peut être améliorée : elle a un badge vert ▲ UP. Touche-la pour l'améliorer.",
+})
