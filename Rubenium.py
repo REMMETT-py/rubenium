@@ -3308,7 +3308,7 @@ RARITY_COLOURS = {"standard": "#9AA4AD", "rare": "#4FA8FF", "special": "#B36BFF"
                   "exotic": "#FFC94D"}
 RARITY_NAMES.update({"medieval": "Medieval Case only", "nature": "Nature Case only"})      # 5.10: collection rows
 RARITY_COLOURS.update({"medieval": "#D9A45B", "nature": "#5BD47A"})
-ERRORS = {"rb_not_enough": "Not enough coins", "rb_need_base": "Buy the base animation first", "rb_not_for_sale": "This is not for sale",
+ERRORS = {"rb_rr_gold": "Not enough gold", "rb_rr_copies": "Not enough copies of this card yet", "rb_rr_max": "This card is at the highest level", "rb_rr_bad_deck": "That deck is not valid: 8 different cards you own, one Mythic at most", "rb_rr_one_at_a_time": "Another chest is already unlocking", "rb_rr_place_first": "Play your 3 placement battles first", "rb_rr_tutorial_first": "Play the tutorial first: battles open as soon as it is done", "rb_glitch": "Something didn't add up: that battle was not counted", "rb_not_friends": "You can only invite friends", "rb_no_user": "Nobody has that name", "rb_not_enough": "Not enough coins", "rb_need_base": "Buy the base animation first", "rb_not_for_sale": "This is not for sale",
           "rb_already_owned": "You already have it", "rb_not_yours": "You do not have this",
           "rb_item_locked": "This item is in a trade", "rb_not_tradeable": "This cannot be sold",
           "rb_too_soon": "Not ready yet", "rb_game_locked": "This game is paused on your account while it is checked", "rb_bad_bet": "This bet is too high or too low",
@@ -26109,6 +26109,10 @@ class SettingsPage(StylePart, Page):
                 _b = Button(tr(_n), "ghost", 30)
                 _b.clicked.connect(lambda _=False, g=_g: (not game_busy_say(ctx)) and TutorLink.open(ctx, g))
                 tbtn.addWidget(_b)
+            if ctx.online.logged_in():                      # 14.0: Ruben Royale's tutorial lives here once it is done
+                _b = Button("Ruben Royale", "ghost", 30)
+                _b.clicked.connect(lambda: (not game_busy_say(ctx)) and royale_tutorial(ctx))
+                tbtn.addWidget(_b)
             _tw = QWidget()
             _tw.setLayout(tbtn)
             lay.addWidget(row(tr("Replay a tutorial"), _tw))
@@ -32742,7 +32746,7 @@ def build_trade(page, lay) -> None:
     items = d.get("items") or []
     mine = [i for i in items if i.get("side") == me]
     theirs = [i for i in items if i.get("side") == other]
-    my_coins, their_coins = int(d.get(me + "_coins") or 0), int(d.get(other + "_coins") or 0)
+    my_coins, their_coins = 0, 0                                   # 14.0: coins are no longer part of trades
     my_keys, their_keys = int(d.get(me + "_keys") or 0), int(d.get(other + "_keys") or 0)      # 3.2: keys can be traded
     my_ready, their_ready = bool(d.get(me + "_ready")), bool(d.get(other + "_ready"))
     my_ok, their_ok = bool(d.get(me + "_ok")), bool(d.get(other + "_ok"))
@@ -32751,7 +32755,7 @@ def build_trade(page, lay) -> None:
     version = int(d.get("version") or 0)
 
     def offer(ids: list, coins, keys: int = None) -> None:
-        link.act("rb_trade_offer", {"items": ids, "coins": my_coins if coins is None else coins,
+        link.act("rb_trade_offer", {"items": ids, "coins": 0,            # 14.0: no coins in trades
                                     "keys": my_keys if keys is None else keys})
 
     # who is ready: both players, side by side, flashing when it just changed
@@ -32773,14 +32777,10 @@ def build_trade(page, lay) -> None:
             grid.setToolTip(tr("Click an item to take it back"))
             grid.picked.connect(lambda i: offer([r["id"] for k, r in enumerate(mine) if k != i], None))
         lay.addWidget(grid)
-        lay.addWidget(AmountRow(coins, keys, tr("Worth about {v}", v=coins_text(total))))
+        lay.addWidget(AmountRow(0, keys, tr("Worth about {v}", v=coins_text(total)), skip_zero=True))
         if not removable:
             return
-        pass
-        if ec.coins > 0:
-            cs = AmountSlider(tr("Coins"), 0, int(ec.coins), coins, coins_text, label_w=50)
-            cs.released.connect(lambda v: offer([r["id"] for r in mine], int(v)) if int(v) != coins else None)
-            lay.addWidget(cs)
+        pass                                            # 14.0: coins can't be traded any more (items and keys only)
         if ec.keys > 0:
             ks = AmountSlider(tr("Keys"), 0, min(99, int(ec.keys)), keys, str, label_w=50)
             ks.released.connect(lambda v: offer([r["id"] for r in mine], None, int(v)) if int(v) != keys else None)
@@ -41515,6 +41515,9 @@ class GamesPage(Page):
             if sub == "hoops":                                       # 9.3: Hoops
                 build_hoops(self, lay)
                 return
+            if sub == "royale":                                      # 14.0: Ruben Royale
+                build_royale(self, lay)
+                return
             if sub == "ranked_home":                                 # 11.11: the Ranked rail entry
                 build_ranked_home(self, lay)
                 return
@@ -45710,7 +45713,7 @@ class FriendsPage(StylePart, Page):
                 for row in (songs.get("rows") or [])[:10]:
                     self.lay.addWidget(HistoryRow(row, self.W))
 
-    PERKS = [("users", "Chat", "Send messages"), ("swap", "Trading", "Swap items and coins"),
+    PERKS = [("users", "Chat", "Send messages"), ("swap", "Trading", "Swap items and keys"),
              ("gift", "Gifts", "Send cases to each other"), ("perf", "Full profile", "Stats, history, last seen"),
              ("spark", "Online", "See when they are on"), ("chip", "Leaderboard", "Compare in the Friends top")]
 
@@ -64362,7 +64365,7 @@ def nav_of(ctx, page_key: str) -> str:
         return "collection" if int(getattr(ctx, "shop_tab", 1) or 0) in SHOP_MINE else "shop"
     if page_key == "friends" and getattr(ctx, "social_edit", False) and not getattr(ctx, "friends_profile", None):
         return "custom"                                           # 11.11
-    if page_key == "games" and getattr(ctx, "games_sub", None) in ("ranked", "kart_ranked", "ranked_home", "rquests") \
+    if page_key == "games" and getattr(ctx, "games_sub", None) in ("ranked", "kart_ranked", "ranked_home", "rquests", "royale") \
             and not ctx.casino:
         return "ranked"                                           # 11.11
     if page_key == "games":
@@ -65051,7 +65054,7 @@ def _make_class():
                 key = "friends"
             elif key == "friends":
                 ctx.social_edit = False
-            elif key == "games" and getattr(ctx, "games_sub", None) in ("ranked_home", "ranked", "kart_ranked", "rquests"):
+            elif key == "games" and getattr(ctx, "games_sub", None) in ("ranked_home", "ranked", "kart_ranked", "rquests", "royale"):
                 ctx.games_sub = None                           # 11.14: Play from inside Ranked really goes to Play (it stayed on Ranked)
                 ctx.quests_open = ctx.mini_open = ctx.park_open = False
                 if self.current == "games":
@@ -72794,6 +72797,94 @@ class App(QObject):
             self.casino, self.cfg["game"], self.cfg["casino_warned"] = keep
             self.round_log = []
 
+    def _selftest_royale(self, tab: str) -> None:
+        """14.0: every Ruben Royale page builds and paints from a sample state (no server needed), and a short bot
+        match runs and paints on the battle screen."""
+        from rroyale import selftest_data
+        rr = royale_mod()
+        keep = (getattr(self, "rr", None), getattr(self, "rr_tab", None), getattr(self, "games_sub", None), self.casino)
+        try:
+            self.rr = selftest_data.sample_state()
+            self.rr["tut"] = tab != "battle_new"                   # a new player sees the tutorial first, nothing else
+            tab_name = tab
+            tab = "battle" if tab == "battle_new" else tab
+            self.casino = False
+            self.games_sub = "royale"
+            if tab == "match":
+                v = selftest_data.sample_view(rr)
+                shot = v.grab()
+                log.info("SELFTEST royale match: tick %d, %d units, frame ok", v.m.tick, len(v.m.ents))
+                v.stop()
+                v.deleteLater()
+            else:
+                self.rr_tab = "cards" if tab == "card" else tab
+                self.rr_card = "vault_giant" if tab == "card" else None
+                self.rr_hist, self.rr_top, self.rr_live, self.rr_shop = selftest_data.sample_lists()
+                self.rr_shop_day = self.rr.get("shop_day")
+                with wide_pages():                                  # it lives in the wide online menu
+                    page = GamesPage(self)
+                page.resize(page.W, page.content_height())
+                shot = QPixmap(page.size())
+                shot.fill(QColor(18, 15, 26))                        # the app's dark background behind the page
+                page.render(shot, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+                log.info("SELFTEST royale %s: %dx%d", tab, page.width(), page.height())
+                page.deleteLater()
+            if os.environ.get("RB_SHOTS"):
+                shot.save(os.path.join(os.environ["RB_SHOTS"], "royale_%s.png" % tab_name))
+        finally:
+            self.rr, self.rr_tab, self.games_sub, self.casino = keep
+            self.rr_card = None
+
+    def _selftest_royale_flow(self, what: str) -> None:
+        """14.0: a whole Ruben Royale battle through the real screens, with the server answered by sample data: start,
+        play to the end (a bot plays for you), the result card; the tutorial; a replay."""
+        from rroyale import selftest_data
+        from rroyale import bots as RB
+        rr = royale_mod()
+        if what.endswith("_end"):
+            b = rr.Battle.cur
+            if b is None or b.view is None:
+                raise RuntimeError("royale flow: no battle open for " + what)
+            v = b.view
+            v.countdown = 0
+            if what == "ranked_end":
+                me_bot = RB.Bot(0, 0.8, v.m.teams[0].deck, 3)
+                while not v.m.over:
+                    me_bot.update(v.m)
+                    v._step()
+            else:
+                for _ in range(400):
+                    if v.m.over:
+                        break
+                    v._step()
+                if not v.m.over:
+                    v.m._end(0, "selftest")
+            res = v.result()
+            b._finished(res)
+            if b.win is not None and b.win.over is None and what != "replay_end":
+                raise RuntimeError("royale flow: no result card after " + what)
+            if os.environ.get("RB_SHOTS") and b.win is not None:
+                b.win.resize(1280, 800)
+                if b.win.over is not None:
+                    b.win.over.setGeometry(b.win.body.rect())
+                QApplication.processEvents()
+                b.win.grab().save(os.path.join(os.environ["RB_SHOTS"], "royale_flow_%s.png" % what))
+            log.info("SELFTEST royale flow %s: %s ticks, winner %s", what, v.m.tick, v.m.winner)
+            b.close()
+            self.econ.call = self._rr_real_call
+            return
+        self.rr = selftest_data.sample_state()
+        self._rr_real_call = self.econ.call
+        self.econ.call = selftest_data.fake_server(self)
+        if what == "ranked":
+            rr.Battle(self, "ranked").start_bot()
+        elif what == "tutorial":
+            rr.Battle.tutorial(self)
+        else:
+            b = rr.Battle(self, "replay")
+            b._got_replay(True, selftest_data.sample_replay())
+        log.info("SELFTEST royale flow %s opened", what)
+
     def _selftest(self) -> None:
         """--selftest: open every tab in both languages, then quit. Exit code 0 only if nothing went wrong.
         The automatic build runs this on Windows before publishing a release."""
@@ -72819,6 +72910,10 @@ class App(QObject):
         steps += [lambda: self.enter_online(), lambda: None, lambda: None,      # 3.2: the online menu opens and closes
                   lambda: self.leave_online(ask=False), lambda: None, lambda: None, lambda: None]
         steps += [lambda n=n: self._selftest_casino(n) for n in GAMBLE_GAMES]
+        steps += [lambda t=t: self._selftest_royale(t) for t in ("battle_new", "battle", "cards", "card", "decks", "road", "social",
+                                                                 "shop", "help", "match")]
+        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("ranked", "ranked_end", "tutorial", "tutorial_end",
+                                                                      "replay", "replay_end")]
 
         def run(i: int = 0) -> None:
             if i < len(steps):
@@ -86572,9 +86667,12 @@ class RubenRoyaleBanner(QWidget):
     and gold. On the left a blue tower with a cannon lobbing bombs; on the right the red king's tower under a beam of
     gold with a crown floating in it. The chip is a padlock; no words but the name. It can't be clicked."""
 
-    def __init__(self) -> None:
+    def __init__(self, ctx=None) -> None:
         super().__init__()
+        self.ctx = ctx
         self.setFixedHeight(S(132))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hover = False
         self._t = QTimer(self)
         self._t.setInterval(33)
         self._t.timeout.connect(self.update)
@@ -86589,7 +86687,18 @@ class RubenRoyaleBanner(QWidget):
         self._t.stop()
 
     def mousePressEvent(self, e) -> None:
-        e.accept()                                         # locked: nothing happens
+        e.accept()
+
+    def mouseReleaseEvent(self, e) -> None:              # 14.0: open
+        if self.ctx is not None and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            sfx.play("on")
+            open_games_part(self.ctx, "royale", back="games")
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
 
     @staticmethod
     def _crown(p, c: QPointF, w: float, col: QColor) -> None:
@@ -86742,15 +86851,13 @@ class RubenRoyaleBanner(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, S(16), S(16))
         mid = QRectF(r.left() + r.width() * 0.30, r.top(), r.width() * 0.40, r.height())
-        cr = QRectF(mid.center().x() - S(22), r.top() + S(16), S(44), S(20))   # the chip: a padlock, no words
+        cr = QRectF(mid.center().x() - S(34), r.top() + S(14), S(68), S(22))   # 14.0: the chip says PLAY (it was a padlock)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(gold)
-        p.drawRoundedRect(cr, S(10), S(10))
-        p.save()
-        p.translate(cr.center())
-        p.scale(S(12) / 20, S(12) / 20)
-        draw_icon(p, "lock", QColor("#140A1E"))
-        p.restore()
+        p.setBrush(gold if not self._hover else QColor("#FFE08A"))
+        p.drawRoundedRect(cr, S(11), S(11))
+        p.setFont(font(10, QFont.Weight.Black, 1.2))
+        p.setPen(QColor("#140A1E"))
+        p.drawText(cr, int(Qt.AlignmentFlag.AlignCenter), tr("PLAY"))
         p.setFont(font(24, QFont.Weight.Black, 2))
         title = QRectF(mid.left() - S(40), r.top() + S(40), mid.width() + S(80), S(36))
         p.setPen(QColor(255, 170, 40, 120))
@@ -86770,6 +86877,12 @@ class RubenRoyaleBanner(QWidget):
             p.drawLine(QPointF(cx + sgn * S(14), y), QPointF(cx + sgn * S(70), y))
         p.setPen(Qt.PenStyle.NoPen)
         self._crown(p, QPointF(cx, y), S(14), gold)
+        st = getattr(self.ctx, "rr", None) if self.ctx is not None else None
+        p.setFont(font(9.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(255, 236, 200, 220))
+        sub = (tr("Trophies {n}  ·  Arena {a}", n=int(st.get("trophies") or 0), a=int(st.get("arena") or 1))
+               if isinstance(st, dict) and int(st.get("placed") or 0) >= 3 else tr("Cards, towers and 10 arenas"))
+        p.drawText(QRectF(mid.left() - S(40), y + S(10), mid.width() + S(80), S(18)), int(Qt.AlignmentFlag.AlignCenter), sub)
 
 
 class RankedBanner(QWidget):
@@ -91732,12 +91845,47 @@ def load_ranked_tops(ctx) -> None:
     ctx.online.ask("rb_kart_ranked_top", {}, make("kart_top"))
 
 
+def royale_mod():
+    """14.0: Ruben Royale lives in the rroyale package (the match, the bots, the screens); it gets Rubenium's helpers
+    from this module."""
+    from rroyale import screens
+    screens.bind(sys.modules[__name__])
+    return screens
+
+
+def royale_tutorial(ctx) -> None:
+    """14.0: Settings > General > Replay a tutorial > Ruben Royale."""
+    try:
+        open_games_part(ctx, "royale", back="games")
+        royale_mod().Battle.tutorial(ctx)
+    except Exception:  # noqa: BLE001
+        log.exception("Ruben Royale tutorial")
+        ctx.toast(tr("Ruben Royale couldn't open. Try again in a moment."), "warn")
+
+
+def build_royale(page, lay) -> None:
+    try:
+        royale_mod().build(page, lay)
+    except Exception:  # noqa: BLE001
+        log.exception("Ruben Royale page")
+        if "--selftest" in sys.argv:
+            raise
+        lay.addWidget(Label(tr("Ruben Royale couldn't open. Try again in a moment."), 12, TEXT_DIM, wrap_w=page.W))
+
+
 def build_ranked_home(page, lay) -> None:
     """13.0: the Competitive rail entry: the ranked games and Ruben Royale, then the top players. Quests,
     Garage and Performance live inside each game's own menu now, not out here."""
     ctx = page.ctx
     lay.addWidget(Label(tr("Competitive"), 16, bold=True))
-    lay.addWidget(RubenRoyaleBanner())                # 13.15: R-Extraction is gone: Ruben Royale took its place at the top
+    lay.addWidget(RubenRoyaleBanner(ctx))             # 14.0: Ruben Royale is open
+    if getattr(ctx, "rr", None) is None and ctx.online.logged_in():
+        try:
+            royale_mod()
+            from rroyale import hub as _rrhub
+            _rrhub.load(ctx)
+        except Exception:  # noqa: BLE001
+            pass
     lay.addWidget(RankedHub(ctx, lambda: open_games_part(ctx, "ranked", back="games"),
                             lambda: open_games_part(ctx, "kart_ranked", back="games")))
     lay.addSpacing(S(6))
@@ -92023,6 +92171,22 @@ FR.update({'The frame counter shows in Karting and Hoops. Lighter effects halves
 
 FR.update({'Games are capped at 40 FPS (Karting and Hoops) for a smoother, steadier feel on every PC.': 'Les jeux sont limités à 40 images par seconde (Karting et Hoops) pour une sensation plus fluide et régulière sur tous les PC.', 'Slide up fixed: Rubenium no longer drops back down by itself and breaks the game; it stays out of the way until you click the bar.': "Glisser en haut corrigé : Rubenium ne retombe plus tout seul en cassant le jeu ; il reste écarté jusqu'à ce que tu cliques sur la barre.", "R-Extraction has been fully removed (it was buggy and heavy). Ruben Royale now sits at the top of Competitive, in its banner's place.": 'R-Extraction a été entièrement retiré (trop de bugs et trop lourd). Ruben Royale est maintenant tout en haut de Compétitif, à la place de sa bannière.', 'Advent calendar: you can now claim a prize even if you missed its day.': "Calendrier de l'Avent : tu peux maintenant récupérer un cadeau même si tu as raté son jour.", 'Advent calendar prizes from day 6 onward are much bigger: more coins, keys, gift boxes and winter cases.': "Les cadeaux du calendrier de l'Avent à partir du jour 6 sont bien plus gros : plus de pièces, de clés, de cadeaux et de caisses d'hiver.", 'Ranked karting: the bots at each rank are tougher, so reaching Master is no longer easy for new players. No rank reset and no threshold changes.': "Karting classé : les bots de chaque rang sont plus forts, donc atteindre Maître n'est plus facile pour les nouveaux joueurs. Pas de réinitialisation ni de changement de seuils.", 'New banners and icons for the mini games and the casino: each kind has its own shape and colours, still in the Rubenium style, so you can tell them apart.': 'Nouvelles bannières et icônes pour les mini-jeux et le casino : chaque type a sa forme et ses couleurs, toujours dans le style Rubenium, pour les distinguer.', 'Casino tables redesigned: a clean header with the game status and your last results on every table.': "Tables du casino refaites : un en-tête clair avec l'état du jeu et tes derniers résultats sur chaque table."})
 
+try:                                                  # 14.0: Ruben Royale's French lives with the game
+    from rroyale.fr import FR_RR
+    FR.update(FR_RR)
+except Exception:  # noqa: BLE001
+    pass
+FR.update({'PLAY': 'JOUER', 'Trophies {n}  ·  Arena {a}': 'Trophées {n}  ·  Arène {a}', 'Cards, towers and 10 arenas': 'Des cartes, des tours et 10 arènes',
+           "Ruben Royale couldn't open. Try again in a moment.": "Ruben Royale n'a pas pu s'ouvrir. Réessaie dans un instant.",
+           'Not enough gold': "Pas assez d'or", 'Not enough copies of this card yet': 'Pas encore assez de copies de cette carte',
+           'This card is at the highest level': 'Cette carte est au niveau maximum',
+           'That deck is not valid: 8 different cards you own, one Mythic at most': "Ce deck n'est pas valable : 8 cartes différentes que tu possèdes, une Mythique au plus",
+           'Another chest is already unlocking': "Un autre coffre est déjà en cours d'ouverture",
+           'Play your 3 placement battles first': "Joue d'abord tes 3 combats de placement",
+           "Something didn't add up: that battle was not counted": "Quelque chose ne collait pas : ce combat n'a pas été compté",
+           'You can only invite friends': 'Tu ne peux inviter que des amis', 'Nobody has that name': 'Personne ne porte ce nom',
+           "Your friend didn't join": "Ton ami n'a pas rejoint", 'Ability!': 'Capacité !', 'Preview': 'Aperçu', 'Got it': 'Compris',
+           'Collect': 'Récupérer', 'Nice!': 'Super !', 'Swap items and keys': 'Échange des objets et des clés'})
 
 if __name__ == "__main__":
     sys.exit(main())
