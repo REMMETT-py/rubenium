@@ -19,6 +19,7 @@ replays, live spectating, deck sharing, a tutorial and a training camp.
 | `hub.py` / `screens.py` | The menus: Battle, Cards, Decks, Arenas, Social, Shop, Help, the battle window | yes |
 | `net.py` | Matchmaking queue, lockstep netcode, spectating | yes |
 | `tutorial.py` | The 9-step tutorial and the 4 drills | yes |
+| `book.py` / `book_pages.py` | The Strategy Book (the Book tab): a page per arena, EN/FR, diagrams, live previews | yes / no |
 | `fr.py` | French for everything | no |
 
 ## The match
@@ -31,6 +32,10 @@ replays, live spectating, deck sharing, a tutorial and a training camp.
   sorted the same way on every machine → both players compute the same match bit for bit.
 
 ## Online
+
+**Player-vs-player is built but switched off in 14.0** (`PVP_ON = False` in screens.py) until it has been tested between
+two real PCs. Ranked battles show a queue screen (longer the higher your trophies), a VS screen, then a battle against
+a bot of your level (named plainly, "Bot 1234"). Watching battles live and replays work.
 
 - **Lockstep**: inputs are sent with a 5-tick delay over a Supabase Realtime channel, confirmed, re-sent for 3 s,
   and both sides compare a state hash every 2 seconds. A desync or a disconnect is settled by the server.
@@ -45,7 +50,10 @@ replays, live spectating, deck sharing, a tutorial and a training camp.
 - Trophies: Elo-style, K = 60, scale 600, asymmetric (beating someone far below gives almost nothing). No resets.
 - Placement: 3 battles at level 9 against calibrated bots → 300, 650, 1 000 or 1 400 trophies.
 - The tutorial must be finished once before any battle (server-checked); afterwards it lives in
-  Settings > General > Replay a tutorial, like Hoops and Karting.
+  Settings > General > Replay a tutorial, like Hoops and Karting. It opens with a labelled tour of the battle screen,
+  which any battle can show again with H or the ? button.
+- Ranked bots mirror the player's card levels, so only better play climbs.
+- Leaving a ranked battle says how many trophies it costs before you confirm.
 
 ## Tests (`tools/rr/`)
 

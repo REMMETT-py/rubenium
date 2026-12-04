@@ -359,9 +359,18 @@ class Bot:
                 return
             slot = my.hand.index(cid)
         wx, wy = self.to_world(x, y)
+        if CARDS[cid]["kind"] != "spell":                 # troops and buildings land on a tile centre, like a person's
+            wx, wy = math.floor(wx) + 0.5, math.floor(wy) + 0.5
+
+        def q(v):
+            return int(round(v * 4)) / 4.0
+        wx, wy = q(wx), q(wy)                              # checked exactly as it will be sent
         if m.can_play(self.team, slot, cid, wx, wy):
             wx, wy = self._fix(m, slot, cid, wx, wy)
             if wx is None:
+                return
+            wx, wy = q(wx), q(wy)
+            if m.can_play(self.team, slot, cid, wx, wy):
                 return
         m.push_input((m.tick + 1, self.team, "p", slot, cid, int(round(wx * 4)), int(round(wy * 4))))
         self.pending = m.surge_cost(self.team, cid)

@@ -423,7 +423,13 @@ class Match:
 
     def _spawn_token(self, team: int, uid: str, x: float, y: float, mult: float, dep: int = 6) -> Ent:
         sp = unit_spec(uid)
-        e = self._new(team, TROOP, uid, uid, min(W - 0.4, max(0.4, x)), min(H - 0.4, max(0.4, y)), sp, mult)
+        x, y = min(W - 0.4, max(0.4, x)), min(H - 0.4, max(0.4, y))
+        if RIVER_TOP < y < RIVER_BOT and not sp.get("fly") and not sp.get("jump_river"):
+            b = BRIDGES[0] if abs(x - BRIDGES[0]) < abs(x - BRIDGES[1]) else BRIDGES[1]
+            lim = BRIDGE_HALF - 0.4
+            x = min(b + lim, max(b - lim, x))                   # born on a bridge: never in the water
+        e = self._new(team, TROOP, uid, uid, x, y, sp, mult)
+        e.px, e.py = e.x, e.y
         e.dep = dep
         self._ev(("spawn", e.id))
         return e
