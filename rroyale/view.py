@@ -644,6 +644,7 @@ class RoyaleView(QWidget):
         p.restore()
         self._paint_hud(p, dev)
         self._paint_side(p, dev)
+        self._paint_place_hint(p)
         self._paint_banner(p)
         if self.countdown > 0:
             self._paint_count(p)
@@ -842,9 +843,48 @@ class RoyaleView(QWidget):
             pw = pm.width() / pm.devicePixelRatio()
             p.drawPixmap(QPointF(sx - pw / 2, sy - pw / 2), pm)
             p.setOpacity(1.0)
-            p.setPen(QPen(col, max(1.0, ts * 0.08)))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRect(QRectF(sx - ts / 2, sy - ts / 2, ts, ts))
+            p.setPen(QPen(col, max(1.5, ts * 0.12)))
+            p.setBrush(QColor(col.red(), col.green(), col.blue(), 50))
+            p.drawRoundedRect(QRectF(sx - ts / 2, sy - ts / 2, ts, ts), ts * 0.15, ts * 0.15)
+        if not legal:                                    # a clear "not here"
+            p.setPen(QPen(QColor(255, 80, 90), max(2.0, ts * 0.16), cap=Qt.PenCapStyle.RoundCap))
+            k = ts * 0.32
+            p.drawLine(QPointF(sx - k, sy - k), QPointF(sx + k, sy + k))
+            p.drawLine(QPointF(sx - k, sy + k), QPointF(sx + k, sy - k))
+        p.restore()
+
+    def _paint_place_hint(self, p) -> None:
+        """While a card is held: one plain line saying what to do (and why a spot is refused)."""
+        if self.sel < 0 or not self.can_input() or self.guide:
+            return
+        hand = self.m.teams[self.me].hand
+        if self.sel >= len(hand):
+            return
+        cid = hand[self.sel]
+        c = CARDS[cid]
+        name = c["fr" if fr() else "en"]
+        if self.ghost is not None and not self.ghost[3]:
+            text = tr("Not here: troops and buildings go on your half (red is theirs)") if c["kind"] != "spell" \
+                else tr("Not here")
+            col = "#FF8A94"
+        elif c["kind"] == "spell":
+            text = tr("{c}: click anywhere on the arena to cast it  ·  right-click to cancel", c=name)
+            col = "#FFE9A8"
+        else:
+            text = tr("{c}: click a spot on your half to place it  ·  right-click to cancel", c=name)
+            col = "#FFE9A8"
+        ar = self.arena_rect()
+        ts = self.ts
+        p.save()
+        p.setFont(self._f(ts * 0.48))
+        fm = p.fontMetrics()
+        w = min(ar.width() - ts * 0.6, fm.horizontalAdvance(text) + ts * 1.2)
+        box = QRectF(ar.center().x() - w / 2, ar.bottom() - ts * 1.0, w, ts * 0.92)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(10, 8, 16, 215))
+        p.drawRoundedRect(box, ts * 0.4, ts * 0.4)
+        p.setPen(QColor(col))
+        p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), fm.elidedText(text, Qt.TextElideMode.ElideRight, int(w - ts * 0.6)))
         p.restore()
 
     def _paint_zones_fx(self, p) -> None:

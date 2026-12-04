@@ -72835,6 +72835,93 @@ class App(QObject):
             self.rr, self.rr_tab, self.games_sub, self.casino = keep
             self.rr_card = None
 
+    def _selftest_royale_sweep(self, tab: str) -> None:
+        """14.0: click every button of a Ruben Royale tab (and of what each one opens), with the server answered by
+        sample data, then close whatever opened. Anything that raises fails the self-test."""
+        from rroyale import selftest_data
+        from rroyale import hub as rrhub
+        rr = royale_mod()
+        keep = (getattr(self, "rr", None), getattr(self, "rr_tab", None), getattr(self, "games_sub", None), self.casino)
+        real_call, real_ask = self.econ.call, self.online.ask
+        clicked = 0
+        try:
+            self.rr = selftest_data.sample_state()
+            self.rr["tut"] = True
+            self.rr_hist, self.rr_top, self.rr_live, self.rr_shop = selftest_data.sample_lists()
+            self.rr_shop_day = self.rr.get("shop_day")
+            self.econ.call = selftest_data.fake_server(self)
+            self.online.ask = lambda fn, args, done=None, *a, **k: done(True, {}) if done else None
+            self.casino = False
+            self.games_sub = "royale"
+            self.rr_tab = "cards" if tab == "card" else tab
+            self.rr_card = "vault_giant" if tab == "card" else None
+
+            def cleanup() -> None:
+                b = rr.Battle.cur
+                if b is not None:
+                    b.close()
+                    rr.Battle.cur = None
+                q = getattr(self, "rr_queue", None)
+                if q is not None:
+                    q.stop(True)
+                for ov in self.window.findChildren(rrhub.Overlay):
+                    try:
+                        ov.close_me()
+                    except Exception:  # noqa: BLE001
+                        ov.deleteLater()
+                QApplication.processEvents()
+
+            def sweep(widget, depth: int) -> None:
+                nonlocal clicked
+                for btn in list(widget.findChildren(Button)):
+                    try:
+                        if not btn.isEnabled():
+                            continue
+                    except RuntimeError:
+                        continue
+                    before = set(id(o) for o in self.window.findChildren(rrhub.Overlay))
+                    btn.click()
+                    clicked += 1
+                    QApplication.processEvents()
+                    if depth < 1:                                  # one level into what the button opened
+                        for ov in self.window.findChildren(rrhub.Overlay):
+                            if id(ov) not in before:
+                                sweep(ov, depth + 1)
+                    cleanup()
+            with wide_pages():
+                page = GamesPage(self)
+            page.resize(page.W, page.content_height())
+            sweep(page, 0)
+            # the painted widgets that take clicks (cards, chests, shop tiles, arenas, rows): a 3 x 3 grid of clicks each
+            from PyQt6.QtTest import QTest
+            pressed = 0
+            with wide_pages():
+                page2 = GamesPage(self)
+            page2.resize(page2.W, page2.content_height())
+            targets = [w for w in page2.findChildren(QWidget)
+                       if type(w).__module__.startswith("rroyale") and "mousePressEvent" in type(w).__dict__]
+            for w in targets:
+                for fx in (0.2, 0.5, 0.8):
+                    for fy in (0.2, 0.5, 0.8):
+                        try:
+                            if not w.isVisibleTo(page2) and w.parent() is not None and not w.isVisible():
+                                pass
+                            QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                                             QPoint(int(w.width() * fx), int(w.height() * fy)))
+                            pressed += 1
+                        except RuntimeError:                # the click rebuilt the page under it: fine
+                            break
+                        QApplication.processEvents()
+                        cleanup()
+            page2.deleteLater()
+            page.deleteLater()
+            cleanup()
+            log.info("SELFTEST royale sweep %s: %d buttons, %d clicks on %d painted widgets", tab, clicked, pressed, len(targets))
+        finally:
+            self.econ.call, self.online.ask = real_call, real_ask
+            self.rr, self.rr_tab, self.games_sub, self.casino = keep
+            self.rr_card = None
+
     def _selftest_royale_flow(self, what: str) -> None:
         """14.0: a whole Ruben Royale battle through the real screens, with the server answered by sample data: start,
         play to the end (a bot plays for you), the result card; the tutorial; a replay."""
@@ -72900,6 +72987,19 @@ class App(QObject):
                 QApplication.processEvents()
                 b.win.grab().save(os.path.join(os.environ["RB_SHOTS"], "royale_flow_%s.png" % what))
             log.info("SELFTEST royale flow %s: %s ticks, winner %s", what, v.m.tick, v.m.winner)
+            if b.win is not None and b.win.over is not None:      # every button on the result card works
+                for btn in b.win.over.findChildren(Button)[1:2]:        # "Battle again" (Back is pressed below)
+                    btn.click()
+                    QApplication.processEvents()
+                    for _ in range(12):
+                        QTest_wait = time.monotonic() + 0.1
+                        while time.monotonic() < QTest_wait:
+                            QApplication.processEvents()
+                    nb = royale_mod().Battle.cur
+                    if nb is not None and nb is not b:
+                        nb.close()
+                        royale_mod().Battle.cur = None
+                    break
             b.close()
             self.econ.call = self._rr_real_call
             return
@@ -72952,6 +73052,8 @@ class App(QObject):
         steps += [lambda n=n: self._selftest_casino(n) for n in GAMBLE_GAMES]
         steps += [lambda t=t: self._selftest_royale(t) for t in ("battle_new", "battle", "cards", "card", "decks", "road", "social",
                                                                  "shop", "help", "match")]
+        steps += [lambda t=t: self._selftest_royale_sweep(t) for t in ("battle", "cards", "card", "decks", "road", "social", "shop",
+                                                                       "help")]
         steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("queue", "queue_vs", "queue_end", "ranked", "ranked_end", "tutorial", "tutorial_end",
                                                                       "replay", "replay_end")]
 

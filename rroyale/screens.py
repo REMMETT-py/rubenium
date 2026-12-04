@@ -1150,6 +1150,7 @@ class MatchIntro(QWidget):
         self._t.setInterval(33)
         self._t.timeout.connect(self._tick)
         self._t.start()
+        self.timer = self._t                                    # the stage stops view.timer when it closes
         R.sfx.play("on")
 
     def stop(self) -> None:

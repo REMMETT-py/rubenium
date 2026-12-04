@@ -61,3 +61,9 @@ FR_RR.update({
     'Book': 'Livre',
     'Clock': 'Horloge',
 })
+FR_RR.update({
+    'Not here: troops and buildings go on your half (red is theirs)': 'Pas ici : troupes et bâtiments se posent sur ta moitié (le rouge est à eux)',
+    'Not here': 'Pas ici',
+    '{c}: click anywhere on the arena to cast it  ·  right-click to cancel': "{c} : clique n'importe où dans l'arène pour la lancer  ·  clic droit pour annuler",
+    '{c}: click a spot on your half to place it  ·  right-click to cancel': '{c} : clique un endroit de ta moitié pour la poser  ·  clic droit pour annuler',
+})
