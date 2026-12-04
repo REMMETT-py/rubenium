@@ -24,6 +24,12 @@ def bind(mod) -> None:
     R = mod
 
 
+def _cfg_dict(ctx) -> dict:
+    """Rubenium's settings as a plain dict (its Config object keeps them in .d)."""
+    d = getattr(ctx.cfg, "d", None)
+    return d if isinstance(d, dict) else ctx.cfg
+
+
 def active(ctx) -> bool:
     return getattr(ctx, "rr_test", None) is not None
 
@@ -61,9 +67,10 @@ class TestMode:
     def __init__(self, ctx) -> None:
         self.ctx = ctx
         self.real_call = ctx.econ.call
-        self.cfg_keys = [k for k in list(ctx.cfg.keys()) if str(k).startswith("rr_")] + ["tutorials"]
-        self.cfg_saved = {k: copy.deepcopy(ctx.cfg.get(k)) for k in self.cfg_keys if k in ctx.cfg}
-        self.cfg_absent = {k for k in self.cfg_keys if k not in ctx.cfg}
+        d = _cfg_dict(ctx)
+        self.cfg_keys = [k for k in list(d.keys()) if str(k).startswith("rr_")] + ["tutorials"]
+        self.cfg_saved = {k: copy.deepcopy(d.get(k)) for k in self.cfg_keys if k in d}
+        self.cfg_absent = {k for k in self.cfg_keys if k not in d}
         self.real_state = copy.deepcopy(getattr(ctx, "rr", None))
         self.saved_attrs = {k: getattr(ctx, k, None) for k in ("rr_book_page", "rr_tab", "rr_card")}
         base = copy.deepcopy(self.real_state) if isinstance(self.real_state, dict) else None
@@ -89,20 +96,18 @@ class TestMode:
         ctx = self.ctx
         if ctx.econ.call == self.call:
             ctx.econ.call = self.real_call
+        d = _cfg_dict(ctx)
         for k in self.cfg_keys:
             if k in self.cfg_absent:
-                if k in ctx.cfg:
-                    try:
-                        del ctx.cfg[k]
-                    except Exception:  # noqa: BLE001
-                        ctx.cfg[k] = None
+                d.pop(k, None)
             elif k in self.cfg_saved:
-                ctx.cfg[k] = copy.deepcopy(self.cfg_saved[k])
-        for k in [k for k in list(ctx.cfg.keys()) if str(k).startswith("rr_") and k not in self.cfg_keys]:
-            try:
-                del ctx.cfg[k]                                   # settings first made during the test
-            except Exception:  # noqa: BLE001
-                pass
+                d[k] = copy.deepcopy(self.cfg_saved[k])
+        for k in [k for k in list(d.keys()) if str(k).startswith("rr_") and k not in self.cfg_keys]:
+            d.pop(k, None)                                       # settings first made during the test
+        try:
+            ctx.cfg.save()
+        except Exception:  # noqa: BLE001
+            pass
         for k, v in self.saved_attrs.items():
             setattr(ctx, k, v)
         ctx.rr = self.real_state

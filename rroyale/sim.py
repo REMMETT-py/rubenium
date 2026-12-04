@@ -521,7 +521,7 @@ class Match:
             self.events.append(ev)
 
     def _can_target(self, e: Ent, o: Ent) -> bool:
-        if not o.alive or o.team == e.team or o.invis > 0 or o.burrow > 0 or (o.air_t > 0 and o.air_land is not None):
+        if not o.alive or o.team == e.team or o.invis > 0 or o.burrow > 0 or (o.dep > 0 and o.kind != TOWER) or (o.air_t > 0 and o.air_land is not None):
             return False
         if e.tgt & TG_BLD:
             return o.kind != TROOP
@@ -576,7 +576,7 @@ class Match:
     def hurt(self, t: Ent, amt: float, team_from: int, src=None) -> None:
         if not t.alive or amt <= 0:
             return
-        if t.invuln > 0 or t.burrow > 0:
+        if t.invuln > 0 or t.burrow > 0 or (t.dep > 0 and t.kind != TOWER):   # 14.0.2: not on the field until it lands
             return
         if t.kind == TOWER and t.uid == "king" and not t.wake:
             t.wake = True
@@ -597,7 +597,7 @@ class Match:
                 stun: int = 0, slow=None, freeze: int = 0, knock: float = 0.0, exclude=None, src=None) -> int:
         n = 0
         for o in self.ents:
-            if o.team == team or not o.alive or o.burrow > 0 or o.invis > 0:
+            if o.team == team or not o.alive or o.burrow > 0 or o.invis > 0 or (o.dep > 0 and o.kind != TOWER):
                 continue
             if o.fly and not mask & TG_AIR:
                 continue
@@ -979,7 +979,7 @@ class Match:
                 p.y += p.dy * step
                 p.left -= step
                 for o in self.ents:
-                    if o.team == p.team or not o.alive or o.fly or o.burrow > 0 or o.id in p.hitset or o.invis > 0:
+                    if o.team == p.team or not o.alive or o.fly or o.burrow > 0 or o.id in p.hitset or o.invis > 0 or (o.dep > 0 and o.kind != TOWER):
                         continue
                     dx, dy = o.x - p.x, o.y - p.y
                     lim = p.spl + o.r
@@ -1127,6 +1127,8 @@ class Match:
                         for o in cells.get((gx, gy), ()):
                             if o.id <= e.id:
                                 continue
+                            if e.dep > 0 or o.dep > 0:
+                                continue                      # 14.0.2: nothing pushes or is pushed until it has landed
                             dx, dy = o.x - e.x, o.y - e.y
                             lim = e.r + o.r
                             if e.team != o.team and RIVER_TOP - 0.8 < e.y < RIVER_BOT + 0.8 and RIVER_TOP - 0.8 < o.y < RIVER_BOT + 0.8:
@@ -1245,7 +1247,7 @@ class Match:
         if sp.get("top3"):
             cand = []
             for o in self.ents:
-                if o.team == team or not o.alive or o.burrow > 0 or o.invis > 0:
+                if o.team == team or not o.alive or o.burrow > 0 or o.invis > 0 or (o.dep > 0 and o.kind != TOWER):
                     continue
                 dx, dy = o.x - x, o.y - y
                 if dx * dx + dy * dy <= (rad + o.r * 0.5) ** 2:
@@ -1297,7 +1299,7 @@ class Match:
         if (self.tick - z["t0"]) % 10 == 0:
             amt = z["dps"] * 0.5
             for o in self.ents:
-                if o.team == z["team"] or not o.alive or o.burrow > 0:
+                if o.team == z["team"] or not o.alive or o.burrow > 0 or (o.dep > 0 and o.kind != TOWER):
                     continue
                 if o.fly and not z["mask"] & TG_AIR:
                     continue
@@ -1318,7 +1320,7 @@ class Match:
 
     def _pull(self, z: dict) -> None:
         for o in self.ents:
-            if o.team == z["team"] or not o.alive or o.kind != TROOP or o.burrow > 0:
+            if o.team == z["team"] or not o.alive or o.kind != TROOP or o.burrow > 0 or o.dep > 0:
                 continue
             dx, dy = z["x"] - o.x, z["y"] - o.y
             dd = dx * dx + dy * dy
@@ -1357,7 +1359,7 @@ class Match:
         z["left"] -= z["spd"]
         lo, hi = min(y0, z["y"]) - 0.9, max(y0, z["y"]) + 0.9
         for o in self.ents:
-            if o.team == z["team"] or not o.alive or o.fly or o.burrow > 0 or o.id in z["hit"]:
+            if o.team == z["team"] or not o.alive or o.fly or o.burrow > 0 or o.id in z["hit"] or o.dep > 0:
                 continue
             if abs(o.x - z["x"]) > z["w"] + o.r * 0.5 or not (lo <= o.y <= hi):
                 continue

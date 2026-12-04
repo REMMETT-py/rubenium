@@ -687,8 +687,7 @@ class CardInfo(QWidget):
         if mine:
             lay.addWidget(UpgradeBox(ctx, cid, mine, lv, width))
         else:
-            lay.addWidget(R.Label(tr("Not found yet: it can come from chests once you reach Arena {a}.", a=c["arena"]), 10.5,
-                                  "#FF9AA6", wrap_w=width))
+            lay.addWidget(R.Label("🔒  " + tr("Arena {n}", n=c["arena"]), 12, "#FF9AA6", bold=True))
         kind = {"troop": tr("Troop"), "spell": tr("Spell"), "building": tr("Building")}[c["kind"]]
         lay.addWidget(R.Label(tr("{k} · costs {n} Rubium · Arena {a}", k=kind, n=c["cost"], a=c["arena"]), 10.5, "#FFD34D",
                               wrap_w=width))
@@ -705,11 +704,9 @@ class CardInfo(QWidget):
             if good or weak:
                 if not attacker_only:
                     lay.addWidget(R.heading(tr("Good against")))
-                    lay.addWidget(CardStrip(good, width, per_row=6, small=True) if good else
-                                  R.Label(tr("Nothing stands out: it is an all-rounder."), 10, R.TEXT_FAINT))
+                    lay.addWidget(CardStrip(good, width, per_row=6, small=True) if good else R.Label("—", 10, R.TEXT_FAINT))
                 lay.addWidget(R.heading(tr("Weak against")))
-                lay.addWidget(CardStrip(weak, width, per_row=6, small=True) if weak else
-                              R.Label(tr("No hard counter in the duel table."), 10, R.TEXT_FAINT))
+                lay.addWidget(CardStrip(weak, width, per_row=6, small=True) if weak else R.Label("—", 10, R.TEXT_FAINT))
             if tips:
                 lay.addWidget(R.heading(tr("What makes it special")))
                 for t in tips:

@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "14.0.2"   # the version people see
-BUILD = "2026.12.04.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "14.0.3"   # the version people see
+BUILD = "2026.12.04.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2330,6 +2330,13 @@ DEFAULTS: dict = {
     "update_check": True,
     "gfx_lite": False,                   # 13.14: lighter effects in the games (slow PCs)
     "show_fps": False,                   # 13.14: a frame counter in the games
+    "rr_cb": False,                      # 14.0.2: Ruben Royale's settings, kept between launches
+    "rr_dmg": True,
+    "rr_shake": True,
+    "rr_coach": True,
+    "rr_book_lang": "",
+    "rr_book_seen": [0],
+    "rr_guide_n": 0,
     "autostart": None,
     "source": "",
     "page": "home",
@@ -13215,6 +13222,16 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('14.0.3', [
+        'Ruben Royale: a much cleaner battle screen. The sides only show your opponent, the cards they have played and the card you are holding.',
+        'Ruben Royale: far less text everywhere. The queue, the VS screen, the results and the menus show only what matters.',
+        'Ruben Royale: you only meet opponents from your own arena, new players start at 0 trophies in Arena 1 (no more placement battles), and practice only offers arenas you have reached.',
+        "Ruben Royale: troops can't be hit, pushed or targeted until they have landed.",
+        'Ruben Royale: a trophy graph on the Battle tab, and battle settings behind the ⚙ button.',
+        'Ruben Royale: the tutorial goes through all its steps in order and no longer shows a wrong result.',
+        'Admin: the Ruben Royale test mode button works, and the Dev panel has one tab per game with its buttons in a grid.',
+        'Ruben Royale settings are now kept after Rubenium closes.',
+    ]),
     ('14.0.2', [
         'Slide up now stays up: Rubenium no longer slides back down by itself and leaves the game unresponsive. Click the bar at the top to bring it back, fully working.',
         'Ruben Royale: the upgrade is right under each card, with bars for copies and gold. Cards you can upgrade have a green UP badge and come first in the collection.',
@@ -47047,44 +47064,119 @@ class AdminPage(Page):
         self.do(fn, args, ok)
 
     def _dev(self, lay) -> None:
-        """11.3: set your own levels, ranks, XP, coins, keys and reward level."""
-        d = self.fetch("rb_admin_features", {})
-        if d:
-            self._royale_admin(lay, d)
+        """11.3: set your own levels, ranks, XP, coins, keys and reward level. 14.0.2: one tab per part (your account,
+        Ruben Royale, Hoops, Karting, Wave Rush), buttons in a grid instead of one long column."""
         me = self.ctx.online.username() or ""
-        lay.addWidget(heading(f"Dev: {me}"))
-        lay.addWidget(Label("Only changes your own account.", 10, TEXT_DIM, wrap_w=self.W))
-        rows = [("Level", "level", "Level (1 or more)", "rb_admin_dev"), ("XP (add or take)", "xp", "XP, e.g. 5000 or -5000", "rb_admin_xp"),
-                ("Coins", "coins", "Coins", "rb_admin_set_balance"), ("Keys", "keys", "Keys", "rb_admin_set_balance"),
-                ("Reward level (0 Poor - 4 Casino Legend)", "tier", "0 to 4", "rb_admin_dev"),
-                ("Hoops rank rating (MMR)", "mmr", "Rating, e.g. 1500", "rb_admin_dev"),
-                ("Daily streak", "streak", "Days", "rb_admin_dev")]
-        for label, what, hint, fn in rows:
-            b = Button(label, "ghost", 34)
+        st = self.state("dev")
+        subs = [("account", "My account"), ("royale", "Ruben Royale"), ("hoops", "Hoops"), ("kart", "Karting"), ("wave", "Wave Rush")]
+        keys = [k for k, _ in subs]
+        sub = st.get("sub", "account") if st.get("sub") in keys else "account"
+        seg = Segmented([n for _, n in subs], keys.index(sub))
+        seg.changed.connect(lambda i: (st.__setitem__("sub", keys[i]), self.ctx.reload_page("admin")))
+        lay.addWidget(seg)
+        lay.addWidget(Label(f"Only changes your own account ({me}).", 10, TEXT_FAINT, wrap_w=self.W))
+        {"account": self._dev_account, "royale": self._dev_royale, "hoops": self._dev_hoops, "kart": self._dev_kart,
+         "wave": self._dev_wave}[sub](lay, me)
 
-            def save(v, dlg, what=what, fn=fn) -> None:
-                try:
-                    n = int(str(v["n"]).replace(" ", ""))
-                except ValueError:
-                    return dlg.say("Whole numbers")
-                dlg.close()
+    def _grid(self, lay, buttons: list, per: int = 3) -> None:
+        """14.0.2: buttons side by side, `per` to a row, all the same width."""
+        for k in range(0, len(buttons), per):
+            row = hbox(spacing=8)
+            for b in buttons[k:k + per]:
+                row.addWidget(b, 1)
+            for _ in range(per - len(buttons[k:k + per])):
+                row.addStretch(1)
+            lay.addLayout(row)
+
+    def _ask_int(self, label: str, hint: str, then) -> None:
+        def save(v, dlg) -> None:
+            try:
+                n = int(str(v["n"]).replace(" ", ""))
+            except ValueError:
+                return dlg.say("Whole numbers")
+            dlg.close()
+            then(n)
+        FormDialog(self.ctx, label, [("n", hint, "")], "Set", save)
+
+    def _dev_account(self, lay, me: str) -> None:
+        econ = self.ctx.econ
+        lay.addWidget(heading("Set"))
+        btns = []
+        for label, what, hint, fn in (("Level", "level", "Level (1 or more)", "rb_admin_dev"),
+                                      ("XP (add or take)", "xp", "XP, e.g. 5000 or -5000", "rb_admin_xp"),
+                                      ("Coins", "coins", "Coins", "rb_admin_set_balance"),
+                                      ("Keys", "keys", "Keys", "rb_admin_set_balance"),
+                                      ("Reward level (0-4)", "tier", "0 Poor to 4 Casino Legend", "rb_admin_dev"),
+                                      ("Daily streak", "streak", "Days", "rb_admin_dev")):
+            def done(n, what=what, fn=fn) -> None:
                 if what == "xp":
                     self.do(fn, {"name": me, "delta": n, "reason": "dev"}, f"XP {n:+d}")
                 elif what == "coins":
-                    self.do(fn, {"name": me, "new_coins": max(0, n), "new_keys": int(self.ctx.econ.keys)}, f"Coins: {coins_text(max(0, n))}")
+                    self.do(fn, {"name": me, "new_coins": max(0, n), "new_keys": int(econ.keys)}, f"Coins: {coins_text(max(0, n))}")
                 elif what == "keys":
-                    self.do(fn, {"name": me, "new_coins": int(self.ctx.econ.coins), "new_keys": max(0, n)}, f"Keys: {max(0, n)}")
+                    self.do(fn, {"name": me, "new_coins": int(econ.coins), "new_keys": max(0, n)}, f"Keys: {max(0, n)}")
                 else:
                     self.do(fn, {"what": what, "val": n}, f"{what}: {n}")
-            b.clicked.connect(lambda _=False, label=label, hint=hint, save=save: FormDialog(self.ctx, label, [("n", hint, "")], "Set", save))
-            lay.addWidget(b)
-        # 11.4: the exact Hoops rank and division (sets the rating to where that rank starts)
-        lay.addWidget(heading("Hoops rank"))
+            b = Button(label, "ghost", 34)
+            b.clicked.connect(lambda _=False, label=label, hint=hint, done=done: self._ask_int(label, hint, done))
+            btns.append(b)
+        self._grid(lay, btns, 3)
+        lay.addWidget(heading("Quick"))
+        q = []
+        b = Button("Free spin + scratch ready", "ghost", 34)
+        b.clicked.connect(lambda: self.do("rb_admin_reset_timers", {"name": me}, "Ready"))
+        q.append(b)
+        b = Button("+1 000 000 coins", "ghost", 34)
+        b.clicked.connect(lambda: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(econ.coins) + 1_000_000,
+                                                                     "new_keys": int(econ.keys)}, "+1 000 000 coins"))
+        q.append(b)
+        b = Button("+100 keys", "ghost", 34)
+        b.clicked.connect(lambda: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(econ.coins),
+                                                                     "new_keys": int(econ.keys) + 100}, "+100 keys"))
+        q.append(b)
+        self._grid(lay, q, 3)
+
+    def _dev_royale(self, lay, me: str) -> None:
+        d = self.fetch("rb_admin_features", {})
+        if d is None:
+            return self._loading(lay)
+        self._royale_admin(lay, d or {})
+
+    def _cheat_toggles(self, lay, game: str) -> None:
+        """11.11: Ruben's own cheats for Hoops and Karting (this PC only)."""
+        if (self.ctx.online.username() or "").lower() != "ruben":
+            return
+        cheats = {"hoops": (("legs", "Quick feet", "a little faster than everyone"),
+                            ("aim", "Steady hands", "a much bigger green on every shot"),
+                            ("hands", "Sticky hands", "nobody takes the ball off you, your swipes always work"),
+                            ("swish", "Every shot in", "every shot is a swish")),
+                  "kart": (("launch", "Clean launch", "every start is perfect"),
+                           ("grip", "Fresh tyres", "10 % more grip"),
+                           ("boost", "Endless boost", "the boost never runs out"),
+                           ("rocket", "Rocket engine", "20 % more top speed and acceleration"))}[game]
+        on = ADMIN_CHEATS[game]
+        lay.addWidget(heading("Cheats" + (f"  ·  {len(on)} on" if on else "")))
+        for ck, label, note in cheats:
+            row = hbox(spacing=8)
+            col = vbox(spacing=0)
+            col.addWidget(Label(label, 11.5, TEXT, bold=True))
+            col.addWidget(Label(note, 9.5, TEXT_DIM))
+            row.addLayout(col, 1)
+            t = Toggle(ck in on)
+            t.toggled_by_user.connect(lambda v, game=game, ck=ck: (ADMIN_CHEATS[game].add(ck) if v else ADMIN_CHEATS[game].discard(ck),
+                                                                 self.ctx.reload_page("admin")))
+            row.addWidget(t)
+            lay.addLayout(row)
+        lay.addWidget(Label("This PC only, off again when Rubenium closes. Starts with the next race or match.", 9.5, TEXT_FAINT,
+                            wrap_w=self.W))
+
+    def _dev_hoops(self, lay, me: str) -> None:
+        lay.addWidget(heading("Rank"))
         hs = self.state("dev_rank")
         cur = rank_info(int(getattr(self.ctx, "hoops_rank", None) and self.ctx.hoops_rank.get("mmr") or 0))["index"]
         pick = int(hs.get("i", cur))
         names = [rank_name(i) for i in range(len(RANK_LIST))]
-        ch = Chips(names, list(range(len(names))), pick, per_row=3, height=28)
+        ch = Chips(names, list(range(len(names))), pick, per_row=4, height=28)
 
         def chose(i) -> None:
             hs["i"] = int(i)
@@ -47095,50 +47187,56 @@ class AdminPage(Page):
         setr.clicked.connect(lambda: self.do("rb_admin_dev", {"what": "mmr", "val": int(RANK_FLOORS[pick])},
                                              f"Hoops rank: {names[pick]}", after=lambda: load_ranked(self.ctx)))
         lay.addWidget(setr)
-        for what, label in (("placements", "Placement games done (0-3)"), ("wins", "Ranked wins"), ("losses", "Ranked losses")):   # 11.7
-            wb = Button(f"Set {label}" if what == "placements" else f"Set {label.lower()}", "ghost", 34)
+        lay.addWidget(heading("Set"))
+        btns = []
+        for what, label, hint in (("mmr", "Rating (MMR)", "Rating, e.g. 1500"), ("placements", "Placements (0-3)", "0 to 3"),
+                                  ("wins", "Ranked wins", "0 or more"), ("losses", "Ranked losses", "0 or more")):
+            def done(n, what=what, label=label) -> None:
+                n = max(0, min(n, 3)) if what == "placements" else max(0, n)
+                self.do("rb_admin_dev", {"what": what, "val": n}, f"{label}: {n}", after=lambda: load_ranked(self.ctx))
+            b = Button(label, "ghost", 34)
+            b.clicked.connect(lambda _=False, label=label, hint=hint, done=done: self._ask_int(label, hint, done))
+            btns.append(b)
+        self._grid(lay, btns, 2)
+        self._cheat_toggles(lay, "hoops")
 
-            def wsave(v, dlg, what=what) -> None:
-                try:
-                    n = int(str(v["n"]).replace(" ", ""))
-                except ValueError:
-                    return dlg.say("Whole numbers")
-                dlg.close()
-                self.do("rb_admin_dev", {"what": what, "val": max(0, min(n, 3) if what == "placements" else n)}, f"{what}: {n}", after=lambda: load_ranked(self.ctx))
-            wb.clicked.connect(lambda _=False, label=label, wsave=wsave: FormDialog(self.ctx, label, [("n", "0 or more", "")], "Set", wsave))
-            lay.addWidget(wb)
-        # 11.10: your karting ranked rating, placements, wins and losses (the same kind of rows as Hoops)
-        lay.addWidget(heading("Karting ranked"))
-        for what, label, hint in (("kmmr", "Karting rating (MMR, exact)", "Rating, e.g. 1500.5"),
-                                  ("kplacements", "Karting placement games done (0-3)", "0 to 3"),
-                                  ("kwins", "Karting ranked wins", "0 or more"),
-                                  ("klosses", "Karting ranked losses", "0 or more")):
-            kb = Button(label, "ghost", 34)
-
+    def _dev_kart(self, lay, me: str) -> None:
+        lay.addWidget(heading("Set"))
+        btns = []
+        for what, label, hint in (("kmmr", "Rating (MMR, exact)", "Rating, e.g. 1500.5"), ("kplacements", "Placements (0-3)", "0 to 3"),
+                                  ("kwins", "Ranked wins", "0 or more"), ("klosses", "Ranked losses", "0 or more")):
             def ksave(v, dlg, what=what, label=label) -> None:
                 txt = str(v["n"]).replace(" ", "").replace(",", ".")
                 try:
                     n = float(txt) if what == "kmmr" else int(txt)
                 except ValueError:
                     return dlg.say("A number, e.g. 1500.5" if what == "kmmr" else "Whole numbers")
-                if n != n or n in (float("inf"), float("-inf")):          # not a number
+                if n != n or n in (float("inf"), float("-inf")):
                     return dlg.say("A number, e.g. 1500.5")
                 dlg.close()
                 if what == "kmmr":                                        # 11.10: the rating is exact to 4 places
                     n = round(max(0.0, n), 4)
-                    self.do("rb_admin_kart_mmr", {"val": n}, f"{label}: {n:g}", after=lambda: load_kart_ranked(self.ctx))
+                    self.do("rb_admin_kart_mmr", {"val": n}, f"Karting {label}: {n:g}", after=lambda: load_kart_ranked(self.ctx))
                     return
                 n = max(0, min(n, 3)) if what == "kplacements" else max(0, n)
-                self.do("rb_admin_dev", {"what": what, "val": n}, f"{label}: {n}", after=lambda: load_kart_ranked(self.ctx))
-            kb.clicked.connect(lambda _=False, label=label, hint=hint, ksave=ksave: FormDialog(self.ctx, label, [("n", hint, "")], "Set", ksave))
-            lay.addWidget(kb)
-        # 11.4: Wave Rush cheats, one at a time (only for admins; never shown to anyone else)
-        lay.addWidget(heading("Wave Rush cheats"))
+                self.do("rb_admin_dev", {"what": what, "val": n}, f"Karting {label}: {n}", after=lambda: load_kart_ranked(self.ctx))
+            b = Button(label, "ghost", 34)
+            b.clicked.connect(lambda _=False, label=label, hint=hint, ksave=ksave:
+                              FormDialog(self.ctx, "Karting " + label, [("n", hint, "")], "Set", ksave))
+            btns.append(b)
+        self._grid(lay, btns, 2)
+        self._cheat_toggles(lay, "kart")
+
+    def _dev_wave(self, lay, me: str) -> None:
+        lay.addWidget(heading("Cheats"))
         cur_c = wave_cheat(self.ctx)
         for key, label, note in (("legit", "Legit cheat", "The wave flies itself. The score counts, so you can set a record."),
                                  ("admin", "ADMIN cheat", "You can crash and slide on walls. The score is NOT saved.")):
             row = hbox(spacing=8)
-            row.addWidget(Label(label, 11.5, TEXT, bold=True, wrap_w=self.W - S(70)), 1)
+            col = vbox(spacing=0)
+            col.addWidget(Label(label, 11.5, TEXT, bold=True))
+            col.addWidget(Label(note, 9.5, TEXT_DIM, wrap_w=self.W - S(80)))
+            row.addLayout(col, 1)
             t = Toggle(cur_c == key)
 
             def flip(v, k=key) -> None:
@@ -47148,48 +47246,6 @@ class AdminPage(Page):
             t.toggled_by_user.connect(flip)
             row.addWidget(t)
             lay.addLayout(row)
-            lay.addWidget(Label(note, 10, TEXT_DIM, wrap_w=self.W))
-        if (self.ctx.online.username() or "").lower() == "ruben":      # 11.11: two more drop-downs, for Ruben only
-            for game, title, cheats in (
-                    ("hoops", "Hoops", (("legs", "Quick feet", "a little faster than everyone"),
-                                        ("aim", "Steady hands", "a much bigger green on every shot"),
-                                        ("hands", "Sticky hands", "nobody takes the ball off you, your swipes always work"),
-                                        ("swish", "Every shot in", "every shot is a swish"))),
-                    ("kart", "Karting", (("launch", "Clean launch", "every start is perfect"),
-                                         ("grip", "Fresh tyres", "10 % more grip"),
-                                         ("boost", "Endless boost", "the boost never runs out"),
-                                         ("rocket", "Rocket engine", "20 % more top speed and acceleration")))):
-                on = ADMIN_CHEATS[game]
-                key = "cheat_open_" + game
-                opened = bool(getattr(self.ctx, key, False))
-                hb = Button(f"{title} cheats  {'▾' if opened else '▸'}" + (f"   ·   {len(on)} on" if on else ""), "ghost", 34)
-                hb.clicked.connect(lambda _=False, key=key, opened=opened: (setattr(self.ctx, key, not opened), self.ctx.reload_page("admin")))
-                lay.addWidget(hb)
-                if not opened:
-                    continue
-                for ck, label, note in cheats:
-                    row = hbox(spacing=8)
-                    row.addWidget(Label(label, 11.5, TEXT, bold=True), 0)
-                    row.addWidget(Label(note, 10, TEXT_DIM), 1)
-                    t = Toggle(ck in on)
-                    t.toggled_by_user.connect(lambda v, game=game, ck=ck: (ADMIN_CHEATS[game].add(ck) if v else ADMIN_CHEATS[game].discard(ck),
-                                                                         self.ctx.reload_page("admin")))
-                    row.addWidget(t)
-                    lay.addLayout(row)
-                lay.addWidget(Label("Least to most obvious. This PC only, off again when Rubenium closes. Starts with the next race or match.",
-                                    10, TEXT_FAINT, wrap_w=self.W))
-        lay.addWidget(heading("Quick tools"))
-        for label, fn, args, ok in (("Free spin + scratch card ready", "rb_admin_reset_timers", {"name": me}, "Ready"),):
-            qb = Button(label, "ghost", 34)
-            qb.clicked.connect(lambda _=False, fn=fn, args=args, ok=ok: self.do(fn, args, ok))
-            lay.addWidget(qb)
-        for label, add in (("+1 000 000 coins", 1_000_000), ("+100 keys", 100)):
-            qb = Button(label, "ghost", 34)
-            if "keys" in label:
-                qb.clicked.connect(lambda _=False, add=add: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(self.ctx.econ.coins), "new_keys": int(self.ctx.econ.keys) + add}, f"+{add} keys"))
-            else:
-                qb.clicked.connect(lambda _=False, add=add: self.do("rb_admin_set_balance", {"name": me, "new_coins": int(self.ctx.econ.coins) + add, "new_keys": int(self.ctx.econ.keys)}, "+1 000 000 coins"))
-            lay.addWidget(qb)
 
     # -- 11.12: Ranks: any player's or bot's ranked record, Hoops or karting (English only, like all of Admin)
     def _ranks(self, lay) -> None:
@@ -48084,25 +48140,30 @@ class AdminPage(Page):
 
     def _royale_admin(self, lay, d: dict) -> None:
         """14.0: Ruben Royale's own block: lock or unlock it in one click, and its test mode (nothing saved)."""
-        lay.addWidget(heading("Ruben Royale"))
+        mod = royale_mod()
         locked = any(f.get("name") == "royale" and f.get("locked") for f in (d or {}).get("features") or [])
-        row = hbox(spacing=8)
-        lk = Button("Unlock Ruben Royale" if locked else "LOCK Ruben Royale", "ghost" if locked else "primary", 38, icon="lock")
+        testing = mod.testmode.active(self.ctx)
+        head = hbox(spacing=8)
+        head.addWidget(heading("Ruben Royale"), 1)
+        head.addWidget(Label("LOCKED" if locked else "Open", 10.5, "#FF8A96" if locked else "#7CF29A", bold=True).fit())
+        lay.addLayout(head)
+        lk = Button("Unlock" if locked else "Lock", "ghost" if locked else "primary", 36, icon="lock")
+        lk.setToolTip("Stops new battles at once. Cards, chests and trophies are safe.")
         lk.clicked.connect(lambda: self._feature("royale", "Ruben Royale", not locked))
-        row.addWidget(lk, 1)
-        tm = Button("Test mode (nothing saved)", "ghost", 38)
+        tm = Button("Leave test mode" if testing else "Open test mode", "primary" if testing else "ghost", 36)
+        tm.setToolTip("A sandbox with cheats. Nothing is saved: no trophies, chests, cards, stats, history or replays.")
 
         def test() -> None:
-            mod = royale_mod()
+            if mod.testmode.active(self.ctx):
+                mod.testmode.leave(self.ctx)
+                return self.ctx.reload_page("admin")
             mod.testmode.enter(self.ctx)
-            open_games_part(self.ctx, "royale", back="admin")
+            if mod.testmode.active(self.ctx):
+                open_games_part(self.ctx, "royale", back="admin")
         tm.clicked.connect(test)
-        row.addWidget(tm, 1)
-        lay.addLayout(row)
-        lay.addWidget(Label("Locking stops new battles for players at once (the game shows a 'paused' note; cards, chests and "
-                            "trophies are safe). Test mode is a sandbox with cheats: no trophies, chests, cards, stats, "
-                            "history or replays are saved, and everything goes back to normal when you leave it.",
-                            10, TEXT_DIM, wrap_w=self.W))
+        self._grid(lay, [lk, tm], 2)
+        lay.addWidget(Label("Test mode: cheats and test buttons, nothing saved, everything back to normal when you leave.",
+                            9.5, TEXT_FAINT, wrap_w=self.W))
 
     def _locks(self, lay) -> None:
         d = self.fetch("rb_admin_features", {})
@@ -73029,6 +73090,48 @@ class App(QObject):
                 b.close()
                 self.econ.call = self._rr_real_call
             return
+        if what == "testmode":                                    # 14.0.2: the admin's test mode opens, cheats work, it leaves clean
+            tmod = royale_mod().testmode
+            was_admin = getattr(self.econ, "admin", False)
+            self.econ.admin = True
+            real_call = self.econ.call
+            try:
+                tmod.enter(self)
+                if not tmod.active(self):
+                    raise RuntimeError("royale flow: test mode did not start")
+                open_games_part(self, "royale", back="admin")
+                QApplication.processEvents()
+                tm = self.rr_test
+                for fn in (lambda: tm.set_trophies(3000), tm.unlock_all, tm.riches, tm.fill_chests, tm.starter, tm.fresh_player):
+                    fn()
+                    QApplication.processEvents()
+                tmod.leave(self)
+                QApplication.processEvents()
+                if tmod.active(self) or self.econ.call is not real_call:
+                    raise RuntimeError("royale flow: test mode did not leave cleanly")
+            finally:
+                self.econ.admin = was_admin
+            if os.environ.get("RB_SHOTS"):                         # 14.0.2: the admin Dev tabs, for a look
+                self.econ.admin = True
+                try:
+                    st = self.__dict__.setdefault("admin_state", {}) if isinstance(getattr(self, "admin_state", None), dict) else None
+                    if st is None:
+                        self.admin_state = st = {}
+                    self.admin_tab = AdminPage.SECTIONS.index("Dev")
+                    for sub in ("account", "royale", "hoops", "kart", "wave"):
+                        st.setdefault("dev", {})["sub"] = sub
+                        pg = make_page(self, "admin")
+                        pg.resize(560, max(400, pg.sizeHint().height()))
+                        pg.show()
+                        QApplication.processEvents()
+                        pg.grab().save(os.path.join(os.environ["RB_SHOTS"], "admin_dev_%s.png" % sub))
+                        pg.hide()
+                        pg.deleteLater()
+                finally:
+                    self.econ.admin = was_admin
+                    self.admin_tab = 0
+            log.info("SELFTEST royale flow testmode ok")
+            return
         if what == "slide":                                       # 14.0.2: slid up stays up, whatever re-lays the menu out
             b = rr.Battle.cur
             if b is None or b.win is None:
@@ -73085,6 +73188,18 @@ class App(QObject):
                 raise RuntimeError("royale flow: no battle open for " + what)
             v = b.view
             v.countdown = 0
+            if what == "tutorial_end" and os.environ.get("RB_SHOTS"):     # 14.0.2: every step's box, at two sizes
+                v.guide = False
+                sc = v.script
+                for st_n in (1, 4, 6, 7):
+                    sc.step, sc.t_step = st_n, v.m.tick
+                    sc.update(v, v.m)
+                    v.guide = False
+                    for wh in ((1280, 800), (900, 640)):
+                        b.win.resize(*wh)
+                        QApplication.processEvents()
+                        b.win.grab().save(os.path.join(os.environ["RB_SHOTS"], "royale_tut_%d_%d.png" % (st_n, wh[0])))
+                sc.step = 0
             if what == "ranked_end":
                 me_bot = RB.Bot(0, 0.8, v.m.teams[0].deck, 3)
                 while not v.m.over:
@@ -73175,7 +73290,7 @@ class App(QObject):
                                                                  "shop", "help", "match")]
         steps += [lambda t=t: self._selftest_royale_sweep(t) for t in ("battle", "cards", "card", "decks", "road", "social", "shop",
                                                                        "help")]
-        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("queue", "queue_vs", "queue_end", "ranked", "slide", "ranked_end", "tutorial", "tutorial_end",
+        steps += [lambda f=f: self._selftest_royale_flow(f) for f in ("queue", "queue_vs", "queue_end", "ranked", "slide", "ranked_end", "tutorial", "tutorial_end", "testmode",
                                                                       "replay", "replay_end")]
 
         def run(i: int = 0) -> None:
@@ -87297,6 +87412,13 @@ class RankGraph(QWidget):
     def _rank(self, v) -> dict:
         return rank_info(v)
 
+    def empty_text(self) -> str:
+        return tr("Play ranked games to see your rating here.")
+
+    def _floors(self) -> list:
+        """14.0.2: the lines drawn across the graph: where each rank starts, with its name."""
+        return [(f, tr(rank_name(i))) for i, f in enumerate(RANK_FLOORS)]
+
     def _lines(self, g: dict, rk: dict) -> list:
         """What hovering one Hoops game shows: the team, the score, your rank and what you gained or lost."""
         d = int(g.get("delta") or 0)
@@ -87340,14 +87462,14 @@ class RankGraph(QWidget):
         if not self.games:
             p.setFont(font(10.5, QFont.Weight.DemiBold))
             p.setPen(QColor(TEXT_FAINT))
-            p.drawText(QRectF(self.rect()), int(Qt.AlignmentFlag.AlignCenter), tr("Play ranked games to see your rating here."))
+            p.drawText(QRectF(self.rect()), int(Qt.AlignmentFlag.AlignCenter), self.empty_text())
             return
         plot, lo, hi, pts, xs, ys = self._geom()
         n = len(self.games)
         # the start of each rank in range, in its own colour
         p.setFont(font(8.5, QFont.Weight.Bold))
         last_y = 1e9
-        for i, floor in enumerate(RANK_FLOORS):
+        for floor, fname in self._floors():
             if not lo <= floor <= hi:
                 continue
             y = plot.bottom() - plot.height() * (floor - lo) / (hi - lo)
@@ -87356,7 +87478,7 @@ class RankGraph(QWidget):
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             if abs(y - last_y) > S(12):
                 p.setPen(alpha(col, 0.95))
-                p.drawText(QRectF(S(4), y - S(8), S(64), S(16)), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), tr(rank_name(i)))
+                p.drawText(QRectF(S(4), y - S(8), S(64), S(16)), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), fname)
                 last_y = y
         # the days: a faint divider where a new day starts and its name underneath
         import datetime as _dt
@@ -92492,6 +92614,8 @@ FR.update({'NEW: Ruben Royale, a real-time card battle game in Competitive. 66 o
 FR.update({'Trading is back to normal: you can add coins to a trade again.': 'Les échanges redeviennent normaux : tu peux de nouveau ajouter des pièces à un échange.', "Ruben Royale: the gold pack is gone from the shop. Rubenium coins can't buy Ruben Royale gold; gold is only earned by playing.": "Ruben Royale : le pack d'or a disparu de la boutique. Les pièces Rubenium n'achètent pas d'or de Ruben Royale ; l'or se gagne seulement en jouant."})
 
 FR.update({'Slide up now stays up: Rubenium no longer slides back down by itself and leaves the game unresponsive. Click the bar at the top to bring it back, fully working.': 'Glisser vers le haut reste en haut : Rubenium ne redescend plus tout seul en laissant le jeu sans réaction. Clique sur la barre en haut pour le faire revenir, entièrement fonctionnel.', 'Ruben Royale: the upgrade is right under each card, with bars for copies and gold. Cards you can upgrade have a green UP badge and come first in the collection.': "Ruben Royale : l'amélioration est juste sous chaque carte, avec des barres pour les copies et l'or. Les cartes à améliorer ont un badge vert UP et passent en premier dans la collection.", 'Ruben Royale: tidier pages. Rules, stats, deck codes and the trophy table fold into a few dropdowns; quests open by themselves when one is ready to claim.': "Ruben Royale : des pages plus claires. Les règles, les stats, les codes de deck et la table des trophées se rangent dans quelques menus déroulants ; les quêtes s'ouvrent seules quand une est prête.", 'Ruben Royale: the battle guide now shows one part of the screen at a time, the tutorial text no longer covers the game or gets cut off, and winning the tutorial says so.': "Ruben Royale : le guide du combat montre maintenant une partie de l'écran à la fois, le texte du tutoriel ne couvre plus le jeu et n'est plus coupé, et gagner le tutoriel l'affiche bien.", 'Ruben Royale: a coach gives short tips during your first battles and in practice (it can be turned off in the Book tab).': "Ruben Royale : un coach donne de courts conseils pendant tes premiers combats et à l'entraînement (désactivable dans l'onglet Livre)."})
+
+FR.update({'Ruben Royale: a much cleaner battle screen. The sides only show your opponent, the cards they have played and the card you are holding.': "Ruben Royale : un écran de combat bien plus clair. Les côtés ne montrent que ton adversaire, les cartes qu'il a jouées et la carte que tu tiens.", 'Ruben Royale: far less text everywhere. The queue, the VS screen, the results and the menus show only what matters.': "Ruben Royale : beaucoup moins de texte partout. La recherche, l'écran VS, les résultats et les menus ne montrent que l'essentiel.", 'Ruben Royale: you only meet opponents from your own arena, new players start at 0 trophies in Arena 1 (no more placement battles), and practice only offers arenas you have reached.': "Ruben Royale : tu ne rencontres que des adversaires de ton arène, les nouveaux joueurs commencent à 0 trophée dans l'arène 1 (plus de combats de placement), et l'entraînement ne propose que les arènes atteintes.", "Ruben Royale: troops can't be hit, pushed or targeted until they have landed.": "Ruben Royale : les troupes ne peuvent être ni touchées, ni poussées, ni ciblées avant d'avoir atterri.", 'Ruben Royale: a trophy graph on the Battle tab, and battle settings behind the ⚙ button.': "Ruben Royale : un graphique des trophées dans l'onglet Combat, et les réglages des combats derrière le bouton ⚙.", 'Ruben Royale: the tutorial goes through all its steps in order and no longer shows a wrong result.': "Ruben Royale : le tutoriel suit toutes ses étapes dans l'ordre et n'affiche plus un mauvais résultat.", 'Admin: the Ruben Royale test mode button works, and the Dev panel has one tab per game with its buttons in a grid.': 'Admin : le bouton du mode test de Ruben Royale fonctionne, et le panneau Dev a un onglet par jeu avec ses boutons en grille.', 'Ruben Royale settings are now kept after Rubenium closes.': 'Les réglages de Ruben Royale sont maintenant gardés après la fermeture de Rubenium.'})
 
 
 if __name__ == "__main__":

@@ -57,6 +57,11 @@ def build(page, lay) -> None:
         tb.setToolTip("Admin: a sandbox with cheats and test buttons. Nothing is saved.")
         tb.clicked.connect(lambda: (testmode.enter(ctx), ctx.reload_page("games")))
         top.addWidget(tb)
+    gear = R.Button("⚙", "ghost", 30)
+    gear.setToolTip(tr("Battle settings"))
+    gear.setFixedWidth(S(36))
+    gear.clicked.connect(lambda: settings_menu(ctx))
+    top.addWidget(gear)
     if st:
         top.addWidget(R.Label(tr("{g} gold", g=fmt_num(st.get("gold", 0))) + "   🔑 " + str(st.get("keys", 0)), 11, "#FFE08A",
                               bold=True).fit())
@@ -101,12 +106,11 @@ def test_bar(ctx, lay, W) -> None:
     """The pink strip of the admin test mode, with the test tools and the way out."""
     bar = QWidget()
     bl = R.hbox(bar, 8, (S(10), S(6), S(10), S(6)))
-    bl.addWidget(R.Label("TEST MODE  ·  nothing is saved: no trophies, chests, cards, stats, history or replays", 10.5,
-                         "#FF9AE8", bold=True, wrap_w=W - S(330)), 1)
+    bl.addWidget(R.Label("TEST MODE  ·  nothing is saved", 11, "#FF9AE8", bold=True), 1)
     tools = R.Button("Test tools", "primary", 32)
     tools.clicked.connect(lambda: test_tools(ctx))
     bl.addWidget(tools)
-    out = R.Button("Exit test mode", "ghost", 32)
+    out = R.Button("Leave test mode", "ghost", 32)
     out.clicked.connect(lambda: (testmode.leave(ctx), ctx.reload_page("games")))
     bl.addWidget(out)
     bar.setStyleSheet("background: rgba(255, 79, 216, 38); border-radius: %dpx;" % S(10))
@@ -190,22 +194,15 @@ def tab_battle(page, lay, ctx, W) -> None:
     q = getattr(ctx, "rr_queue", None)
     if not tut_ok(ctx):
         # the tutorial comes first, once: battles open when it is done (then it lives in Settings > General, like Hoops and Karting)
-        lay.addWidget(R.Label(tr("Welcome to Ruben Royale! Play the 3-minute guided battle first: it shows you everything, "
-                                 "and gives you a chest and 200 gold. Battles open as soon as it is done."), 11, "#FFE9A8", wrap_w=W))
         b = R.Button(tr("START THE TUTORIAL"), "primary", 54, icon="play")
         b.clicked.connect(lambda: Battle.tutorial(ctx))
         lay.addWidget(b)
-        lay.addWidget(R.Label(tr("You can replay it later from Settings > General > Replay a tutorial."), 10, R.TEXT_FAINT, wrap_w=W))
     elif q is not None and q.alive:
         lay.addWidget(QueuePanel(ctx, q, W))
     else:
-        placed = int(st.get("placed") or 0)
-        play = R.Button(tr("BATTLE") if placed >= 3 else tr("Placement battle {n}/3", n=placed + 1), "primary", 54, icon="play")
+        play = R.Button(tr("BATTLE"), "primary", 54, icon="play")
         play.clicked.connect(lambda: Battle.ranked(ctx))
         lay.addWidget(play)
-        if placed < 3:
-            lay.addWidget(R.Label(tr("Placement battles are against calibrated bots, every card at level 9 for both sides. "
-                                     "Your 3 results set where you start: 300, 650, 1 000 or 1 400 trophies."), 10, R.TEXT_DIM, wrap_w=W))
         row = R.hbox(spacing=8)
         pr = R.Button(tr("Practice"), "ghost", 38)
         pr.clicked.connect(lambda: practice_menu(ctx))
@@ -218,10 +215,6 @@ def tab_battle(page, lay, ctx, W) -> None:
         tc.clicked.connect(lambda: training_menu(ctx))
         row.addWidget(tc, 1)
         lay.addLayout(row)
-    op = st.get("open")
-    if isinstance(op, dict) and not Battle.busy(ctx):
-        lay.addWidget(R.Label(tr("A ranked battle of yours was never finished: it counts as a loss when you start the next one."),
-                              10, "#FF9AA6", wrap_w=W))
     lay.addWidget(R.heading(tr("Chests")))
     lay.addWidget(ChestRow(ctx, W))
     # 14.0.2: the deck right under the chests (it is what you battle with), the quests in a dropdown that opens by
@@ -242,6 +235,14 @@ def tab_battle(page, lay, ctx, W) -> None:
     ed.clicked.connect(lambda: (setattr(ctx, "rr_tab", "decks"), reset_folds(ctx), ctx.reload_page("games")))
     info.addWidget(ed)
     lay.addLayout(info)
+    # 14.0.2: trophies after each ranked battle, like the other ranked games
+    hist = getattr(ctx, "rr_hist", None)
+    if hist is None and not getattr(ctx, "rr_hist_asked", False):
+        ctx.rr_hist_asked = True
+        ctx.econ.call("rb_rr_history", {"name": ""}, lambda ok, d: (setattr(ctx, "rr_hist", d if ok and isinstance(d, list) else []),
+                                                                  setattr(ctx, "rr_hist_asked", False), hub.refresh(ctx)))
+    lay.addWidget(R.heading(tr("Trophies")))
+    lay.addWidget(trophy_graph(hist or [], W))
     qs = st.get("quests") or []
     ww = int(st.get("week_wins") or 0)
     week_ready = ww >= 20 and not st.get("week_claimed")
@@ -261,16 +262,61 @@ def tab_battle(page, lay, ctx, W) -> None:
                                             lambda ok, d: show_reward(ctx, (d or {}).get("got") or {}, tr("Weekly quest")) if ok else None))
             wk.addWidget(cb)
         lay.addLayout(wk)
-    sc = int(st.get("season_crowns") or 0)
-    if fold(ctx, lay, "rules", tr("How battles, chests and the season work"), W):
-        for t in (tr("BATTLE finds an opponent of your level: the higher your trophies, the longer the search "
-                     "and the stronger the opponent."),
-                  tr("Win a battle to get a chest (when a slot is free). One chest unlocks at a time; Rubenium keys open "
-                     "one at once (1 key for each 2 hours left). The free chest comes every 4 hours, the crown chest "
-                     "after 10 crowns."),
-                  tr("Season {s}", s=str(st.get("season") or "")) + ": " +
-                  tr("{n} crowns this month: every 10 crowns unlock a season reward (Arenas tab). Trophies never reset.", n=sc)):
-            lay.addWidget(R.Label("•  " + t, 10, R.TEXT_DIM, wrap_w=W))
+
+
+_GRAPH = None
+
+
+def trophy_graph(hist: list, width: int):
+    """14.0.2: Rubenium's rank graph, with arenas instead of ranks: trophies after each ranked battle, the days underneath,
+    hover a battle for who, the crowns and what moved."""
+    global _GRAPH
+    if _GRAPH is None:
+        import datetime as _dt
+
+        class TrophyGraph(R.RankGraph):
+            def _rank(self, v) -> dict:
+                a = max(1, min(10, int(v) // 500 + 1))
+                return {"colour": ARENAS[a - 1]["accent"], "label": tr("Arena {n}", n=a), "mmr": int(v)}
+
+            def _floors(self) -> list:
+                return [((a - 1) * 500, tr("Arena {n}", n=a)) for a in range(1, 11)]
+
+            def empty_text(self) -> str:
+                return tr("No ranked battles yet")
+
+            def _lines(self, g: dict, rk: dict) -> list:
+                d = int(g.get("delta") or 0)
+                return [(str(g.get("opp") or ""), R.TEXT_DIM),
+                        ("👑 %d - %d" % (int(g.get("c_me") or 0), int(g.get("c_op") or 0)), R.TEXT),
+                        ("🏆 " + str(int(g.get("before") or 0) + d), rk["colour"]),
+                        ((f"+{d}" if d >= 0 else f"{d}"), "#3DDC84" if d >= 0 else "#FF6B78")]
+        _GRAPH = TrophyGraph
+    games = []
+    for h in reversed(hist or []):
+        if h.get("kind") not in ("ranked", "pvp") or h.get("delta") is None:
+            continue
+        try:
+            t = int(_dt_parse(str(h.get("at") or "")))
+        except Exception:  # noqa: BLE001
+            t = 0
+        games.append({"before": int(h.get("t_me") or 0), "delta": int(h.get("delta") or 0), "t": t, "won": bool(h.get("won")),
+                      "opp": h.get("opp"), "c_me": h.get("c_me"), "c_op": h.get("c_op")})
+    return _GRAPH(games, width)
+
+
+def _dt_parse(s: str) -> float:
+    import datetime as _dt
+    s = s.replace("Z", "+00:00")
+    if "." in s:
+        head, rest = s.split(".", 1)
+        tz = ""
+        for k in ("+", "-"):
+            if k in rest:
+                tz = k + rest.split(k, 1)[1]
+                break
+        s = head + tz
+    return _dt.datetime.fromisoformat(s).timestamp()
 
 
 def _ready(ctx, c) -> bool:
@@ -312,15 +358,11 @@ class QueuePanel(QWidget):
         p.setFont(R.font(15, R.QFont.Weight.Black))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(r.left() + S(84), r.top() + S(14), r.width() - S(100), S(26)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Looking for a player…  {t}", t=fmt_time(int(t))))
+                   tr("Finding an opponent…") + "  " + fmt_time(int(t)))
         p.setFont(R.font(10))
         p.setPen(QColor(210, 210, 220))
         win = self.q.window
-        txt = tr("Searching ±{n} trophies", n=win) if win < 5000 else tr("Searching every rank")
-        p.drawText(QRectF(r.left() + S(84), r.top() + S(42), r.width() - S(100), S(22)), int(Qt.AlignmentFlag.AlignVCenter), txt)
-        p.drawText(QRectF(r.left() + S(84), r.top() + S(66), r.width() - S(210), S(36)),
-                   int(Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap),
-                   tr("A bot of your level takes over after {s} s if nobody is free.", s=self.q.limit))
+
 
 
 # ------------------------------------------------------------------------------------------------ Cards
@@ -359,11 +401,6 @@ def tab_cards(page, lay, ctx, W) -> None:
             "up": lambda c: (c not in mine, -ready(c), CARDS[c]["arena"])}[sort]
     ids.sort(key=keyf)
     got = sum(1 for c in CARD_IDS if c in mine)
-    ups = sum(1 for c in mine if c in CARDS and _ready(ctx, c))
-    if ups:                                               # 14.0.2: upgrades first, no scrolling to find them
-        lay.addWidget(R.Label(tr("{n} cards are ready to upgrade: they have a green ▲ UP badge. Tap one to upgrade it.", n=ups)
-                              if ups > 1 else tr("1 card is ready to upgrade: it has a green ▲ UP badge. Tap it to upgrade it."),
-                              10.5, "#7CF29A", bold=True, wrap_w=W))
     lay.addWidget(R.Label(tr("Found {a} of {b} cards  ·  Wild Cards: {w}", a=got, b=len(CARD_IDS),
                              w=", ".join(f"{rar_name(k)} {v}" for k, v in (st.get("wild") or {}).items() if int(v) > 0) or "0"),
                           10.5, R.TEXT_DIM, wrap_w=W))
@@ -510,10 +547,7 @@ def tab_decks(page, lay, ctx, W) -> None:
         code_row.addWidget(ps)
         lay.addLayout(code_row)
     if 0 <= slot < 8:
-        lay.addWidget(R.Label(tr("Pick a card below to swap it with {c}.", c=cname(d[slot])), 11, "#7CF29A", bold=True))
-    else:
-        lay.addWidget(R.Label(tr("Tap a card of the deck, then a card below to swap them. A deck has 8 different cards and "
-                                 "at most one Mythic."), 10, R.TEXT_DIM, wrap_w=W))
+        lay.addWidget(R.Label("⇄  " + cname(d[slot]), 11, "#7CF29A", bold=True))
     others = [c for c in CARD_IDS if c in mine and c not in d]
     others.sort(key=lambda c: ("CRELM".index(CARDS[c]["rar"]), CARDS[c]["cost"], CARDS[c]["arena"]))
     grid = CardGrid(ctx, others, W, per=6)
@@ -607,12 +641,6 @@ def tab_road(page, lay, ctx, W) -> None:
         b.clicked.connect(lambda: call(ctx, "rb_rr_season_claim", {"tier": nxt[0]},
                                        lambda ok, d: show_reward(ctx, (d or {}).get("got") or {}, tr("Season reward")) if ok else None))
         lay.addWidget(b)
-    if fold(ctx, lay, "road_rules", tr("How the Trophy Road and the season work"), W):
-        for t in (tr("One arena every 500 trophies, 5 000 at the top. Each arena brings new cards to find in chests and "
-                     "a higher level cap. Rewards wait for you on the road: gold every 100 trophies, a Golden Chest every "
-                     "250, a Magic Chest every 500."),
-                  tr("Every crown you take this month counts. Trophies stay where they are when the month ends.")):
-            lay.addWidget(R.Label("•  " + t, 10, R.TEXT_DIM, wrap_w=W))
     lay.addWidget(R.heading(tr("Trophy Road")))
     for n in range(10, 0, -1):
         lay.addWidget(ArenaCard(ctx, n, W))
@@ -671,6 +699,15 @@ def tab_social(page, lay, ctx, W) -> None:
     if prof:
         return profile_page(ctx, lay, W, prof)
     if sub == "history":
+        row = R.hbox(spacing=8)                              # 14.0.2: watch a replay by its code (was under the Book)
+        box = QLineEdit()
+        box.setPlaceholderText(tr("Replay code (RRR-…)"))
+        box.setFixedHeight(S(32))
+        row.addWidget(box, 1)
+        wb = R.Button(tr("Watch"), "ghost", 32)
+        wb.clicked.connect(lambda: Battle.replay(ctx, box.text().strip().replace("RRR-", "")) if box.text().strip() else None)
+        row.addWidget(wb)
+        lay.addLayout(row)
         hist = getattr(ctx, "rr_hist", None)
         if hist is None:
             ctx.econ.call("rb_rr_history", {"name": ""}, lambda ok, d: (setattr(ctx, "rr_hist", d if ok and isinstance(d, list) else []),
@@ -678,7 +715,7 @@ def tab_social(page, lay, ctx, W) -> None:
             lay.addWidget(R.Label(tr("Loading…"), 11, R.TEXT_DIM))
             return
         if not hist:
-            lay.addWidget(R.Label(tr("No battles yet. Your last 30 battles show here, with their replays."), 11, R.TEXT_DIM, wrap_w=W))
+            lay.addWidget(R.Label(tr("No battles yet"), 11, R.TEXT_DIM))
         for h in hist:
             lay.addWidget(HistoryRow(ctx, h, W))
         lay.addWidget(R._Poll(20000, lambda: ctx.econ.call("rb_rr_history", {"name": ""},
@@ -715,10 +752,8 @@ def tab_social(page, lay, ctx, W) -> None:
             ctx.econ.call("rb_rr_live_list", {}, lambda ok, d: (setattr(ctx, "rr_live", d if ok else []), hub.refresh(ctx)))
             lay.addWidget(R.Label(tr("Loading…"), 11, R.TEXT_DIM))
             return
-        lay.addWidget(R.Label(tr("Battles happening now, the best first. You watch 20 seconds behind, so nobody can be helped."),
-                              10.5, R.TEXT_DIM, wrap_w=W))
         if not live:
-            lay.addWidget(R.Label(tr("No battle right now. Check again in a minute."), 11, R.TEXT_DIM))
+            lay.addWidget(R.Label(tr("No battle right now"), 11, R.TEXT_DIM))
         for m in live:
             row = R.hbox(spacing=8)
             nm = f"{m.get('n1')} ({m.get('t1')}) " + tr("vs") + f" {m.get('n2')} ({m.get('t2')})"
@@ -742,8 +777,6 @@ def tab_social(page, lay, ctx, W) -> None:
                                     ctx.reload_page("games")) if box.text().strip() else None)
         row.addWidget(go)
         lay.addLayout(row)
-        lay.addWidget(R.Label(tr("See anyone's deck, stats and last battles, watch them live, or copy their deck."), 10.5,
-                              R.TEXT_DIM, wrap_w=W))
 
 
 class HistoryRow(QWidget):
@@ -782,7 +815,7 @@ class HistoryRow(QWidget):
             def share() -> None:
                 from PyQt6.QtWidgets import QApplication
                 QApplication.clipboard().setText("RRR-" + str(h["id"]))
-                ctx.toast(tr("Replay code copied. A friend can paste it in Help > Watch a replay."), "ok")
+                ctx.toast(tr("Replay code copied. A friend can paste it in Social > My battles."), "ok")
             cp.clicked.connect(share)
             btns.addWidget(cp)
         if not h.get("bot") and h.get("opp"):
@@ -922,7 +955,6 @@ def tab_shop(page, lay, ctx, W) -> None:
         lay.addWidget(R.Label(tr("Loading…"), 11, R.TEXT_DIM))
         return
     bought = set(st.get("shop_bought") or [])
-    lay.addWidget(R.Label(tr("New offers every day at midnight (Paris time). Each one can be bought once."), 10.5, R.TEXT_DIM, wrap_w=W))
     tw = (W - S(10)) // 2
     for i in range(0, len(offers), 2):
         row = R.hbox(spacing=10)
@@ -932,14 +964,6 @@ def tab_shop(page, lay, ctx, W) -> None:
             else:
                 row.addWidget(ShopInfo(ctx, tw))
         lay.addLayout(row)
-    if not fold(ctx, lay, "money", tr("How the money works"), W):
-        return
-    for t in ("Gold (the gold bars) is Ruben Royale's own money. You get it from chests, quests, the Trophy Road and the "
-              "season, and you spend it here and to level cards up.",
-              "Rubenium keys open a chest at once (1 key for each 2 hours left) and buy the Royal Chest here.",
-              "Rubenium coins can't buy anything in Ruben Royale: gold is only earned by playing. Nothing costs real money.",
-              "Every offer asks before you pay, and shows what is missing when you can't afford it yet."):
-        lay.addWidget(R.Label("•  " + tr(t), 10, R.TEXT_DIM, wrap_w=W))
 
 
 class ShopInfo(QWidget):
@@ -1143,35 +1167,36 @@ def _paint_chest_widget(w, kind) -> None:
 
 # ------------------------------------------------------------------------------------------------ Help
 def tab_help(page, lay, ctx, W) -> None:
-    """The Strategy Book, then the few tools that used to live in Help: replays by code, the trophy table and the
-    battle settings."""
+    """14.0.2: the Strategy Book, and nothing under it. Replays by code moved to Social > My battles, the battle settings
+    to the ⚙ button at the top."""
     lay.addWidget(book.StrategyBook(ctx, state(ctx), W))
-    lay.addSpacing(S(10))
-    if fold(ctx, lay, "trophies", tr("Trophies: what a win and a loss are worth"), W):
-        lay.addWidget(TrophyTable(W))
-    lay.addWidget(R.heading(tr("Watch a replay")))
-    row = R.hbox(spacing=8)
-    box = QLineEdit()
-    box.setPlaceholderText(tr("Replay code (RRR-…)"))
-    box.setFixedHeight(S(32))
-    row.addWidget(box, 1)
-    b = R.Button(tr("Watch"), "primary", 32)
-    b.clicked.connect(lambda: Battle.replay(ctx, box.text().strip().replace("RRR-", "")) if box.text().strip() else None)
-    row.addWidget(b)
-    lay.addLayout(row)
-    lay.addWidget(R.Label(tr("Replay the tutorial from Settings > General > Replay a tutorial."), 10, R.TEXT_FAINT, wrap_w=W))
-    lay.addWidget(R.heading(tr("Battle settings")))
-    for key, label, default in (("rr_cb", "Colour-blind friendly enemy colour (orange instead of red)", False),
-                                ("rr_dmg", "Show damage numbers", True), ("rr_shake", "Screen shake on big hits", True),
-                                ("rr_coach", "Coach tips in my first battles and in practice", True)):
+
+
+SETTINGS = (("rr_cb", "Colour-blind friendly enemy colour (orange instead of red)", False),
+            ("rr_dmg", "Show damage numbers", True), ("rr_shake", "Screen shake on big hits", True),
+            ("rr_coach", "Coach tips in my first battles and in practice", True))
+
+
+def settings_menu(ctx) -> None:
+    """14.0.2: the battle settings, in a small window from the ⚙ button."""
+    body = QWidget()
+    lay = R.vbox(body, 8)
+    lay.addWidget(R.Label(tr("Battle settings"), 16, "#FFFFFF", bold=True))
+    for key, label, default in SETTINGS:
         on = bool(ctx.cfg.get(key, default))
         b = R.Button(("✓  " if on else "○  ") + tr(label), "primary" if on else "ghost", 34)
 
-        def flip(_=False, key=key, default=default) -> None:
-            ctx.cfg[key] = not bool(ctx.cfg.get(key, default))
-            ctx.reload_page("games")
+        def flip(_=False, key=key, default=default, label=label, b=b) -> None:
+            v = not bool(ctx.cfg.get(key, default))
+            ctx.cfg[key] = v
+            b.setText(("✓  " if v else "○  ") + tr(label))
+            try:
+                b.set_kind("primary" if v else "ghost")
+            except AttributeError:
+                pass
         b.clicked.connect(flip)
         lay.addWidget(b)
+    hub.Overlay(ctx.window, body, tr("Close"))
 
 
 class TrophyTable(QWidget):
@@ -1205,12 +1230,11 @@ def practice_menu(ctx) -> None:
     body = QWidget()
     lay = R.vbox(body, 8)
     lay.addWidget(R.Label(tr("Practice against a bot"), 16, "#FFFFFF", bold=True))
-    lay.addWidget(R.Label(tr("No trophies, no chest. Pick how strong the bot plays (it uses cards from that arena). P pauses."), 10.5,
-                          R.TEXT_DIM, wrap_w=S(420)))
     st = state(ctx)
     ov = None
-    for n in range(1, 11):
-        b = R.Button(tr("Like Arena {n}: {name}", n=n, name=econ.arena_name(n, fr())), "ghost", 30)
+    mine_a = max(1, min(10, int(st.get("trophies") or 0) // 500 + 1))      # 14.0.2: only arenas you have reached
+    for n in range(1, mine_a + 1):
+        b = R.Button(tr("Arena {n}", n=n) + "  ·  " + econ.arena_name(n, fr()), "ghost", 30)
 
         def go(_=False, n=n) -> None:
             ov.close_me()
@@ -1224,8 +1248,6 @@ def friendly_menu(ctx) -> None:
     body = QWidget()
     lay = R.vbox(body, 8)
     lay.addWidget(R.Label(tr("Friendly battle"), 16, "#FFFFFF", bold=True))
-    lay.addWidget(R.Label(tr("Pick a friend: they have to press Friendly battle and pick you too. No trophies, no chest."), 10.5,
-                          R.TEXT_DIM, wrap_w=S(420)))
     holder = {"ov": None}
 
     def got(ok, data) -> None:
@@ -1253,7 +1275,6 @@ def training_menu(ctx) -> None:
     body = QWidget()
     lay = R.vbox(body, 8)
     lay.addWidget(R.Label(tr("Training camp"), 16, "#FFFFFF", bold=True))
-    lay.addWidget(R.Label(tr("Short drills for one skill each. Nothing to lose."), 10.5, R.TEXT_DIM, wrap_w=S(420)))
     holder = {"ov": None}
     for key, title, text in DRILLS:
         b = R.Button(tr(title), "primary", 34)
@@ -1388,16 +1409,9 @@ class MatchIntro(QWidget):
             p.drawText(QRectF(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad), int(Qt.AlignmentFlag.AlignCenter), "%d:%02d" % (el // 60, el % 60))
             p.setFont(R.font(20, True))
             p.drawText(QRectF(0, c.y() + rad * 1.35, w, S(36)), int(Qt.AlignmentFlag.AlignCenter), tr("Finding an opponent…"))
-            p.setFont(R.font(12))
-            p.setPen(QColor(220, 215, 235))
-            spread = 60 + int(30 * (now - self.t0))
-            sub = tr("Around {t} trophies  ·  searching ±{n}", t=self.trophies, n=spread) if int(self.st.get("placed") or 0) >= 3 \
-                else tr("Placement battle {n}/3", n=int(self.st.get("placed") or 0) + 1)
-            p.drawText(QRectF(0, c.y() + rad * 1.35 + S(38), w, S(24)), int(Qt.AlignmentFlag.AlignCenter), sub)
-            p.setPen(QColor(170, 165, 190))
-            p.setFont(R.font(10.5))
-            p.drawText(QRectF(0, c.y() + rad * 1.35 + S(66), w, S(22)), int(Qt.AlignmentFlag.AlignCenter),
-                       tr("Higher trophies take a little longer to match."))
+            p.setFont(R.font(13, True))
+            p.setPen(QColor(230, 210, 150))
+            p.drawText(QRectF(0, c.y() + rad * 1.35 + S(40), w, S(24)), int(Qt.AlignmentFlag.AlignCenter), "🏆 " + str(self.trophies))
             return
         if self.vs is None:
             return
@@ -1440,8 +1454,7 @@ class MatchIntro(QWidget):
         left = max(0, 3.6 - (now - self.t_vs))
         p.setFont(R.font(12))
         p.setPen(QColor(220, 215, 235))
-        p.drawText(QRectF(0, h * 0.68 + S(34), w, S(24)), int(Qt.AlignmentFlag.AlignCenter),
-                   tr("Cards and towers at level {n} at most for both sides  ·  battle in {s}", n=cfg.get("cap", 1), s=int(left) + 1))
+        p.drawText(QRectF(0, h * 0.68 + S(34), w, S(24)), int(Qt.AlignmentFlag.AlignCenter), str(int(left) + 1))
 
 class ResultOverlay(QWidget):
     def __init__(self, parent, results: QWidget, link) -> None:
@@ -1675,7 +1688,7 @@ class Battle(QObject):
         QTimer.singleShot(900, go)
 
     def replay_ok(self) -> bool:
-        return self.view is not None and self.kind not in ("replay", "spectate")
+        return self.view is not None and self.kind not in ("replay", "spectate", "tutorial", "drill")
 
     def watch_replay(self) -> None:
         cfg = dict(self.view.cfg)
@@ -1962,9 +1975,6 @@ class ResultCard(QWidget):
             else:
                 title, col = (tr("Drill passed!"), "#FFD34D") if ok else (tr("Drill not passed yet"), "#C9C4D6")
             lay.addWidget(R.Label(title, 22, col, bold=True, align=Qt.AlignmentFlag.AlignCenter))
-            if won and not ok:
-                lay.addWidget(R.Label(tr("You won the battle, but the drill's goal wasn't met:"), 11, "#7CF29A",
-                                      wrap_w=width, align=Qt.AlignmentFlag.AlignCenter))
             lay.addWidget(R.Label(d.get("local_text") or "", 11, R.TEXT, wrap_w=width, align=Qt.AlignmentFlag.AlignCenter))
             return
         title = tr("Victory!") if won else (tr("Draw") if w == 2 else tr("Defeat"))
@@ -1991,37 +2001,19 @@ class ResultCard(QWidget):
             col = "#7CF29A" if delta >= 0 else "#FF6B78"
             lay.addWidget(R.Label(("+" if delta >= 0 else "") + str(delta) + " 🏆   →  " + str(d.get("trophies")), 18, col, bold=True,
                                   align=Qt.AlignmentFlag.AlignCenter))
-            if gap > 40:
-                why = tr("Your opponent had {n} more trophies than you.", n=gap)
-            elif gap < -40:
-                why = tr("Your opponent had {n} fewer trophies than you.", n=-gap)
-            else:
-                why = tr("An even battle: about 30 either way.")
-            if cr[0] >= 3 and won:
-                why += "  " + tr("Three crowns: +10 %.")
-            lay.addWidget(R.Label(why, 10.5, R.TEXT_DIM, wrap_w=width, align=Qt.AlignmentFlag.AlignCenter))
             na = int(d.get("arena") or 1)
             if na > max(1, st_t // 500 + 1):
                 lay.addWidget(R.Label(tr("Welcome to Arena {n}: {name}!", n=na, name=econ.arena_name(na, fr())), 15,
                                       ARENAS[na - 1]["accent"], bold=True, align=Qt.AlignmentFlag.AlignCenter))
                 lay.addWidget(ArenaCard(battle.ctx, na, width))
                 R.sfx.play("levelup")
-        elif kind in ("practice", "friendly"):
-            lay.addWidget(R.Label(tr("No trophies in this mode."), 10.5, R.TEXT_DIM, align=Qt.AlignmentFlag.AlignCenter))
         ch = d.get("chest")
         if isinstance(ch, dict) and ch.get("kind"):
-            lay.addWidget(R.Label(tr("You won a {c}! It is waiting in slot {s}.", c=econ.CHESTS[ch["kind"]][1 if fr() else 0],
-                                     s=int(ch.get("slot", 0)) + 1), 12, econ.CHEST_COL.get(ch["kind"], "#FFFFFF"), bold=True,
+            lay.addWidget(R.Label("+ " + econ.CHESTS[ch["kind"]][1 if fr() else 0], 13, econ.CHEST_COL.get(ch["kind"], "#FFFFFF"), bold=True,
                                   align=Qt.AlignmentFlag.AlignCenter, wrap_w=width))
         elif won and kind in ("ranked", "pvp", "placement"):
-            lay.addWidget(R.Label(tr("Your 4 chest slots are full: open one to make room for the next win."), 10.5, "#F5C04A",
+            lay.addWidget(R.Label(tr("Chest slots full"), 11, "#F5C04A",
                                   align=Qt.AlignmentFlag.AlignCenter, wrap_w=width))
-        lay.addWidget(R.heading(tr("Battle log")))
-        trade = float(res.get("kills") or 0) - float(res.get("lost") or 0)
-        lay.addWidget(R.Label(tr("Rubium trade {t}  ·  {p} cards played  ·  {l} Rubium wasted at 10", t=("+" if trade >= 0 else "") + f"{trade:.1f}",
-                                 p=res.get("played", 0), l=res.get("leaked", 0)), 10.5, R.TEXT, wrap_w=width))
-        for t in (res.get("tips") or [])[:4]:
-            lay.addWidget(R.Label("•  " + t, 10.5, "#FFE9A8", wrap_w=width))
         if v is not None:
             op = v.m.teams[1 - me]
             seen = []
@@ -2029,5 +2021,4 @@ class ResultCard(QWidget):
                 if c not in seen:
                     seen.append(c)
             if seen:
-                lay.addWidget(R.Label(tr("Their deck (what they played)"), 10.5, R.TEXT_DIM))
                 lay.addWidget(CardStrip(seen[:8], width, per_row=8, small=True))

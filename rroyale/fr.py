@@ -143,3 +143,25 @@ FR_RR.update({                     # 14.0.2: upgrades up front, dropdowns for th
     '1 card is ready to upgrade: it has a green ▲ UP badge. Tap it to upgrade it.':
         "1 carte peut être améliorée : elle a un badge vert ▲ UP. Touche-la pour l'améliorer.",
 })
+
+FR_RR.update({                     # 14.0.2: a cleaner battle screen and Book
+    'Their cards ({n}/8)': 'Leurs cartes ({n}/8)',
+    'Their cards': 'Leurs cartes',
+    'Their name, trophies and the crowns they have taken.': "Son nom, ses trophées et les couronnes qu'il a prises.",
+    'Your crowns. Take the King Tower for all 3.': 'Tes couronnes. Prends la Tour du Roi pour les 3.',
+    "Every card they have played. Dim ones were played in their last 4 moves, so they can't be in their hand yet: attack when their answer is out.":
+        "Chaque carte qu'il a jouée. Les grisées ont été jouées lors de ses 4 derniers coups, elles ne peuvent pas être dans sa main : attaque quand sa réponse est sortie.",
+    'Replay code copied. A friend can paste it in Social > My battles.': 'Code de rediffusion copié. Un ami peut le coller dans Social > Mes combats.',
+    'Watch': 'Regarder',
+    'Close': 'Fermer',
+})
+
+FR_RR.update({                     # 14.0.2: less text
+    'No battles yet': 'Pas encore de combat',
+    'No battle right now': 'Aucun combat en ce moment',
+    'Chest slots full': 'Emplacements de coffre pleins',
+    'Silver Chest': "Coffre d'argent",
+    'Tower down!': 'Tour à terre !',
+    'No ranked battles yet': 'Pas encore de combat classé',
+    'Trophies': 'Trophées',
+})

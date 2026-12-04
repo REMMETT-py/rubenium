@@ -702,16 +702,11 @@ class RoyaleView(QWidget):
         "surge": ("Rubium Surge", "Destroy 14 Rubium of enemy troops to fill it: your next card then costs 2 less. Once per battle."),
         "emote": ("Emotes", "Say something to your opponent (or press E)."),
         "ability": ("Mythic ability", "Your Mythic's power (Q). It costs Rubium and recharges."),
-        "op": ("Your opponent", "Name, trophies, crowns taken and the health of each of their towers."),
-        "me": ("You", "Your crowns and your towers' health. The King sleeps until he is hit or loses a tower."),
-        "seen": ("Their deck so far", "Every card they have played. Dim cards were played in their last 4 moves: they can't be in "
-                 "their hand yet, so attack when their answer is out."),
-        "feed": ("Battle feed", "Everything that happened, newest first: who played what, and for how much Rubium."),
+        "op": ("Your opponent", "Their name, trophies and the crowns they have taken."),
+        "me": ("You", "Your crowns. Take the King Tower for all 3."),
+        "seen": ("Their cards", "Every card they have played. Dim ones were played in their last 4 moves, so they can't be in "
+                 "their hand yet: attack when their answer is out."),
         "card": ("Picked card", "The card you are holding: its numbers, what it beats and what beats it."),
-        "cycle": ("Your cycle", "Your 8 cards in order: your hand, then the ones waiting. A card you play goes to the back."),
-        "arena": ("Reading the battle", "Their Rubium, counted from what they played (attack when they are low), and the lane bars: "
-                  "whose troops are worth more in each lane."),
-        "keys": ("Controls", "1-4 pick a card · Q ability · E emotes · H this guide · Esc leave."),
     }
 
     def _paint_guide_btn(self, p, r: QRectF) -> None:
@@ -735,8 +730,7 @@ class RoyaleView(QWidget):
         p.setPen(QColor("#FFD34D"))
         p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), "?")
 
-    GUIDE_ORDER = ("hand", "rub", "next", "timer", "op", "me", "seen", "feed", "card", "cycle", "arena", "surge",
-                   "ability", "emote", "keys")
+    GUIDE_ORDER = ("hand", "rub", "next", "timer", "op", "me", "seen", "card", "surge", "ability", "emote")
 
     def open_guide(self) -> None:
         self.guide = True
@@ -1492,22 +1486,23 @@ class RoyaleView(QWidget):
                    what + "  ·  " + tr("Space pauses"))
 
     def _paint_side(self, p, dev) -> None:
-        """The two columns beside the arena, from its top to the bottom of the hand. Left: both players, the cards the
-        opponent has shown, and the battle feed. Right: the card you are holding, your cycle, the arena and the keys."""
+        """14.0.2: only what helps you play, nothing to read. Left: the opponent (name, trophies, crowns), the cards they
+        have shown, then you. Right: the card you are holding, only while you hold one."""
         ts = self.ts
         ar = self.arena_rect()
         room = ar.left() - ts * 0.9
         if room < ts * 6:
             return
         m = self.m
-        lw = min(room, ts * 15)
+        lw = min(room, ts * 13)
         lx = ar.left() - ts * 0.5 - lw
         rx = ar.right() + ts * 0.5
         top, bottom = ar.top(), ar.bottom() + ts * 5.55
-        me_t, op_t = m.teams[self.me], m.teams[1 - self.me]
-        # -- the two players
+        op_t = m.teams[1 - self.me]
+        me_t = m.teams[self.me]
+        hh = ts * 2.6
         for k, team in enumerate((1 - self.me, self.me)):
-            r = QRectF(lx, top if k == 0 else bottom - ts * 5.0, lw, ts * 5.0)
+            r = QRectF(lx, top if k == 0 else bottom - hh, lw, hh)
             self.spots.append((r, "op" if k == 0 else "me"))
             col = art.team_col(0 if team == self.me else 1)
             p.setPen(QPen(art.a_(col, 0.55), 1))
@@ -1515,49 +1510,22 @@ class RoyaleView(QWidget):
             p.drawRoundedRect(r, ts * 0.5, ts * 0.5)
             p.setFont(self._f(ts * 0.62))
             p.setPen(QColor("#FFFFFF"))
-            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.25, lw * 0.6, ts * 0.9), int(Qt.AlignmentFlag.AlignVCenter),
-                       self.names[team])
-            p.setFont(self._f(ts * 0.45))
-            p.setPen(QColor(230, 210, 150))
+            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.2, lw * 0.62, ts * 1.0), int(Qt.AlignmentFlag.AlignVCenter),
+                       p.fontMetrics().elidedText(self.names[team], Qt.TextElideMode.ElideRight, int(lw * 0.62)))
             if self.trophies[team] is not None:
-                p.drawText(QRectF(r.right() - lw * 0.4 - ts * 0.4, r.top() + ts * 0.25, lw * 0.4, ts * 0.9),
+                p.setFont(self._f(ts * 0.48))
+                p.setPen(QColor(230, 210, 150))
+                p.drawText(QRectF(r.right() - lw * 0.38 - ts * 0.4, r.top() + ts * 0.2, lw * 0.38, ts * 1.0),
                            int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), "🏆 " + str(self.trophies[team]))
-            tm = m.teams[team]
-            self._crowns(p, QPointF(r.left() + ts * 0.3, r.top() + ts * 1.15), tm.crowns, 0 if team == self.me else 1)
-            p.setFont(self._f(ts * 0.38, False))
-            p.setPen(QColor(200, 200, 212))
-            played = tr("{n} cards played  ·  {r} Rubium spent", n=tm.played, r=tm.spent)
-            p.drawText(QRectF(r.left() + ts * 3.4, r.top() + ts * 1.2, lw - ts * 3.8, ts * 0.9), int(Qt.AlignmentFlag.AlignVCenter), played)
-            y = r.top() + ts * 2.35
-            for tw in tm.towers:
-                if tw.uid == "king":
-                    lab = tr("King") + ("" if tw.wake else "  💤")
-                else:
-                    mine_side = team == self.me
-                    left = tw.lane == 0 if (mine_side == (self.me == 0)) else tw.lane == 1
-                    lab = tr("Left") if left else tr("Right")
-                f = max(0.0, tw.hp / tw.hpmax) if tw.alive else 0.0
-                p.setPen(QColor(200, 200, 210))
-                p.setFont(self._f(ts * 0.38, False))
-                p.drawText(QRectF(r.left() + ts * 0.5, y, ts * 2.8, ts * 0.8), int(Qt.AlignmentFlag.AlignVCenter), lab)
-                bar = QRectF(r.left() + ts * 3.4, y + ts * 0.24, lw - ts * 6.2, ts * 0.32)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(255, 255, 255, 30))
-                p.drawRoundedRect(bar, bar.height() / 2, bar.height() / 2)
-                p.setBrush(col if tw.alive else QColor(90, 90, 90))
-                p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * f, bar.height()), bar.height() / 2, bar.height() / 2)
-                p.setPen(QColor("#FFFFFF") if tw.alive else QColor(140, 140, 150))
-                p.drawText(QRectF(bar.right() + ts * 0.2, y, ts * 2.4, ts * 0.8), int(Qt.AlignmentFlag.AlignVCenter),
-                           str(max(0, int(tw.hp))) if tw.alive else tr("Down"))
-                y += ts * 0.85
-        # -- the opponent's cards seen so far (fair: both players saw them played)
+            self._crowns(p, QPointF(r.left() + ts * 0.3, r.top() + ts * 1.3), m.teams[team].crowns, 0 if team == self.me else 1)
+        # the cards they have shown (dim: played in their last 4 moves, so not in their hand)
         seen = []
         for _t, c in op_t.cards_played:
             if c not in seen:
                 seen.append(c)
         cw = (lw - ts * 1.2) / 4
-        mid = QRectF(lx, top + ts * 5.4, lw, ts * 1.25 + 2 * (cw * 1.2 + ts * 0.2) + ts * 1.25)
-        self._panel(p, mid, tr("Their deck so far ({n}/8)", n=len(seen)))
+        mid = QRectF(lx, top + hh + ts * 0.4, lw, ts * 1.15 + 2 * (cw * 1.2 + ts * 0.2) + ts * 0.25)
+        self._panel(p, mid, tr("Their cards ({n}/8)", n=len(seen)))
         self.spots.append((mid, "seen"))
         recent = [c for _t, c in op_t.cards_played[-4:]]
         for i in range(8):
@@ -1569,146 +1537,18 @@ class RoyaleView(QWidget):
                 p.setPen(QPen(QColor(255, 255, 255, 40), 1, Qt.PenStyle.DashLine))
                 p.setBrush(QColor(255, 255, 255, 8))
                 p.drawRoundedRect(r, ts * 0.25, ts * 0.25)
-                p.setPen(QColor(255, 255, 255, 70))
+                p.setPen(QColor(255, 255, 255, 60))
                 p.setFont(self._f(ts * 0.7))
                 p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), "?")
-        p.setFont(self._f(ts * 0.34, False))
-        p.setPen(QColor(170, 170, 185))
-        p.drawText(QRectF(mid.left() + ts * 0.35, mid.bottom() - ts * 1.15, mid.width() - ts * 0.6, ts * 1.05),
-                   int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap),
-                   tr("Dim: played in their last 4 moves, so not back in their hand yet."))
-        # -- the battle feed fills the rest of the left column
-        fd = QRectF(lx, mid.bottom() + ts * 0.4, lw, (bottom - ts * 5.4) - (mid.bottom() + ts * 0.4))
-        if fd.height() > ts * 3:
-            self._panel(p, fd, tr("Battle feed"))
-            self.spots.append((fd, "feed"))
-            rows = int((fd.height() - ts * 1.3) // (ts * 0.95))
-            y = fd.top() + ts * 1.1
-            for t0, team, kind, val in self.feed[-rows:][::-1]:
-                age = self.T - t0
-                mine = team == self.me
-                col = art.team_col(0 if mine else 1)
-                p.setOpacity(1.0 if age < 20 else 0.6)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(col)
-                p.drawEllipse(QPointF(fd.left() + ts * 0.6, y + ts * 0.4), ts * 0.14, ts * 0.14)
-                if kind == "card" and val in CARDS:
-                    art.paint_card(p, QRectF(fd.left() + ts * 0.9, y, ts * 0.65, ts * 0.8), val, None, None, False, 0.0, False,
-                                   fr(), True, dev)
-                    txt = (tr("You") if mine else self.names[team]) + "  ·  " + CARDS[val]["fr" if fr() else "en"] + \
-                        "  (" + str(CARDS[val]["cost"]) + ")"
-                else:
-                    txt = val
-                p.setFont(self._f(ts * 0.38, kind != "card"))
-                p.setPen(QColor(230, 230, 236) if kind == "card" else QColor("#FFD34D"))
-                p.drawText(QRectF(fd.left() + ts * 1.75, y, fd.width() - ts * 2.0, ts * 0.8), int(Qt.AlignmentFlag.AlignVCenter), txt)
-                p.setOpacity(1.0)
-                y += ts * 0.95
-            if not self.feed:
-                p.setFont(self._f(ts * 0.38, False))
-                p.setPen(QColor(160, 160, 175))
-                p.drawText(fd.adjusted(ts * 0.5, ts * 1.2, -ts * 0.5, 0), int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap),
-                           tr("Every card played, tower taken and Surge shows here."))
-        # -- right column
+        # right: the card you hold
         if self.width() - rx < ts * 6:
             return
-        rw = min(self.width() - rx - ts * 0.4, ts * 15)
-        # the card you are holding (or the next one in your hand)
+        rw = min(self.width() - rx - ts * 0.4, ts * 13)
         hold = me_t.hand[self.sel] if 0 <= self.sel < 4 else None
-        ci = QRectF(rx, top, rw, ts * 10.2)
-        self._card_panel(p, ci, hold, dev)
-        self.spots.append((ci, "card"))
-        # your cycle: the order cards come back in
-        cy = QRectF(rx, ci.bottom() + ts * 0.4, rw, ts * 4.6)
-        self._panel(p, cy, tr("Your cycle"))
-        self.spots.append((cy, "cycle"))
-        order = list(me_t.hand) + list(me_t.queue)
-        ccw = (rw - ts * 1.2) / 8
-        for i, c in enumerate(order):
-            r = QRectF(cy.left() + ts * 0.4 + i * (ccw + ts * 0.06), cy.top() + ts * 1.15, ccw, ccw * 1.25)
-            art.paint_card(p, r, c, None, None, False, 0.0 if i < 4 else 0.45, i == self.sel, fr(), True, dev)
-        p.setFont(self._f(ts * 0.34, False))
-        p.setPen(QColor(170, 170, 185))
-        p.drawText(QRectF(cy.left() + ts * 0.4, cy.top() + ts * 1.25 + ccw * 1.25, cy.width() - ts * 0.8, ts * 1.6),
-                   int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap),
-                   tr("Your hand, then the 4 waiting in order: a card you play goes to the end."))
-        # the arena, the level cap and a tip (fills the middle)
-        ctl_h = ts * 4.6
-        ai = QRectF(rx, cy.bottom() + ts * 0.4, rw, (bottom - ctl_h - ts * 0.4) - (cy.bottom() + ts * 0.4))
-        if ai.height() > ts * 3:
-            a = ARENAS[self.arena - 1]
-            self._panel(p, ai, tr("Arena {n}", n=self.arena))
-            self.spots.append((ai, "arena"))
-            p.setFont(self._f(ts * 0.52))
-            p.setPen(QColor(a["accent"]))
-            p.drawText(QRectF(ai.left() + ts * 0.4, ai.top() + ts * 1.0, ai.width() - ts * 0.6, ts * 0.9),
-                       int(Qt.AlignmentFlag.AlignVCenter), a["fr" if fr() else "en"])
-            p.setFont(self._f(ts * 0.37, False))
-            p.setPen(QColor(200, 200, 212))
-            lines = [tr("Cards and towers play at level {n} at most here, for both sides.", n=m.cap)]
-            rate = m.rate()
-            lines.append(tr("Rubium now: x{n}", n=rate) + ("  ·  " + tr("the last minute") if rate == 2 and not m.ot else "") +
-                         ("  ·  " + tr("overtime: the first tower wins") if m.ot else ""))
-            y = ai.top() + ts * 2.0
-            # what a sharp player keeps count of: their Rubium (from what they played) and who has more on each lane
-            est = self._their_rubium()
-            p.setFont(self._f(ts * 0.4))
-            p.setPen(QColor("#FF9AE8"))
-            p.drawText(QRectF(ai.left() + ts * 0.4, y, ai.width() - ts * 0.8, ts * 0.8), int(Qt.AlignmentFlag.AlignVCenter),
-                       tr("Their Rubium, counted from their plays: about {n}", n=int(est)))
-            y += ts * 0.95
-            gb = QRectF(ai.left() + ts * 0.4, y, ai.width() - ts * 0.8, ts * 0.3)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 30))
-            p.drawRoundedRect(gb, gb.height() / 2, gb.height() / 2)
-            p.setBrush(QColor("#FF4FD8"))
-            p.drawRoundedRect(QRectF(gb.left(), gb.top(), gb.width() * est / 10.0, gb.height()), gb.height() / 2, gb.height() / 2)
-            y += ts * 0.7
-            for lane in (0, 1):
-                mine, theirs = self._lane_value(lane)
-                lab = tr("Left lane") if (lane == 0) == (self.me == 0) else tr("Right lane")
-                p.setFont(self._f(ts * 0.36, False))
-                p.setPen(QColor(210, 210, 222))
-                p.drawText(QRectF(ai.left() + ts * 0.4, y, ts * 3.2, ts * 0.7), int(Qt.AlignmentFlag.AlignVCenter), lab)
-                tot = max(1.0, mine + theirs)
-                bar = QRectF(ai.left() + ts * 3.6, y + ts * 0.2, ai.width() - ts * 4.0, ts * 0.32)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(art.team_col(1))
-                p.drawRoundedRect(bar, bar.height() / 2, bar.height() / 2)
-                p.setBrush(art.team_col(0))
-                if mine + theirs > 0.05:
-                    p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * mine / tot, bar.height()), bar.height() / 2, bar.height() / 2)
-                else:
-                    p.setBrush(QColor(80, 80, 90))
-                    p.drawRoundedRect(bar, bar.height() / 2, bar.height() / 2)
-                y += ts * 0.8
-            p.setFont(self._f(ts * 0.33, False))
-            p.setPen(QColor(160, 160, 175))
-            p.drawText(QRectF(ai.left() + ts * 0.4, y, ai.width() - ts * 0.8, ts * 0.7), int(Qt.AlignmentFlag.AlignVCenter),
-                       tr("Lane bars: your troops (blue) against theirs, by what they are worth."))
-            y += ts * 0.9
-            p.setFont(self._f(ts * 0.37, False))
-            p.setPen(QColor(200, 200, 212))
-            if self.hint:
-                lines.append("💡 " + self.hint)
-            for ln in lines:
-                h = ts * (1.5 if len(ln) > 60 else 0.9)
-                if y + h > ai.bottom() - ts * 0.2:
-                    break
-                p.drawText(QRectF(ai.left() + ts * 0.4, y, ai.width() - ts * 0.8, h),
-                           int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), ln)
-                y += h + ts * 0.25
-        # the keys
-        kr = QRectF(rx, bottom - ctl_h, rw, ctl_h)
-        self._panel(p, kr, tr("Controls"))
-        self.spots.append((kr, "keys"))
-        lines = [tr("1-4 or click: pick a card  ·  click or drag onto your side"), tr("Q: your Mythic's ability  ·  E: emotes"),
-                 tr("Right-click: drop the card  ·  Esc: leave")]
-        p.setFont(self._f(ts * 0.36, False))
-        p.setPen(QColor(210, 210, 222))
-        for i, ln in enumerate(lines):
-            p.drawText(QRectF(kr.left() + ts * 0.4, kr.top() + ts * (1.05 + i * 0.95), kr.width() - ts * 0.6, ts * 0.9),
-                       int(Qt.AlignmentFlag.AlignVCenter), ln)
+        if hold is not None:
+            ci = QRectF(rx, top, rw, ts * 7.4)
+            self._card_panel(p, ci, hold, dev)
+            self.spots.append((ci, "card"))
 
     def _their_rubium(self) -> float:
         """What a careful player would count: 5 at the start, plus what filled since, minus what they played."""
@@ -1739,13 +1579,9 @@ class RoyaleView(QWidget):
     def _card_panel(self, p, r: QRectF, cid, dev) -> None:
         """What the picked card does, in a glance: cost, role, numbers at its level here, what it beats."""
         ts = self.ts
-        self._panel(p, r, tr("Picked card") if cid else tr("Pick a card to see what it does"))
         if cid is None:
-            p.setFont(self._f(ts * 0.38, False))
-            p.setPen(QColor(190, 190, 205))
-            p.drawText(r.adjusted(ts * 0.45, ts * 1.3, -ts * 0.45, -ts * 0.3), int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap),
-                       tr("Its numbers, what it targets and what it is good against show here, so you can plan before you place it."))
             return
+        self._panel(p, r, tr("Picked card"))
         c = CARDS[cid]
         sp = c["spec"]
         cr = QRectF(r.left() + ts * 0.4, r.top() + ts * 1.15, ts * 3.2, ts * 4.0)
@@ -1788,11 +1624,10 @@ class RoyaleView(QWidget):
         for i, t in enumerate(rows[:5]):
             p.drawText(QRectF(x, cr.top() + ts * (0.95 + i * 0.66), w, ts * 0.66), int(Qt.AlignmentFlag.AlignVCenter), t)
         try:
-            from .hub import matchups, special_lines
+            from .hub import matchups
             good, weak = matchups(cid)
-            tip = special_lines(cid)[:1]
         except Exception:  # noqa: BLE001
-            good, weak, tip = [], [], []
+            good, weak = [], []
         y = cr.bottom() + ts * 0.3
         p.setFont(self._f(ts * 0.36))
         if good:
@@ -1808,24 +1643,6 @@ class RoyaleView(QWidget):
             for i, g in enumerate(weak[:3]):
                 art.paint_card(p, QRectF(xx + ts * (2.2 + i * 0.85), y, ts * 0.72, ts * 0.9), g, None, None, False, 0.0, False,
                                fr(), True, dev)
-        roles = {"wincon": tr("goes for towers"), "tank": tr("tank"), "minitank": tr("mini tank"), "swarm": tr("swarm"),
-                 "splash": tr("splash"), "antiair": tr("hits air"), "support": tr("support"), "cycle": tr("cheap cycle card"),
-                 "building_def": tr("defensive building"), "spawner": tr("spawner"), "siege": tr("siege"), "control": tr("control"),
-                 "spell_small": tr("small spell"), "spell_mid": tr("medium spell"), "spell_big": tr("big spell"), "healer": tr("healer"),
-                 "mythic": tr("Mythic ability")}
-        role = ", ".join(roles[t] for t in c["tags"] if t in roles)
-        y2 = y + (ts * 1.05 if good or weak else 0.0)
-        p.setFont(self._f(ts * 0.36))
-        p.setPen(QColor("#FFD34D"))
-        if role:
-            p.drawText(QRectF(r.left() + ts * 0.4, y2, r.width() - ts * 0.8, ts * 0.7), int(Qt.AlignmentFlag.AlignVCenter),
-                       tr("Role: {r}", r=role))
-            y2 += ts * 0.75
-        p.setFont(self._f(ts * 0.35, False))
-        p.setPen(QColor(200, 200, 214))
-        txt = " ".join(tip[:1] + [c["ffr"] if fr() else c["fen"]])
-        p.drawText(QRectF(r.left() + ts * 0.4, y2, r.width() - ts * 0.8, r.bottom() - y2 - ts * 0.2),
-                   int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), txt)
 
     def _panel(self, p, r: QRectF, title: str) -> None:
         ts = self.ts

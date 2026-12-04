@@ -57,7 +57,7 @@ class Director:
                 self.kills += 1
 
     def paint(self, view, p) -> None:
-        if not self.text:
+        if not self.text or getattr(view.m, "over", False):      # 14.0.2: the result screen gets the whole arena
             return
         ts = view.ts
         ar = view.arena_rect()
@@ -134,6 +134,10 @@ class Tutorial(Director):
             tm.queue = ["spark_arrows", "coin_cannon", "pocket_bomber", "ember_orb"]
             m.teams[1].rub = 0
         m.teams[1].rub = 0                                       # the training bot only plays what the director gives it
+        if self.step < 8:                                        # 14.0.2: its towers hold until the last step, so the
+            for tw in m.teams[1].towers:                         # lessons always come in order (no surprise win at 5/9)
+                if tw.alive and tw.hp < tw.hpmax * 0.45:
+                    tw.hp = tw.hpmax * 0.45
         self.count_kills(m)
         el = m.tick - self.t_step
         s = self.step
@@ -211,7 +215,7 @@ class Tutorial(Director):
             self.arrow = ("tile", 14.5, 6.5)
             if m.teams[0].crowns >= 1:
                 self.ok = True
-                self.text = tr("Tower down! You know the basics. Next: the placement battles.")
+                self.text = tr("Tower down!")
                 self.sub = ""
                 self.arrow = None
                 m._end(0, "tutorial")
@@ -226,8 +230,8 @@ class Tutorial(Director):
 
     def verdict(self, view) -> str:
         if not self.passed(view):
-            return tr("Finish the tutorial to open battles: start it again from the Battle tab. It takes about 3 minutes.")
-        return tr("Tutorial done. Your reward: a Silver Chest and 200 gold. Next: 3 placement battles to set your trophies.")
+            return ""
+        return "+ " + tr("Silver Chest") + "   + 200 " + tr("gold")
 
 
 class Drill(Director):
