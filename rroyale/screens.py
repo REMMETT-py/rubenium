@@ -163,7 +163,16 @@ def test_tools(ctx) -> None:
     lay.addWidget(R.heading("Practice against a bot (any arena)"))
     row([("A%d" % a, act(lambda: None, lambda a=a: Battle.practice(ctx, a * 500 - 250))) for a in range(1, 6)])
     row([("A%d" % a, act(lambda: None, lambda a=a: Battle.practice(ctx, a * 500 - 250))) for a in range(6, 11)])
-    holder["ov"] = hub.Overlay(ctx.window, body, tr("Close"))
+    from PyQt6.QtWidgets import QScrollArea
+    sc = QScrollArea()
+    sc.setWidgetResizable(True)
+    sc.setFrameShape(QScrollArea.Shape.NoFrame)
+    sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    sc.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }")
+    sc.setWidget(body)
+    sc.setFixedWidth(S(580))
+    sc.setFixedHeight(max(S(240), min(body.sizeHint().height() + S(6), ctx.window.height() - S(190))))
+    holder["ov"] = hub.Overlay(ctx.window, sc, tr("Close"))
 
 
 # Online player-vs-player (lockstep over Supabase Realtime) is built but switched off until it has been tested between two

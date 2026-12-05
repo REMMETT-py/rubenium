@@ -8,6 +8,7 @@ Other Rubenium calls go to the server as usual (Ruben Royale never makes one tha
 from __future__ import annotations
 
 import copy
+import time
 import random
 import uuid
 
@@ -88,6 +89,7 @@ class TestMode:
         self.matches = {}
         ctx.econ.call = self.call
         ctx.rr = self.st
+        ctx.rr_t0 = time.monotonic()
         if hasattr(R, "QApplication"):
             try:
                 R.QApplication.instance().aboutToQuit.connect(self.restore)      # closing Rubenium mid-test: same
@@ -114,6 +116,7 @@ class TestMode:
         for k, v in self.saved_attrs.items():
             setattr(ctx, k, v)
         ctx.rr = self.real_state
+        ctx.rr_t0 = time.monotonic()
 
     # ---------------------------------------------------------------- the sandbox server
     def call(self, fn, args=None, done=None, once=False, hold=False, **_kw) -> None:

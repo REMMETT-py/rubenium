@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.1"   # the version people see
-BUILD = "2026.12.06.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.2"   # the version people see
+BUILD = "2026.12.06.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12958,6 +12958,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.2', [
+        'Ruben Royale: the chest timers (1 h chests, free chest, crowns) no longer flicker or jump: they keep counting while the page refreshes.',
+        'Ruben Royale: the page is only redrawn when something really changed, so the pointer no longer flickers over buttons.',
+        'Admin test mode: the Test tools window scrolls and always fits the window.',
+        'Ranked: clicking a player now shows a graph of their rating and record in Hoops, Karting and Ruben Royale.',
+    ]),
     ('15.2.1', [
         'Finished game tutorials (Hoops, Karting) are remembered for good: they were forgotten each time Rubenium restarted, so after every update.',
         'The menu tour stays on top: the Rubenium menu no longer comes back over its text.',
@@ -92854,6 +92860,11 @@ FR.update({
     'Reach {n} m in a real run to unlock free play': 'Atteins {n} m dans une vraie course pour débloquer le jeu libre',
     'Could not load this player.': 'Impossible de charger ce joueur.',
     'Last matches': 'Derniers matchs',
+    'Progress': 'Progression',
+    'No ranked matches yet.': 'Pas encore de parties classées.',
+    'Not enough matches for a graph yet.': 'Pas encore assez de parties pour un graphique.',
+    'W': 'V',
+    'L': 'D',
     'DROP ZONE': 'ZONE DE LARGAGE',
     'CLOSED': 'FERMÉ',
     'free': 'libre',
@@ -92984,6 +92995,91 @@ class TopRow(QWidget):
         p.drawRoundedRect(QRectF(self.rect()).adjusted(0, 1, 0, -1), S(9), S(9))
 
 
+class RankCurve(QWidget):
+    """15.2.2: one game of a player's profile: the rating over the last matches (a dot per match, green won, red lost),
+    with the current rating, the best one and the record."""
+
+    def __init__(self, game: str, d: dict, width: int) -> None:
+        super().__init__()
+        self.game = game
+        self.pts = [g for g in (d.get("pts") or []) if isinstance(g, dict) and g.get("v") is not None]
+        self.mmr = float(d.get("mmr") or 0)
+        self.best = float(d.get("best") or 0)
+        self.w, self.l = int(d.get("wins") or 0), int(d.get("losses") or 0)
+        self.name = {"hoops": tr("Hoops"), "kart": tr("Karting"), "royale": "Ruben Royale"}[game]
+        self.setFixedSize(width, S(118))
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def _val(self, v: float) -> str:
+        if self.game == "kart":
+            return mmr_text(v)
+        if self.game == "royale":
+            return str(int(round(v)))
+        return coins_text(int(v))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        w, h = self.width(), self.height()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(alpha("#FFFFFF", 0.035))
+        p.drawRoundedRect(QRectF(0, 0, w, h), S(10), S(10))
+        f = QFont(p.font())
+        f.setPixelSize(S(12))
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(S(10), S(6), w * 0.5, S(18)), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), self.name)
+        f.setBold(False)
+        f.setPixelSize(S(10.5))
+        p.setFont(f)
+        p.setPen(QColor(TEXT_DIM))
+        tot = self.w + self.l
+        side = self._val(self.mmr) + ("   " + str(self.w) + tr("W") + " " + str(self.l) + tr("L") if tot else "")
+        p.drawText(QRectF(w * 0.4, S(6), w * 0.6 - S(10), S(18)), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), side)
+        box = QRectF(S(12), S(30), w - S(24), h - S(42))
+        if len(self.pts) < 2:
+            p.setPen(QColor(TEXT_FAINT))
+            p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), tr("Not enough matches for a graph yet."))
+            return
+        vals = [float(g["v"]) for g in self.pts]
+        lo, hi = min(vals), max(vals)
+        if hi - lo < 1e-6:
+            lo, hi = lo - 1, hi + 1
+        pad = (hi - lo) * 0.12
+        lo, hi = lo - pad, hi + pad
+        n = len(vals)
+        xy = [QPointF(box.left() + box.width() * (i / (n - 1)), box.bottom() - box.height() * ((v - lo) / (hi - lo)))
+              for i, v in enumerate(vals)]
+        p.setPen(QPen(alpha("#FFFFFF", 0.07), 1))
+        for k in range(3):
+            y = box.top() + box.height() * k / 2
+            p.drawLine(QPointF(box.left(), y), QPointF(box.right(), y))
+        path = QPainterPath()
+        for i, pt in enumerate(xy):
+            path.lineTo(pt) if i else path.moveTo(pt)
+        fill = QPainterPath(path)
+        fill.lineTo(xy[-1].x(), box.bottom())
+        fill.lineTo(xy[0].x(), box.bottom())
+        fill.closeSubpath()
+        g = QLinearGradient(0, box.top(), 0, box.bottom())
+        g.setColorAt(0, alpha(ui.accent, 0.28))
+        g.setColorAt(1, alpha(ui.accent, 0.0))
+        p.fillPath(fill, g)
+        p.setPen(QPen(ui.accent, S(1.6)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        p.setPen(Qt.PenStyle.NoPen)
+        for pt, gm in zip(xy, self.pts):
+            p.setBrush(QColor("#3DDC84" if gm.get("won") else "#FF6B78"))
+            p.drawEllipse(pt, S(2.6), S(2.6))
+        f.setPixelSize(S(9))
+        p.setFont(f)
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(box.left(), box.top() - S(2), S(80), S(12)), int(Qt.AlignmentFlag.AlignLeft), self._val(max(vals)))
+        p.drawText(QRectF(box.left(), box.bottom() - S(11), S(80), S(12)), int(Qt.AlignmentFlag.AlignLeft), self._val(min(vals)))
+
+
 class PlayerRankWindow(FloatWindow):
     """11.15: a top player's ranked details: rating, best, record, and their last matches."""
 
@@ -93000,7 +93096,38 @@ class PlayerRankWindow(FloatWindow):
         self.body = Label(tr("Loading…"), 11.5, TEXT_DIM)
         self.lay.addWidget(self.body)
         self.centre()
+        self.overview = None
         ctx.online.ask("rb_ranked_player", {"game": game, "name": name}, self._got)
+        ctx.online.ask("rb_player_overview", {"name": name}, self._got_overview)
+
+    def _got_overview(self, ok: bool, d) -> None:
+        """15.2.2: the rating curves of every game of this player, drawn under the record."""
+        try:
+            self.isVisible()
+        except RuntimeError:
+            return
+        if not ok or not isinstance(d, dict):
+            return
+        self.overview = d
+        if getattr(self, "_drawn", False) and not getattr(self, "_curves", False):
+            self._curves_add()
+
+    def _curves_add(self) -> None:
+        d = self.overview
+        if not isinstance(d, dict) or getattr(self, "_curves", False) or not getattr(self, "_slot", None):
+            return
+        self._curves = True
+        box = self._slot
+        box.addWidget(heading(tr("Progress")))
+        got = False
+        for g in ("hoops", "kart", "royale"):
+            if isinstance(d.get(g), dict):
+                box.addWidget(RankCurve(g, d[g], S(430) - S(32)))
+                got = True
+        if not got:
+            box.addWidget(Label(tr("No ranked matches yet."), 11, TEXT_FAINT))
+        self._refit()
+        QTimer.singleShot(0, self._refit)
 
     def _got(self, ok: bool, d) -> None:
         try:
@@ -93026,6 +93153,10 @@ class PlayerRankWindow(FloatWindow):
         w, l = int(d.get("wins") or 0), int(d.get("losses") or 0)
         self.lay.addWidget(Label(tr("{w} wins · {l} losses", w=w, l=l) + (("  ·  " + tr("{n} in a row", n=int(d["streak"]))) if int(d.get("streak") or 0) > 1 else ""),
                                  11.5, TEXT))
+        self._slot = vbox(spacing=6)
+        self.lay.addLayout(self._slot)
+        self._drawn = True
+        self._curves_add()
         self.lay.addWidget(heading(tr("Last matches")))
         games = [g for g in (d.get("games") or []) if isinstance(g, dict)][:12]
         if not games:
@@ -93507,6 +93638,8 @@ FR.update({'A new online menu: six places instead of eleven. Home, Play, Ranked,
 FR.update({'The main menu explains itself: hover any icon to see its name and what is inside, and the first time a short tour lights up each tab. See it again in Settings > General > Menu tour.': "Le menu principal s'explique tout seul : survole une icône pour voir son nom et ce qu'elle contient, et la première fois une courte visite éclaire chaque onglet. Revois-la dans Réglages > Général > Visite du menu.", 'New loading screens: the Rubenium R with a comet running round it, and a progress bar while an update downloads, instead of a grey spinner or a lone "Loading…".': "Nouveaux écrans de chargement : le R de Rubenium avec une comète qui tourne autour, et une barre de progression pendant le téléchargement d'une mise à jour, au lieu d'un rond gris ou d'un simple « Chargement… ».", 'Home: one button to show your 3 best items instead of three empty boxes. Rewards is titled Free rewards, and Ranked has the same big title and ? as every other page.': "Accueil : un bouton pour montrer tes 3 plus beaux objets au lieu de trois cases vides. Récompenses s'appelle Récompenses gratuites, et Classé a le même grand titre et le même ? que les autres pages.", 'The first-time guide now describes the new menu: Home, Play, Ranked, Shop, Profile, Social and Settings, with tabs at the top.': 'Le guide du début décrit maintenant le nouveau menu : Accueil, Jouer, Classé, Boutique, Profil, Social et Réglages, avec des onglets en haut.', 'Ruben Royale balance, from 3 400 bot battles: Gift Drop won 77 % of its battles. It now costs 4 (was 3) and drops its own Gift Imps (175 health, so a tower needs 2 shots, not 3). Comet Shower drops 16 sprites (was 17).': "Équilibrage de Ruben Royale, d'après 3 400 combats de bots : le Colis surprise gagnait 77 % de ses combats. Il coûte maintenant 4 (au lieu de 3) et lâche ses propres Diablotins cadeau (175 PV : une tour les abat en 2 tirs, pas 3). La Pluie de comètes lâche 16 lutins (au lieu de 17).", 'Spells that lost too often hit harder: Winter Case 230 → 270, Ember Orb 650 → 690, Coin Rocket 1 400 → 1 480, Lightning Ledger 1 120 → 1 180, Whirlwind 180 → 200. Lightning Rod 1 180 health, 215 damage.': "Les sorts qui perdaient trop tapent plus fort : Caisse d'hiver 230 → 270, Orbe de braise 650 → 690, Fusée à pièces 1 400 → 1 480, Registre foudroyant 1 120 → 1 180, Tourbillon 180 → 200. Paratonnerre 1 180 PV, 215 dégâts.", 'A little less for the cards that won too often: Star Archer Queen 800 health and 186 damage (was 840 and 195), Battering Key 810 health (was 850), Crystal Sharpshooter 168 damage (was 176).': 'Un peu moins pour les cartes qui gagnaient trop : Reine archère stellaire 800 PV et 186 dégâts (au lieu de 840 et 195), Clé-bélier 810 PV (au lieu de 850), Tireuse de cristal 168 dégâts (au lieu de 176).', 'Parking pays three times more per puzzle: it paid far less than the other free games.': 'Le Parking paie trois fois plus par puzzle : il payait bien moins que les autres jeux gratuits.'})
 
 FR.update({'Finished game tutorials (Hoops, Karting) are remembered for good: they were forgotten each time Rubenium restarted, so after every update.': 'Les tutoriels de jeu terminés (Hoops, Karting) sont gardés pour de bon : ils étaient oubliés à chaque redémarrage de Rubenium, donc après chaque mise à jour.', 'The menu tour stays on top: the Rubenium menu no longer comes back over its text.': 'La visite du menu reste au premier plan : le menu Rubenium ne repasse plus par-dessus son texte.', 'Admin: Ruben Royale test mode opens even after a queue that ended badly.': "Admin : le mode test de Ruben Royale s'ouvre même après une file d'attente mal terminée."})
+
+FR.update({'Ruben Royale: the chest timers (1 h chests, free chest, crowns) no longer flicker or jump: they keep counting while the page refreshes.': "Ruben Royale : les minuteurs des coffres (coffres d'1 h, gratuit, couronnes) ne clignotent plus et ne sautent plus : ils continuent de compter pendant le rafraîchissement de la page.", 'Ruben Royale: the page is only redrawn when something really changed, so the pointer no longer flickers over buttons.': "Ruben Royale : la page n'est redessinée que si quelque chose a vraiment changé, le pointeur ne clignote donc plus au-dessus des boutons.", 'Admin test mode: the Test tools window scrolls and always fits the window.': 'Mode test admin : la fenêtre Outils de test défile et tient toujours dans la fenêtre.', 'Ranked: clicking a player now shows a graph of their rating and record in Hoops, Karting and Ruben Royale.': 'Classé : un clic sur un joueur affiche maintenant un graphique de sa cote et de son bilan en Hoops, Karting et Ruben Royale.'})
 
 
 if __name__ == "__main__":

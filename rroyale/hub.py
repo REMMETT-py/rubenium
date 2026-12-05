@@ -57,12 +57,30 @@ def state(ctx) -> dict:
     return getattr(ctx, "rr", None) or {}
 
 
+def stamp(ctx) -> None:
+    """15.2.2: the moment the countdowns in ctx.rr were true; the chest timers run from it, so a page rebuild never
+    restarts them."""
+    ctx.rr_t0 = time.monotonic()
+
+
+def _sig(d):
+    """The state without its running clocks: a refresh that only moves the clocks needs no redraw."""
+    if not isinstance(d, dict):
+        return d
+    o = {k: v for k, v in d.items() if k not in ("free_in", "crown_in", "chests")}
+    o["_free"] = int(d.get("free_in") or 0) <= 0
+    o["_crown"] = int(d.get("crown_in") or 0) <= 0
+    o["_chests"] = [({k: v for k, v in c.items() if k != "left"}, c.get("left") is None,
+                     c.get("left") is not None and int(c["left"]) <= 0) if isinstance(c, dict) else c
+                    for c in (d.get("chests") or [])]
+    return o
+
+
 def load(ctx, then=None) -> None:
     """Fetch everything from the server (rb_rr_me) and redraw Ruben Royale if it is showing."""
     if getattr(ctx, "rr_loading", False):
         return
     if getattr(ctx, "rr_test", None) is not None:            # admin test mode: the sandbox is the truth, nothing is fetched
-        refresh(ctx)
         if then is not None:
             then()
         return
@@ -73,8 +91,9 @@ def load(ctx, then=None) -> None:
         if ok and isinstance(d, dict):
             old = getattr(ctx, "rr", None)
             ctx.rr = d
+            stamp(ctx)
             ctx.rr_missing = False
-            if old != d:
+            if _sig(old) != _sig(d):
                 refresh(ctx)
             if then is not None:
                 then()
@@ -97,6 +116,7 @@ def apply_state(ctx, d) -> None:
         st = d.get("state") if "state" in d else (d if "trophies" in d else None)
         if isinstance(st, dict):
             ctx.rr = st
+            stamp(ctx)
             refresh(ctx)
 
 
@@ -226,14 +246,15 @@ class BattleButton(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._down = False
         self._hover = False
+        self._h0 = 0.0
         self._t0 = time.monotonic()
         self._tm = QTimer(self)
         self._tm.setInterval(40)
         self._tm.timeout.connect(self._tick)
 
     def _tick(self) -> None:
-        if (time.monotonic() - self._t0) % 4.0 < 1.0 or self._hover:   # the shine runs 1 s in every 4: no idle repaint
-            self.update()
+        if (time.monotonic() - self._t0) % 4.0 < 1.0 or (self._hover and time.monotonic() - self._h0 < 1.0):
+            self.update()                                   # 15.2.2: the shine runs 1 s; no endless repaint under the pointer
 
     def showEvent(self, _e) -> None:
         self._tm.start()
@@ -243,6 +264,7 @@ class BattleButton(QWidget):
 
     def enterEvent(self, _e) -> None:
         self._hover = True
+        self._h0 = time.monotonic()
         self.update()
 
     def leaveEvent(self, _e) -> None:
@@ -399,10 +421,27 @@ class ChestRow(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.boxes = []
         self.t0 = time.monotonic()
+        self._sig = None
+
+    def _shown(self) -> tuple:
+        """What the countdowns read right now: the row is only repainted when this changes."""
+        st = state(self.ctx)
+        out = [self._text(c.get("left")) for c in (st.get("chests") or []) if isinstance(c, dict)]
+        out += [self._text(st.get("free_in")), self._text(st.get("crown_in"))]
+        return tuple(out)
+
+    def _text(self, base):
+        v = self._left(base)
+        if v is None:
+            return None
+        return v // 60 if v >= 3600 else v
 
     def _tick(self) -> None:
         self.t += 0.25
-        self.update()
+        sig = self._shown()
+        if sig != self._sig:
+            self._sig = sig
+            self.update()
 
     def showEvent(self, _e) -> None:
         self._tm.start()
@@ -413,7 +452,8 @@ class ChestRow(QWidget):
     def _left(self, base) -> int:
         if base is None:
             return None
-        return max(0, int(base - (time.monotonic() - self.t0)))
+        t0 = getattr(self.ctx, "rr_t0", None) or self.t0       # the clock of the last server answer
+        return max(0, int(base - (time.monotonic() - t0)))
 
     def mousePressEvent(self, e) -> None:
         st = state(self.ctx)
