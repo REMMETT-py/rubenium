@@ -23,6 +23,29 @@ Arc Wagon 1350/1100 → 1460/1180 · Starlight Medic health 880, heals 75.
 
 Cards picked in few archetype decks (under 100 games) are still noisy; the tool is there to re-run.
 
+## 15.2: the meta after 15.0 (tools/rr/meta.py, tools/rr/cardtest.py)
+
+15.0 left the bait archetype at 70 % and Gift Drop at 77 % (81 % in tools/rr/cardtest.py, where the card is forced into
+any deck). The imps landed by a tower took 3 tower shots each and came out of an untouchable landing, which made a
+3-Rubium card worth over half a tower when left alone.
+
+| Run | Games | Archetype range | Notes |
+|---|---|---|---|
+| meta15 (15.1 as shipped) | 1 500 | 44–70 % | Gift Drop 77 %, Comet Shower 68 %, bait 70 % |
+| meta16 (Gift Drop 4, lighter imps, 16 sprites) | 1 200 | 39–58 % | spells now low (Winter Case 38 %) |
+| meta17 (final 15.2) | 700 | 41–59 % | no card far out but the spells |
+
+cardtest for Gift Drop: as shipped 81 %; imps at 175 health 68 %; + cost 4: 52.5 %; 2 imps instead: 40 %.
+Comet Shower (forced into any deck, after the Gift Drop change): 17 sprites 55 %, 15 sprites 48 %, 13 sprites 37 %.
+
+The spells stay low in bot play even with more damage (Winter Case 38 % → 35 %, within the noise): the bots waste
+them more than the numbers hold them back, so they only got small buffs (a human uses a freeze far better than a bot).
+
+Changes in 15.2: Gift Drop costs 4 (was 3) and lands its own Gift Imps (175 health; Ribbon Imps keep 200) ·
+Comet Shower 16 sprites (was 17) · Winter Case 230 → 270 · Ember Orb 650 → 690 · Coin Rocket 1400 → 1480 ·
+Lightning Ledger 1120 → 1180 · Whirlwind 180 → 200 · Lightning Rod 1100/205 → 1180/215 · Star Archer Queen
+840/195 → 800/186 · Battering Key health 850 → 810 · Crystal Sharpshooter damage 176 → 168.
+
 ## The physics soak (tools/rr/soak.py)
 
 Thousands of bot matches over every arena's card pool and every skill, invariants every 5 ticks (no NaN, nobody

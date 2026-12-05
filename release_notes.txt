@@ -1,8 +1,10 @@
-Rubenium 15.1
+Rubenium 15.2
 
-- A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.
-- Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.
-- A menu tour: the first time you go online, each place lights up and says what is there. Press ? in the top bar to see it again.
-- Profile and Social open the tab you used last. Notifications moved to Home, and the badge collection is now called Album.
-- Fewer duplicate buttons: Customise is a tab of Profile (no more Customise buttons in Social and Collection), and an empty inventory no longer shows sorting rows.
-- Fix: Open cases on an empty inventory opened the badge album instead of the cases.
+- The main menu explains itself: hover any icon to see its name and what is inside, and the first time a short tour lights up each tab. See it again in Settings > General > Menu tour.
+- New loading screens: the Rubenium R with a comet running round it, and a progress bar while an update downloads, instead of a grey spinner or a lone "Loading…".
+- Home: one button to show your 3 best items instead of three empty boxes. Rewards is titled Free rewards, and Ranked has the same big title and ? as every other page.
+- The first-time guide now describes the new menu: Home, Play, Ranked, Shop, Profile, Social and Settings, with tabs at the top.
+- Ruben Royale balance, from 3 400 bot battles: Gift Drop won 77 % of its battles. It now costs 4 (was 3) and drops its own Gift Imps (175 health, so a tower needs 2 shots, not 3). Comet Shower drops 16 sprites (was 17).
+- Spells that lost too often hit harder: Winter Case 230 → 270, Ember Orb 650 → 690, Coin Rocket 1 400 → 1 480, Lightning Ledger 1 120 → 1 180, Whirlwind 180 → 200. Lightning Rod 1 180 health, 215 damage.
+- A little less for the cards that won too often: Star Archer Queen 800 health and 186 damage (was 840 and 195), Battering Key 810 health (was 850), Crystal Sharpshooter 168 damage (was 176).
+- Parking pays three times more per puzzle: it paid far less than the other free games.

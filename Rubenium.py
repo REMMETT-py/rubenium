@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.1"   # the version people see
-BUILD = "2026.12.05.2"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2"   # the version people see
+BUILD = "2026.12.05.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2289,6 +2289,7 @@ DEFAULTS: dict = {
     "music_app": "",                     # 3.2: the music app Play opens when none is running ("" = ask the first time)
     "ad_mute": True,                     # 3.2: mute the music app while an advert plays
     "online_tab": "hub",                 # 3.2: the last part of the online menu that was open (9.0: Home first)
+    "main_tour": 0,                      # 15.2: 2 = the main menu tour was seen
     "menu_tour": 0,                      # 15.0: 2 = the online menu tour was seen (it shows once by itself)
     "recent_games": [],                  # 9.0: the casino games played last (Home's "Jump back in")
     "kart": {"track": 0, "laps": 3, "elo": 1000, "size": 1, "bot": True, "collide": True, "boost": True, "damage": True},
@@ -5968,7 +5969,6 @@ FR = {
     'Offer published': 'Offre publiée',
     'Online mode': 'Mode en ligne',
     'Online: 5 XP every 10 minutes': 'En ligne : 5 XP toutes les 10 minutes',
-    'Online: games, shop, friends': 'En ligne : jeux, boutique, amis',
     'Open coinflips are cancelled, items go back': 'Les pile ou face en cours sont annulés, les objets sont rendus',
     'Open door {n}': 'Ouvrir la porte {n}',
     'Open every safe cell, as fast as you can. Easy, Medium, Hard. Leaderboard for each.': 'Ouvre toutes les cases sûres, le plus vite possible. Facile, Moyen, Difficile. Un classement pour chacun.',
@@ -8876,6 +8876,67 @@ class ScrollArea(QWidget):
 # --------------------------------------------------------------------------- #
 # Tab bar: icon tabs, the active one opens into a labelled accent pill
 # --------------------------------------------------------------------------- #
+class TabHint(QWidget):
+    """15.2: a small card under a hovered tab: its name in bold and one line on what is inside."""
+
+    def __init__(self, host) -> None:
+        super().__init__(host)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.title, self.text = "", ""
+        self.k = Tween(self, 0.0, self._step, QEasingCurve.Type.OutCubic)
+        self.hide()
+
+    def _step(self) -> None:
+        if self.k.level <= 0.01 and self.k.target <= 0:
+            self.hide()
+        self.update()
+
+    def show_for(self, title: str, text: str, anchor: QPoint) -> None:
+        self.title, self.text = title, text
+        host = self.parentWidget()
+        w = min(S(240), host.width() - S(16))
+        fm = QFontMetrics(font(10))
+        th = fm.boundingRect(QRect(0, 0, int(w - S(20)), 400), int(Qt.TextFlag.TextWordWrap), text).height() if text else 0
+        h = S(30) + th + (S(6) if text else 0)
+        x = max(S(8), min(anchor.x() - w // 2, host.width() - w - S(8)))
+        self.setGeometry(int(x), anchor.y() + S(6), int(w), int(h))
+        self._ax = anchor.x() - x
+        self.show()
+        self.raise_()
+        self.k.to(1.0, 140)
+        self.update()
+
+    def fade_out(self) -> None:
+        if self.isVisible():
+            self.k.to(0.0, 120)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        p.setOpacity(self.k.level)
+        r = QRectF(self.rect()).adjusted(0.5, S(5), -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, S(10), S(10))
+        ax = max(S(14), min(float(getattr(self, "_ax", r.center().x())), r.width() - S(14)))
+        tri = QPainterPath()
+        tri.moveTo(ax - S(6), r.top() + 1)
+        tri.lineTo(ax, 0)
+        tri.lineTo(ax + S(6), r.top() + 1)
+        tri.closeSubpath()
+        path = path.united(tri)
+        p.setPen(QPen(alpha("#FFFFFF", 0.16), 1))
+        p.setBrush(QColor(20, 22, 30, 248))
+        p.drawPath(path)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(11, QFont.Weight.Bold))
+        p.drawText(QRectF(r.left() + S(10), r.top() + S(5), r.width() - S(20), S(18)), int(Qt.AlignmentFlag.AlignLeft), self.title)
+        if self.text:
+            p.setPen(QColor(TEXT_DIM))
+            p.setFont(font(10))
+            p.drawText(QRectF(r.left() + S(10), r.top() + S(24), r.width() - S(20), r.height() - S(26)),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self.text)
+
+
 class TabBar(QWidget):
     SLOT = 27
     fade = 1.0
@@ -8909,6 +8970,9 @@ class TabBar(QWidget):
         for t in (getattr(self, "_on_t", None), getattr(self, "_gold_t", None)):
             if t is not None:
                 t.stop()
+        tip = getattr(self.parentWidget(), "_tab_tip", None) if self.parentWidget() is not None else None
+        if tip is not None:
+            tip.hide()
         super().hideEvent(e)
 
     def showEvent(self, e) -> None:
@@ -8955,15 +9019,32 @@ class TabBar(QWidget):
             self._hover_i = i
             if i >= 0:
                 self._h[i].to(1.0, 140)
-                self.setToolTip(self._tabs[i][2] or tr("Online: games, shop, friends"))
+            self._show_hint(i)
+
+    def _show_hint(self, i: int) -> None:
+        """15.2: the name and what is inside, at once under the icon (no waiting for a tooltip)."""
+        host = self.parentWidget()
+        if host is None:
+            return
+        tip = getattr(host, "_tab_tip", None)                 # one per menu, kept when the tab row is rebuilt
+        if tip is None:
+            tip = host._tab_tip = TabHint(host)
+        if i < 0 or self.height() < self._full_h - 1:
+            return tip.fade_out()
+        key, _icon, label, _lk = self._tabs[i]
+        _t, text = MAIN_HELP.get(key, (label, ""))
+        r = self._rects()[i]
+        tip.show_for(label, tr(text) if text else "", self.mapTo(host, QPointF(r.center().x(), r.bottom()).toPoint()))
 
     def leaveEvent(self, _e) -> None:
         if self._hover_i >= 0:
             self._h[self._hover_i].to(0.0, 220)
         self._hover_i = -1
+        self._show_hint(-1)
 
     def mousePressEvent(self, e) -> None:
         i = self._index_at(e.position().x())
+        self._show_hint(-1)
         if i >= 0 and self._tabs[i][0] != self._current:
             self.changed.emit(self._tabs[i][0])
 
@@ -12873,6 +12954,16 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2', [
+        'The main menu explains itself: hover any icon to see its name and what is inside, and the first time a short tour lights up each tab. See it again in Settings > General > Menu tour.',
+        'New loading screens: the Rubenium R with a comet running round it, and a progress bar while an update downloads, instead of a grey spinner or a lone "Loading…".',
+        'Home: one button to show your 3 best items instead of three empty boxes. Rewards is titled Free rewards, and Ranked has the same big title and ? as every other page.',
+        'The first-time guide now describes the new menu: Home, Play, Ranked, Shop, Profile, Social and Settings, with tabs at the top.',
+        'Ruben Royale balance, from 3 400 bot battles: Gift Drop won 77 % of its battles. It now costs 4 (was 3) and drops its own Gift Imps (175 health, so a tower needs 2 shots, not 3). Comet Shower drops 16 sprites (was 17).',
+        'Spells that lost too often hit harder: Winter Case 230 → 270, Ember Orb 650 → 690, Coin Rocket 1 400 → 1 480, Lightning Ledger 1 120 → 1 180, Whirlwind 180 → 200. Lightning Rod 1 180 health, 215 damage.',
+        'A little less for the cards that won too often: Star Archer Queen 800 health and 186 damage (was 840 and 195), Battering Key 810 health (was 850), Crystal Sharpshooter 168 damage (was 176).',
+        'Parking pays three times more per puzzle: it paid far less than the other free games.',
+    ]),
     ('15.1', [
         'A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.',
         'Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.',
@@ -14566,7 +14657,6 @@ FR.update({
     'Practise against the bots first: they play the same rules.': 'Entraîne-toi d’abord contre les bots : ils suivent les mêmes règles.',
     'Reversi': 'Reversi',
     'Reversi duels': 'Duels de Reversi',
-    'The ONLINE button opens the big menu, with Play, Rewards, Stats, the Shop, trading and your friends.': 'Le bouton EN LIGNE ouvre le grand menu, avec Jouer, Récompenses, Stats, la Boutique, les échanges et tes amis.',
     'The bot plays on the server, which decides who won. Leaving a game or giving up pays nothing.': 'Le bot joue sur le serveur, qui décide du gagnant. Quitter ou abandonner ne paie rien.',
     "The first tab shows what is playing (Spotify, YouTube Music and more) with lyrics in time. The buttons take the colours of the song's cover.": 'Le premier onglet montre ce qui joue (Spotify, YouTube Music et plus) avec les paroles en rythme. Les boutons prennent les couleurs de la pochette.',
     'The server hides the coin and checks your pick and its time.': 'Le serveur cache la pièce et vérifie ton choix et son temps.',
@@ -14576,7 +14666,6 @@ FR.update({
     'This quick guide shows the main parts and sets up the few things that matter. The menu opens when you finish.': 'Ce petit guide montre l’essentiel et règle les quelques points importants. Le menu s’ouvre quand tu as fini.',
     'Tiers and Stats': 'Rangs et Stats',
     'Welcome to Rubenium': 'Bienvenue sur Rubenium',
-    'What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Stats shows graphs of everything you play.': 'Ce que tu possèdes (pièces et objets) fixe ton rang, de Pauvre à Légende du casino. Un rang atteint est à toi pour de bon et paie plus. Stats montre des graphiques de tout ce que tu joues.',
     'With a bet, both put in the same coins and the winner takes the pot, less a 5% fee. A draw gives both bets back.': 'Avec une mise, chacun met les mêmes pièces et le gagnant prend le pot, moins 5 % de frais. Une égalité rend les deux mises.',
     'You take turns. Each move has a clock (30 s, 45 s for Reversi): if it runs out, you lose.': 'Vous jouez chacun votre tour. Chaque coup a un chrono (30 s, 45 s au Reversi) : s’il arrive à zéro, tu perds.',
     'Your fleet (5 ships) is placed for you: press Move my ships before the first shot to place it again.': 'Ta flotte (5 bateaux) est placée pour toi : appuie sur Replacer mes bateaux avant le premier tir pour la replacer.',
@@ -16990,12 +17079,12 @@ TUTORIAL = [      # 9.1: the guide follows the app as it is now (Play, mini game
     ("music", "Music", "The first tab shows what is playing (Spotify, YouTube Music and more) with lyrics in time. The buttons take the colours of the song's cover."),
     ("alerts", "Notifications and sounds", "Small pop-ups tell you about trades, gifts, keys found and level ups. Choose what you want:"),
     ("coins", "Coins and keys", "Coins and keys come in just by having Rubenium open. Keys open cases in the Shop. Rewards has a free spin, a scratch card, a daily reward and quests."),
-    ("online", "ONLINE mode", "The ONLINE button opens the big menu, with Play, Rewards, Stats, the Shop, trading and your friends."),
-    ("panel", "The side panel", "On the left of the big menu, one click takes you anywhere: Play, Ranked, Rewards, the Shop, your Collection, Customise and your friends."),
+    ("online", "ONLINE mode", "The Online button (the globe, far right) opens the big menu: games, Ruben Royale, the shop, rewards and your friends."),
+    ("panel", "The side panel", "On the left of the big menu: Home, Play, Ranked, Shop, Profile, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around."),
     ("play", "Play", "Mini games are free and pay by how well you do. The casino is behind its doors: there you bet coins. Karting and Hoops start with a short tutorial."),
     ("ranked", "Ranked", "Hoops (3 v 3) and Karting against bots, from Rookie to Rubenite. Each has quests every hour, day and week, a garage to tune your kart or player, and an eye to watch others live."),
-    ("custom", "Customise", "Your picture, banner, frame and badges, the Reward Badge on your profile, animations and the app's style: all in one place."),
-    ("tiers", "Tiers and Stats", "What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Stats shows graphs of everything you play."),
+    ("custom", "Customise", "In Profile: your picture, banner, frame and badges, animations and the app's style, all in one place."),
+    ("tiers", "Tiers and Stats", "What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Profile > Stats shows graphs of everything you play."),
     ("done", "You're all set!", "Everything you chose can be changed any time in Settings. Have fun!"),
 ]
 TUTORIAL_CHOICE_KEYS = ("rshift", "rctrl", "ralt", "f9", "off")
@@ -25669,7 +25758,10 @@ class SettingsPage(StylePart, Page):
                 tbtn.addWidget(_b)
             _tw = QWidget()
             _tw.setLayout(tbtn)
-            lay.addWidget(row(tr("Replay a tutorial"), _tw))
+            lay.addWidget(row(tr("Tutorials"), _tw))
+            _mt = Button(tr("Show"), "ghost", 30, icon="spark")          # 15.2: the menu explains itself again
+            _mt.clicked.connect(lambda: ctx.start_main_tour())
+            lay.addWidget(row(tr("Menu tour"), _mt))
             lay.addWidget(heading(tr("Opening")))           # 4.7: hold to open and the keys live in the game mode window
             gm_btn = Button(tr("Open"), "ghost", 30, icon="pad")
             pass
@@ -26515,8 +26607,7 @@ class ShopPage(StylePart, Page):
         ctx, ec = self.ctx, self.ctx.econ
         base = getattr(ctx, "shop_badge", None)
         if not ec.ready:
-            return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to see your badges"),
-                                       12, TEXT_DIM))
+            return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to see your badges"), 12, TEXT_DIM)))
         if not base:
             lay.addWidget(heading(tr("On show")))
             self.showcase = Showcase(self)
@@ -26668,8 +26759,7 @@ class ShopPage(StylePart, Page):
         pass
         ctx, ec = self.ctx, self.ctx.econ
         if not ec.ready or not ec.cases:
-            return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to open cases"),
-                                       12, TEXT_DIM))
+            return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to open cases"), 12, TEXT_DIM)))
         cid = getattr(ctx, "shop_case", None)
         import time as _t
         if _t.monotonic() - getattr(ctx, "_case_prices_at", -99) > 20:     # 5.10: this week's prices
@@ -30118,7 +30208,7 @@ def build_cosmetics(page, lay) -> None:
     if time.monotonic() - getattr(ec, "_cat_at", 0.0) > 120:      # 11.6: the shop always reads fresh prices (an old saved list said "not for sale")
         ec.fetch_catalog()
     if not ec.ready or not ec.catalog:
-        return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to see the shop"), 12, TEXT_DIM))
+        return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to see the shop"), 12, TEXT_DIM)))
     pass
     kind_i = min(int(getattr(ctx, "shop_kind", 0) or 0), len(SHOP_KINDS) - 1)
     kind = SHOP_KINDS[kind_i]
@@ -30477,7 +30567,7 @@ def build_inventory(page, lay) -> None:
     pass
     ctx, ec = page.ctx, page.ctx.econ
     if not ec.ready:
-        return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to see your items"), 12, TEXT_DIM))
+        return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to see your items"), 12, TEXT_DIM)))
     raw = getattr(ctx, "inv_tab", 0)
     tab = 8 if raw == "levels" else int(raw or 0)
     ctx.inv_tab = tab
@@ -30515,7 +30605,7 @@ def _coin_history(page, lay) -> None:
     if rows:
         lay.addWidget(LedgerList(rows, page.W))
     else:
-        lay.addWidget(Label(tr("Loading…") if rows is None else tr("Nothing here yet"), 12, TEXT_DIM))
+        lay.addWidget((Loader(tr("Loading…")) if rows is None else Label(tr("Nothing here yet"), 12, TEXT_DIM)))
     return
 
 
@@ -30793,7 +30883,7 @@ def build_animations(page, lay, shop: bool) -> None:
         lay.addWidget(Label(tr("Animations are locked for now. Watch this space."), 12, TEXT_DIM, wrap_w=page.W))
         return
     if not ec.ready or not ec.catalog:
-        return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to see the shop"), 12, TEXT_DIM))
+        return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to see the shop"), 12, TEXT_DIM)))
     cur = ec.worn("anim")
     cursp = anim_split(cur) if cur and ec.can_wear(cur) else None
     row = hbox(spacing=8)
@@ -31291,7 +31381,7 @@ class ListingRow(QWidget):
 def build_market(page, lay) -> None:
     ctx, ec = page.ctx, page.ctx.econ
     if not ec.ready:
-        return lay.addWidget(Label(tr("Connecting…") if ctx.online.logged_in() else tr("Log in to see the market"), 12, TEXT_DIM))
+        return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to see the market"), 12, TEXT_DIM)))
     tab = int(getattr(ctx, "mk_tab", 0) or 0)
     offers = int(ec.live.get("offers") or 0)
     # 5.5: Buy · Swaps · Sell · My sales · Offers (selling starts here now, not in the inventory)
@@ -31338,7 +31428,7 @@ def build_market(page, lay) -> None:
                 ctx.reload_page("themes")
         ec.online.ask(fn, args, got)
     if rows is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     if not rows:
         searching = not tab and market_filters(ctx) != MARKET_FILTERS
         lay.addSpacing(S(4))                              # 8.0: designed empty states
@@ -31410,7 +31500,7 @@ def build_swaps(page, lay) -> None:
     new.clicked.connect(lambda: (setattr(ctx, "sw_new", True), setattr(ctx, "sw_wants", []), ctx.reload_page()))
     lay.addWidget(new)
     if rows is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     if not rows:
         lay.addWidget(Label(tr("No swap yet. Start one: pick what you give and what you want back."), 12, TEXT_DIM,
                             wrap_w=page.W))
@@ -31773,7 +31863,7 @@ def _offers(page, lay) -> None:
                     ctx.reload_page("themes")
         ec.online.ask("rb_market_offers", {}, got)
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
 
     def answer(o: dict, yes: bool) -> None:
         def done(ok: bool, d) -> None:
@@ -33662,7 +33752,7 @@ def build_duels(page, lay) -> None:
                             10, TEXT_DIM, wrap_w=page.W))
     lay.addWidget(Label(tr("YOUR DUELS") if not waiting else tr("OTHER DUELS"), 10, TEXT_DIM, weight=QFont.Weight.Bold))
     if duels is None:
-        lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        lay.addWidget(Loader(tr("Loading…"), 70))
     elif not duels:
         lay.addWidget(Label(tr("No duels yet."), 11, TEXT_DIM))
     else:
@@ -35610,7 +35700,7 @@ def build_golf_home(page, lay) -> None:
     lay.addWidget(heading(tr("Open matches")))
     rows = (data or {}).get("open") or []
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…"), 70))
     if not rows:
         lay.addWidget(notice("flag", tr("No match open right now"), tr("Create one above and ask your friends to join."), page.W))
     for r in rows[:10]:
@@ -35968,7 +36058,7 @@ def build_golf(page, lay) -> None:
     lay.addWidget(_ListPoll(page))
     data = getattr(ctx, "golf_lobby", None)
     if data is None:
-        lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        lay.addWidget(Loader(tr("Loading…"), 70))
         return
     lobbies = list(data.get("lobbies") or [])
     mine = next((m for m in lobbies if m.get("mine")), None)
@@ -41444,7 +41534,7 @@ class GamesPage(Page):
             return build_sets(self, lay)
         data = getattr(ctx, "quests_data", None)
         if data is None:
-            lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+            lay.addWidget(Loader(tr("Loading…")))
         else:
             for kind, title in (("hour", tr("This hour")), ("day", tr("Today")), ("week", tr("This week"))):
                 rows = [x for x in data if x.get("kind") == kind]
@@ -42407,7 +42497,7 @@ def build_messages(page, lay) -> None:
                 ctx.reload_page("friends")
     ctx.online.ask("rb_msg_threads", {}, got)
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     if not data:
         lay.addSpacing(S(4))
         lay.addWidget(notice("chat", tr("No messages yet"), tr("Add friends to send them messages."), page.W))
@@ -42684,7 +42774,7 @@ def build_leaders(page, lay) -> None:
     else:
         ctx.online.ask("rb_leaders", {"kind": kind, "friends": friends}, got)
     if not data or data[0] != key:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     rows = data[1]
     lay.addWidget(Label(tr(BOARD_NOTES[kind]), 10.5, TEXT_DIM))
     me = rows.get("me") or {}
@@ -42755,7 +42845,7 @@ def build_trade_history(page, lay) -> None:
                 ctx.reload_page("friends")
     ctx.online.ask("rb_trade_history", {}, got)
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     if not data:
         lay.addSpacing(S(4))
         lay.addWidget(notice("trades", tr("No trades yet"),
@@ -42843,7 +42933,7 @@ def build_sets(page, lay) -> None:
                 ctx.reload_page("themes")
     ctx.online.ask("rb_sets", {}, got)
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     for s in data:
         lay.addWidget(SetRow(page, s))
 
@@ -43907,7 +43997,7 @@ def build_deals(page, lay) -> None:
                     ctx.reload_page("themes")
         ctx.online.ask("rb_deals", {}, got)
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     ans = data[1]
     since = int(time.monotonic() - data[0])
     from PyQt6.QtWidgets import QGridLayout
@@ -44417,6 +44507,95 @@ class TitleChips(QWidget):
                 p.setPen(ui.accent)
                 p.setFont(font(10, QFont.Weight.Black))
                 p.drawText(r.adjusted(0, 0, -S(8), 0), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), "✓")
+
+
+def paint_loader(p: QPainter, c: QPointF, rad: float, text: str = "", t: float = None, big: bool = False) -> float:
+    """15.2: the one Rubenium loading mark: the R in a ring, a bright comet running round it and a soft pulse. Under it
+    the text, and a thin bar when the text holds a percentage. Returns the bottom of what was drawn."""
+    t = time.monotonic() if t is None else t
+    c1, c2 = cta_colors()
+    acc = mix(QColor(c1), QColor(c2), 0.5)
+    pulse = 0.5 + 0.5 * math.sin(t * 3.0)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    g = QRadialGradient(c, rad * 2.2)
+    g.setColorAt(0, alpha(acc, 0.20 + 0.12 * pulse))
+    g.setColorAt(1, alpha(acc, 0.0))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(g))
+    p.drawEllipse(c, rad * 2.2, rad * 2.2)
+    p.setPen(QPen(alpha("#FFFFFF", 0.10), rad * 0.16))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(c, rad, rad)
+    a0 = (t * 300.0) % 360.0
+    con = QConicalGradient(c, a0 - 120.0)                 # tail (clear) → head (bright), counter-clockwise
+    con.setColorAt(0.0, alpha(c1, 0.0))
+    con.setColorAt(0.30, alpha(c1, 0.75))
+    con.setColorAt(0.333, alpha(c2, 1.0))
+    con.setColorAt(0.336, alpha(c2, 0.0))
+    con.setColorAt(1.0, alpha(c2, 0.0))
+    pen = QPen(QBrush(con), rad * 0.18)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    box = QRectF(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad)
+    p.drawArc(box, int(a0 * 16), int(-118 * 16))
+    head = math.radians(a0)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#FFFFFF"))
+    p.drawEllipse(QPointF(c.x() + rad * math.cos(head), c.y() - rad * math.sin(head)), rad * 0.11, rad * 0.11)
+    p.translate(c)
+    k = rad * (0.95 + 0.05 * pulse) / 12.0
+    p.scale(k, k)
+    draw_icon(p, "rball", QColor(TEXT))
+    p.resetTransform()
+    p.restore()
+    y = c.y() + rad + S(12)
+    if text:
+        p.setPen(QColor(TEXT))
+        p.setFont(font(13.5 if big else 12, QFont.Weight.DemiBold))
+        p.drawText(QRectF(c.x() - S(200), y, S(400), S(22)), int(Qt.AlignmentFlag.AlignCenter), text)
+        y += S(24)
+        m = re.search(r"(\d{1,3})\s?%", text)
+        if m:
+            f = max(0.0, min(1.0, int(m.group(1)) / 100.0))
+            bar = QRectF(c.x() - S(80), y + S(4), S(160), S(5))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha("#FFFFFF", 0.10))
+            p.drawRoundedRect(bar, S(2.5), S(2.5))
+            gg = QLinearGradient(bar.topLeft(), bar.topRight())
+            gg.setColorAt(0, QColor(c1))
+            gg.setColorAt(1, QColor(c2))
+            p.setBrush(QBrush(gg))
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(bar.height(), bar.width() * f), bar.height()), S(2.5), S(2.5))
+            y += S(14)
+    return y
+
+
+class Loader(QWidget):
+    """15.2: what a page shows while it waits for the server: the loading mark instead of a lone grey "Loading…"."""
+
+    def __init__(self, text: str = "", height: int = 130) -> None:
+        super().__init__()
+        self.text, self.rad = text, 18 if height >= 100 else 11
+        self.setFixedHeight(S(height))
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._t = QTimer(self)
+        self._t.setInterval(33)
+        self._t.timeout.connect(self.update)
+
+    def setText(self, text: str) -> None:
+        self.text = text
+        self.update()
+
+    def showEvent(self, _e) -> None:
+        self._t.start()
+
+    def hideEvent(self, _e) -> None:
+        self._t.stop()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        paint_loader(p, QPointF(self.width() / 2, self.height() / 2 - S(self.rad - 4)), S(self.rad), self.text)
 
 
 class Ticker(QTimer):
@@ -44933,7 +45112,7 @@ class FriendsPage(StylePart, Page):
         """4.3: one Users tab: requests and friends first, then everyone else (a blue dot marks a friend)."""
         ctx = self.ctx
         if self.friends is None:
-            return self.lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+            return self.lay.addWidget(Loader(tr("Loading…")))
         asks = [f for f in self.friends if f["state"] == "asks"]
         mine = [f for f in self.friends if f["state"] == "friend"]
         sent = [f for f in self.friends if f["state"] == "asked"]
@@ -44956,7 +45135,7 @@ class FriendsPage(StylePart, Page):
         known = {f["username"] for f in self.friends}
         self.lay.addWidget(heading(tr("Other users")))
         if rows is None:
-            return self.lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+            return self.lay.addWidget(Loader(tr("Loading…")))
         others = [r for r in rows if r.get("username") not in known and not r.get("me")]
         if not others:
             return self.lay.addWidget(Label(tr("Nobody else yet"), 11, TEXT_DIM))
@@ -45219,7 +45398,7 @@ class FriendsPage(StylePart, Page):
         if preview:
             self.lay.addWidget(Label(tr("This is how other players see your profile."), 11, TEXT_DIM, wrap_w=self.W))
         if data is None:
-            self.lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+            self.lay.addWidget(Loader(tr("Loading…")))
             return ctx.online.ask("rb_profile", {"name": name}, self._got_profile)
         prof = data.get("profile") or {}
         self.lay.addWidget(ProfileCard(ctx, prof, self.W))
@@ -52503,7 +52682,7 @@ def build_horses(page, lay) -> None:
             pass
     lay.addWidget(_Poll(1000, lambda: load_race(ctx, refresh)))
     if d is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     if not d.get("feature", True):
         return lay.addWidget(LockStrip(tr("Horse Racing is paused for a moment. Nothing you own is lost."), page.W))
     lay.addWidget(CoinBar(ctx))
@@ -52635,7 +52814,7 @@ def build_jackpot(page, lay) -> None:
             pass
     lay.addWidget(_Poll(1000, lambda: load_jackpot(ctx, refresh)))
     if d is None:
-        return lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…")))
     if not d.get("feature", True):
         return lay.addWidget(LockStrip(tr("Jackpot is paused for a moment. Nothing you own is lost."), page.W))
     lay.addWidget(CoinBar(ctx))
@@ -55058,7 +55237,12 @@ class HubPage(Page):
         eq = prof.get("equip") or {}
         worn = [w for w in (eq.get(k) for k in ("badge1", "badge2", "badge3")) if w and
                 (w in owned or (w.endswith(":grey") and any(b.startswith(w[:-4]) for b in owned)))]
-        lay.addWidget(Showcase3(ctx, worn, self.W, False))       # 11.14: just the showcase: no trophy shelf or badge strip below
+        if worn:
+            lay.addWidget(Showcase3(ctx, worn, self.W, False))   # 11.14: just the showcase: no trophy shelf or badge strip below
+        else:                                                    # 15.2: no 3 empty boxes: one line saying how to fill them
+            b = Button(tr("Show your 3 best items here"), "ghost", 34, icon="spark")
+            b.clicked.connect(lambda: open_customise(ctx, "profile"))
+            lay.addWidget(b)
 
     def open_sub(self, name) -> None:
         open_games_part(self.ctx, name, back="hub")
@@ -55082,7 +55266,7 @@ class RewardsPage(Page):
         super().__init__(ctx)
         ec, w = ctx.econ, ctx.wallet
         lay = vbox(self, 12)
-        lay.addWidget(titled(tr("Casino Level"), tr("Free coins and keys. Each one comes back on its own timer, and all of them "
+        lay.addWidget(titled(tr("Free rewards"), tr("Free coins and keys. Each one comes back on its own timer, and all of them "
                                                "grow with your wealth tier."), 24))
         lay.addWidget(TierBanner(ctx))
         if ctx.online.logged_in():                    # fresh timers and forge price each time the page opens
@@ -56375,7 +56559,7 @@ class StatsPage(Page):
             return
         data = (getattr(ctx, "stats_data", None) or {}).get(days)
         if data is None:
-            lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+            lay.addWidget(Loader(tr("Loading…")))
             if not getattr(ctx, "stats_asking", False):
                 ctx.stats_asking = True
                 QTimer.singleShot(0, lambda: self.fetch(True))
@@ -56392,7 +56576,7 @@ class StatsPage(Page):
         rec = getattr(ctx, "stats_records", None) or {}
         cur = rec.get(name.lower())
         if cur is None:
-            lay.addWidget(Label(tr("Loading…"), 12, TEXT_DIM))
+            lay.addWidget(Loader(tr("Loading…")))
             got_both = {}
 
             def got(key: str, ok: bool, data) -> None:
@@ -57429,7 +57613,7 @@ def build_advent(page, lay) -> None:
     data = getattr(ctx, "advent_data", None)
     if data is None:
         load_advent(ctx, lambda changed: ctx.reload_page("games"))
-        lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        lay.addWidget(Loader(tr("Loading…"), 70))
         return
     load_advent(ctx, lambda changed: changed and ctx.reload_page("games"))
     today = int(data.get("today") or 0)
@@ -58422,7 +58606,7 @@ def build_flip(page, lay) -> None:
     lay.addWidget(_Poll(2000, lambda: load_flips(page)))
     data = getattr(ctx, "flip_data", None)
     if data is None:
-        lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        lay.addWidget(Loader(tr("Loading…"), 70))
         return
     limit = int(data.get("max_items") or 6)
     rng = float(data.get("range") or 0.1)
@@ -64765,18 +64949,35 @@ class MenuTour(QWidget):
     what is there. Shown once the first time, and again from the ? in the top bar. Click, Space or → for the next
     one, ← to go back, Esc to close."""
 
+    cfg_key = "menu_tour"
+    top = False                     # 15.2: True: a window of its own over the screen (the small main menu is too short)
+
     def __init__(self, body) -> None:
-        super().__init__(body)
+        super().__init__(None if self.top else body)
         self.body = body
         self.i = 0
-        self.setGeometry(body.rect())
+        if self.top:
+            self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            scr = body.screen() if hasattr(body, "screen") else None
+            self.setGeometry(scr.availableGeometry() if scr is not None else body.window().geometry().adjusted(-400, -300, 400, 300))
+        else:
+            self.setGeometry(body.rect())
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.steps = self._steps()
         self.appear = Tween(self, 0.0, self.update, QEasingCurve.Type.OutCubic)
         self.show()
         self.raise_()
+        if self.top:
+            self.activateWindow()
         self.setFocus()
         self.appear.to(1.0, 260)
+
+    def local(self, w, r) -> QRectF:
+        """A rectangle of a widget (in its own coordinates) in the tour's coordinates."""
+        tl = self.mapFromGlobal(w.mapToGlobal(QPointF(r.topLeft()).toPoint()))
+        return QRectF(float(tl.x()), float(tl.y()), r.width(), r.height())
 
     def _steps(self) -> list:
         out = []
@@ -64800,7 +65001,7 @@ class MenuTour(QWidget):
         self.update()
 
     def close_tour(self) -> None:
-        self.body.win.ctx.cfg["menu_tour"] = 2
+        self.body.win.ctx.cfg[self.cfg_key] = 2
         try:
             self.body.win.ctx.cfg.save()
         except Exception:  # noqa: BLE001
@@ -64826,6 +65027,9 @@ class MenuTour(QWidget):
         self.next()
 
     def _skip_rect(self) -> QRectF:
+        c = getattr(self, "_card", None)
+        if self.top and c is not None:                       # next to the card, not in a far corner of the screen
+            return QRectF(c.right() - S(130), c.bottom() + S(10), S(130), S(34))
         return QRectF(self.width() - S(150), self.height() - S(56), S(130), S(36))
 
     def paintEvent(self, _e) -> None:
@@ -64849,11 +65053,14 @@ class MenuTour(QWidget):
         p.setFont(font(11))
         th = p.fontMetrics().boundingRect(QRect(0, 0, int(cw - S(36)), 1000), int(Qt.TextFlag.TextWordWrap), text).height()
         ch = S(70) + th + S(30)
-        if hole.right() + S(16) + cw < self.width():              # beside it, or under it
+        if not self.top and hole.right() + S(16) + cw < self.width():   # beside it, or under it (always under it in the small menu)
             x, y = hole.right() + S(16), max(S(10), min(hole.center().y() - ch / 2, self.height() - ch - S(10)))
         else:
             x, y = max(S(10), min(hole.center().x() - cw / 2, self.width() - cw - S(10))), hole.bottom() + S(14)
+        if self.top and y + ch + S(54) > self.height():      # no room under it: above it
+            y = max(S(10), hole.top() - S(14) - ch - S(44))
         card = QRectF(x, y, cw, ch)
+        self._card = card
         p.setOpacity(a)
         paint_surface(p, card, S(16), 0.12, 0.0)
         p.setPen(QPen(alpha("#FFFFFF", 0.18), 1))
@@ -64881,6 +65088,37 @@ class MenuTour(QWidget):
         p.drawText(sk, int(Qt.AlignmentFlag.AlignCenter), tr("Skip the tour"))
 
 
+MAIN_HELP = {
+    "home": ("Home", "Your music player. It controls the music app you already use (Spotify, YouTube Music…)."),
+    "lyrics": ("Lyrics", "The words of the song that is playing, in time with the music."),
+    "crosshair": ("Screen", "A crosshair drawn over your games. Save up to 6 of your own."),
+    "rl": ("RL SWAP", "Swap Rocket League items on your PC. Only you see them."),
+    "perf": ("PC", "How hard your processor and memory work, your ping, and which apps use the most."),
+    "new": ("Updates", "What changed in the latest version."),
+    "settings": ("Settings", "Language, sounds, the key that opens Rubenium, backups and updates."),
+    "online": ("Online", "Games, Ruben Royale, the shop, rewards and your friends. Free, with an account."),
+}
+
+
+class MainTour(MenuTour):
+    """15.2: the main (small) menu explained the same way as the online one: each tab lights up with what it does.
+    Shown once by itself, and again from Settings > General > Menu tour."""
+    cfg_key = "main_tour"
+    top = True
+
+    def _steps(self) -> list:
+        out = []
+        tb = self.body.tabbar
+        for r, t in zip(tb._rects(), tb._tabs):
+            if t[0] in MAIN_HELP:
+                title, text = MAIN_HELP[t[0]]
+                out.append((self.local(tb, r), tr(title), tr(text)))
+        b = self.body.to_ball
+        out.append((self.local(b, QRectF(b.rect())), tr("Back to the ball"),
+                    tr("Folds the menu into the little R ball. Click the ball to open it again.")))
+        return out
+
+
 RANKED_SUBS = ("royale", "ranked", "kart_ranked", "rquests")
 FR.update({
     "Your chance is your share of all the bets. 1st: bet back + 70% of the winnings. 2nd: 25% back + 20%. 3rd: 5% back + 10%. Bets close 2 minutes after the first player joins.": "Ta chance est ta part de toutes les mises. 1er : mise rendue + 70 % des gains. 2e : 25 % rendus + 20 %. 3e : 5 % rendus + 10 %. Les paris ferment 2 minutes après l’arrivée du premier joueur.",
@@ -64896,6 +65134,25 @@ FR.update({
     "Opens every case you own at once, with no keys. Same results as one by one.": "Ouvre toutes tes caisses d’un coup, sans clés. Mêmes résultats qu’une par une."
 })
 FR.update({
+    "Your music player. It controls the music app you already use (Spotify, YouTube Music…).": "Ton lecteur de musique. Il pilote l’appli de musique que tu utilises déjà (Spotify, YouTube Music…).",
+    "The words of the song that is playing, in time with the music.": "Les paroles de la chanson en cours, en rythme avec la musique.",
+    "A crosshair drawn over your games. Save up to 6 of your own.": "Un viseur affiché par-dessus tes jeux. Enregistre jusqu’à 6 viseurs à toi.",
+    "Swap Rocket League items on your PC. Only you see them.": "Change des objets de Rocket League sur ton PC. Toi seul les vois.",
+    "How hard your processor and memory work, your ping, and which apps use the most.": "La charge de ton processeur et de ta mémoire, ton ping, et les applis qui en prennent le plus.",
+    "What changed in the latest version.": "Ce qui a changé dans la dernière version.",
+    "Language, sounds, the key that opens Rubenium, backups and updates.": "Langue, sons, la touche qui ouvre Rubenium, sauvegardes et mises à jour.",
+    "Games, Ruben Royale, the shop, rewards and your friends. Free, with an account.": "Jeux, Ruben Royale, la boutique, les récompenses et tes amis. Gratuit, avec un compte.",
+    "Back to the ball": "Retour à la boule",
+    "Show your 3 best items here": "Montre tes 3 plus beaux objets ici",
+    "Win to climb the ranks. Trophies and ranks never reset.": "Gagne pour monter dans les rangs. Les trophées et les rangs ne sont jamais remis à zéro.",
+    "The Online button (the globe, far right) opens the big menu: games, Ruben Royale, the shop, rewards and your friends.": "Le bouton En ligne (le globe, tout à droite) ouvre le grand menu : jeux, Ruben Royale, boutique, récompenses et tes amis.",
+    "On the left of the big menu: Home, Play, Ranked, Shop, Profile, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around.": "À gauche du grand menu : Accueil, Jouer, Classé, Boutique, Profil, Social et Réglages. Les onglets en haut mènent au reste, et le ? te fait visiter.",
+    "In Profile: your picture, banner, frame and badges, animations and the app's style, all in one place.": "Dans Profil : ta photo, ta bannière, ton cadre et tes badges, les animations et le style de l’appli, tout au même endroit.",
+    "What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Profile > Stats shows graphs of everything you play.": "Ce que tu possèdes (pièces et objets) fixe ton rang, de Pauvre à Légende du casino. Un rang atteint est à toi pour de bon et rapporte plus. Profil > Stats montre des graphiques de tout ce que tu joues.",
+    "Folds the menu into the little R ball. Click the ball to open it again.": "Replie le menu dans la petite boule R. Clique sur la boule pour le rouvrir.",
+    "Menu tour": "Visite du menu",
+    "Show": "Voir",
+    "Tutorials": "Tutoriels",
     "Album": "Album",
     "Your profile, your music, and the free rewards waiting for you.": "Ton profil, ta musique et les récompenses gratuites qui t’attendent.",
     "The casino and the free mini games. Mini games pay coins by how well you play.": "Le casino et les mini-jeux gratuits. Les mini-jeux paient des pièces selon ton niveau de jeu.",
@@ -69445,7 +69702,7 @@ def _lobby(page, lay) -> None:
     lay.addWidget(_LobbyPoll(page))
     data = getattr(ctx, "wave_lobby", None)
     if data is None:
-        return lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        return lay.addWidget(Loader(tr("Loading…"), 70))
     lobbies = list(data.get("lobbies") or [])
     mine = next((m for m in lobbies if m.get("mine")), None)
     if mine is None:
@@ -70437,19 +70694,7 @@ class Busy(QWidget):
         path.addRoundedRect(r, S(ui.radius), S(ui.radius))
         p.fillPath(path, QColor(ui.bg_top.red(), ui.bg_top.green(), ui.bg_top.blue(), int(232 * t)))
         p.setOpacity(t)
-        c = QPointF(r.center().x(), r.center().y() - S(10))
-        rad = S(15)
-        pen = QPen(alpha("#FFFFFF", 0.12), S(3))
-        p.setPen(pen)
-        p.drawEllipse(c, rad, rad)
-        pen = QPen(ui.accent, S(3))
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(pen)
-        start = int((time.monotonic() * 360) % 360)
-        p.drawArc(QRectF(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad), -start * 16, 100 * 16)
-        p.setPen(QColor(TEXT))
-        p.setFont(font(12.5, QFont.Weight.DemiBold))
-        p.drawText(QRectF(r.left(), c.y() + rad + S(10), r.width(), S(22)), int(Qt.AlignmentFlag.AlignCenter), self._text)
+        paint_loader(p, QPointF(r.center().x(), r.center().y() - S(16)), S(22), self._text, big=True)   # 15.2
 
 
 class PreviewDrawer(QWidget):
@@ -74645,6 +74890,19 @@ class App(QObject):
         if time.time() - int(self.cfg["backup_at"] or 0) > 86400:
             backup_to_cloud(self, quiet=True)
 
+    def start_main_tour(self) -> None:
+        """15.2: each tab of the main menu lights up and says what it does."""
+        w = self.window
+        if not w.expanded or w.morph.busy:
+            return
+        old = getattr(self, "_main_tour", None)
+        try:
+            if old is not None and old.isVisible():
+                return old.raise_()
+        except RuntimeError:
+            pass
+        self._main_tour = MainTour(w.body)
+
     def on_opened(self) -> None:
         """The menu just opened: first the tour (the first time), then the daily reward if it is waiting."""
         pass
@@ -74653,6 +74911,10 @@ class App(QObject):
         if getattr(self, "tour_pending", False):
             self.tour_pending = False
             return self.open_tutorial()
+        if (self.cfg["tutorial_done"] and int(self.cfg.get("main_tour", 0) or 0) < 2 and "--selftest" not in sys.argv
+                and not getattr(self, "_main_toured", False)):
+            self._main_toured = True                        # 15.2: once by itself; Settings shows it again
+            QTimer.singleShot(500, self.start_main_tour)
         if getattr(self, "login_pending", False) and self.online.logged_in() and self.online_mode:
             today = time.strftime("%Y-%m-%d")             # 4.4: the daily reward opens in online mode, once a day
             if self.cfg["daily_shown"] != today:           # 9.0: no pop-up; the gold count on Rewards says it
@@ -90757,7 +91019,7 @@ def build_rquests(page, lay) -> None:
             lay.addWidget(Label(tr("Ranked quests need the server update. They are on their way."), 11, TEXT_DIM, wrap_w=page.W))
             return
         load_rquests(ctx, game, lambda: ctx.reload_page("games") if getattr(ctx, "games_sub", None) == "rquests" else None)
-        lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        lay.addWidget(Loader(tr("Loading…"), 70))
         return
     lay.addWidget(Label(tr("Only ranked games count. New quests every hour, day and week."), 10.5, TEXT_DIM, wrap_w=page.W))
 
@@ -92839,7 +93101,7 @@ def build_ranked_home(page, lay) -> None:
     """13.0: the Competitive rail entry: the ranked games and Ruben Royale, then the top players. Quests,
     Garage and Performance live inside each game's own menu now, not out here."""
     ctx = page.ctx
-    lay.addWidget(Label(tr("Ranked"), 16, bold=True))
+    lay.addWidget(titled(tr("Ranked"), tr("Win to climb the ranks. Trophies and ranks never reset."), 24))   # 15.2: same title as every page
     lay.addWidget(RubenRoyaleBanner(ctx))             # 14.0: Ruben Royale is open
     if getattr(ctx, "rr", None) is None and ctx.online.logged_in():
         try:
@@ -92883,7 +93145,6 @@ FR.update({
     'Brakes': 'Freins',
     'Closed: only the friends you invite': 'Fermé : seulement les amis que tu invites',
     'Customise': 'Personnaliser',
-    'Customise: wear, show and style': 'Personnaliser : porter, montrer, styliser',
     'Defend': 'Défendre',
     'Every bot is still faster': 'Tous les bots sont encore plus rapides',
     'Every point is placed': 'Tous les points sont placés',
@@ -92925,7 +93186,6 @@ FR.update({
     'No time yet': 'Pas encore de temps',
     'Nobody is playing ranked right now. When someone is, an eye lets you watch them live.': 'Personne ne joue en classé en ce moment. Quand quelqu’un joue, un œil te permet de le regarder en direct.',
     'On a straight, hold Shift to boost. The bar under your speed shows what is left; it refills by itself. Use a full bar on this straight.': 'Dans une ligne droite, maintiens Maj pour booster. La barre sous ta vitesse montre ce qu’il reste ; elle se recharge seule. Utilise une barre entière dans cette ligne droite.',
-    'On the left of the big menu, one click takes you anywhere: Play, Ranked, Rewards, the Shop, your Collection, Customise and your friends.': 'À gauche du grand menu, un clic t’emmène partout : Jouer, Classé, Récompenses, la Boutique, ta Collection, Personnaliser et tes amis.',
     'Only ranked games count. New quests every hour, day and week.': 'Seules les parties classées comptent. De nouvelles quêtes chaque heure, jour et semaine.',
     'Open a room for up to 4 karts: friends and bots. Close the padlock to keep it to the friends you invite.': 'Ouvre un salon jusqu’à 4 karts : amis et bots. Ferme le cadenas pour le garder aux amis que tu invites.',
     'Open: anyone can join from Open rooms': 'Ouvert : tout le monde peut rejoindre depuis Salons ouverts',
@@ -92985,7 +93245,6 @@ FR.update({
     'You lost the ball': 'Tu as perdu le ballon',
     'Your best': 'Ton record',
     'Your best race on each circuit is kept on this PC, from any race you finish.': 'Ta meilleure course sur chaque circuit est gardée sur ce PC, quelle que soit la course que tu termines.',
-    "Your picture, banner, frame and badges, the Reward Badge on your profile, animations and the app's style: all in one place.": 'Ta photo, ta bannière, ton cadre et tes badges, le badge de récompense de ton profil, les animations et le style de l’app : tout au même endroit.',
     'new in {t}': 'nouvelles dans {t}',
     'ready': 'prêtes',
     'standard': 'standard',
@@ -93220,6 +93479,8 @@ FR.update({'Ruben Royale: every card now starts at level 1, whatever its rarity,
 FR.update({'Ruben Royale: a brand-new tutorial. Your first battle waits for each move, a hand shows you where to drag, and one short line says what to do: place a troop, defend, attack with a tank, use a spell, take a tower.': 'Ruben Royale : un tout nouveau tutoriel. Ton premier combat attend chaque coup, une main te montre où glisser, et une seule ligne dit quoi faire : poser une troupe, défendre, attaquer avec un tank, lancer un sort, prendre une tour.', "Ruben Royale: the battle now sits inside its arena's scenery instead of on black, with you at the bottom right and your opponent at the top left.": 'Ruben Royale : le combat est maintenant entouré du décor de son arène au lieu du noir, avec toi en bas à droite et ton adversaire en haut à gauche.', 'Ruben Royale: a big gold BATTLE button, a tip to read while the search runs, and the arena card no longer repeats your gold and keys.': "Ruben Royale : un grand bouton COMBAT doré, une astuce à lire pendant la recherche, et la carte de l'arène ne répète plus ton or et tes clés.", 'Ruben Royale: battles draw about a third faster (cards are drawn once and reused, sparks are lighter).': "Ruben Royale : les combats s'affichent environ un tiers plus vite (les cartes sont dessinées une fois puis réutilisées, les étincelles sont plus légères).", 'Ruben Royale fixes: coach tips could break the drawing of the battle screen, and test mode still played placement battles.': "Corrections Ruben Royale : les conseils du coach pouvaient casser l'affichage du combat, et le mode test jouait encore des combats de placement.", 'Lighter everywhere: the ball and the welcome screen redraw half as often for the same look, and 1 600 old translations of removed features are gone.': "Plus léger partout : la boule et l'écran d'accueil se redessinent deux fois moins souvent pour le même rendu, et 1 600 anciennes traductions de fonctions supprimées sont parties.", 'Shorter texts: long explanations in Hoops, karting, the casino, the pawn shop and settings now say the same in a line or two.': 'Textes plus courts : les longues explications de Hoops, du karting, du casino, du prêteur sur gages et des réglages disent la même chose en une ou deux lignes.'})
 
 FR.update({'A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.': 'Un nouveau menu en ligne : six endroits au lieu de onze. Accueil, Jouer, Classé, Boutique, Profil et Social, avec les Réglages en bas.', 'Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.': "Des onglets en haut d'Accueil (Accueil, Récompenses, Notifications), de Profil (Collection, Personnaliser, Trophées, Stats) et de Social (Amis, Classements) : tu vois toujours où tu es et ce qu'il y a à côté.", 'A menu tour: the first time you go online, each place lights up and says what is there. Press ? in the top bar to see it again.': "Une visite du menu : la première fois que tu passes en ligne, chaque endroit s'allume et dit ce qu'il contient. Appuie sur ? en haut pour la revoir.", 'Profile and Social open the tab you used last. Notifications moved to Home, and the badge collection is now called Album.': "Profil et Social s'ouvrent sur le dernier onglet utilisé. Les notifications sont dans Accueil, et la collection de badges s'appelle maintenant Album.", 'Fewer duplicate buttons: Customise is a tab of Profile (no more Customise buttons in Social and Collection), and an empty inventory no longer shows sorting rows.': "Moins de boutons en double : Personnaliser est un onglet de Profil (plus de boutons Personnaliser dans Social et Collection), et un inventaire vide n'affiche plus les lignes de tri.", 'Fix: Open cases on an empty inventory opened the badge album instead of the cases.': "Correction : Ouvrir des caisses sur un inventaire vide ouvrait l'album de badges au lieu des caisses."})
+
+FR.update({'The main menu explains itself: hover any icon to see its name and what is inside, and the first time a short tour lights up each tab. See it again in Settings > General > Menu tour.': "Le menu principal s'explique tout seul : survole une icône pour voir son nom et ce qu'elle contient, et la première fois une courte visite éclaire chaque onglet. Revois-la dans Réglages > Général > Visite du menu.", 'New loading screens: the Rubenium R with a comet running round it, and a progress bar while an update downloads, instead of a grey spinner or a lone "Loading…".': "Nouveaux écrans de chargement : le R de Rubenium avec une comète qui tourne autour, et une barre de progression pendant le téléchargement d'une mise à jour, au lieu d'un rond gris ou d'un simple « Chargement… ».", 'Home: one button to show your 3 best items instead of three empty boxes. Rewards is titled Free rewards, and Ranked has the same big title and ? as every other page.': "Accueil : un bouton pour montrer tes 3 plus beaux objets au lieu de trois cases vides. Récompenses s'appelle Récompenses gratuites, et Classé a le même grand titre et le même ? que les autres pages.", 'The first-time guide now describes the new menu: Home, Play, Ranked, Shop, Profile, Social and Settings, with tabs at the top.': 'Le guide du début décrit maintenant le nouveau menu : Accueil, Jouer, Classé, Boutique, Profil, Social et Réglages, avec des onglets en haut.', 'Ruben Royale balance, from 3 400 bot battles: Gift Drop won 77 % of its battles. It now costs 4 (was 3) and drops its own Gift Imps (175 health, so a tower needs 2 shots, not 3). Comet Shower drops 16 sprites (was 17).': "Équilibrage de Ruben Royale, d'après 3 400 combats de bots : le Colis surprise gagnait 77 % de ses combats. Il coûte maintenant 4 (au lieu de 3) et lâche ses propres Diablotins cadeau (175 PV : une tour les abat en 2 tirs, pas 3). La Pluie de comètes lâche 16 lutins (au lieu de 17).", 'Spells that lost too often hit harder: Winter Case 230 → 270, Ember Orb 650 → 690, Coin Rocket 1 400 → 1 480, Lightning Ledger 1 120 → 1 180, Whirlwind 180 → 200. Lightning Rod 1 180 health, 215 damage.': "Les sorts qui perdaient trop tapent plus fort : Caisse d'hiver 230 → 270, Orbe de braise 650 → 690, Fusée à pièces 1 400 → 1 480, Registre foudroyant 1 120 → 1 180, Tourbillon 180 → 200. Paratonnerre 1 180 PV, 215 dégâts.", 'A little less for the cards that won too often: Star Archer Queen 800 health and 186 damage (was 840 and 195), Battering Key 810 health (was 850), Crystal Sharpshooter 168 damage (was 176).': 'Un peu moins pour les cartes qui gagnaient trop : Reine archère stellaire 800 PV et 186 dégâts (au lieu de 840 et 195), Clé-bélier 810 PV (au lieu de 850), Tireuse de cristal 168 dégâts (au lieu de 176).', 'Parking pays three times more per puzzle: it paid far less than the other free games.': 'Le Parking paie trois fois plus par puzzle : il payait bien moins que les autres jeux gratuits.'})
 
 
 if __name__ == "__main__":

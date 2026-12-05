@@ -47,10 +47,12 @@ TOKENS = {
     "bat": dict(hp=70, dmg=70, hit=1.0, rng=0.6, spd=2.0, tgt="ga", fly=True, rad=0.3, mass=1),
     "key_brawler": dict(hp=640, dmg=160, hit=1.3, rng=0.8, spd=1.0, tgt="g", rad=0.5, mass=5),
     "star_sprite": dict(hp=70, dmg=70, hit=1.0, rng=0.6, spd=1.5, tgt="g", rad=0.35, mass=1),
+    # 15.2: Gift Drop's own imps, a little lighter than Ribbon Imps (a tower needs 2 shots, not 3)
+    "gift_imp": dict(hp=175, dmg=110, hit=1.1, rng=0.6, spd=2.0, tgt="g", rad=0.4, mass=2),
 }
 TOKEN_NAMES = {"golem_shard": ("Golem Shard", "Éclat de golem"), "cloudlet": ("Cloudlet", "Nuageon"),
                "bat": ("Geode Bat", "Chauve-souris géode"), "key_brawler": ("Key Brawler", "Bagarreur à clé"),
-               "star_sprite": ("Star Sprite", "Lutin étoilé")}
+               "star_sprite": ("Star Sprite", "Lutin étoilé"), "gift_imp": ("Gift Imp", "Diablotin cadeau")}
 
 # (id, name EN, name FR, rarity, arena, cost, kind, tags, spec, flavour EN, flavour FR)
 _C = []
@@ -83,11 +85,11 @@ card("vault_giant", "Vault Giant", "Géant du coffre", "C", 1, 5, "troop", "winc
      "He carries a vault on his back and only cares about towers.",
      "Il porte un coffre-fort sur le dos et ne pense qu'aux tours.")
 card("crystal_sharpshooter", "Crystal Sharpshooter", "Tireuse de cristal", "C", 1, 4, "troop", "support antiair",
-     dict(hp=700, dmg=176, hit=1.1, rng=6.0, spd=1.0, tgt="ga", rad=0.45, mass=4, proj=16),
+     dict(hp=700, dmg=168, hit=1.1, rng=6.0, spd=1.0, tgt="ga", rad=0.45, mass=4, proj=16),
      "Her rifle is cut from one Rubenium crystal. So is her aim.",
      "Son fusil est taillé dans un seul cristal de Rubenium. Sa visée aussi.")
 card("ember_orb", "Ember Orb", "Orbe de braise", "C", 1, 4, "spell", "spell_mid",
-     dict(rad=2.5, dmg=650, tower_pct=0.3, travel=10.0, knock=1.0),
+     dict(rad=2.5, dmg=690, tower_pct=0.3, travel=10.0, knock=1.0),
      "A ball of molten Rubium. It knocks the small ones back.",
      "Une boule de Rubium en fusion. Elle repousse les petits.")
 card("gilded_brute", "Gilded Brute", "Brute dorée", "C", 1, 4, "troop", "minitank melee dps",
@@ -145,7 +147,7 @@ card("gift_gargoyles", "Gift Gargoyles", "Gargouilles cadeau", "C", 4, 3, "troop
      "Stone wings, ribbon tails, bad tempers.",
      "Ailes de pierre, queues en ruban, mauvais caractère.")
 card("winter_case", "Winter Case", "Caisse d'hiver", "E", 4, 4, "spell", "spell_mid",
-     dict(rad=3.2, dmg=230, tower_pct=0.3, travel=20.0, freeze=4.5),
+     dict(rad=3.2, dmg=270, tower_pct=0.3, travel=20.0, freeze=4.5),
      "Opens a winter case right on top of them. Everything freezes.",
      "Ouvre une caisse d'hiver juste sur eux. Tout gèle.")
 card("frost_drakeling", "Frost Drakeling", "Dragonnet de givre", "E", 4, 4, "troop", "air splash antiair",
@@ -176,15 +178,15 @@ card("golden_golem", "Golden Golem", "Golem doré", "E", 5, 8, "troop", "wincon 
      "Solid gold, slow as a bank queue. Breaks into two when it falls.",
      "Or massif, lent comme une file à la banque. Se brise en deux en tombant.")
 card("coin_rocket", "Coin Rocket", "Fusée à pièces", "R", 5, 6, "spell", "spell_big",
-     dict(rad=2.0, dmg=1400, tower_pct=0.35, travel=6.0, knock=0.5),
+     dict(rad=2.0, dmg=1480, tower_pct=0.35, travel=6.0, knock=0.5),
      "A rocket full of coins. Slow to arrive, very loud when it does.",
      "Une fusée pleine de pièces. Lente à arriver, très bruyante à l'arrivée.")
 card("tinker_wizard", "Tinker Wizard", "Mage bricoleur", "R", 5, 5, "troop", "support splash antiair",
      dict(hp=700, dmg=250, hit=1.4, rng=5.5, spd=1.0, tgt="ga", rad=0.45, mass=4, spl=1.5, proj=10),
      "His fireballs are home-made. They still work.",
      "Ses boules de feu sont faites maison. Elles marchent quand même.")
-card("gift_drop", "Gift Drop", "Colis surprise", "E", 5, 3, "spell", "wincon bait",
-     dict(rad=1.0, dmg=0, tower_pct=0.0, travel=4.2, summon=("ribbon_imps", 3), anywhere=True, summon_dep=1.2),
+card("gift_drop", "Gift Drop", "Colis surprise", "E", 5, 4, "spell", "wincon bait",
+     dict(rad=1.0, dmg=0, tower_pct=0.0, travel=4.2, summon=("gift_imp", 3), anywhere=True, summon_dep=1.2),
      "Throw a gift anywhere. Surprise: it is full of imps.",
      "Lance un cadeau n'importe où. Surprise : il est plein de diablotins.")
 card("pickpocket", "Pickpocket", "Pickpocket", "L", 5, 3, "troop", "minitank melee",
@@ -219,7 +221,7 @@ card("spark_drone", "Spark Drone", "Drone étincelle", "R", 6, 3, "troop", "air 
      "A little flying spark plug. Buzzes and zaps.",
      "Une petite bougie volante. Bourdonne et électrocute.")
 card("lightning_ledger", "Lightning Ledger", "Registre foudroyant", "E", 6, 6, "spell", "spell_big",
-     dict(rad=3.5, dmg=1120, tower_pct=0.3, travel=0, stun=0.6, top3=True),
+     dict(rad=3.5, dmg=1180, tower_pct=0.3, travel=0, stun=0.6, top3=True),
      "Strikes the three biggest entries in the area.",
      "Frappe les trois plus grosses entrées de la zone.")
 
@@ -235,7 +237,7 @@ card("cloud_whale", "Cloud Whale", "Baleine des nuages", "L", 7, 7, "troop", "wi
      "Drifts towards the towers. When it pops, cloudlets rain down.",
      "Dérive vers les tours. Quand elle éclate, des nuageons pleuvent.")
 card("whirlwind", "Whirlwind", "Tourbillon", "E", 7, 3, "spell", "spell_small control",
-     dict(rad=5.5, dmg=180, tower_pct=0.0, travel=0, pull=(2.0, 3.0)),
+     dict(rad=5.5, dmg=200, tower_pct=0.0, travel=0, pull=(2.0, 3.0)),
      "Pulls everything in its circle towards the middle.",
      "Attire tout ce qui est dans son cercle vers le centre.")
 card("storm_riders", "Storm Riders", "Cavaliers d'orage", "E", 7, 5, "troop", "wincon fast",
@@ -244,11 +246,11 @@ card("storm_riders", "Storm Riders", "Cavaliers d'orage", "E", 7, 5, "troop", "w
      "Four riders leaping the river in a line. Aim them at a tower.",
      "Quatre cavaliers qui sautent la rivière en ligne. Vise une tour.")
 card("lightning_rod", "Lightning Rod", "Paratonnerre", "C", 7, 4, "building", "building_def antiair",
-     dict(hp=1100, life=30, dmg=205, hit=1.1, load=0.5, rng=5.5, tgt="ga", rad=1.0),
+     dict(hp=1180, life=30, dmg=215, hit=1.1, load=0.5, rng=5.5, tgt="ga", rad=1.0),
      "Hits anything near it with a bolt, flying or not.",
      "Frappe tout ce qui approche d'un éclair, en vol ou non.")
 card("battering_key", "Battering Key", "Clé-bélier", "R", 7, 4, "troop", "wincon fast",
-     dict(hp=850, dmg=225, rng=0.6, sight=7.5, spd=1.5, tgt="b", rad=0.8, mass=10, ram=True,
+     dict(hp=810, dmg=225, rng=0.6, sight=7.5, spd=1.5, tgt="b", rad=0.8, mass=10, ram=True,
           death_spawn=("key_brawler", 2)),
      "Two brawlers run a giant key into the nearest building.",
      "Deux bagarreurs foncent avec une clé géante sur le bâtiment le plus proche.")
@@ -300,12 +302,12 @@ card("geode_witch", "Geode Witch", "Sorcière géode", "L", 8, 4, "troop", "mini
 
 # ---------------------------------------------------------------- Arena 9: Starfall Observatory
 card("star_queen", "Star Archer Queen", "Reine archère stellaire", "M", 9, 5, "troop", "support antiair mythic",
-     dict(hp=840, dmg=195, hit=0.9, rng=5.0, spd=1.0, tgt="ga", rad=0.45, mass=5, proj=18,
+     dict(hp=800, dmg=186, hit=0.9, rng=5.0, spd=1.0, tgt="ga", rad=0.45, mass=5, proj=18,
           ability=("cloak", 1, 19.0)),
      "Ability, Starfall Cloak: she vanishes for 3.5 s and shoots much faster.",
      "Capacité, Cape d'étoiles : elle disparaît 3,5 s et tire bien plus vite.")
 card("comet_shower", "Comet Shower", "Pluie de comètes", "L", 9, 5, "spell", "wincon",
-     dict(rad=4.0, dmg=0, tower_pct=0.0, travel=0, shower=("star_sprite", 17, 8.0), anywhere=True),
+     dict(rad=4.0, dmg=0, tower_pct=0.0, travel=0, shower=("star_sprite", 16, 8.0), anywhere=True),
      "For nine seconds, star sprites fall from the sky.",
      "Pendant neuf secondes, des lutins étoilés tombent du ciel.")
 card("rune_roller", "Rune Roller", "Rouleur de runes", "E", 9, 5, "troop", "splash tank control",
@@ -382,7 +384,7 @@ def body_cost(uid: str) -> float:
     if uid in CARDS:
         c = CARDS[uid]
         return c["cost"] / max(1, c["spec"].get("n", 1))
-    return {"golem_shard": 1.5, "cloudlet": 0.5, "bat": 0.4, "key_brawler": 1.2, "star_sprite": 0.4}.get(uid, 0.5)
+    return {"golem_shard": 1.5, "cloudlet": 0.5, "bat": 0.4, "key_brawler": 1.2, "star_sprite": 0.4, "gift_imp": 1.0}.get(uid, 0.5)
 
 
 # ---------------------------------------------------------------- the 10 arenas

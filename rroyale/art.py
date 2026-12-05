@@ -103,6 +103,7 @@ LOOK = {
     "bat": ("moth", 0.5, "#4A3570", "#C08CFF", "none", "none", ""),
     "key_brawler": ("brute", 0.9, "#8C6A44", "#FFD34D", "cap", "key", ""),
     "star_sprite": ("orb", 0.5, "#FFE38A", "#FFFFFF", "none", "none", "star"),
+    "gift_imp": ("imp", 0.7, "#6FCF4F", "#FF4F8B", "none", "claws", "ribbon"),
 }
 # buildings: (shape, main, trim)
 BLOOK = {

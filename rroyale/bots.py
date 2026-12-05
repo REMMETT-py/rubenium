@@ -24,7 +24,8 @@ except Exception:  # noqa: BLE001
     MATRIX = {}
 
 TOKEN_PARENT = {"golem_shard": "golden_golem", "cloudlet": "cloud_whale", "bat": "geode_witch",
-                "key_brawler": "battering_key", "star_sprite": "comet_shower"}
+                "key_brawler": "battering_key", "star_sprite": "comet_shower",
+                "gift_imp": "gift_drop"}
 
 ARCHETYPES = {
     #           wincon pool                               patience  aggression  push Rubium  avg cost
