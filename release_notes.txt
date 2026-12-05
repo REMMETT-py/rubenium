@@ -1,9 +1,8 @@
-Rubenium 15.0
+Rubenium 15.1
 
-- Ruben Royale: a brand-new tutorial. Your first battle waits for each move, a hand shows you where to drag, and one short line says what to do: place a troop, defend, attack with a tank, use a spell, take a tower.
-- Ruben Royale: the battle now sits inside its arena's scenery instead of on black, with you at the bottom right and your opponent at the top left.
-- Ruben Royale: a big gold BATTLE button, a tip to read while the search runs, and the arena card no longer repeats your gold and keys.
-- Ruben Royale: battles draw about a third faster (cards are drawn once and reused, sparks are lighter).
-- Ruben Royale fixes: coach tips could break the drawing of the battle screen, and test mode still played placement battles.
-- Lighter everywhere: the ball and the welcome screen redraw half as often for the same look, and 1 600 old translations of removed features are gone.
-- Shorter texts: long explanations in Hoops, karting, the casino, the pawn shop and settings now say the same in a line or two.
+- A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.
+- Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.
+- A menu tour: the first time you go online, each place lights up and says what is there. Press ? in the top bar to see it again.
+- Profile and Social open the tab you used last. Notifications moved to Home, and the badge collection is now called Album.
+- Fewer duplicate buttons: Customise is a tab of Profile (no more Customise buttons in Social and Collection), and an empty inventory no longer shows sorting rows.
+- Fix: Open cases on an empty inventory opened the badge album instead of the cases.

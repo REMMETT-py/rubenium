@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.0"   # the version people see
-BUILD = "2026.12.05.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.1"   # the version people see
+BUILD = "2026.12.05.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2289,6 +2289,7 @@ DEFAULTS: dict = {
     "music_app": "",                     # 3.2: the music app Play opens when none is running ("" = ask the first time)
     "ad_mute": True,                     # 3.2: mute the music app while an advert plays
     "online_tab": "hub",                 # 3.2: the last part of the online menu that was open (9.0: Home first)
+    "menu_tour": 0,                      # 15.0: 2 = the online menu tour was seen (it shows once by itself)
     "recent_games": [],                  # 9.0: the casino games played last (Home's "Jump back in")
     "kart": {"track": 0, "laps": 3, "elo": 1000, "size": 1, "bot": True, "collide": True, "boost": True, "damage": True},
     "hoops": {"level": "Regional", "mins": 3, "replays": 1},
@@ -12872,6 +12873,14 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.1', [
+        'A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.',
+        'Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.',
+        'A menu tour: the first time you go online, each place lights up and says what is there. Press ? in the top bar to see it again.',
+        'Profile and Social open the tab you used last. Notifications moved to Home, and the badge collection is now called Album.',
+        'Fewer duplicate buttons: Customise is a tab of Profile (no more Customise buttons in Social and Collection), and an empty inventory no longer shows sorting rows.',
+        'Fix: Open cases on an empty inventory opened the badge album instead of the cases.',
+    ]),
     ('15.0', [
         'Ruben Royale: a brand-new tutorial. Your first battle waits for each move, a hand shows you where to drag, and one short line says what to do: place a troop, defend, attack with a tank, use a spell, take a tower.',
         "Ruben Royale: the battle now sits inside its arena's scenery instead of on black, with you at the bottom right and your opponent at the top left.",
@@ -26416,7 +26425,7 @@ class ShopPage(StylePart, Page):
     """Six parts: Theme (colours, progression), Shop (balls, lines, fonts, themes), Badges, Cases, Market and
     Inventory."""
     key = "themes"
-    SECTIONS = ["Notifications", "Shop", "Collection", "Cases", "Market", "Inventory", "Sets", "Deals", "Style"]
+    SECTIONS = ["Notifications", "Shop", "Album", "Cases", "Market", "Inventory", "Sets", "Deals", "Style"]
     ICONS = ["bell", "ball", "shield", "gift", "chip", "folder", "grid", "timer", "spark"]
     GET = [1, 7, 3, 4]                     # getting things: shop, today's deals, cases, market
     MINE = [5, 2, 8, 0]                    # what is yours: inventory, collection, style, notifications (4.2: the
@@ -26445,6 +26454,12 @@ class ShopPage(StylePart, Page):
                                                     "have to show it on your profile (3 at most)."), 24))
             lay.addWidget(TrophyBoard(self))
             lay.addStretch(1)
+            return
+        if tab == 0:                                       # 15.0: Notifications (a tab of Home): no shop tabs here
+            self.seg, self.navs = None, []
+            lay.addWidget(titled(tr("Notifications"), tr(self.NOTES[0]), 24))
+            build_history(self, lay)
+            ctx.wallet.changed.connect(self._refresh)
             return
         lay.addWidget(titled(tr("Collection") if mine else tr("Shop"), tr(self.NOTES[tab]), 24, tr(self.SECTIONS[tab])))
         nav = NavTiles([(tr(self.SECTIONS[k]), self.ICONS[k]) for k in ids], ids.index(tab) if tab in ids else -1,
@@ -30476,10 +30491,7 @@ def build_inventory(page, lay) -> None:
         ctx.reload_page()
     picker.changed.connect(switch)
     lay.addWidget(picker)
-    cust = Button(tr("Customise: wear, show and style"), "primary", 38, icon="spark")      # 11.11: one place for that
-    cust.clicked.connect(lambda: open_customise(ctx))
-    lay.addWidget(cust)
-    lay.addWidget(WalletRow(page))                       # 3.2: keys and cases are yours too
+    lay.addWidget(WalletRow(page))                       # 15.0: Customise is the next tab, at the top                       # 3.2: keys and cases are yours too
     if tab == 6:                                         # 6.9: the coin history moved here
         _inventory_items(page, lay, tab)
         return _coin_history(page, lay)
@@ -30519,11 +30531,13 @@ def _inventory_items(page, lay, tab: int) -> None:
             groups.setdefault(it["item"], []).append(it)
     total = sum(value_of(ctx, k) * len(v) for k, v in groups.items())
     count = sum(len(v) for v in groups.values())
-    lay.addWidget(Label(tr("{n} items · worth about {v} coins", n=count, v=coins_text(total)), 11, TEXT_DIM))
+    if count:                                            # 15.0: nothing to sort or count when there is nothing yet
+        lay.addWidget(Label(tr("{n} items · worth about {v} coins", n=count, v=coins_text(total)), 11, TEXT_DIM))
     if want == "look":                                   # 5.2: your titles first (grey until you are top 3)
         lay.addWidget(heading(tr("Titles")))
         lay.addWidget(TitleChips(ctx, page.W))
-    lay.addWidget(sort_bar(ctx, lambda: ctx.reload_page()))        # 5.1: sort and filter
+    if count > 1:
+        lay.addWidget(sort_bar(ctx, lambda: ctx.reload_page()))    # 5.1: sort and filter
     order = sort_items(ctx, list(groups))
     extras = [i["id"] for k in order for i in [c for c in groups[k] if not c.get("locked")][1:]
               if ec.quick_value(k) > 0 and len(groups[k]) > 1]
@@ -30531,8 +30545,8 @@ def _inventory_items(page, lay, tab: int) -> None:
     if not order:
         go = Button(tr("Open cases"), "primary", 32, icon="case")        # 8.0: a designed empty state with a way out
 
-        def to_cases() -> None:
-            ctx.shop_tab, ctx.shop_badge, ctx.shop_case, ctx.inv_pick = 2, None, None, ""
+        def to_cases() -> None:                          # 15.0: really to the cases (it opened the album)
+            ctx.shop_tab, ctx.shop_badge, ctx.shop_case, ctx.inv_pick = 3, None, None, ""
             ctx.reload_page()
         go.clicked.connect(to_cases)
         lay.addSpacing(S(4))
@@ -44878,13 +44892,7 @@ class FriendsPage(StylePart, Page):
         card = StatsCard(ctx, me, self.W)
         card.picture.connect(self._picture_menu)
         self.lay.addWidget(card)
-        line = hbox(spacing=6)                       # 4.0: one row, the three things you do with your profile
-        edit = Button(tr("Customise"), "primary", 30, icon="spark")
-
-        def open_edit() -> None:
-            ctx.social_edit = True
-            ctx.reload_page()
-        edit.clicked.connect(open_edit)
+        line = hbox(spacing=6)                       # 4.0: one row. 15.0: Customise is a tab of Profile now
         songs = Button(tr("Songs"), "ghost", 30, icon="note")
 
         def open_songs() -> None:
@@ -44897,7 +44905,6 @@ class FriendsPage(StylePart, Page):
             ctx.friends_preview = True
             self.open_profile(ctx.online.username())
         see_me.clicked.connect(open_preview)
-        line.addWidget(edit, 1)
         line.addWidget(songs, 1)
         line.addWidget(see_me, 1)
         self.lay.addLayout(line)
@@ -45018,14 +45025,7 @@ class FriendsPage(StylePart, Page):
 
     def _edit_profile(self) -> None:
         pass
-        top = hbox(spacing=8)
-        back = IconButton("back", 30, tip=tr("Back"))
-
-        def leave() -> None:
-            self.ctx.social_edit = False
-            self.ctx.reload_page()
-        back.clicked.connect(leave)
-        top.addWidget(back)
+        top = hbox(spacing=8)                        # 15.0: a tab of Profile, so no back arrow
         top.addWidget(Label(tr("Customise"), 16, bold=True), 1)
         self.lay.addLayout(top)
         # 11.11: everything you can change about how you and Rubenium look, in one place
@@ -64071,16 +64071,30 @@ class GoldButton(QWidget):
 
 # 9.0: the online menu is one focused page at a time, picked from a rail on the left. Each rail entry opens a page
 # (and, for Shop / Collection, which part of it). Coins, keys and the level live in the top bar on every page.
-NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Competitive"), ("rewards", "gift", "Rewards"),
-       ("stats", "chart", "Stats"),
-       ("leaders", "trophy", "Leaderboards"),
-       ("shop", "gem", "Shop"),
-       ("collection", "folder", "Collection"), ("custom", "spark", "Customise"), ("trophies", "medal", "Trophies"),
-       ("friends", "users", "Social"),
-       ("settings", "cog", "Settings")]
+# 15.0: six places instead of eleven. Home, Profile and Social hold several pages, shown as tabs at the top.
+NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Ranked"), ("shop", "gem", "Shop"),
+       ("me", "medal", "Profile"), ("friends", "users", "Social"), ("settings", "cog", "Settings")]
+NAV_GROUPS = {"hub": (("hub", "home", "Home"), ("rewards", "gift", "Rewards"), ("notes", "bell", "Notifications")),
+              "me": (("collection", "folder", "Collection"), ("custom", "spark", "Customise"), ("trophies", "medal", "Trophies"),
+                     ("stats", "chart", "Stats")),
+              "friends": (("friends", "users", "Friends"), ("leaders", "trophy", "Leaderboards"))}
+GROUP_OF = {m: g for g, ms in NAV_GROUPS.items() for m, _i, _t in ms}
+NAV_HELP = {"hub": ("Home", "Your profile, your music, and the free rewards waiting for you."),
+            "games": ("Play", "The casino and the free mini games. Mini games pay coins by how well you play."),
+            "ranked": ("Ranked", "Ruben Royale, Hoops and Karting. Win to climb the ranks."),
+            "shop": ("Shop", "Spend your coins and keys: items, deals and cases."),
+            "me": ("Profile", "Everything that is yours: your items, your look, your trophies and your stats."),
+            "friends": ("Social", "Friends, chat, trades, and the leaderboards."),
+            "settings": ("Settings", "Language, sounds, your account and more.")}
+
+
+def nav_group(ctx, page_key: str) -> str:
+    """15.0: the rail place a page belongs to (Rewards is in Home, Stats in Profile, Leaderboards in Social)."""
+    k = nav_of(ctx, page_key)
+    return GROUP_OF.get(k, k)
 NAV_PAGE = {"shop": "themes", "collection": "themes"}
 SHOP_GET = (1, 7, 3)            # Shop, Deals, Cases (the player market is gone in 9.0)
-SHOP_MINE = (5, 2, 0, 6)        # Inventory, Collection, Notifications, Sets (11.11: Style is in Customise)
+SHOP_MINE = (5, 2, 6)           # Inventory, Album, Sets (11.11: Style is in Customise; 15.0: Notifications are in Home)
 RAIL_W = 92
 
 
@@ -64096,6 +64110,8 @@ def nav_keys() -> list:
 def nav_of(ctx, page_key: str) -> str:
     """Which rail entry a page belongs to (the shop page is two entries: getting things and what is yours)."""
     if page_key == "themes":
+        if int(getattr(ctx, "shop_tab", 1) or 0) == 0:
+            return "notes"                                        # 15.0: Notifications are a tab of Home
         if int(getattr(ctx, "shop_tab", 1) or 0) == 2 and getattr(ctx, "coll_trophies", False):
             return "trophies"                                     # 9.2: Trophies have their own rail entry
         return "collection" if int(getattr(ctx, "shop_tab", 1) or 0) in SHOP_MINE else "shop"
@@ -64195,7 +64211,7 @@ class NavRail(QWidget):
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        cur = nav_of(self.win.ctx, self.win.current)
+        cur = nav_group(self.win.ctx, self.win.current)
         c1, c2 = cta_colors()
         rects = self.rects()
         sel = next((r for r, k, _i, _t in rects if k == cur), None)
@@ -64243,7 +64259,7 @@ class NavRail(QWidget):
             p.setFont(font(10, QFont.Weight.Bold if on else QFont.Weight.DemiBold))
             text = p.fontMetrics().elidedText(tr(title), Qt.TextElideMode.ElideRight, int(r.width() - S(4)))
             p.drawText(QRectF(r.left(), r.top() + S(36), r.width(), S(16)), int(Qt.AlignmentFlag.AlignCenter), text)
-            n = ready if k == "rewards" else 0
+            n = ready if k == "hub" else 0
             if n:
                 b = QRectF(r.right() - S(22), r.top() + S(5), S(17), S(15))
                 p.setPen(QPen(QColor("#0B0D12"), S(1.5)))
@@ -64635,6 +64651,236 @@ class ExitRail(QWidget):
                    tr("EXIT").upper())
 
 
+class SectionTabs(QWidget):
+    """15.0: the pages of one rail place as tabs at the top (Home | Rewards, Collection | Customise | Trophies | Stats,
+    Friends | Leaderboards): the rail stays short and you always see where you are and what is next to it."""
+    TAB_H = 44
+
+    def __init__(self, win, parent=None) -> None:
+        super().__init__(parent)
+        self.win = win
+        self.group = None
+        self.hover = None
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._sel = Tween(self, 1.0, self.update, QEasingCurve.Type.OutCubic)
+        self._sel_from = None
+        self._sel_key = None
+
+    def members(self) -> tuple:
+        return NAV_GROUPS.get(self.group or "", ())
+
+    def rects(self) -> list:
+        ms = self.members()
+        if not ms:
+            return []
+        gap = S(6)
+        w = (self.width() - gap * (len(ms) - 1)) / len(ms)
+        h = S(34)
+        y = (self.height() - h) / 2
+        return [(QRectF(i * (w + gap), y, w, h), k, icon, title) for i, (k, icon, title) in enumerate(ms)]
+
+    def mouseMoveEvent(self, e) -> None:
+        h = next((k for r, k, _i, _t in self.rects() if r.contains(e.position())), None)
+        if h != self.hover:
+            self.hover = h
+            self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self.hover = None
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        e.accept()
+
+    def mouseReleaseEvent(self, e) -> None:
+        cur = nav_of(self.win.ctx, self.win.current)
+        for r, k, _i, _t in self.rects():
+            if r.contains(e.position()) and k != cur:
+                self.win._from_tab = True
+                self.win.nav(k)
+                self.update()
+                return
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cur = nav_of(self.win.ctx, self.win.current)
+        rects = self.rects()
+        if not rects:
+            return
+        back = QRectF(self.rect()).adjusted(0, (self.height() - S(40)) / 2, 0, -(self.height() - S(40)) / 2)
+        paint_surface(p, back.adjusted(-S(3), 0, S(3), 0), S(14), 0.03, 0.0)
+        c1, c2 = cta_colors()
+        sel = next((r for r, k, _i, _t in rects if k == cur), None)
+        if sel is not None:
+            if self._sel_key != cur:
+                self._sel_from = getattr(self, "_sel_rect", None) or sel
+                self._sel_key = cur
+                self._sel.jump(0.0)
+                self._sel.to(1.0, int(220 * ui.motion))
+            f = self._sel.level
+            a0 = self._sel_from or sel
+            box = QRectF(lerp(a0.left(), sel.left(), f), sel.top(), lerp(a0.width(), sel.width(), f), sel.height())
+            self._sel_rect = box
+            g = QLinearGradient(box.topLeft(), box.bottomRight())
+            g.setColorAt(0, alpha(c1, 0.95))
+            g.setColorAt(1, alpha(c2, 0.95))
+            p.setPen(QPen(alpha("#FFFFFF", 0.25), 1))
+            p.setBrush(g)
+            p.drawRoundedRect(box, S(11), S(11))
+        ready = rewards_ready(self.win.ctx)
+        for r, k, icon, title in rects:
+            on = k == cur
+            if k == self.hover and not on:
+                paint_surface(p, r, S(11), 0.04, 1.0)
+            fg = ink_on(mix(c1, c2, 0.5)) if on else (QColor(TEXT) if k == self.hover else QColor(TEXT_DIM))
+            p.setFont(font(11, QFont.Weight.Bold if on else QFont.Weight.DemiBold))
+            label = tr(title)
+            tw = p.fontMetrics().horizontalAdvance(label)
+            show_icon = r.width() > tw + S(40)
+            x0 = r.center().x() - (tw + (S(24) if show_icon else 0)) / 2
+            if show_icon:
+                p.save()
+                p.translate(x0 + S(9), r.center().y())
+                p.scale(S(16) / 20, S(16) / 20)
+                draw_icon(p, icon, fg)
+                p.restore()
+                x0 += S(24)
+            p.setPen(fg)
+            p.drawText(QRectF(x0, r.top(), tw + S(4), r.height()), int(Qt.AlignmentFlag.AlignVCenter),
+                       p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, int(r.width() - S(8))))
+            if k == "rewards" and ready:
+                b = QRectF(min(r.right() - S(22), x0 + tw + S(8)), r.center().y() - S(8), S(17), S(15))
+                p.setPen(QPen(QColor("#0B0D12"), S(1.5)))
+                p.setBrush(QColor(GOLD))
+                p.drawRoundedRect(b, S(7.5), S(7.5))
+                p.setPen(QColor("#2A1C00"))
+                p.setFont(font(8.5, QFont.Weight.Black))
+                p.drawText(b, int(Qt.AlignmentFlag.AlignCenter), str(min(ready, 9)))
+
+
+class MenuTour(QWidget):
+    """15.0: the online menu explained, one place at a time: the rest goes dark, the place lights up and a card says
+    what is there. Shown once the first time, and again from the ? in the top bar. Click, Space or → for the next
+    one, ← to go back, Esc to close."""
+
+    def __init__(self, body) -> None:
+        super().__init__(body)
+        self.body = body
+        self.i = 0
+        self.setGeometry(body.rect())
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.steps = self._steps()
+        self.appear = Tween(self, 0.0, self.update, QEasingCurve.Type.OutCubic)
+        self.show()
+        self.raise_()
+        self.setFocus()
+        self.appear.to(1.0, 260)
+
+    def _steps(self) -> list:
+        out = []
+        rail = self.body.rail
+        for r, k, _icon, _title in rail.rects():
+            if k in NAV_HELP:
+                title, text = NAV_HELP[k]
+                out.append((QRectF(r).translated(rail.x(), rail.y()), tr(title), tr(text)))
+        w = self.body.wallet
+        out.append((QRectF(w.geometry()), tr("Coins and keys"), tr("Your money. Click it to collect your free rewards.")))
+        xp = self.body.xp
+        out.append((QRectF(xp.geometry()), tr("Your level"), tr("Playing gives XP. Each level brings a reward.")))
+        out.append((QRectF(self.body.help_btn.geometry()), tr("Lost?"), tr("Press ? any time to see this tour again.")))
+        return out
+
+    def next(self) -> None:
+        sfx.play("pick")
+        if self.i + 1 >= len(self.steps):
+            return self.close_tour()
+        self.i += 1
+        self.update()
+
+    def close_tour(self) -> None:
+        self.body.win.ctx.cfg["menu_tour"] = 2
+        try:
+            self.body.win.ctx.cfg.save()
+        except Exception:  # noqa: BLE001
+            pass
+        self.hide()
+        self.deleteLater()
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.RightButton:
+            self.i = max(0, self.i - 1)
+            return self.update()
+        if self._skip_rect().contains(e.position()):
+            return self.close_tour()
+        self.next()
+
+    def keyPressEvent(self, e) -> None:
+        k = e.key()
+        if k == Qt.Key.Key_Escape:
+            return self.close_tour()
+        if k in (Qt.Key.Key_Left, Qt.Key.Key_Backspace):
+            self.i = max(0, self.i - 1)
+            return self.update()
+        self.next()
+
+    def _skip_rect(self) -> QRectF:
+        return QRectF(self.width() - S(150), self.height() - S(56), S(130), S(36))
+
+    def paintEvent(self, _e) -> None:
+        if not self.steps:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        a = self.appear.level
+        target, title, text = self.steps[self.i]
+        hole = target.adjusted(-S(6), -S(6), S(6), S(6))
+        path = QPainterPath()
+        path.addRect(QRectF(self.rect()))
+        cut = QPainterPath()
+        cut.addRoundedRect(hole, S(14), S(14))
+        p.fillPath(path.subtracted(cut), QColor(4, 6, 10, int(200 * a)))
+        c1, c2 = cta_colors()
+        p.setPen(QPen(alpha(mix(c1, c2, 0.5), 0.95), S(2.5)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(hole, S(14), S(14))
+        cw = S(330)
+        p.setFont(font(11))
+        th = p.fontMetrics().boundingRect(QRect(0, 0, int(cw - S(36)), 1000), int(Qt.TextFlag.TextWordWrap), text).height()
+        ch = S(70) + th + S(30)
+        if hole.right() + S(16) + cw < self.width():              # beside it, or under it
+            x, y = hole.right() + S(16), max(S(10), min(hole.center().y() - ch / 2, self.height() - ch - S(10)))
+        else:
+            x, y = max(S(10), min(hole.center().x() - cw / 2, self.width() - cw - S(10))), hole.bottom() + S(14)
+        card = QRectF(x, y, cw, ch)
+        p.setOpacity(a)
+        paint_surface(p, card, S(16), 0.12, 0.0)
+        p.setPen(QPen(alpha("#FFFFFF", 0.18), 1))
+        p.setBrush(QColor(16, 18, 26, 245))
+        p.drawRoundedRect(card, S(16), S(16))
+        p.setPen(QColor(GOLD))
+        p.setFont(font(9, QFont.Weight.Bold))
+        p.drawText(QRectF(card.left() + S(18), card.top() + S(14), cw - S(36), S(16)), int(Qt.AlignmentFlag.AlignLeft),
+                   "%d / %d" % (self.i + 1, len(self.steps)))
+        p.setPen(QColor(TEXT))
+        p.setFont(font(15, QFont.Weight.Black))
+        p.drawText(QRectF(card.left() + S(18), card.top() + S(32), cw - S(36), S(24)), int(Qt.AlignmentFlag.AlignLeft), title)
+        p.setFont(font(11))
+        p.setPen(QColor(TEXT_DIM))
+        p.drawText(QRectF(card.left() + S(18), card.top() + S(62), cw - S(36), th + S(4)),
+                   int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), text)
+        p.setFont(font(9.5, QFont.Weight.DemiBold))
+        p.setPen(QColor(TEXT_FAINT))
+        p.drawText(QRectF(card.left() + S(18), card.bottom() - S(26), cw - S(36), S(18)), int(Qt.AlignmentFlag.AlignLeft),
+                   tr("Click for the next one"))
+        sk = self._skip_rect()
+        paint_surface(p, sk, S(12), 0.06, 0.5)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(10.5, QFont.Weight.Bold))
+        p.drawText(sk, int(Qt.AlignmentFlag.AlignCenter), tr("Skip the tour"))
+
+
 RANKED_SUBS = ("royale", "ranked", "kart_ranked", "rquests")
 FR.update({
     "Your chance is your share of all the bets. 1st: bet back + 70% of the winnings. 2nd: 25% back + 20%. 3rd: 5% back + 10%. Bets close 2 minutes after the first player joins.": "Ta chance est ta part de toutes les mises. 1er : mise rendue + 70 % des gains. 2e : 25 % rendus + 20 %. 3e : 5 % rendus + 10 %. Les paris ferment 2 minutes après l’arrivée du premier joueur.",
@@ -64648,6 +64894,24 @@ FR.update({
     "Your level follows the coins in your wallet: Average 50 000, Investor 250 000, Businessman 1 000 000, Casino Legend 5 000 000. Keep them long enough and the level is yours for good. Free rewards grow with it.": "Ton niveau suit les pièces de ton portefeuille : Moyen 50 000, Investisseur 250 000, Homme d’affaires 1 000 000, Légende du casino 5 000 000. Garde-les assez longtemps et le niveau t’est acquis. Les récompenses gratuites grandissent avec.",
     "A one-time price: 30% of what your cases cost in the shop, plus a little per case.": "Un prix unique : 30 % du prix de tes caisses en boutique, plus un peu par caisse.",
     "Opens every case you own at once, with no keys. Same results as one by one.": "Ouvre toutes tes caisses d’un coup, sans clés. Mêmes résultats qu’une par une."
+})
+FR.update({
+    "Album": "Album",
+    "Your profile, your music, and the free rewards waiting for you.": "Ton profil, ta musique et les récompenses gratuites qui t’attendent.",
+    "The casino and the free mini games. Mini games pay coins by how well you play.": "Le casino et les mini-jeux gratuits. Les mini-jeux paient des pièces selon ton niveau de jeu.",
+    "Ruben Royale, Hoops and Karting. Win to climb the ranks.": "Ruben Royale, Hoops et Karting. Gagne pour monter dans les rangs.",
+    "Spend your coins and keys: items, deals and cases.": "Dépense tes pièces et tes clés : objets, promos et caisses.",
+    "Everything that is yours: your items, your look, your trophies and your stats.": "Tout ce qui est à toi : tes objets, ton style, tes trophées et tes stats.",
+    "Friends, chat, trades, and the leaderboards.": "Amis, discussion, échanges et classements.",
+    "Language, sounds, your account and more.": "Langue, sons, ton compte et plus encore.",
+    "Your money. Click it to collect your free rewards.": "Ton argent. Clique dessus pour récupérer tes récompenses gratuites.",
+    "Your level": "Ton niveau",
+    "Playing gives XP. Each level brings a reward.": "Jouer donne de l’XP. Chaque niveau apporte une récompense.",
+    "Lost?": "Perdu ?",
+    "Press ? any time to see this tour again.": "Appuie sur ? à tout moment pour revoir cette visite.",
+    "Click for the next one": "Clique pour la suite",
+    "Skip the tour": "Passer la visite",
+    "Menu tour: what is where": "Visite du menu : qu’est-ce qui est où",
 })
 FR.update({"Hold the show / hide key for 2 s to hide Rubenium completely (tray and pop-ups too). Hold it again to bring it back.":
            "Garde la touche afficher / masquer 2 s pour cacher Rubenium entièrement (icône et pop-ups aussi). Garde-la encore pour le faire revenir.",
@@ -64670,6 +64934,13 @@ class OnlineBody(QWidget):
         self.wallet.clicked.connect(lambda: window.goto("rewards"))
         self.rail = NavRail(window, self)
         self.rail.picked.connect(window.nav)
+        self.tabs = SectionTabs(window, self)            # 15.0: the pages of the place you are in, as tabs
+        self.tabs.hide()
+        self.help_btn = Button("?", "ghost", 30, parent=self)
+        self.help_btn.setFixedWidth(S(34))
+        self.help_btn.setToolTip(tr("Menu tour: what is where"))
+        self.help_btn.clicked.connect(self.start_tour)
+        self.tour = None
         self.switches = []                              # (8.0 had a switch over each half)
         self.host = QWidget(self)
         self.cover = LockCover(self.host)
@@ -64688,6 +64959,33 @@ class OnlineBody(QWidget):
     def set_tabs(self) -> None:
         self.win.relayout()
 
+    def start_tour(self) -> None:
+        if self.tour is not None:
+            try:
+                self.tour.close_tour()
+            except RuntimeError:
+                pass
+        if self.in_ranked():                               # the rail is away during a ranked game
+            return
+        self.tour = MenuTour(self)
+
+    def tabs_group(self):
+        """15.0: the group whose tabs show at the top, or None (Play, Ranked, Shop and Settings have no tabs)."""
+        if self.in_ranked() or getattr(self.win, "current", None) is None:
+            return None
+        cur = self.win.current
+        if cur == "games":                                 # the casino and the free games have their own screens
+            return None
+        g = nav_group(self.win.ctx, cur)
+        return g if g in NAV_GROUPS else None
+
+    def sync_tabs(self) -> None:
+        g = self.tabs_group()
+        if g != self.tabs.group or self.tabs.isVisible() != (g is not None):
+            self.tabs.group = g
+            self.resizeEvent(None)
+        self.tabs.update()
+
     # 14.0.2: the rail away in ranked games, with one EXIT button in its place
     def in_ranked(self) -> bool:
         ctx = self.win.ctx
@@ -64695,6 +64993,14 @@ class OnlineBody(QWidget):
                 and not ctx.casino)
 
     def watch_rail(self) -> None:
+        try:
+            self.sync_tabs()
+        except RuntimeError:
+            pass
+        if not getattr(self, "_toured", False) and self.isVisible() and not self.in_ranked():
+            self._toured = True                              # 15.0: the first time, the menu explains itself
+            if int(self.win.ctx.cfg.get("menu_tour", 0) or 0) < 2 and "--selftest" not in sys.argv:
+                QTimer.singleShot(900, self.start_tour)
         if getattr(self.win.ctx, "games_sub", None) != "royale" or getattr(self.win, "current", "") != "games":
             self.win.ctx.rr_in = False                        # the doors play again next time
         want = 1.0 if self.in_ranked() else 0.0
@@ -64766,7 +65072,7 @@ class OnlineBody(QWidget):
 
     def resizeEvent(self, _e) -> None:
         x = self.width() - S(PAD)
-        for b in (self.to_ball, self.stow):
+        for b in (self.to_ball, self.stow, self.help_btn):
             x -= b.width()
             b.move(x, (S(HEAD_H) - b.height()) // 2)
             x -= S(8)
@@ -64779,6 +65085,16 @@ class OnlineBody(QWidget):
         self.xp.setGeometry(int(right_end - xw), (S(HEAD_H) - self.xp.height()) // 2, int(xw), self.xp.height())
         self._place_rail()
         top = S(HEAD_H)
+        g = self.tabs_group()
+        self.tabs.group = g
+        if g is not None:                                  # 15.0: the section's tabs above the page
+            col = self.col_rect()
+            self.tabs.setGeometry(int(col.left()), top, int(col.width()), S(SectionTabs.TAB_H))
+            self.tabs.show()
+            self.tabs.raise_()
+            top += S(SectionTabs.TAB_H)
+        else:
+            self.tabs.hide()
         self.host.setGeometry(0, top, self.width(), max(1, self.height() - top - S(BOTTOM)))
         sw, col = self.side_w(), self.col_rect()
         h = self.height() - top - S(BOTTOM) - S(10)
@@ -64902,10 +65218,29 @@ def _make_class():
             return [getattr(self, "current", "hub")]
 
         def nav(self, key: str) -> None:
-            """9.0: a rail entry was picked: its page, on its own (Shop and Collection are two parts of one page)."""
+            """9.0: a rail entry was picked: its page, on its own (Shop and Collection are two parts of one page).
+            15.0: Profile and Social open the tab you used last; Home opens Home."""
             if claim_blocked(self.ctx):
                 return
             ctx = self.ctx
+            last = ctx.__dict__.setdefault("nav_last", {})
+            if key == "me":
+                key = last.get("me", "collection")
+            elif key == "friends" and not getattr(self, "_from_tab", False):
+                key = last.get("friends", "friends")
+            self._from_tab = False
+            if key in GROUP_OF:
+                last[GROUP_OF[key]] = key
+            if key == "notes":                                 # 15.0: the notifications, a tab of Home
+                ctx.shop_tab, ctx.coll_trophies = 0, False
+                ctx.shop_badge = ctx.shop_case = ctx.shop_design = None
+                if self.current == "themes":
+                    sfx.play("pick")
+                    self.body.rail.update()
+                    return self.reload_page("themes")
+                key = "themes"
+                ctx.back_to = None
+                return self.set_pane(0, key)
             if key in ("shop", "collection", "trophies"):
                 ctx.coll_trophies = key == "trophies"
                 if key == "trophies":
@@ -92504,7 +92839,7 @@ def build_ranked_home(page, lay) -> None:
     """13.0: the Competitive rail entry: the ranked games and Ruben Royale, then the top players. Quests,
     Garage and Performance live inside each game's own menu now, not out here."""
     ctx = page.ctx
-    lay.addWidget(Label(tr("Competitive"), 16, bold=True))
+    lay.addWidget(Label(tr("Ranked"), 16, bold=True))
     lay.addWidget(RubenRoyaleBanner(ctx))             # 14.0: Ruben Royale is open
     if getattr(ctx, "rr", None) is None and ctx.online.logged_in():
         try:
@@ -92883,6 +93218,8 @@ FR.update({'Ruben Royale: doors open when you arrive and shut when you leave. In
 FR.update({'Ruben Royale: every card now starts at level 1, whatever its rarity, and you build every card up from there.': 'Ruben Royale : chaque carte commence maintenant au niveau 1, quelle que soit sa rareté, et tu les fais toutes progresser à partir de là.', 'Ruben Royale: Arenas 1 and 2 only have Common cards. Rares come in Arena 3, Epics in Arena 4, Legendaries in Arena 5 and Mythics in Arena 8.': "Ruben Royale : les arènes 1 et 2 n'ont que des cartes Communes. Les Rares arrivent dans l'arène 3, les Épiques dans l'arène 4, les Légendaires dans l'arène 5 et les Mythiques dans l'arène 8.", 'Ruben Royale: your cards kept their place: each one moved to the matching level on the new scale, with all its copies.': 'Ruben Royale : tes cartes gardent leur place : chacune passe au niveau correspondant sur la nouvelle échelle, avec toutes ses copies.'})
 
 FR.update({'Ruben Royale: a brand-new tutorial. Your first battle waits for each move, a hand shows you where to drag, and one short line says what to do: place a troop, defend, attack with a tank, use a spell, take a tower.': 'Ruben Royale : un tout nouveau tutoriel. Ton premier combat attend chaque coup, une main te montre où glisser, et une seule ligne dit quoi faire : poser une troupe, défendre, attaquer avec un tank, lancer un sort, prendre une tour.', "Ruben Royale: the battle now sits inside its arena's scenery instead of on black, with you at the bottom right and your opponent at the top left.": 'Ruben Royale : le combat est maintenant entouré du décor de son arène au lieu du noir, avec toi en bas à droite et ton adversaire en haut à gauche.', 'Ruben Royale: a big gold BATTLE button, a tip to read while the search runs, and the arena card no longer repeats your gold and keys.': "Ruben Royale : un grand bouton COMBAT doré, une astuce à lire pendant la recherche, et la carte de l'arène ne répète plus ton or et tes clés.", 'Ruben Royale: battles draw about a third faster (cards are drawn once and reused, sparks are lighter).': "Ruben Royale : les combats s'affichent environ un tiers plus vite (les cartes sont dessinées une fois puis réutilisées, les étincelles sont plus légères).", 'Ruben Royale fixes: coach tips could break the drawing of the battle screen, and test mode still played placement battles.': "Corrections Ruben Royale : les conseils du coach pouvaient casser l'affichage du combat, et le mode test jouait encore des combats de placement.", 'Lighter everywhere: the ball and the welcome screen redraw half as often for the same look, and 1 600 old translations of removed features are gone.': "Plus léger partout : la boule et l'écran d'accueil se redessinent deux fois moins souvent pour le même rendu, et 1 600 anciennes traductions de fonctions supprimées sont parties.", 'Shorter texts: long explanations in Hoops, karting, the casino, the pawn shop and settings now say the same in a line or two.': 'Textes plus courts : les longues explications de Hoops, du karting, du casino, du prêteur sur gages et des réglages disent la même chose en une ou deux lignes.'})
+
+FR.update({'A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.': 'Un nouveau menu en ligne : six endroits au lieu de onze. Accueil, Jouer, Classé, Boutique, Profil et Social, avec les Réglages en bas.', 'Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.': "Des onglets en haut d'Accueil (Accueil, Récompenses, Notifications), de Profil (Collection, Personnaliser, Trophées, Stats) et de Social (Amis, Classements) : tu vois toujours où tu es et ce qu'il y a à côté.", 'A menu tour: the first time you go online, each place lights up and says what is there. Press ? in the top bar to see it again.': "Une visite du menu : la première fois que tu passes en ligne, chaque endroit s'allume et dit ce qu'il contient. Appuie sur ? en haut pour la revoir.", 'Profile and Social open the tab you used last. Notifications moved to Home, and the badge collection is now called Album.': "Profil et Social s'ouvrent sur le dernier onglet utilisé. Les notifications sont dans Accueil, et la collection de badges s'appelle maintenant Album.", 'Fewer duplicate buttons: Customise is a tab of Profile (no more Customise buttons in Social and Collection), and an empty inventory no longer shows sorting rows.': "Moins de boutons en double : Personnaliser est un onglet de Profil (plus de boutons Personnaliser dans Social et Collection), et un inventaire vide n'affiche plus les lignes de tri.", 'Fix: Open cases on an empty inventory opened the badge album instead of the cases.': "Correction : Ouvrir des caisses sur un inventaire vide ouvrait l'album de badges au lieu des caisses."})
 
 
 if __name__ == "__main__":

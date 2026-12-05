@@ -242,9 +242,17 @@ def driver(app, rb):
                 yield 1500
                 yield from clear(f"online {key}")
                 shot(f"online {key}")
-                yield from explore(getattr(M, "NAV_PAGE", {}).get(key, key), f"online {key}", 1)
+                yield from explore(getattr(ow, "current", None) or getattr(M, "NAV_PAGE", {}).get(key, key), f"online {key}", 1)
                 if key == "games":
                     yield from games()
+                for member, _icon, _title in getattr(M, "NAV_GROUPS", {}).get(key, ())[1:] if key != "me" else \
+                        getattr(M, "NAV_GROUPS", {}).get(key, ()):    # 15.0: the tabs of the place, one by one
+                    ow._from_tab = True
+                    ow.nav(member)
+                    yield 1500
+                    yield from clear(f"online {key}/{member}")
+                    shot(f"online {key}/{member}")
+                    yield from explore(ow.current, f"online {key}/{member}", 1)
             rb.leave_online(ask=False)
             yield 3000
 
