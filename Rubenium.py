@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2"   # the version people see
-BUILD = "2026.12.05.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.1"   # the version people see
+BUILD = "2026.12.06.1"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -2428,6 +2428,10 @@ class Config(QObject):
             raw = self._migrate_legacy()
         self.d = _merge(DEFAULTS, raw if isinstance(raw, dict) else {})
         d = self.d
+        if isinstance(raw, dict):                        # 15.2.1: settings with no default (finished game tutorials,
+            for k_, v_ in raw.items():                   # Ruben Royale's rr_* keys) were dropped at every start
+                if k_ not in d:
+                    d[k_] = v_
         if int(d.get("snd_ver") or 0) < 2:               # 11.15: everyone's volume bars go back to the quiet defaults, once
             for k_ in ("vol_ui", "vol_fx", "vol_amb", "vol_rx"):
                 d[k_] = DEFAULTS[k_]
@@ -12954,6 +12958,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.1', [
+        'Finished game tutorials (Hoops, Karting) are remembered for good: they were forgotten each time Rubenium restarted, so after every update.',
+        'The menu tour stays on top: the Rubenium menu no longer comes back over its text.',
+        'Admin: Ruben Royale test mode opens even after a queue that ended badly.',
+    ]),
     ('15.2', [
         'The main menu explains itself: hover any icon to see its name and what is inside, and the first time a short tour lights up each tab. See it again in Settings > General > Menu tour.',
         'New loading screens: the Rubenium R with a comet running round it, and a progress bar while an update downloads, instead of a grey spinner or a lone "Loading…".',
@@ -64971,8 +64980,21 @@ class MenuTour(QWidget):
         self.raise_()
         if self.top:
             self.activateWindow()
+            self._on_top()
+            self._top_t = QTimer(self)                      # 15.2.1: the menu never comes back over the tour
+            self._top_t.setInterval(300)
+            self._top_t.timeout.connect(self._on_top)
+            self._top_t.start()
         self.setFocus()
         self.appear.to(1.0, 260)
+
+    def _on_top(self) -> None:
+        try:
+            self.raise_()
+            if win.IS_WIN:
+                win.set_topmost(int(self.winId()))
+        except Exception:  # noqa: BLE001
+            pass
 
     def local(self, w, r) -> QRectF:
         """A rectangle of a widget (in its own coordinates) in the tour's coordinates."""
@@ -65045,6 +65067,8 @@ class MenuTour(QWidget):
         cut = QPainterPath()
         cut.addRoundedRect(hole, S(14), S(14))
         p.fillPath(path.subtracted(cut), QColor(4, 6, 10, int(200 * a)))
+        if self.top:                                         # 15.2.1: not fully see-through, so a click there stays
+            p.fillPath(cut, QColor(0, 0, 0, 2))              # on the tour (Windows sends clear pixels to the window below)
         c1, c2 = cta_colors()
         p.setPen(QPen(alpha(mix(c1, c2, 0.5), 0.95), S(2.5)))
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -93481,6 +93505,8 @@ FR.update({'Ruben Royale: a brand-new tutorial. Your first battle waits for each
 FR.update({'A new online menu: six places instead of eleven. Home, Play, Ranked, Shop, Profile and Social, with Settings at the bottom.': 'Un nouveau menu en ligne : six endroits au lieu de onze. Accueil, Jouer, Classé, Boutique, Profil et Social, avec les Réglages en bas.', 'Tabs at the top of Home (Home, Rewards, Notifications), Profile (Collection, Customise, Trophies, Stats) and Social (Friends, Leaderboards): you always see where you are and what is next to it.': "Des onglets en haut d'Accueil (Accueil, Récompenses, Notifications), de Profil (Collection, Personnaliser, Trophées, Stats) et de Social (Amis, Classements) : tu vois toujours où tu es et ce qu'il y a à côté.", 'A menu tour: the first time you go online, each place lights up and says what is there. Press ? in the top bar to see it again.': "Une visite du menu : la première fois que tu passes en ligne, chaque endroit s'allume et dit ce qu'il contient. Appuie sur ? en haut pour la revoir.", 'Profile and Social open the tab you used last. Notifications moved to Home, and the badge collection is now called Album.': "Profil et Social s'ouvrent sur le dernier onglet utilisé. Les notifications sont dans Accueil, et la collection de badges s'appelle maintenant Album.", 'Fewer duplicate buttons: Customise is a tab of Profile (no more Customise buttons in Social and Collection), and an empty inventory no longer shows sorting rows.': "Moins de boutons en double : Personnaliser est un onglet de Profil (plus de boutons Personnaliser dans Social et Collection), et un inventaire vide n'affiche plus les lignes de tri.", 'Fix: Open cases on an empty inventory opened the badge album instead of the cases.': "Correction : Ouvrir des caisses sur un inventaire vide ouvrait l'album de badges au lieu des caisses."})
 
 FR.update({'The main menu explains itself: hover any icon to see its name and what is inside, and the first time a short tour lights up each tab. See it again in Settings > General > Menu tour.': "Le menu principal s'explique tout seul : survole une icône pour voir son nom et ce qu'elle contient, et la première fois une courte visite éclaire chaque onglet. Revois-la dans Réglages > Général > Visite du menu.", 'New loading screens: the Rubenium R with a comet running round it, and a progress bar while an update downloads, instead of a grey spinner or a lone "Loading…".': "Nouveaux écrans de chargement : le R de Rubenium avec une comète qui tourne autour, et une barre de progression pendant le téléchargement d'une mise à jour, au lieu d'un rond gris ou d'un simple « Chargement… ».", 'Home: one button to show your 3 best items instead of three empty boxes. Rewards is titled Free rewards, and Ranked has the same big title and ? as every other page.': "Accueil : un bouton pour montrer tes 3 plus beaux objets au lieu de trois cases vides. Récompenses s'appelle Récompenses gratuites, et Classé a le même grand titre et le même ? que les autres pages.", 'The first-time guide now describes the new menu: Home, Play, Ranked, Shop, Profile, Social and Settings, with tabs at the top.': 'Le guide du début décrit maintenant le nouveau menu : Accueil, Jouer, Classé, Boutique, Profil, Social et Réglages, avec des onglets en haut.', 'Ruben Royale balance, from 3 400 bot battles: Gift Drop won 77 % of its battles. It now costs 4 (was 3) and drops its own Gift Imps (175 health, so a tower needs 2 shots, not 3). Comet Shower drops 16 sprites (was 17).': "Équilibrage de Ruben Royale, d'après 3 400 combats de bots : le Colis surprise gagnait 77 % de ses combats. Il coûte maintenant 4 (au lieu de 3) et lâche ses propres Diablotins cadeau (175 PV : une tour les abat en 2 tirs, pas 3). La Pluie de comètes lâche 16 lutins (au lieu de 17).", 'Spells that lost too often hit harder: Winter Case 230 → 270, Ember Orb 650 → 690, Coin Rocket 1 400 → 1 480, Lightning Ledger 1 120 → 1 180, Whirlwind 180 → 200. Lightning Rod 1 180 health, 215 damage.': "Les sorts qui perdaient trop tapent plus fort : Caisse d'hiver 230 → 270, Orbe de braise 650 → 690, Fusée à pièces 1 400 → 1 480, Registre foudroyant 1 120 → 1 180, Tourbillon 180 → 200. Paratonnerre 1 180 PV, 215 dégâts.", 'A little less for the cards that won too often: Star Archer Queen 800 health and 186 damage (was 840 and 195), Battering Key 810 health (was 850), Crystal Sharpshooter 168 damage (was 176).': 'Un peu moins pour les cartes qui gagnaient trop : Reine archère stellaire 800 PV et 186 dégâts (au lieu de 840 et 195), Clé-bélier 810 PV (au lieu de 850), Tireuse de cristal 168 dégâts (au lieu de 176).', 'Parking pays three times more per puzzle: it paid far less than the other free games.': 'Le Parking paie trois fois plus par puzzle : il payait bien moins que les autres jeux gratuits.'})
+
+FR.update({'Finished game tutorials (Hoops, Karting) are remembered for good: they were forgotten each time Rubenium restarted, so after every update.': 'Les tutoriels de jeu terminés (Hoops, Karting) sont gardés pour de bon : ils étaient oubliés à chaque redémarrage de Rubenium, donc après chaque mise à jour.', 'The menu tour stays on top: the Rubenium menu no longer comes back over its text.': 'La visite du menu reste au premier plan : le menu Rubenium ne repasse plus par-dessus son texte.', 'Admin: Ruben Royale test mode opens even after a queue that ended badly.': "Admin : le mode test de Ruben Royale s'ouvre même après une file d'attente mal terminée."})
 
 
 if __name__ == "__main__":

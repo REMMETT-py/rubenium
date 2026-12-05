@@ -38,7 +38,10 @@ def enter(ctx) -> None:
     if not getattr(ctx.econ, "admin", False) or active(ctx):
         return
     from .screens import Battle
-    if Battle.busy(ctx) or getattr(ctx, "rr_queue", None) is not None:
+    q = getattr(ctx, "rr_queue", None)
+    if q is not None and not getattr(q, "alive", False):
+        ctx.rr_queue = q = None                          # 15.2.1: a finished queue no longer blocks test mode
+    if Battle.busy(ctx) or q is not None:
         ctx.toast("Finish the battle you are in first", "warn")
         return
     ctx.rr_test = TestMode(ctx)
