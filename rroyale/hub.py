@@ -187,7 +187,7 @@ class ArenaHero(QWidget):
         p.setFont(R.font(18, R.QFont.Weight.Black))
         p.setPen(QColor("#FFD34D"))
         placed = int(st.get("placed") or 0)
-        txt = ("🏆 " + str(tro)) if placed >= 3 else tr("Placement {n}/3", n=placed)
+        txt = "🏆 " + str(tro)
         p.drawText(QRectF(r.left(), r.top() + S(96), r.width(), S(30)), int(Qt.AlignmentFlag.AlignCenter), txt)
         lo, hi = (n - 1) * 500, min(5000, n * 500)
         f = (tro - lo) / max(1, hi - lo) if n < 10 else tro / 5000.0
@@ -202,9 +202,7 @@ class ArenaHero(QWidget):
         p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(1.0, f)), bar.height()), S(5), S(5))
         p.setFont(R.font(9.5, R.QFont.Weight.DemiBold))
         p.setPen(QColor(230, 230, 236))
-        if placed < 3:
-            sub = tr("Play your 3 placement games: they set your starting trophies")
-        elif n < 10:
+        if n < 10:
             sub = tr("{n} trophies to Arena {a}: {name}", n=hi - tro, a=n + 1, name=econ.arena_name(n + 1, fr()))
         else:
             sub = tr("The last arena. 5 000 trophies is the top")
@@ -214,9 +212,135 @@ class ArenaHero(QWidget):
         p.drawText(QRectF(r.left() + S(14), r.bottom() - S(28), r.width() - S(28), S(18)),
                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                    tr("Best {b}  ·  King level {k}", b=int(st.get("best") or 0), k=int(st.get("king") or 1)))
-        p.drawText(QRectF(r.left() + S(14), r.bottom() - S(28), r.width() - S(28), S(18)),
-                   int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
-                   "🪙 " + str(int(st.get("gold") or 0)) + "   🔑 " + str(int(st.get("keys") or 0)))
+
+
+class BattleButton(QWidget):
+    """15.0: the big gold BATTLE button, like the real thing: crossed swords, a shine that sweeps across it now and
+    then, and a press that pushes it down."""
+    clicked = pyqtSignal()
+
+    def __init__(self, text: str, width: int, height: int = 64, sub: str = "") -> None:
+        super().__init__()
+        self.text, self.sub = text, sub
+        self.setFixedSize(width, S(height))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._down = False
+        self._hover = False
+        self._t0 = time.monotonic()
+        self._tm = QTimer(self)
+        self._tm.setInterval(40)
+        self._tm.timeout.connect(self._tick)
+
+    def _tick(self) -> None:
+        if (time.monotonic() - self._t0) % 4.0 < 1.0 or self._hover:   # the shine runs 1 s in every 4: no idle repaint
+            self.update()
+
+    def showEvent(self, _e) -> None:
+        self._tm.start()
+
+    def hideEvent(self, _e) -> None:
+        self._tm.stop()
+
+    def enterEvent(self, _e) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self._hover = False
+        self._down = False
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._down = True
+            self.update()
+
+    def mouseReleaseEvent(self, e) -> None:
+        if self._down and self.rect().contains(e.position().toPoint()):
+            self._down = False
+            self.update()
+            R.sfx.play("pick")
+            self.clicked.emit()
+        self._down = False
+        self.update()
+
+    def click(self) -> None:
+        self.clicked.emit()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(S(2), S(2), -S(2), -S(6))
+        push = S(3) if self._down else 0
+        rad = S(16)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#A8650C"))                              # the thick bottom edge
+        p.drawRoundedRect(r.translated(0, S(4)), rad, rad)
+        face = r.translated(0, push)
+        g = QLinearGradient(face.topLeft(), face.bottomLeft())
+        top = QColor("#FFE27A") if self._hover else QColor("#FFD84D")
+        g.setColorAt(0, top)
+        g.setColorAt(0.55, QColor("#FFB52E"))
+        g.setColorAt(1, QColor("#F09A16"))
+        p.setPen(QPen(QColor("#7A4A08"), S(1.5)))
+        p.setBrush(g)
+        p.drawRoundedRect(face, rad, rad)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 70))
+        p.drawRoundedRect(QRectF(face.left() + S(6), face.top() + S(4), face.width() - S(12), face.height() * 0.38), rad * 0.7, rad * 0.7)
+        ph = (time.monotonic() - self._t0) % 4.0                  # a shine sweeping across
+        if ph < 1.0:
+            x = face.left() - face.width() * 0.3 + face.width() * 1.6 * ph
+            sh = QLinearGradient(QPointF(x - S(40), 0), QPointF(x + S(40), 0))
+            sh.setColorAt(0, QColor(255, 255, 255, 0))
+            sh.setColorAt(0.5, QColor(255, 255, 255, 110))
+            sh.setColorAt(1, QColor(255, 255, 255, 0))
+            p.save()
+            clip = QPainterPath()
+            clip.addRoundedRect(face, rad, rad)
+            p.setClipPath(clip)
+            p.fillRect(face, sh)
+            p.restore()
+        f = R.font(17 if self.height() > S(56) else 14, R.QFont.Weight.Black, 1.2)
+        p.setFont(f)
+        tw = p.fontMetrics().horizontalAdvance(self.text)
+        icon = S(30)
+        total = icon + S(12) + tw
+        x0 = face.center().x() - total / 2
+        cy = face.center().y() - (S(6) if self.sub else 0)
+        self._swords(p, QRectF(x0, cy - icon / 2, icon, icon))
+        p.setPen(QColor(110, 60, 0, 160))
+        p.drawText(QRectF(x0 + icon + S(12), cy - S(20) + S(2), tw + S(4), S(40)), int(Qt.AlignmentFlag.AlignVCenter), self.text)
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(x0 + icon + S(12), cy - S(20), tw + S(4), S(40)), int(Qt.AlignmentFlag.AlignVCenter), self.text)
+        if self.sub:
+            p.setFont(R.font(9.5, R.QFont.Weight.Bold))
+            p.setPen(QColor(110, 60, 0))
+            p.drawText(QRectF(face.left(), cy + S(14), face.width(), S(18)), int(Qt.AlignmentFlag.AlignCenter), self.sub)
+
+    @staticmethod
+    def _swords(p, r: QRectF) -> None:
+        p.save()
+        p.translate(r.center())
+        for ang in (-45, 45):
+            p.save()
+            p.rotate(ang)
+            L = r.width() * 0.62
+            p.setPen(QPen(QColor(90, 50, 0), S(1.2)))
+            p.setBrush(QColor("#F4F6FA"))
+            blade = QPainterPath()
+            blade.moveTo(-S(2.2), L * 0.45)
+            blade.lineTo(-S(2.2), -L * 0.55)
+            blade.lineTo(0, -L * 0.72)
+            blade.lineTo(S(2.2), -L * 0.55)
+            blade.lineTo(S(2.2), L * 0.45)
+            blade.closeSubpath()
+            p.drawPath(blade)
+            p.setBrush(QColor("#8A4B12"))
+            p.drawRoundedRect(QRectF(-S(6), L * 0.42, S(12), S(3.5)), S(1.5), S(1.5))
+            p.drawRoundedRect(QRectF(-S(1.8), L * 0.48, S(3.6), S(8)), S(1.5), S(1.5))
+            p.restore()
+        p.restore()
 
 
 class CardStrip(QWidget):

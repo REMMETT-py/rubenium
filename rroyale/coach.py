@@ -116,7 +116,7 @@ class Coach:
         p.drawRoundedRect(box, ts * 0.4, ts * 0.4)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(col)
-        p.drawEllipse(box.left() + ts * 0.55, box.center().y() - ts * 0.15, ts * 0.3, ts * 0.3)
+        p.drawEllipse(QRectF(box.left() + ts * 0.55, box.center().y() - ts * 0.15, ts * 0.3, ts * 0.3))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(box.left() + ts * 1.1, box.top() + ts * 0.35, inner, th + 2),
                    int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self.text)

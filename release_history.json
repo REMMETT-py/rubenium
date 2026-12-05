@@ -1,4 +1,8 @@
 {
+ "2026.12.05.1": {
+  "name": "2026.12.05.1 - Rubenium 15.0",
+  "body": "Rubenium 15.0\n\n- Ruben Royale: a brand-new tutorial. Your first battle waits for each move, a hand shows you where to drag, and one short line says what to do: place a troop, defend, attack with a tank, use a spell, take a tower.\n- Ruben Royale: the battle now sits inside its arena's scenery instead of on black, with you at the bottom right and your opponent at the top left.\n- Ruben Royale: a big gold BATTLE button, a tip to read while the search runs, and the arena card no longer repeats your gold and keys.\n- Ruben Royale: battles draw about a third faster (cards are drawn once and reused, sparks are lighter).\n- Ruben Royale fixes: coach tips could break the drawing of the battle screen, and test mode still played placement battles.\n- Lighter everywhere: the ball and the welcome screen redraw half as often for the same look, and 1 600 old translations of removed features are gone.\n- Shorter texts: long explanations in Hoops, karting, the casino, the pawn shop and settings now say the same in a line or two.\n"
+ },
  "2026.12.04.7": {
   "name": "2026.12.04.7 - Rubenium 14.0.5",
   "body": "Rubenium 14.0.5\n\n- Ruben Royale: every card now starts at level 1, whatever its rarity, and you build every card up from there.\n- Ruben Royale: Arenas 1 and 2 only have Common cards. Rares come in Arena 3, Epics in Arena 4, Legendaries in Arena 5 and Mythics in Arena 8.\n- Ruben Royale: your cards kept their place: each one moved to the matching level on the new scale, with all its copies.\n"

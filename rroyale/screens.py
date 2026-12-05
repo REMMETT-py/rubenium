@@ -151,8 +151,7 @@ def test_tools(ctx) -> None:
     lay.addWidget(R.heading("Trophies and arenas"))
     row([(str(t), act(lambda t=t: tm.set_trophies(t))) for t in (0, 500, 1000, 1500, 2000, 2500)])
     row([(str(t), act(lambda t=t: tm.set_trophies(t))) for t in (3000, 3500, 4000, 4500, 4990, 5000)])
-    row([("Next win: +600 (new arena screen)", act(lambda: setattr(tm, "next_win_delta", 600))),
-         ("Placement again", act(lambda: tm.st.update(placed=0, place_w=0)))])
+    row([("Next win: +600 (new arena screen)", act(lambda: setattr(tm, "next_win_delta", 600)))])
     lay.addWidget(R.heading("Cards, gold and chests"))
     row([("Unlock every card", act(tm.unlock_all)), ("+100 000 gold, +50 Wild Cards", act(tm.riches))])
     row([("Fill the chest slots", act(tm.fill_chests)), ("Starter account", act(tm.starter))])
@@ -206,13 +205,13 @@ def tab_battle(page, lay, ctx, W) -> None:
     q = getattr(ctx, "rr_queue", None)
     if not tut_ok(ctx):
         # the tutorial comes first, once: battles open when it is done (then it lives in Settings > General, like Hoops and Karting)
-        b = R.Button(tr("START THE TUTORIAL"), "primary", 54, icon="play")
+        b = hub.BattleButton(tr("BATTLE"), W, 68, sub=tr("Your first battle: we show you how"))
         b.clicked.connect(lambda: Battle.tutorial(ctx))
         lay.addWidget(b)
     elif q is not None and q.alive:
         lay.addWidget(QueuePanel(ctx, q, W))
     else:
-        play = R.Button(tr("BATTLE"), "primary", 54, icon="play")
+        play = hub.BattleButton(tr("BATTLE"), W, 68)
         play.clicked.connect(lambda: Battle.ranked(ctx))
         lay.addWidget(play)
         row = R.hbox(spacing=8)
@@ -1384,6 +1383,13 @@ def make_stage_class():
 
 
 
+TIPS = ("Play a tank first, then put damage behind it", "Defend in your half: your towers help",
+        "Don't sit at 10 Rubium: what fills past it is lost", "Spells are best on a group, or to finish a tower",
+        "Watch their cards: attack when their answer is out", "Flying troops ignore ground-only troops",
+        "A building in the middle pulls Giants away from your towers", "Cheap cards bring your best card back faster",
+        "Counter-push with what survives your defence", "In the last minute Rubium comes twice as fast")
+
+
 class MatchIntro(QWidget):
     """Before a ranked battle: the search (a ring, the time, how wide the search is), then the VS screen with both
     players, their trophies and King levels and the arena, then the battle opens. Esc or Cancel leaves."""
@@ -1478,6 +1484,11 @@ class MatchIntro(QWidget):
             p.setFont(R.font(13, True))
             p.setPen(QColor(230, 210, 150))
             p.drawText(QRectF(0, c.y() + rad * 1.35 + S(40), w, S(24)), int(Qt.AlignmentFlag.AlignCenter), "🏆 " + str(self.trophies))
+            tip = TIPS[int(self.t0 * 7 + (now - self.t0) / 5.0) % len(TIPS)]          # 15.0: a tip while you wait
+            p.setFont(R.font(11))
+            p.setPen(QColor(255, 226, 150))
+            p.drawText(QRectF(w * 0.15, c.y() + rad * 1.35 + S(78), w * 0.7, S(44)),
+                       int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), "💡 " + tr(tip))
             return
         if self.vs is None:
             return

@@ -159,6 +159,13 @@ class RoyaleView(QWidget):
             self.update()
             return
         local_pause = self.guide and self.mode in ("practice", "tutorial", "drill")
+        if self.script is not None and getattr(self.script, "hold", False):   # 15.0: the lesson waits for your move
+            local_pause = True
+            if self.script is not None and not self.m.over:
+                try:
+                    self.script.update(self, self.m)
+                except Exception:  # noqa: BLE001
+                    pass
         if not self.paused and not local_pause and not self.m.over:
             self._acc += dt * self.speed
             steps = 0
@@ -554,6 +561,12 @@ class RoyaleView(QWidget):
             self.set_banner(tr("You can't place it there"), "", "#FF6B78", 0.8)
             sfx("off")
             return
+        if self.script is not None and hasattr(self.script, "allow"):     # 15.0: a lesson step asks for one move
+            why = self.script.allow(self, cid, x, y)
+            if why:
+                self.set_banner(why, "", "#FFD34D", 0.9)
+                sfx("off")
+                return
         cost = m.surge_cost(self.me, cid)
         if cost > self.rub_now() + 1e-6:
             self.set_banner(tr("Not enough Rubium"), "", "#FF6B78", 0.8)
@@ -638,6 +651,44 @@ class RoyaleView(QWidget):
             if self._paint_errors == 1 and R is not None:
                 R.log.exception("Ruben Royale frame")
 
+    def _backdrop(self, w: int, h: int, dev: float):
+        """The arena's floor, blurred, darkened and stretched over the whole screen, with a soft light under the
+        arena and the arena's colour at the edges: the battle sits in a place, not on black. Made once per size."""
+        from PyQt6.QtGui import QPixmap, QRadialGradient
+        a = ARENAS[self.arena - 1]
+        pm = QPixmap(max(1, int(w * dev)), max(1, int(h * dev)))
+        pm.setDevicePixelRatio(dev)
+        pm.fill(QColor(10, 8, 18))
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        try:
+            src = self.floor if self.floor is not None else art.arena_floor(self.arena, 18 * 24, 32 * 24, 24, 1.0)
+            small = src.scaled(max(4, w // 14), max(4, h // 14), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                               Qt.TransformationMode.SmoothTransformation)
+            big = small.scaled(int(w * 1.15), int(h * 1.15), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                               Qt.TransformationMode.SmoothTransformation)
+            p.setOpacity(0.55)
+            p.drawPixmap(int((w - big.width()) / 2), int((h - big.height()) / 2), big)
+            p.setOpacity(1.0)
+        except Exception:  # noqa: BLE001
+            pass
+        shade = QLinearGradient(QPointF(0, 0), QPointF(0, h))
+        shade.setColorAt(0, QColor(8, 6, 16, 200))
+        shade.setColorAt(0.5, QColor(8, 6, 16, 150))
+        shade.setColorAt(1, QColor(8, 6, 16, 215))
+        p.fillRect(QRectF(0, 0, w, h), shade)
+        acc = QColor(a.get("accent", "#FFD34D"))
+        glow = QRadialGradient(QPointF(w / 2, h / 2), max(w, h) * 0.55)
+        glow.setColorAt(0, art.a_(acc, 0.16))
+        glow.setColorAt(1, art.a_(acc, 0.0))
+        p.fillRect(QRectF(0, 0, w, h), glow)
+        vig = QRadialGradient(QPointF(w / 2, h / 2), max(w, h) * 0.75)
+        vig.setColorAt(0.55, QColor(0, 0, 0, 0))
+        vig.setColorAt(1, QColor(0, 0, 0, 170))
+        p.fillRect(QRectF(0, 0, w, h), vig)
+        p.end()
+        return pm
+
     def _paint_all(self) -> None:
         self.spots = []
         p = QPainter(self)
@@ -647,11 +698,10 @@ class RoyaleView(QWidget):
         if self.floor is None or self.floor_key != (self.arena, round(self.ts, 2), dev):
             self.floor = art.arena_floor(self.arena, 18 * self.ts, 32 * self.ts, self.ts, dev)
             self.floor_key = (self.arena, round(self.ts, 2), dev)
-        a = ARENAS[self.arena - 1]
-        bg = QLinearGradient(QPointF(0, 0), QPointF(0, h))
-        bg.setColorAt(0, QColor(12, 10, 20))
-        bg.setColorAt(1, art.mx(QColor(a["ground"][1]), QColor(8, 6, 14), 0.82))
-        p.fillRect(QRectF(0, 0, w, h), bg)
+        key = (self.arena, w, h, dev)
+        if getattr(self, "_bd_key", None) != key:                  # 15.0: the arena's own scenery all around it
+            self._bd_key, self._bd = key, self._backdrop(w, h, dev)
+        p.drawPixmap(0, 0, self._bd)
         sx = sy = 0.0
         if self.shake > 0 and self.shake_on:
             sx = math.sin(self.T * 70) * self.ts * 0.15 * self.shake
@@ -1194,6 +1244,7 @@ class RoyaleView(QWidget):
         T = self.T
         ts = self.ts
         keep = []
+        sparks = []
         for f in self.fx:
             k = (T - f.t0) / f.dur
             if k >= 1.0:
@@ -1224,19 +1275,26 @@ class RoyaleView(QWidget):
                 p.setPen(QPen(art.a_(f.col, 1 - k), max(1.5, ts * 0.12), cap=Qt.PenCapStyle.RoundCap))
                 mxx, myy = (sx + ex) / 2 + random.uniform(-1, 1) * ts * 0.4, (sy + ey) / 2 + random.uniform(-1, 1) * ts * 0.4
                 p.drawPolyline(QPolygonF([QPointF(sx, sy), QPointF(mxx, myy), QPointF(ex, ey)]))
-            elif f.kind == "spark":
+            elif f.kind == "spark":                            # 15.0: drawn together below, as small squares (fast)
                 vx, vy = f.val
                 if self.me == 1:
                     vx, vy = -vx, -vy
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(art.a_(f.col, 1 - k))
-                p.drawEllipse(QPointF(sx + vx * ts * k, sy + vy * ts * k - ts * 0.6 * k), ts * 0.09 * (1 - k) + 1, ts * 0.09 * (1 - k) + 1)
+                rr = ts * 0.09 * (1 - k) + 1
+                sparks.append((sx + vx * ts * k - rr, sy + vy * ts * k - ts * 0.6 * k - rr, rr * 2, f.col, 1 - k))
             elif f.kind == "drop":
                 rr = ts * (0.4 + 0.9 * k)
                 p.setPen(QPen(art.a_(f.col, 0.9 * (1 - k)), max(1.0, ts * 0.1)))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawEllipse(QPointF(sx, sy), rr, rr * 0.6)
         self.fx = keep
+        if sparks:
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            for x, y, d, col, al in sparks:
+                c = QColor(col)
+                c.setAlphaF(max(0.0, min(1.0, al)))
+                p.fillRect(QRectF(x, y, d, d), c)
+            p.restore()
         # damage numbers
         keep = []
         p.setFont(self._f(ts * 0.55))
@@ -1509,8 +1567,14 @@ class RoyaleView(QWidget):
         op_t = m.teams[1 - self.me]
         me_t = m.teams[self.me]
         hh = ts * 2.6
+        rwide = min(self.width() - rx - ts * 0.4, ts * 13)
         for k, team in enumerate((1 - self.me, self.me)):
-            r = QRectF(lx, top if k == 0 else bottom - hh, lw, hh)
+            if k == 0:                                         # 15.0: them at the top left, you at the bottom right
+                r = QRectF(lx, top, lw, hh)
+            elif rwide >= ts * 6:
+                r = QRectF(rx, bottom - hh, rwide, hh)
+            else:
+                r = QRectF(lx, bottom - hh, lw, hh)
             self.spots.append((r, "op" if k == 0 else "me"))
             col = art.team_col(0 if team == self.me else 1)
             p.setPen(QPen(art.a_(col, 0.55), 1))
@@ -1518,12 +1582,12 @@ class RoyaleView(QWidget):
             p.drawRoundedRect(r, ts * 0.5, ts * 0.5)
             p.setFont(self._f(ts * 0.62))
             p.setPen(QColor("#FFFFFF"))
-            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.2, lw * 0.62, ts * 1.0), int(Qt.AlignmentFlag.AlignVCenter),
-                       p.fontMetrics().elidedText(self.names[team], Qt.TextElideMode.ElideRight, int(lw * 0.62)))
+            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.2, r.width() * 0.62, ts * 1.0), int(Qt.AlignmentFlag.AlignVCenter),
+                       p.fontMetrics().elidedText(self.names[team], Qt.TextElideMode.ElideRight, int(r.width() * 0.62)))
             if self.trophies[team] is not None:
                 p.setFont(self._f(ts * 0.48))
                 p.setPen(QColor(230, 210, 150))
-                p.drawText(QRectF(r.right() - lw * 0.38 - ts * 0.4, r.top() + ts * 0.2, lw * 0.38, ts * 1.0),
+                p.drawText(QRectF(r.right() - r.width() * 0.38 - ts * 0.4, r.top() + ts * 0.2, r.width() * 0.38, ts * 1.0),
                            int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), "🏆 " + str(self.trophies[team]))
             self._crowns(p, QPointF(r.left() + ts * 0.3, r.top() + ts * 1.3), m.teams[team].crowns, 0 if team == self.me else 1)
         # the cards they have shown (dim: played in their last 4 moves, so not in their hand)

@@ -736,9 +736,38 @@ def unit_px(uid: str, ts: float) -> int:
 _CARDS_PM = {}
 
 
+_CARD_CACHE: dict = {}
+
+
 def paint_card(p: QPainter, r: QRectF, cid: str, level: int = None, cost: int = None, locked: bool = False,
                dim: float = 0.0, selected: bool = False, fr: bool = False, small: bool = False, dev: float = 1.0,
                glow: float = 0.0) -> None:
+    """15.0: a card is drawn once into a picture and reused (the battle draws a dozen cards 60 times a second).
+    Same look as _paint_card, which does the drawing."""
+    w, h = r.width(), r.height()
+    if w < 4 or h < 4:
+        return
+    key = (cid, round(w, 1), round(h, 1), level, cost, locked, round(dim, 2), selected, fr, small, round(dev, 2), round(glow, 2))
+    pm = _CARD_CACHE.get(key)
+    m = w * 0.45                                       # room for the glow around a selected card
+    if pm is None:
+        from PyQt6.QtGui import QPixmap
+        pm = QPixmap(max(1, int((w + 2 * m) * dev + 0.999)), max(1, int((h + 2 * m) * dev + 0.999)))
+        pm.setDevicePixelRatio(dev)
+        pm.fill(Qt.GlobalColor.transparent)
+        q = QPainter(pm)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _paint_card(q, QRectF(m, m, w, h), cid, level, cost, locked, dim, selected, fr, small, dev, glow)
+        q.end()
+        if len(_CARD_CACHE) > 600:
+            _CARD_CACHE.clear()
+        _CARD_CACHE[key] = pm
+    p.drawPixmap(QPointF(r.left() - m, r.top() - m), pm)
+
+
+def _paint_card(p: QPainter, r: QRectF, cid: str, level: int = None, cost: int = None, locked: bool = False,
+                dim: float = 0.0, selected: bool = False, fr: bool = False, small: bool = False, dev: float = 1.0,
+                glow: float = 0.0) -> None:
     """A card: a rarity frame, the unit's portrait, a Rubium cost gem and (when given) the level."""
     c = CARDS.get(cid)
     if c is None:

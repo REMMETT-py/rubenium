@@ -7,7 +7,7 @@ import math
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPen
 
-from .sim import TOWER, TPS
+from .sim import RUB, TOWER, TPS
 
 R = None
 
@@ -22,7 +22,8 @@ FOE_DECK = ["key_knight", "frost_moths", "ribbon_imps", "vault_giant", "coin_arc
 
 
 class Director:
-    """Shared bits: on-screen instructions with an arrow, enemy spawns, the step machine."""
+    """Shared bits: one short line at the top of the arena, enemy spawns, the step machine. 15.0: a step can hold the
+    battle still until the player does the one thing it asks (hold = True), with a hand showing the move."""
     key = ""
 
     def __init__(self) -> None:
@@ -35,6 +36,11 @@ class Director:
         self.spells_hit = 0
         self.played_cards = []
         self.ok = False
+        self.hold = False              # the battle waits for the player
+        self.want = None               # (card, x, y): the move a held step asks for
+        self.callout = None            # ("rub" | "next" | "timer" | ..., text): a bubble on a part of the screen
+        self.dots = 0                  # steps shown as dots under the line (0: none)
+        self.t_text = 0.0
 
     def config(self, st) -> dict:
         return dict(mode="tutorial", seed=4242, decks=[list(TUT_DECK), list(FOE_DECK)], levels=[{c: 3 for c in TUT_DECK},
@@ -48,8 +54,28 @@ class Director:
         self.step = n
         self.t_step = m.tick
 
+    def say(self, view, text: str, sub: str = "") -> None:
+        if text != self.text:
+            self.t_text = view.T
+        self.text, self.sub = text, sub
+
     def played(self, view, cid, x, y) -> None:
         self.played_cards.append(cid)
+        if self.hold and self.want is not None and cid == self.want[0]:
+            self.hold = False                                  # the move is in: the battle goes on
+            self.want = None
+            self.arrow = None
+
+    def allow(self, view, cid, x, y):
+        """None: fine. A text: refused, and why (only while a step holds the battle for one move)."""
+        if not self.hold or self.want is None:
+            return None
+        c, tx, ty = self.want
+        if cid != c:
+            return tr("Play the glowing card")
+        if tx is not None and math.hypot(x - tx, y - ty) > 3.2:
+            return tr("Drop it on the glowing circle")
+        return None
 
     def count_kills(self, m) -> None:
         for ev in m.events or ():
@@ -57,56 +83,151 @@ class Director:
                 self.kills += 1
 
     def paint(self, view, p) -> None:
-        if not self.text or getattr(view.m, "over", False):      # 14.0.2: the result screen gets the whole arena
+        if getattr(view.m, "over", False):                    # the result screen gets the whole arena
             return
         ts = view.ts
         ar = view.arena_rect()
+        T = view.T
         p.save()
-        # the box fits its words: measured first, then placed on the enemy side just above the river (it grows upward)
-        w = ar.width() - ts * 1.0
-        inner = w - ts * 1.0
-        f_main, f_sub = view._f(ts * 0.56), view._f(ts * 0.44, False)
-        p.setFont(f_main)
-        h_main = p.fontMetrics().boundingRect(QRectF(0, 0, inner, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), self.text).height()
-        h_sub = 0
-        if self.sub:
-            p.setFont(f_sub)
-            h_sub = p.fontMetrics().boundingRect(QRectF(0, 0, inner, 4000).toRect(), int(Qt.TextFlag.TextWordWrap), self.sub).height()
-        h = h_main + (h_sub + ts * 0.3 if self.sub else 0) + ts * 0.8
-        bottom = view.to_screen(9, 14.6)[1]
-        r = QRectF(ar.left() + ts * 0.5, max(ar.top() + ts * 0.3, bottom - h), w, h)
-        p.setPen(QPen(QColor(255, 211, 77, 200), max(1.5, ts * 0.08)))
-        p.setBrush(QColor(16, 12, 26, 240))
-        p.drawRoundedRect(r, ts * 0.5, ts * 0.5)
-        p.setPen(QColor("#FFFFFF"))
-        p.setFont(f_main)
-        p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.4, inner, h_main + 2),
-                   int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap), self.text)
-        if self.sub:
-            p.setPen(QColor(255, 230, 160))
-            p.setFont(f_sub)
-            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.4 + h_main + ts * 0.3, inner, h_sub + 2),
-                       int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self.sub)
-        a = self.arrow
-        k = 0.5 + 0.5 * math.sin(view.T * 6)
-        if a is not None:
-            if a[0] == "card" and a[1] < len(view.hand_rects):
-                cr = view.hand_rects[a[1]]
-                p.setPen(QPen(QColor(255, 211, 77, int(150 + 100 * k)), max(2.0, ts * 0.15)))
+        if self.text:                                          # one line (two at most) at the top of the arena
+            f_main, f_sub = view._f(ts * 0.62), view._f(ts * 0.42, False)
+            w = min(ar.width() - ts * 1.2, ts * 16.5)
+            p.setFont(f_main)
+            fm = p.fontMetrics()
+            flags = int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap)
+            h_main = fm.boundingRect(QRectF(0, 0, w - ts * 1.0, 4000).toRect(), flags, self.text).height()
+            h_sub = 0
+            if self.sub:
+                p.setFont(f_sub)
+                h_sub = p.fontMetrics().boundingRect(QRectF(0, 0, w - ts * 1.0, 4000).toRect(), flags, self.sub).height()
+            h = h_main + (h_sub + ts * 0.15 if self.sub else 0) + ts * (0.75 + (0.45 if self.dots else 0))
+            pop = min(1.0, (T - self.t_text) / 0.25)
+            scale = 0.92 + 0.08 * (1 - (1 - pop) ** 3)
+            cx, top = ar.center().x(), view.to_screen(9, 8.2)[1] - h / 2      # between their towers and the river
+            r = QRectF(cx - w / 2, top, w, h)
+            p.translate(cx, top)
+            p.scale(scale, scale)
+            p.translate(-cx, -top)
+            p.setOpacity(0.35 + 0.65 * pop)
+            p.setPen(QPen(QColor(255, 211, 77, 220), max(1.5, ts * 0.09)))
+            p.setBrush(QColor(14, 10, 24, 235))
+            p.drawRoundedRect(r, ts * 0.6, ts * 0.6)
+            p.setPen(QColor("#FFFFFF"))
+            p.setFont(f_main)
+            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.35, w - ts * 1.0, h_main + 2), flags, self.text)
+            if self.sub:
+                p.setPen(QColor(255, 226, 150))
+                p.setFont(f_sub)
+                p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.5 + h_main, w - ts * 1.0, h_sub + 2), flags, self.sub)
+            if self.dots:
+                n, cur = self.dots, self.dot_now()
+                y = r.bottom() - ts * 0.38
+                for k in range(n):
+                    x = cx + (k - (n - 1) / 2) * ts * 0.42
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor("#FFD34D") if k < cur else (QColor(255, 255, 255, 200) if k == cur else QColor(255, 255, 255, 60)))
+                    p.drawEllipse(QPointF(x, y), ts * (0.11 if k != cur else 0.14), ts * (0.11 if k != cur else 0.14))
+            p.resetTransform()
+            p.setOpacity(1.0)
+        k = 0.5 + 0.5 * math.sin(T * 6)
+        card_r = None
+        if self.want is not None:                              # the card to play glows, the others step back
+            try:
+                slot = view.m.teams[view.me].hand.index(self.want[0])
+            except ValueError:
+                slot = None
+            for i, cr in enumerate(view.hand_rects):
+                if i != slot:
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor(0, 0, 0, 120))
+                    p.drawRoundedRect(cr, ts * 0.25, ts * 0.25)
+            if slot is not None and slot < len(view.hand_rects):
+                card_r = view.hand_rects[slot]
+                p.setPen(QPen(QColor(255, 211, 77, int(160 + 90 * k)), max(2.0, ts * 0.16)))
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawRoundedRect(cr.adjusted(-ts * 0.15, -ts * 0.15, ts * 0.15, ts * 0.15), ts * 0.3, ts * 0.3)
-                tip = QPointF(cr.center().x(), cr.top() - ts * (0.4 + 0.4 * k))
-            else:
-                sx, sy = view.to_screen(a[1], a[2])
-                p.setPen(QPen(QColor(255, 211, 77, int(150 + 100 * k)), max(2.0, ts * 0.12), Qt.PenStyle.DashLine))
-                p.setBrush(QColor(255, 211, 77, 40))
-                p.drawEllipse(QPointF(sx, sy), ts * 1.2, ts * 1.2)
-                tip = QPointF(sx, sy - ts * (1.4 + 0.4 * k))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#FFD34D"))
-            from PyQt6.QtGui import QPolygonF
-            p.drawPolygon(QPolygonF([tip, QPointF(tip.x() - ts * 0.45, tip.y() - ts * 0.7), QPointF(tip.x() + ts * 0.45, tip.y() - ts * 0.7)]))
+                p.drawRoundedRect(card_r.adjusted(-ts * 0.15, -ts * 0.15, ts * 0.15, ts * 0.15), ts * 0.3, ts * 0.3)
+        tgt = None
+        if self.want is not None and self.want[1] is not None:
+            tgt = view.to_screen(self.want[1], self.want[2])
+        elif self.arrow is not None and self.arrow[0] == "tile":
+            tgt = view.to_screen(self.arrow[1], self.arrow[2])
+        if tgt is not None:                                    # the glowing circle where it goes
+            c = QPointF(*tgt)
+            for rr, a in ((1.35 + 0.15 * k, 50), (1.0, 110)):
+                p.setPen(QPen(QColor(255, 211, 77, 230), max(2.0, ts * 0.1), Qt.PenStyle.DashLine))
+                p.setBrush(QColor(255, 211, 77, a // 3))
+                p.drawEllipse(c, ts * rr, ts * rr)
+        if card_r is not None and tgt is not None and view.sel < 0:     # a hand shows the move, again and again
+            ph = (T * 0.75) % 1.0
+            a0, a1 = card_r.center(), QPointF(*tgt)
+            e = min(1.0, ph / 0.7)
+            e = e * e * (3 - 2 * e)
+            pos = QPointF(a0.x() + (a1.x() - a0.x()) * e, a0.y() + (a1.y() - a0.y()) * e)
+            fade = 1.0 if ph < 0.8 else max(0.0, 1 - (ph - 0.8) / 0.2)
+            p.setOpacity(fade)
+            p.setPen(QPen(QColor(255, 255, 255, 120), max(1.5, ts * 0.07), Qt.PenStyle.DotLine))
+            p.drawLine(a0, pos)
+            self._paint_hand(p, pos, ts, ph > 0.7)
+            p.setOpacity(1.0)
+        if self.callout is not None:                           # a bubble pointing at one part of the screen
+            key, txt = self.callout
+            spot = next((r for r, kk in getattr(view, "spots", []) if kk == key), None)
+            if spot is not None:
+                p.setFont(view._f(ts * 0.42))
+                fm = p.fontMetrics()
+                bw = min(ts * 9, fm.horizontalAdvance(txt) + ts * 0.9)
+                bh = fm.boundingRect(QRectF(0, 0, bw - ts * 0.6, 400).toRect(), int(Qt.TextFlag.TextWordWrap), txt).height() + ts * 0.5
+                bx = max(ar.left() + ts * 0.2, min(spot.center().x() - bw / 2, ar.right() - bw - ts * 0.2))
+                below = spot.center().y() < view.height() / 2
+                if below:                                      # a part at the top: the bubble hangs under it
+                    by = spot.bottom() + ts * (0.45 + 0.12 * k)
+                else:                                          # at the bottom: above the cards, pointing down
+                    top_of = min([spot.top()] + [r.top() for r in view.hand_rects])
+                    by = top_of - bh - ts * (0.55 + 0.12 * k)
+                b = QRectF(bx, by, bw, bh)
+                p.setPen(QPen(QColor(255, 79, 216, int(170 + 80 * k)), max(2.0, ts * 0.12)))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(spot.adjusted(-ts * 0.1, -ts * 0.1, ts * 0.1, ts * 0.1), ts * 0.3, ts * 0.3)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255, 79, 216))
+                p.drawRoundedRect(b, ts * 0.3, ts * 0.3)
+                from PyQt6.QtGui import QPolygonF
+                tx = max(b.left() + ts * 0.4, min(spot.center().x(), b.right() - ts * 0.4))
+                if below:
+                    p.drawPolygon(QPolygonF([QPointF(tx - ts * 0.25, b.top() + 1), QPointF(tx + ts * 0.25, b.top() + 1),
+                                             QPointF(tx, b.top() - ts * 0.3)]))
+                else:
+                    p.drawPolygon(QPolygonF([QPointF(tx - ts * 0.25, b.bottom() - 1), QPointF(tx + ts * 0.25, b.bottom() - 1),
+                                             QPointF(tx, b.bottom() + ts * 0.3)]))
+                p.setPen(QColor("#FFFFFF"))
+                p.drawText(b.adjusted(ts * 0.3, ts * 0.25, -ts * 0.3, -ts * 0.25),
+                           int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), txt)
+        if self.arrow is not None and self.arrow[0] == "card" and self.want is None and self.arrow[1] < len(view.hand_rects):
+            cr = view.hand_rects[self.arrow[1]]
+            p.setPen(QPen(QColor(255, 211, 77, int(150 + 100 * k)), max(2.0, ts * 0.15)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(cr.adjusted(-ts * 0.15, -ts * 0.15, ts * 0.15, ts * 0.15), ts * 0.3, ts * 0.3)
         p.restore()
+
+    @staticmethod
+    def _paint_hand(p, pos, ts, pressing: bool) -> None:
+        """A pointing hand (a finger and a palm), pressed down at the end of the move."""
+        from PyQt6.QtGui import QPainterPath
+        s = ts * (0.55 if pressing else 0.62)
+        x, y = pos.x(), pos.y()
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(x - s * 0.28, y - s * 0.1, s * 0.56, s * 1.2), s * 0.28, s * 0.28)       # finger
+        path.addRoundedRect(QRectF(x - s * 0.55, y + s * 0.75, s * 1.4, s * 1.05), s * 0.4, s * 0.4)        # palm
+        p.setPen(QPen(QColor(40, 30, 60), max(1.5, ts * 0.07)))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawPath(path.simplified())
+        if pressing:
+            p.setPen(QPen(QColor(255, 211, 77, 200), max(1.5, ts * 0.08)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(x, y), s * 0.7, s * 0.7)
+
+    def dot_now(self) -> int:
+        return 0
 
     def hand_index(self, m, cid):
         try:
@@ -122,106 +243,125 @@ class Director:
 
 
 class Tutorial(Director):
-    """Nine short steps in one real battle: placing, Rubium, towers, lanes, counters, spells, buildings, double
-    Rubium and the cycle, then take a tower."""
+    """15.0: the first battle, hands on, like Clash Royale's. The battle waits while you make each move, a hand shows
+    you how, and one short line says what to do: place a troop, defend, attack with a tank, use a spell, take a tower."""
     key = "tutorial"
+    STEPS = 6
+
+    def dot_now(self) -> int:
+        return {0: 0, 1: 0, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 4, 8: 5}.get(self.step, 5)
 
     def update(self, view, m) -> None:
-        if m.tick == 0:
-            view.open_guide()                                  # first, a tour of the screen, one part at a time (paused)
-            tm = m.teams[0]
-            tm.hand = ["key_knight", "vault_giant", "gilded_brute", "coin_archers"]
-            tm.queue = ["spark_arrows", "coin_cannon", "pocket_bomber", "ember_orb"]
-            m.teams[1].rub = 0
-        m.teams[1].rub = 0                                       # the training bot only plays what the director gives it
-        if self.step < 8:                                        # 14.0.2: its towers hold until the last step, so the
-            for tw in m.teams[1].towers:                         # lessons always come in order (no surprise win at 5/9)
-                if tw.alive and tw.hp < tw.hpmax * 0.45:
-                    tw.hp = tw.hpmax * 0.45
+        self.dots = self.STEPS
+        tm, foe = m.teams[0], m.teams[1]
+        if m.tick == 0 and self.step == 0 and not self.played_cards:
+            tm.hand = ["key_knight", "coin_archers", "vault_giant", "spark_arrows"]
+            tm.queue = ["gilded_brute", "coin_cannon", "pocket_bomber", "ember_orb"]
+        foe.rub = 0                                              # the training bot only plays what the lesson gives it
+        for tw in tm.towers:                                     # you can't lose the lesson
+            if tw.alive and tw.hp < tw.hpmax * 0.6:
+                tw.hp = tw.hpmax * 0.6
+        if self.step < 6:                                        # their towers hold until the attack, so the steps come in order
+            for tw in foe.towers:
+                if tw.alive and tw.hp < tw.hpmax * 0.5:
+                    tw.hp = tw.hpmax * 0.5
         self.count_kills(m)
         el = m.tick - self.t_step
         s = self.step
         foes = [e for e in m.ents if e.alive and e.team == 1 and e.kind != TOWER]
-        if s == 0:
-            self.text = tr("1/9  Click the Key Knight (or press 1), then click on your half of the arena, in front of a tower.")
-            self.sub = tr("Your half is the bottom. Troops walk to the enemy towers by themselves.")
-            self.arrow = ("card", self.hand_index(m, "key_knight") or 0)
-            if self.played_cards:
+        mine = [e for e in m.ents if e.alive and e.team == 0 and e.kind != TOWER]
+        if s == 0:                                               # 1. place a troop
+            self.say(view, tr("Drag the Key Knight onto the glowing circle"))
+            self.want = ("key_knight", 3.5, 21.5)
+            tm.rub = max(tm.rub, 6 * RUB)
+            self.hold = True
+            self.callout = None
+            if "key_knight" in self.played_cards:
                 self.go(1, m)
-        elif s == 1:
-            self.text = tr("2/9  Cards cost Rubium: the pink bar under your cards. It refills by itself, up to 10. "
-                           "Wait for 5, then put the Vault Giant at the back, behind your King Tower.")
-            self.sub = tr("A card you can't afford yet shows the bar filling over it.")
-            i = self.hand_index(m, "vault_giant")
-            self.arrow = ("card", i) if i is not None else None
-            if "vault_giant" in self.played_cards:
+        elif s == 1:                                             # it walks by itself
+            self.say(view, tr("Troops walk to the enemy towers on their own"))
+            self.want = None
+            self.hold = False
+            self.callout = ("timer", tr("3 minutes to take more towers than them"))
+            if el > 6 * TPS:
+                self.callout = None
+                self.spawn(m, "gilded_brute", 3.5, 11.0)
                 self.go(2, m)
-        elif s == 2:
-            self.text = tr("3/9  Towers shoot anything near them. Each Princess Tower you take is a crown; the King Tower is "
-                           "3 crowns and the win. The King sleeps until he is hit or loses a Princess Tower.")
-            self.sub = tr("Watch your Giant go for the nearest tower.")
-            self.arrow = ("tile", 3.5, 6.5)
-            if el > 8 * TPS:
+        elif s == 2:                                             # 2. defend: they attack
+            brute = [e for e in foes if e.cid == "gilded_brute"]
+            self.say(view, tr("They attack! Watch your left side"))
+            if brute and brute[0].y >= 15.0:
                 self.go(3, m)
-                self.spawn(m, "key_knight", 3.5, 13.5)
-        elif s == 3:
-            self.text = tr("4/9  An enemy Key Knight is crossing the left bridge. Ground troops can only cross on the two "
-                           "bridges. Drop the Gilded Brute in front of it.")
-            self.sub = ""
-            i = self.hand_index(m, "gilded_brute")
-            self.arrow = ("card", i) if i is not None else ("tile", 3.5, 20.5)
-            if not foes and el > 2 * TPS:
+            elif not brute and el > 2 * TPS:
                 self.go(4, m)
-                for k in range(5):
-                    self.spawn(m, "frost_moths", 14.5 + (k - 2) * 0.4, 12.5)
-        elif s == 4:
-            self.text = tr("5/9  Flying Frost Moths! Troops that only hit the ground can't touch them. Coin Archers hit the air: "
-                           "put them behind your right tower.")
-            self.sub = tr("Every card has counters. The card info (Cards tab) tells you what each one is good against.")
-            i = self.hand_index(m, "coin_archers")
-            self.arrow = ("card", i) if i is not None else ("tile", 14.5, 28.5)
-            if not foes and el > 2 * TPS:
+        elif s == 3:
+            self.say(view, tr("Defend! Drop the Coin Archers behind your tower"))
+            self.want = ("coin_archers", 3.5, 27.0)
+            self.callout = ("rub", tr("Rubium: every card costs some. It refills by itself"))
+            tm.rub = max(tm.rub, 4 * RUB)
+            self.hold = "coin_archers" not in self.played_cards
+            if not self.hold:
+                self.want = None
+                self.callout = None
+                self.say(view, tr("Your tower and your Archers take it down together"))
+                if not foes and el > 1:
+                    self.go(4, m)
+        elif s == 4:                                             # 3. attack with a tank
+            if el < 1.2 * TPS:
+                self.say(view, tr("Nice defence!"))
+                return
+            self.say(view, tr("Attack! Put the Vault Giant at the right bridge"), tr("It only hits towers and buildings"))
+            self.want = ("vault_giant", 14.5, 17.5)
+            tm.rub = max(tm.rub, 5 * RUB)
+            self.hold = True
+            if "vault_giant" in self.played_cards:
+                self.hold = False
+                self.want = None
+                for tw in foe.towers:                           # a short lesson: their right tower is already hurt
+                    if tw.alive and tw.uid == "princess" and getattr(tw, "lane", 0) == 1:
+                        tw.hp = min(tw.hp, tw.hpmax * 0.5)
                 self.go(5, m)
-                for k in range(3):
-                    self.spawn(m, "ribbon_imps", 8.0 + k * 0.6, 21.0)
-        elif s == 5:
-            self.text = tr("6/9  A bunch of imps in the middle. Spells go anywhere: drop Spark Arrows right on them.")
-            self.sub = tr("Spells are best on a group, or to finish a tower.")
-            i = self.hand_index(m, "spark_arrows")
-            self.arrow = ("card", i) if i is not None else ("tile", 8.5, 21.0)
-            if not foes and el > 2 * TPS:
+        elif s == 5:                                             # 4. a spell on a group
+            giant = [e for e in mine if e.cid == "vault_giant"]
+            self.say(view, tr("Your Giant walks to their tower"))
+            if el == 2 * TPS:
+                for k in range(2):
+                    self.spawn(m, "ribbon_imps", 13.8 + k * 1.4, 9.0)
+            imps = [e for e in foes if e.cid == "ribbon_imps"]
+            if imps and giant and min(math.hypot(e.x - giant[0].x, e.y - giant[0].y) for e in imps) < 4.5:
                 self.go(6, m)
-                self.spawn(m, "vault_giant", 14.5, 13.0)
-        elif s == 6:
-            self.text = tr("7/9  Their Vault Giant only hits buildings. Put the Coin Cannon in the middle of your half: the Giant "
-                           "turns to it, in range of both your towers.")
-            self.sub = ""
-            i = self.hand_index(m, "coin_cannon")
-            self.arrow = ("card", i) if i is not None else ("tile", 9.5, 22.5)
-            if not foes and el > 3 * TPS:
+            elif el > 12 * TPS:
                 self.go(7, m)
-                if m.tick < 2350:
-                    m.tick = 2350                                    # jump to the last minute for the lesson
-        elif s == 7:
-            self.text = tr("8/9  The last minute: Rubium fills twice as fast (the clock turns pink). If the crowns are equal "
-                           "at the end, overtime starts: the first tower to fall wins.")
-            self.sub = tr("Now play 3 cards in a row and watch 'Next': the card you play goes to the back of the line.")
-            self.arrow = None
-            if len(self.played_cards) >= 9 or el > 30 * TPS:
+        elif s == 6:
+            imps = [e for e in foes if e.cid == "ribbon_imps"]
+            if imps and "spark_arrows" not in self.played_cards:
+                cx = sum(e.x for e in imps) / len(imps)
+                cy = sum(e.y for e in imps) / len(imps)
+                self.say(view, tr("A swarm! Drop Spark Arrows right on it"), tr("Spells go anywhere"))
+                self.want = ("spark_arrows", cx, cy)
+                tm.rub = max(tm.rub, 3 * RUB)
+                self.hold = True
+            else:
+                self.hold = False
+                self.want = None
+                self.go(7, m)
+        elif s == 7:                                             # 5. take the tower
+            self.say(view, tr("Take the tower!"), tr("Send more troops behind your Giant"))
+            self.want = None
+            self.hold = False
+            if tm.crowns >= 1:
+                self.ok = True
                 self.go(8, m)
-        elif s == 8:
-            self.text = tr("9/9  Take a tower! Push with what you have. (The training bot stopped playing.)")
-            self.sub = tr("Tip: a tank in front, damage behind it.")
-            self.arrow = ("tile", 14.5, 6.5)
-            if m.teams[0].crowns >= 1:
-                self.ok = True
-                self.text = tr("Tower down!")
-                self.sub = ""
-                self.arrow = None
+                for tw in foe.towers:
+                    view._burst(tw.x, tw.y, QColor("#FFD34D"), 26, 1.4)
+            elif el > 45 * TPS:
+                for tw in foe.towers:                           # it never drags on
+                    if tw.alive and tw.uid == "princess" and getattr(tw, "lane", 0) == 1:
+                        tw.hp = min(tw.hp, tw.hpmax * 0.08)
+        elif s == 8:                                             # 6. done
+            self.say(view, tr("Tower down! You won your first battle"))
+            if el > int(2.2 * TPS):
                 m._end(0, "tutorial")
-            elif el > 75 * TPS:
-                self.ok = True
-                m._end(0 if m.teams[0].crowns >= m.teams[1].crowns else 1, "tutorial")
 
     def passed(self, view) -> bool:
         """Done unless you left it: winning early, or the clock running out, still counts."""

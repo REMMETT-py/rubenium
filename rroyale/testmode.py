@@ -143,18 +143,19 @@ class TestMode:
             return self.state()
         if fn == "rb_rr_start":
             t = int(st.get("trophies") or 0)
-            placed = int(st.get("placed") or 0)
-            kind = "practice" if a.get("kind") == "practice" else ("placement" if placed < 3 else "ranked")
-            cap = 9 if kind == "placement" else ARENAS[min(9, t // 500)]["cap"]
-            bt = int(a.get("bt_want") or t) if kind == "practice" else \
-                ((700, 1100, 750)[min(2, placed)] if kind == "placement" else max(0, min(5000, t + random.randint(-60, 60))))
+            placed = st["placed"] = 3                          # 15.0: no placement battles (like the server)
+            kind = "practice" if a.get("kind") == "practice" else "ranked"
+            cap = ARENAS[min(9, t // 500)]["cap"]
+            lo = min(9, t // 500) * 500
+            hi = 5000 if lo >= 4500 else lo + 499
+            bt = min(hi, int(a.get("bt_want") or t)) if kind == "practice" else max(lo, min(hi, t + random.randint(-60, 60)))
             deck = list((st.get("decks") or [[]])[int(st.get("deck_sel") or 0)])
-            lv = {c: (9 if kind == "placement" else min(cap, int((st["cards"].get(c) or {}).get("l") or 1))) for c in deck}
+            lv = {c: min(cap, int((st["cards"].get(c) or {}).get("l") or 1)) for c in deck}
             mid = "test-" + uuid.uuid4().hex[:8]
             self.matches[mid] = dict(kind=kind, bt=bt, t=t)
             king = min(cap, int(st.get("king") or 1))
             return {"id": mid, "kind": kind, "seed": random.randrange(1, 2_000_000_000), "cap": cap, "deck": deck, "levels": lv,
-                    "king": king, "bot_t": bt, "bot_mem": [], "arena": max(1, min(10, (bt if kind == "placement" else t) // 500 + 1)),
+                    "king": king, "bot_t": bt, "bot_mem": [], "arena": max(1, min(10, (bt if kind == "practice" else t) // 500 + 1)),
                     "trophies": t, "placed": placed}
         if fn == "rb_rr_finish":
             g = self.matches.pop(str(a.get("mid")), None) or dict(kind="ranked", bt=int(st.get("trophies") or 0))
@@ -336,7 +337,7 @@ class TestMode:
         self.st.clear()
         self.st.update(fresh)
         self.st.update({k: v for k, v in keep.items() if v is not None})
-        self.st.update(trophies=0, best=0, placed=0, place_w=0, tut=True, chests=[], road=[], gold=100)
+        self.st.update(trophies=0, best=0, placed=3, place_w=0, tut=True, chests=[], road=[], gold=100)
         starter = [c for c in CARD_IDS if CARDS[c]["arena"] == 1]
         self.st["cards"] = {c: {"l": START_LEVEL[CARDS[c]["rar"]], "c": 0, "new": False} for c in starter}
         self.st["decks"] = [list(starter[:8])] * 5
