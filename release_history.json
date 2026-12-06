@@ -1,4 +1,8 @@
 {
+ "2026.12.06.9": {
+  "name": "2026.12.06.9 - Rubenium 15.2.9",
+  "body": "Rubenium 15.2.9\n\n- New online opening: Rubium Ignition. Sparks in your own theme colours gather into a ruby, it charges up and shatters, and a hexagon opens on the menu. It replaces the garage doors.\n- Ruben Royale bots have real names now, a first name and a second name mixed at random every battle (like Jean-Kévin Snickerdoodle), with a robotic AI tag next to them so you always know it's a bot.\n"
+ },
  "2026.12.06.8": {
   "name": "2026.12.06.8 - Rubenium 15.2.8",
   "body": "Rubenium 15.2.8\n\n- Ruben Royale ranked: real players now face each other whenever they are within 2,500 trophies (the closest player first), and the search waits 15 seconds longer before a bot steps in.\n- Trophies follow the gap: losing to a much higher player costs almost nothing, beating them pays a lot, and the higher player has more to lose. A short note at the start of the battle shows what is at stake when you are more than 250 trophies apart.\n- Split arena: when two players from different arenas meet, each one fights in front of their own arena (your half is yours, theirs is theirs), towers included.\n- The gold ? button on the battlefield is gone (the guide is still on H or F1).\n- Friendly battles are real invites now: pick an online friend, they get a card with Accept or Decline wherever they are in Rubenium, and you are told if they say no.\n- Under the Battle button, Practice, Friendly battle and Training camp now each say what they are, and none of them changes your trophies.\n- The \"Well played!\" emote is now just \"GG!\" (in French too), and about one bot in five is a bit cheeky: it taunts when it takes one of your towers.\n"

@@ -11,6 +11,7 @@ from PyQt6.QtGui import QPainterPath, QColor, QFont, QLinearGradient, QPainter, 
 from PyQt6.QtWidgets import QWidget
 
 from . import art, econ
+from .names import is_bot_name
 from .cards import ARENAS, CARDS, RARITY_COLOUR
 from .sim import (BUILDING, DT, H, OT_TICKS, REG_TICKS, RUB, RUB_MAX, SURGE_FULL, TOWER, TPS, TROOP, W, Match,
                   mirror_y)
@@ -1394,8 +1395,11 @@ class RoyaleView(QWidget):
         self._crowns(p, QPointF(ar.left() + ts * 0.6, ar.bottom() - ts * 1.6), me.crowns, 0)
         p.setFont(self._f(ts * 0.5))
         p.setPen(QColor(255, 255, 255, 220))
-        p.drawText(QRectF(ar.left() + ts * 0.6, ar.top() + ts * 1.55, ts * 6.5, ts * 0.8),
-                   int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), self.names[1 - self.me])
+        nr = QRectF(ar.left() + ts * 0.6, ar.top() + ts * 1.55, ts * 8.5, ts * 0.8)
+        opn = p.fontMetrics().elidedText(self.names[1 - self.me], Qt.TextElideMode.ElideRight, int(nr.width() - ts * 1.5))
+        p.drawText(nr, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), opn)
+        if is_bot_name(self.names[1 - self.me]):
+            self._ai_tag(p, nr.left() + p.fontMetrics().horizontalAdvance(opn) + ts * 0.25, nr.center().y(), ts * 0.62)
         if self.net is not None:
             p.setFont(self._f(ts * 0.42, False))
             ping = self.net.ping_ms()
@@ -1615,8 +1619,16 @@ class RoyaleView(QWidget):
             p.drawRoundedRect(r, ts * 0.5, ts * 0.5)
             p.setFont(self._f(ts * 0.62))
             p.setPen(QColor("#FFFFFF"))
-            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.2, r.width() * 0.62, ts * 1.0), int(Qt.AlignmentFlag.AlignVCenter),
-                       p.fontMetrics().elidedText(self.names[team], Qt.TextElideMode.ElideRight, int(r.width() * 0.62)))
+            bot_ = is_bot_name(self.names[team])
+            nmw = r.width() * 0.62 - (ts * 1.4 if bot_ else 0)
+            fs_ = ts * 0.62
+            while fs_ > ts * 0.44 and p.fontMetrics().horizontalAdvance(self.names[team]) > nmw:   # long names shrink a little first
+                fs_ -= ts * 0.03
+                p.setFont(self._f(fs_))
+            nm_ = p.fontMetrics().elidedText(self.names[team], Qt.TextElideMode.ElideRight, int(nmw))
+            p.drawText(QRectF(r.left() + ts * 0.5, r.top() + ts * 0.2, nmw, ts * 1.0), int(Qt.AlignmentFlag.AlignVCenter), nm_)
+            if bot_:
+                self._ai_tag(p, r.left() + ts * 0.5 + p.fontMetrics().horizontalAdvance(nm_) + ts * 0.3, r.top() + ts * 0.7, ts * 0.62)
             if self.trophies[team] is not None:
                 p.setFont(self._f(ts * 0.48))
                 p.setPen(QColor(230, 210, 150))
@@ -1809,6 +1821,31 @@ class RoyaleView(QWidget):
             p.setFont(self._f(ts * 0.55, False))
             p.setPen(QColor(230, 230, 236))
             p.drawText(QRectF(r.left(), r.top() + ts * 1.8, r.width(), ts * 1.0), int(Qt.AlignmentFlag.AlignCenter), sub)
+        p.restore()
+
+    def _ai_tag(self, p, x: float, yc: float, h: float) -> None:
+        """15.2.9: the robotic AI tag next to a bot's name: a small chip in monospace with corner brackets."""
+        p.save()
+        f = QFont()
+        f.setFamilies(["Consolas", "Cascadia Mono", "Courier New", "monospace"])
+        f.setStyleHint(QFont.StyleHint.Monospace)
+        f.setWeight(QFont.Weight.Bold)
+        f.setPixelSize(max(7, int(h * 0.62)))
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, h * 0.08)
+        p.setFont(f)
+        w = p.fontMetrics().horizontalAdvance("AI") + h * 0.7
+        r = QRectF(x, yc - h / 2, w, h)
+        cyan = QColor(110, 235, 255)
+        p.setPen(QPen(QColor(110, 235, 255, 150), max(1.0, h * 0.06)))
+        p.setBrush(QColor(8, 30, 40, 220))
+        p.drawRoundedRect(r, h * 0.18, h * 0.18)
+        p.setPen(QPen(cyan, max(1.0, h * 0.08)))                  # corner brackets, like a screen readout
+        k = h * 0.26
+        for cx, cy, dx, dy in ((r.left(), r.top(), 1, 1), (r.right(), r.top(), -1, 1), (r.left(), r.bottom(), 1, -1), (r.right(), r.bottom(), -1, -1)):
+            p.drawLine(QPointF(cx, cy + dy * k), QPointF(cx, cy))
+            p.drawLine(QPointF(cx, cy), QPointF(cx + dx * k, cy))
+        p.setPen(cyan)
+        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), "AI")
         p.restore()
 
     def _stakes(self):

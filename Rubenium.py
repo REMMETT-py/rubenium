@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.8"   # the version people see
-BUILD = "2026.12.06.8"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.9"   # the version people see
+BUILD = "2026.12.06.9"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12962,6 +12962,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.9', [
+        'New online opening: Rubium Ignition. Sparks in your own theme colours gather into a ruby, it charges up and shatters, and a hexagon opens on the menu. It replaces the garage doors.',
+        "Ruben Royale bots have real names now, a first name and a second name mixed at random every battle (like Jean-Kévin Snickerdoodle), with a robotic AI tag next to them so you always know it's a bot.",
+    ]),
     ('15.2.8', [
         'Ruben Royale ranked: real players now face each other whenever they are within 2,500 trophies (the closest player first), and the search waits 15 seconds longer before a bot steps in.',
         'Trophies follow the gap: losing to a much higher player costs almost nothing, beating them pays a lot, and the higher player has more to lose. A short note at the start of the battle shows what is at stake when you are more than 250 trophies apart.',
@@ -49486,6 +49490,32 @@ HAZARD = "#F5C518"
 SWITCH_GREEN = "#3DFF7A"
 TITANIUM = "#F4F7FA"
 DOOR_OPEN_S = (0.55, 1.05, 2.45)            # warning lights, bolts slide, doors fully open
+IGNITE_S = (0.55, 1.35, 1.8, 3.0)           # 15.2.9: sparks gather, the gem forms, it shatters, the iris is fully open
+
+
+def ignite_colours():
+    """The opening's colours: your theme colour, your second colour (or a brighter shade of the first), and white."""
+    a = QColor(ui.accent)
+    b = QColor(ui.accent2) if getattr(ui, "accent2", None) is not None else QColor.fromHsvF(
+        (a.hsvHueF() + 0.06) % 1.0 if a.hsvHueF() >= 0 else 0.0, max(0.0, a.hsvSaturationF() * 0.55), 1.0)
+    return a, b
+
+
+def gem_points(c: QPointF, g: float):
+    """A cut gem: a flat table on top, the girdle, the point at the bottom."""
+    return [QPointF(c.x() - g * 0.48, c.y() - g * 0.62), QPointF(c.x() + g * 0.48, c.y() - g * 0.62),
+            QPointF(c.x() + g * 0.92, c.y() - g * 0.18), QPointF(c.x(), c.y() + g * 0.95),
+            QPointF(c.x() - g * 0.92, c.y() - g * 0.18)]
+
+
+def hex_path(c: QPointF, rad: float, rot: float) -> QPainterPath:
+    path = QPainterPath()
+    for i in range(6):
+        a = rot + i * math.tau / 6
+        pt = QPointF(c.x() + math.cos(a) * rad, c.y() + math.sin(a) * rad)
+        path.moveTo(pt) if i == 0 else path.lineTo(pt)
+    path.closeSubpath()
+    return path
 REEL_ENDS = (8.4, 9.2, 10.0)               # each wheel stops, seconds after the explosion
 OG_REWARDS = (("keys", "25", "KEYS"), ("coins", "5K", "COINS"), ("coupon", "750", "XP COUPON"))   # 5.3
 
@@ -49604,7 +49634,12 @@ def door_pixmap(size, accent: QColor) -> QPixmap:
     pm.fill(QColor("#08090B"))
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    paint_doors(p, QRectF(0, 0, size.width(), size.height()), 0.0, accent)
+    r = QRectF(0, 0, size.width(), size.height())          # 15.2.9: the dark the opening starts from
+    p.fillRect(r, QColor("#030305"))
+    g = QRadialGradient(r.center(), min(r.width(), r.height()) * 0.35)
+    g.setColorAt(0, alpha(accent, 0.18))
+    g.setColorAt(1, alpha(accent, 0.0))
+    p.fillRect(r, g)
     p.end()
     return pm
 
@@ -49705,6 +49740,9 @@ class DoorStage(QWidget):
         self.rewards = [("keys", str(int(gift.get("keys") or 25)), "KEYS"),
                         ("coins", coins_text(int(gift.get("coins") or 5000)), "COINS"),
                         ("coupon", str(int(gift.get("xp") or 750)), "XP COUPON")]
+        self.motes = [(self.rnd.uniform(0, math.tau), self.rnd.uniform(0.55, 1.25), self.rnd.random(),
+                       self.rnd.uniform(0.0, 0.35), self.rnd.uniform(0.6, 1.0)) for _ in range(150)]   # angle, distance, place on the gem, delay, size
+        self.shards: list = []                  # [x, y, vx, vy, angle, spin, points, life, colour]
         self.claim_btn = Button(tr("Claim rewards"), "primary", 46, parent=self)
         self.claim_btn.setFixedWidth(S(240))
         self.claim_btn.clicked.connect(self._claim)
@@ -49732,6 +49770,8 @@ class DoorStage(QWidget):
 
     def _go(self, state: str) -> None:
         self.state, self.st_at = state, time.monotonic()
+        if state == "out" and self.mode == "doors":             # the menu is usable while the last shards fly over it
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
     def _since(self) -> float:
         return time.monotonic() - self.st_at
@@ -49848,18 +49888,27 @@ class DoorStage(QWidget):
     def _tick(self) -> None:
         now = time.monotonic()
         t = self._since()
+        f = 1.0                                                  # 15.2.9: motion follows real time, so a slow frame never freezes it
+        if self.mode == "doors":
+            f = max(0.5, min(3.0, (now - getattr(self, "_last_tick", now - 0.016)) / 0.016))
+        self._last_tick = now
+        self._f = f
         keep = []
         for s in self.sparks:
-            s[0] += s[2]
-            s[1] += s[3]
-            s[3] += (0.05 if self.mode == "og" and self.state != "doors" else 0.22) * ui.scale     # floaty in the void
-            s[2] *= 0.985
-            s[4] -= 0.014
+            s[0] += s[2] * f
+            s[1] += s[3] * f
+            s[3] += (0.05 if (self.mode == "og" and self.state != "doors") or self.mode == "doors" else 0.22) * ui.scale * f     # floaty
+            s[2] *= 0.985 ** f
+            s[4] -= (0.022 if self.mode == "doors" else 0.014) * f
             if s[4] > 0 and s[1] < self.height() + S(20):
                 keep.append(s)
         self.sparks = keep[-900:]
         self.rings = [x for x in self.rings if now - x[0] < 1.4]
-        if self.state == "doors":
+        if self.mode == "doors" and self.state == "out":
+            self._ignite_tick(99.0, now)                         # the shards keep flying after the menu is open
+        if self.state == "doors" and self.mode == "doors":       # 15.2.9: Rubium Ignition
+            self._ignite_tick(t, now)
+        elif self.state == "doors":
             if t > DOOR_OPEN_S[0] and "bolt" not in self._sfx_marks:
                 self._sfx_marks.add("bolt")
                 sfx.play("cup")
@@ -49908,7 +49957,8 @@ class DoorStage(QWidget):
             if t > 2.6:
                 self._go("out")
         elif self.state == "out":
-            if t > 0.6:
+            done = (not self.shards and not self.sparks) or t > 2.5 if self.mode == "doors" else t > 0.6
+            if done:
                 self._t.stop()
                 self.hide()
                 try:
@@ -49929,6 +49979,17 @@ class DoorStage(QWidget):
         now = time.monotonic()
         t = self._since()
         st = self.state
+        jl = now - getattr(self, "_jolt", -9.0)
+        if self.mode == "doors" and jl < 0.35:
+            k = (1 - jl / 0.35) * S(7)
+            p.translate(math.sin(jl * 90) * k, math.cos(jl * 77) * k)
+        if st == "out" and self.mode == "doors":                  # the last shards finish their flight over the menu
+            self._paint_shards(p)
+            self._paint_sparks(p, now)
+            return
+        if st == "doors" and self.mode == "doors":
+            self._paint_ignite(p, r, t, now)
+            return
         if st == "out":
             p.setOpacity(max(0.0, 1 - t / 0.6))
             if self.mode == "og":
@@ -49954,6 +50015,252 @@ class DoorStage(QWidget):
         self._paint_sparks(p, now)
         if self.mode == "og" and st == "nova" and t < 0.5:          # the white of the burst
             p.fillRect(r, alpha("#FFFFFF", (1 - t / 0.5) * 0.95))
+
+    # -------------------------------------------------------------- 15.2.9: Rubium Ignition (the online opening)
+    def _gem(self):
+        r = QRectF(self.rect())
+        g = min(r.width(), r.height()) * 0.13
+        return QPointF(r.center().x(), r.center().y() - g * 0.35), g
+
+    def _ignite_tick(self, t: float, now: float) -> None:
+        a, b = ignite_colours()
+        c, g = self._gem()
+        if t > IGNITE_S[0] and "form" not in self._sfx_marks:
+            self._sfx_marks.add("form")
+            sfx.play("cup")
+        if t > IGNITE_S[1] and "charge" not in self._sfx_marks:
+            self._sfx_marks.add("charge")
+            sfx.play("tick")
+        if IGNITE_S[1] < t < IGNITE_S[2] and self.rnd.random() < 0.6:   # energy leaks from the charging gem
+            ang = self.rnd.uniform(0, math.tau)
+            self.sparks.append([c.x() + math.cos(ang) * g * 0.7, c.y() + math.sin(ang) * g * 0.7,
+                                math.cos(ang) * 1.2 * ui.scale, math.sin(ang) * 1.2 * ui.scale, self.rnd.uniform(0.3, 0.7), -1,
+                                QColor(b if self.rnd.random() < 0.5 else a)])
+        if t > IGNITE_S[2] and "boom" not in self._sfx_marks:
+            self._sfx_marks.add("boom")
+            sfx.play("spin")
+            try:
+                sfx.tune("epic")
+            except Exception:  # noqa: BLE001
+                pass
+            self._jolt = now
+            pts = gem_points(c, g)
+            facets = [(pts[i], pts[(i + 1) % 5], c) for i in range(5)]
+            facets += [(pts[0], pts[1], QPointF(c.x(), c.y() - g * 0.2)), (pts[4], pts[2], pts[3])]
+            for tri in facets:                                   # the gem breaks into its facets
+                for k in range(3):
+                    m = QPointF(sum(q.x() for q in tri) / 3, sum(q.y() for q in tri) / 3)
+                    sc = self.rnd.uniform(0.22, 0.45)
+                    shape = [QPointF((q.x() - m.x()) * sc, (q.y() - m.y()) * sc) for q in tri]
+                    ang = math.atan2(m.y() - c.y(), m.x() - c.x()) + self.rnd.uniform(-0.5, 0.5)
+                    sp = self.rnd.uniform(5, 16) * ui.scale
+                    self.shards.append([m.x(), m.y(), math.cos(ang) * sp, math.sin(ang) * sp, self.rnd.uniform(0, math.tau),
+                                        self.rnd.uniform(-0.25, 0.25), shape, 1.0, QColor(a if k % 2 == 0 else b)])
+            self._burst(c, 80, power=1.8, colour=QColor(a))
+            self._burst(c, 50, power=1.2, colour=QColor(b))
+            self._burst(c, 24, power=2.4, colour=QColor("#FFFFFF"))
+            for i in range(3):
+                self.rings.append([now + i * 0.1, i, c])
+        f = getattr(self, "_f", 1.0)
+        keep = []
+        for s in self.shards:
+            s[0] += s[2] * f
+            s[1] += s[3] * f
+            s[2] *= 0.965 ** f
+            s[3] = s[3] * 0.965 ** f + 0.04 * ui.scale * f
+            s[4] += s[5] * f
+            s[7] -= 0.02 * f
+            if s[7] > 0:
+                keep.append(s)
+        self.shards = keep
+        if self.state == "doors" and t >= IGNITE_S[3]:
+            self._go("out")
+
+
+    def _paint_shards(self, p: QPainter) -> None:
+        for x, y, _vx, _vy, ang, _sp, shape, life, col in self.shards:
+            p.save()
+            p.translate(x, y)
+            p.rotate(math.degrees(ang))
+            poly = QPainterPath()
+            poly.moveTo(shape[0])
+            for q in shape[1:]:
+                poly.lineTo(q)
+            poly.closeSubpath()
+            lg = QLinearGradient(shape[0], shape[-1])
+            lg.setColorAt(0, alpha(mix(col, QColor("#FFFFFF"), 0.55), 0.95 * life))
+            lg.setColorAt(1, alpha(col, 0.75 * life))
+            p.setPen(QPen(alpha("#FFFFFF", 0.7 * life), max(1.0, S(0.8))))
+            p.setBrush(QBrush(lg))
+            p.drawPath(poly)
+            p.restore()
+
+    def _paint_ignite(self, p: QPainter, r: QRectF, t: float, now: float) -> None:
+        a, b = ignite_colours()
+        c, g = self._gem()
+        pts = gem_points(c, g)
+        boom = IGNITE_S[2]
+        diag = math.hypot(r.width(), r.height())
+        # the dark, with a hexagonal iris opening on the menu after the burst
+        if t < boom:
+            p.fillRect(r, QColor("#030305"))
+            glow = QRadialGradient(c, g * (2.2 + 2.5 * min(1.0, t / boom)))
+            glow.setColorAt(0, alpha(a, 0.10 + 0.30 * min(1.0, t / boom)))
+            glow.setColorAt(1, alpha(a, 0.0))
+            p.fillRect(r, glow)
+        else:
+            k = ease_io((t - boom) / (IGNITE_S[3] - boom))
+            rad = g * 0.4 + k * diag * 0.62
+            rot = -math.pi / 2 + (t - boom) * 0.5
+            hole = hex_path(c, rad, rot)
+            veil = QPainterPath()
+            veil.addRect(r)
+            veil = veil.subtracted(hole)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(3, 3, 5, int(255 * (1 - 0.35 * k))))
+            p.drawPath(veil)
+            for w_, al in ((S(14), 0.10), (S(6), 0.25), (S(2.2), 0.95)):   # the rim of the iris glows in your colour
+                p.setPen(QPen(alpha(mix(a, b, 0.3), al * (1 - k * 0.6)), w_))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPath(hole)
+            if t - boom < 0.3:                                   # the flash: white-hot at the gem, your colour around it
+                fk = 1 - (t - boom) / 0.3
+                fl = QRadialGradient(c, diag * (0.25 + 0.5 * (1 - fk)))
+                fl.setColorAt(0, alpha("#FFFFFF", 0.95 * fk))
+                fl.setColorAt(0.35, alpha(mix(a, QColor("#FFFFFF"), 0.5), 0.7 * fk))
+                fl.setColorAt(1, alpha(a, 0.0))
+                p.fillRect(r, fl)
+            for born, i, at in self.rings:                       # shock waves
+                e = now - born
+                if 0 <= e < 1.2:
+                    p.setPen(QPen(alpha(a if i % 2 == 0 else b, 0.8 * (1 - e / 1.2)), S(3) * (1 - e / 1.2) + 1))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawEllipse(at, g * 0.5 + e * diag * 0.55, g * 0.5 + e * diag * 0.55)
+            self._paint_shards(p)
+            self._paint_sparks(p, now)
+            return
+        # the sparks stream in from everywhere and settle on the gem's outline
+        perim = []
+        for i in range(5):
+            perim.append((pts[i], pts[(i + 1) % 5]))
+        p.setPen(Qt.PenStyle.NoPen)
+        for ang, dist, u, delay, size in self.motes:
+            kk = max(0.0, min(1.0, (t - delay) / (IGNITE_S[1] - 0.25 - delay)))
+            e = ease_io(kk)
+            seg = perim[int(u * 5) % 5]
+            f = (u * 5) % 1.0
+            tx = seg[0].x() + (seg[1].x() - seg[0].x()) * f
+            ty = seg[0].y() + (seg[1].y() - seg[0].y()) * f
+            swirl = (1 - e) * 1.4
+            sx = c.x() + math.cos(ang + swirl) * dist * diag * 0.5
+            sy = c.y() + math.sin(ang + swirl) * dist * diag * 0.5
+            x, y = sx + (tx - sx) * e, sy + (ty - sy) * e
+            if t > IGNITE_S[1]:
+                continue                                         # they have become the gem
+            col = mix(a, b, u) if kk < 1 else mix(a, QColor("#FFFFFF"), 0.4)
+            tail = QPointF(sx + (tx - sx) * ease_io(max(0.0, kk - 0.06)), sy + (ty - sy) * ease_io(max(0.0, kk - 0.06)))
+            p.setPen(QPen(alpha(col, 0.25 + 0.65 * e), S(1.4) * size))
+            p.drawLine(tail, QPointF(x, y))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(alpha(mix(col, QColor("#FFFFFF"), 0.5), 0.5 + 0.5 * e))
+            p.drawEllipse(QPointF(x, y), S(1.5) * size, S(1.5) * size)
+        # the gem: its outline draws itself, it fills with light, the R glows inside, then it charges
+        form = max(0.0, min(1.0, (t - IGNITE_S[0]) / (IGNITE_S[1] - IGNITE_S[0])))
+        charge = max(0.0, min(1.0, (t - IGNITE_S[1]) / (boom - IGNITE_S[1])))
+        if form <= 0:
+            return
+        p.save()
+        if charge > 0:                                           # it trembles and swells as it charges
+            jit = g * 0.025 * charge
+            p.translate(c.x() + self.rnd.uniform(-jit, jit), c.y() + self.rnd.uniform(-jit, jit))
+            sc = 1.0 + 0.08 * charge + 0.03 * math.sin(now * 40) * charge
+            p.scale(sc, sc)
+            p.translate(-c.x(), -c.y())
+        path = QPainterPath()
+        path.moveTo(pts[0])
+        for q in pts[1:]:
+            path.lineTo(q)
+        path.closeSubpath()
+        fill = max(0.0, min(1.0, (form - 0.45) / 0.55))
+        if fill > 0:
+            lg = QLinearGradient(QPointF(c.x(), c.y() - g), QPointF(c.x(), c.y() + g))
+            lg.setColorAt(0, alpha(mix(a, QColor("#FFFFFF"), 0.45), 0.92 * fill))
+            lg.setColorAt(0.4, alpha(a, 0.95 * fill))
+            lg.setColorAt(0.75, alpha(mix(a, b, 0.45), 0.95 * fill))
+            lg.setColorAt(1, alpha(mix(a, QColor("#000000"), 0.6), 0.97 * fill))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(lg))
+            p.drawPath(path)
+            p.setPen(QPen(alpha("#FFFFFF", 0.22 * fill), max(1.0, S(1))))   # the facets
+            tb = QPointF(c.x(), c.y() - g * 0.2)
+            for q in pts:
+                p.drawLine(tb, q)
+            p.drawLine(pts[0], pts[2])
+            p.drawLine(pts[1], pts[4])
+            shine = (now * 0.9) % 2.2 - 0.6                       # a glint runs across it
+            sg = QLinearGradient(QPointF(c.x() + (shine - 0.3) * g * 2, c.y() - g), QPointF(c.x() + shine * g * 2, c.y() + g))
+            sg.setColorAt(0, alpha("#FFFFFF", 0.0))
+            sg.setColorAt(0.5, alpha("#FFFFFF", 0.35 * fill))
+            sg.setColorAt(1, alpha("#FFFFFF", 0.0))
+            p.setBrush(QBrush(sg))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawPath(path)
+            f = QFont()
+            f.setFamilies(FONT_FAMILIES)
+            f.setWeight(QFont.Weight.Black)
+            f.setPixelSize(max(8, int(g * 0.78)))
+            p.setFont(f)
+            for w_, al in ((S(6), 0.25), (0, 1.0)):
+                p.setPen(alpha("#FFFFFF", al * fill) if w_ == 0 else alpha(b, al * fill))
+                rr = QRectF(c.x() - g, c.y() - g * 0.62, g * 2, g * 1.2)
+                p.drawText(rr.adjusted(-w_ / 2, -w_ / 2, w_ / 2, w_ / 2) if w_ else rr, int(Qt.AlignmentFlag.AlignCenter), "R")
+        n = len(pts)                                             # the outline, drawn edge after edge
+        done = form * n * 1.25
+        for i in range(n):
+            part = max(0.0, min(1.0, done - i))
+            if part <= 0:
+                continue
+            q0, q1 = pts[i], pts[(i + 1) % n]
+            q = QPointF(q0.x() + (q1.x() - q0.x()) * part, q0.y() + (q1.y() - q0.y()) * part)
+            for w_, al in ((S(8), 0.18), (S(2.4), 1.0)):
+                p.setPen(QPen(alpha(mix(a, QColor("#FFFFFF"), 0.35 if w_ < S(5) else 0.0), al), w_,
+                              Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawLine(q0, q)
+        if charge > 0:                                           # light cracks open across it
+            p.setPen(QPen(alpha("#FFFFFF", 0.4 + 0.6 * charge), max(1.0, S(1.4))))
+            rc = random.Random(7)
+            for i in range(int(3 + 9 * charge)):
+                ang = rc.uniform(0, math.tau)
+                ln = g * rc.uniform(0.3, 0.9) * charge
+                p.drawLine(QPointF(c.x(), c.y() - g * 0.1), QPointF(c.x() + math.cos(ang) * ln, c.y() - g * 0.1 + math.sin(ang) * ln * 0.8))
+            hal = QRadialGradient(c, g * (1.2 + 1.4 * charge))
+            hal.setColorAt(0, alpha(mix(a, QColor("#FFFFFF"), 0.6), 0.55 * charge))
+            hal.setColorAt(1, alpha(a, 0.0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(hal))
+            p.drawEllipse(c, g * (1.2 + 1.4 * charge), g * (1.2 + 1.4 * charge))
+        p.restore()
+        # the name, spaced out under the gem
+        ta = max(0.0, min(1.0, (t - 0.95) / 0.4))
+        if ta > 0:
+            f = QFont()
+            f.setFamilies(FONT_FAMILIES)
+            f.setWeight(QFont.Weight.Black)
+            f.setPixelSize(max(10, int(g * 0.34)))
+            f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, g * 0.09 * (1.6 - 0.6 * ta))
+            p.setFont(f)
+            p.setPen(alpha("#FFFFFF", ta))
+            tr_ = QRectF(r.left(), c.y() + g * 1.25, r.width(), g * 0.5)
+            p.drawText(tr_, int(Qt.AlignmentFlag.AlignCenter), "RUBENIUM")
+            f2 = QFont()
+            f2.setFamilies(FONT_FAMILIES)
+            f2.setWeight(QFont.Weight.Bold)
+            f2.setPixelSize(max(8, int(g * 0.15)))
+            f2.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, g * 0.12)
+            p.setFont(f2)
+            p.setPen(alpha(mix(a, QColor("#FFFFFF"), 0.35), ta))
+            p.drawText(QRectF(r.left(), tr_.bottom() + g * 0.05, r.width(), g * 0.3), int(Qt.AlignmentFlag.AlignCenter), "ONLINE")
+        self._paint_sparks(p, now)
 
     def _paint_sparks(self, p: QPainter, now: float) -> None:
         p.setPen(Qt.PenStyle.NoPen)
@@ -93814,6 +94121,8 @@ FR.update({'Ruben Royale tutorial: it could get stuck on "Defend! Drop the Coin 
 FR.update({'Ruben Royale ranked: real players now face each other whenever they are within 2,500 trophies (the closest player first), and the search waits 15 seconds longer before a bot steps in.': "Ruben Royale classé : les vrais joueurs s'affrontent maintenant dès qu'ils sont à moins de 2 500 trophées l'un de l'autre (le plus proche d'abord), et la recherche attend 15 secondes de plus avant qu'un bot prenne la place.", 'Trophies follow the gap: losing to a much higher player costs almost nothing, beating them pays a lot, and the higher player has more to lose. A short note at the start of the battle shows what is at stake when you are more than 250 trophies apart.': "Les trophées suivent l'écart : perdre contre un joueur bien plus haut ne coûte presque rien, le battre rapporte beaucoup, et le plus haut a plus à perdre. Une petite note au début du combat montre l'enjeu quand vous avez plus de 250 trophées d'écart.", 'Split arena: when two players from different arenas meet, each one fights in front of their own arena (your half is yours, theirs is theirs), towers included.': "Arène partagée : quand deux joueurs d'arènes différentes se rencontrent, chacun se bat devant sa propre arène (ta moitié est la tienne, la sienne est la sienne), tours comprises.", 'The gold ? button on the battlefield is gone (the guide is still on H or F1).': 'Le bouton ? doré sur le terrain a disparu (le guide est toujours sur H ou F1).'})
 
 FR.update({'Friendly battles are real invites now: pick an online friend, they get a card with Accept or Decline wherever they are in Rubenium, and you are told if they say no.': "Les combats amicaux sont maintenant de vraies invitations : choisis un ami en ligne, il reçoit une carte Accepter ou Refuser où qu'il soit dans Rubenium, et tu es prévenu s'il refuse.", 'Under the Battle button, Practice, Friendly battle and Training camp now each say what they are, and none of them changes your trophies.': "Sous le bouton Combat, Entraînement, Combat amical et Camp d'entraînement disent maintenant ce qu'ils sont, et aucun ne change tes trophées.", 'The "Well played!" emote is now just "GG!" (in French too), and about one bot in five is a bit cheeky: it taunts when it takes one of your towers.': "L'emote « Joli coup ! » est maintenant juste « GG ! » (en anglais aussi), et environ un bot sur cinq est un peu provocateur : il te nargue quand il prend une de tes tours."})
+
+FR.update({'New online opening: Rubium Ignition. Sparks in your own theme colours gather into a ruby, it charges up and shatters, and a hexagon opens on the menu. It replaces the garage doors.': "Nouvelle ouverture du mode en ligne : Rubium Ignition. Des étincelles aux couleurs de ton thème forment un rubis, il se charge puis éclate, et un hexagone s'ouvre sur le menu. Elle remplace les portes de garage.", "Ruben Royale bots have real names now, a first name and a second name mixed at random every battle (like Jean-Kévin Snickerdoodle), with a robotic AI tag next to them so you always know it's a bot.": "Les bots de Ruben Royale ont maintenant de vrais noms, un prénom et un nom mélangés au hasard à chaque combat (comme Jean-Kévin Snickerdoodle), avec une étiquette AI robotique à côté pour toujours savoir que c'est un bot."})
 
 
 if __name__ == "__main__":

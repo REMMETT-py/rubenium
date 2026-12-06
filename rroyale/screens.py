@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QLineEdit, QPushButton, QWidget
 
 from . import art, book, econ, hub, net, testmode, view
 from . import bots as B
+from .names import is_bot_name
 from .cards import arena_of, RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
 from .hub import (fold, reset_folds, CardGrid, CardInfo, CardStrip, ChestRow, ArenaHero, QuestRow, Tabs, call, cname, deck_of, fr, fmt_time,
                   load, my_level, rar_name, show_reward, state)
@@ -1112,7 +1113,7 @@ class HistoryRow(QWidget):
         top = R.hbox(spacing=8)
         top.addWidget(R.Label(res, 12, col, bold=True).fit())
         top.addWidget(R.Label(f"{h.get('c_me', 0)} - {h.get('c_op', 0)}", 12, "#FFD34D", bold=True).fit())
-        opp = str(h.get("opp") or "?") + ("  🤖" if h.get("bot") else "")
+        opp = str(h.get("opp") or "?") + ("  [AI]" if h.get("bot") or is_bot_name(h.get("opp")) else "")
         top.addWidget(R.Label(tr("vs {n}", n=opp), 11, R.TEXT), 1)
         d = h.get("delta")
         kind = {"practice": tr("Practice"), "friendly": tr("Friendly"), "placement": tr("Placement")}.get(h.get("kind"), "")
