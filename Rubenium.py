@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.4.1"   # the version people see
-BUILD = "2026.12.07.2"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.4.2"   # the version people see
+BUILD = "2026.12.07.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12972,6 +12972,10 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.4.2', [
+        'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.',
+        'Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.',
+    ]),
     ('15.4.1', [
         'No more typing player names: every "Find a player" (Social, Ruben Royale, Stats, admin menus) is now a clickable list with Friends, Online now and Everyone else.',
         'Ruben Royale emotes: 38 emotes (chill, cool and toxic) and a menu in the battle settings to swap the 8 you carry. Bots use emotes too: some never, some a lot, and most answer yours.',
@@ -31401,10 +31405,51 @@ def quick_sell(ctx, ids: list, what: str) -> None:
     open_pawn(ctx, list(ids), first["item"] if first else "", what)
 
 
+def build_fav_shortcuts(page, lay) -> None:
+    """15.4: up to 4 favourite places of Rubenium as one-click buttons at the top of Style > Profile."""
+    ctx = page.ctx
+    pool = [(k, n) for k, _i, n in NAV if k not in ("settings", "admin")]
+    keys = [k for k, _n in pool]
+    fav = [k for k in (ctx.cfg.get("fav_nav") or []) if k in keys][:4]
+    editing = bool(getattr(ctx, "fav_edit", False))
+    head = hbox(spacing=8)
+    head.addWidget(Label(tr("Shortcuts"), 12.5, bold=True), 1)
+    eb = Button(tr("Done") if editing else tr("Edit"), "ghost", 26)
+    eb.clicked.connect(lambda: (setattr(ctx, "fav_edit", not editing), ctx.reload_page()))
+    head.addWidget(eb)
+    lay.addLayout(head)
+    if editing:
+        lay.addWidget(Label(tr("Pick up to 4 places you open a lot."), 10.5, TEXT_DIM, wrap_w=page.W))
+        ch = Chips([tr(n) for _k, n in pool], keys, fav, per_row=4, height=28)
+
+        def tog(k) -> None:
+            cur = [x for x in (ctx.cfg.get("fav_nav") or []) if x in keys]
+            if k in cur:
+                cur.remove(k)
+            elif len(cur) < 4:
+                cur.append(k)
+            ctx.cfg["fav_nav"] = cur
+            ctx.reload_page()
+        ch.toggled.connect(tog)
+        lay.addWidget(ch)
+    elif not fav:
+        lay.addWidget(Label(tr("No shortcuts yet. Press Edit to pick your favourite places."), 10.5, TEXT_FAINT, wrap_w=page.W))
+    else:
+        row = hbox(spacing=6)
+        names = dict(pool)
+        for k in fav:
+            b = Button(tr(names[k]), "ghost", 32)
+            b.clicked.connect(lambda _c=False, k=k: ctx.window.nav(k))
+            row.addWidget(b, 1)
+        lay.addLayout(row)
+    lay.addSpacing(S(8))
+
+
 def build_profile_style(page, lay) -> None:
     """Style > Your profile: banner, frame, tag and the 3 badges of your showcase, as everyone sees them."""
     pass
     ctx, ec = page.ctx, page.ctx.econ
+    build_fav_shortcuts(page, lay)                       # 15.4: your own shortcuts
     lay.addWidget(heading(tr("Your profile")))
     if not ec.ready:
         return lay.addWidget(Label(tr("Log in to change your profile"), 11, TEXT_DIM))
@@ -94740,6 +94785,10 @@ FR.update({'New left tab "Online": Stats and Leaderboards are now together in on
 FR.update({'Report a bug': 'Signaler un bug', 'What went wrong?': "Qu'est-ce qui s'est mal passé ?", 'Say what you pressed and what happened.': "Dis sur quoi tu as appuyé et ce qui s'est passé.", 'Write a little more so it can be found.': 'Écris un peu plus pour qu’on puisse le trouver.', 'Everyone else': 'Tous les autres', 'Click a player in the list.': 'Clique un joueur dans la liste.', 'Thank you! The admin got your report.': "Merci ! L'admin a reçu ton signalement.", 'Nobody to show yet': "Personne à afficher pour l'instant", 'Please wait a few minutes before the next report.': 'Attends quelques minutes avant le prochain signalement.', 'Something broken? Tell the admin. You can send one report every 10 minutes.': "Un truc cassé ? Dis-le à l'admin. Tu peux envoyer un signalement toutes les 10 minutes.", 'Online now': 'En ligne'})
 
 FR.update({'No more typing player names: every "Find a player" (Social, Ruben Royale, Stats, admin menus) is now a clickable list with Friends, Online now and Everyone else.': 'Plus de noms à taper : chaque « Trouver un joueur » (Social, Ruben Royale, Stats, menus admin) est maintenant une liste cliquable : Amis, En ligne, Tous les autres.', 'Ruben Royale emotes: 38 emotes (chill, cool and toxic) and a menu in the battle settings to swap the 8 you carry. Bots use emotes too: some never, some a lot, and most answer yours.': "Émotes Ruben Royale : 38 émotes (calmes, cool et toxiques) et un menu dans les réglages de combat pour changer les 8 que tu portes. Les bots en utilisent aussi : certains jamais, d'autres beaucoup, et la plupart répondent aux tiennes.", 'Report a bug button in Settings > Account (one report every 10 minutes). Admins see the reports in a new Bugs section and can pin or delete them.': 'Bouton « Signaler un bug » dans Réglages > Compte (un signalement toutes les 10 minutes). Les admins voient les signalements dans une nouvelle section Bugs et peuvent les épingler ou les supprimer.', 'Karting and Hoops bots now have real names with an AI tag.': 'Les bots de Karting et de Hoops ont maintenant de vrais noms avec une étiquette AI.', 'Win streak bonus trophies in Ruben Royale ranked: +1 per win in a row, up to +10 (needs the server update).': "Trophées bonus de série de victoires en classé Ruben Royale : +1 par victoire d'affilée, jusqu'à +10 (nécessite la mise à jour serveur)."})
+
+FR.update({'Shortcuts': 'Raccourcis', 'Done': 'Terminé', 'Edit': 'Modifier', 'Pick up to 4 places you open a lot.': 'Choisis jusqu’à 4 endroits que tu ouvres souvent.', 'No shortcuts yet. Press Edit to pick your favourite places.': 'Pas encore de raccourcis. Appuie sur Modifier pour choisir tes endroits préférés.'})
+
+FR.update({'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.': "Raccourcis : choisis jusqu'à 4 endroits préférés en haut de STYLE > Profil et ouvre-les en un clic.", 'Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.': 'Mise à jour serveur en ligne : listes de joueurs cliquables, signalements de bugs, temps de Karting à une ligne par joueur, parties de bot admin rapides et bonus de série de victoires Ruben Royale fonctionnent maintenant.'})
 
 
 if __name__ == "__main__":

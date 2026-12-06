@@ -1,7 +1,4 @@
-Rubenium 15.4.1
+Rubenium 15.4.2
 
-- No more typing player names: every "Find a player" (Social, Ruben Royale, Stats, admin menus) is now a clickable list with Friends, Online now and Everyone else.
-- Ruben Royale emotes: 38 emotes (chill, cool and toxic) and a menu in the battle settings to swap the 8 you carry. Bots use emotes too: some never, some a lot, and most answer yours.
-- Report a bug button in Settings > Account (one report every 10 minutes). Admins see the reports in a new Bugs section and can pin or delete them.
-- Karting and Hoops bots now have real names with an AI tag.
-- Win streak bonus trophies in Ruben Royale ranked: +1 per win in a row, up to +10 (needs the server update).
+- Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.
+- Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.
