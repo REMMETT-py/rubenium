@@ -46,7 +46,7 @@ def enter(ctx) -> None:
         ctx.toast("Finish the battle you are in first", "warn")
         return
     ctx.rr_test = TestMode(ctx)
-    ctx.toast("Ruben Royale test mode: nothing is saved", "warn")
+    ctx.toast("Ruben Royale test mode: a copy of your account. Admin > Dev > Ruben Royale > Revert all changes undoes it", "warn")
 
 
 def leave(ctx) -> None:
@@ -117,6 +117,30 @@ class TestMode:
             setattr(ctx, k, v)
         ctx.rr = self.real_state
         ctx.rr_t0 = time.monotonic()
+
+    def revert(self) -> None:
+        """15.2.2: undo every change made in test mode (cards, gold, trophies, chests, settings): back to the real account."""
+        ctx = self.ctx
+        d = _cfg_dict(ctx)
+        for k in self.cfg_keys:
+            if k in self.cfg_absent:
+                d.pop(k, None)
+            elif k in self.cfg_saved:
+                d[k] = copy.deepcopy(self.cfg_saved[k])
+        base = copy.deepcopy(self.real_state) if isinstance(self.real_state, dict) and self.real_state else None
+        if not base:
+            from .selftest_data import sample_state
+            base = sample_state()
+        base["tut"] = True
+        base.setdefault("cards", {})
+        base.setdefault("chests", [])
+        self.st.clear()
+        self.st.update(base)
+        self.next_win_delta = None
+        self.matches = {}
+        ctx.rr = self.st
+        ctx.rr_t0 = time.monotonic()
+        self.state()
 
     # ---------------------------------------------------------------- the sandbox server
     def call(self, fn, args=None, done=None, once=False, hold=False, **_kw) -> None:
@@ -201,7 +225,7 @@ class TestMode:
         if fn in ("rb_rr_leave", "rb_rr_live_push", "rb_rr_pvp_report"):
             return {"ok": True}
         if fn == "rb_rr_queue":
-            return {"none": True}
+            return {"window": 150}                          # never "no queue": a test battle must not cancel itself
         if fn == "rb_rr_chest_unlock":
             for c in st["chests"]:
                 if c.get("id") == a.get("cid_"):

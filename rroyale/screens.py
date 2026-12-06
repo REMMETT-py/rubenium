@@ -59,7 +59,7 @@ def build(page, lay) -> None:
     admin = bool(getattr(ctx.econ, "admin", False))
     if admin and not testmode.active(ctx):
         tb = R.Button("Test mode", "ghost", 30)
-        tb.setToolTip("Admin: a sandbox with cheats and test buttons. Nothing is saved.")
+        tb.setToolTip("Admin: a copy of your account to try cheats on. Revert all changes is in Admin > Dev > Ruben Royale.")
         tb.clicked.connect(lambda: (testmode.enter(ctx), ctx.reload_page("games")))
         top.addWidget(tb)
     gear = R.Button("⚙", "ghost", 30)
@@ -110,7 +110,7 @@ def test_bar(ctx, lay, W) -> None:
     """The pink strip of the admin test mode, with the test tools and the way out."""
     bar = QWidget()
     bl = R.hbox(bar, 8, (S(10), S(6), S(10), S(6)))
-    bl.addWidget(R.Label("TEST MODE  ·  nothing is saved", 11, "#FF9AE8", bold=True), 1)
+    bl.addWidget(R.Label("TEST MODE", 11, "#FF9AE8", bold=True), 1)
     tools = R.Button("Admin tools", "primary", 32)
     tools.clicked.connect(lambda: test_tools(ctx))
     bl.addWidget(tools)
@@ -125,8 +125,17 @@ def tools_panel(ctx, lay, W, after=None, go_game=None) -> None:
     """15.2.2: the test cheats, drawn straight into the admin menu (Admin > Dev > Ruben Royale). They only change the
     test copy. `after` redraws the admin page; `go_game` opens Ruben Royale before a battle starts."""
     tm = ctx.rr_test
-    lay.addWidget(R.Label("Everything here only changes the test copy. Leave test mode and your real account is untouched. "
-                          "In a test battle: F5 win now · F6 lose now · F7 full Rubium · F8 speed x4.", 10, R.TEXT_DIM, wrap_w=W))
+    lay.addWidget(R.Label("In a test battle: F5 win now · F6 lose now · F7 full Rubium · F8 speed x4.", 10, R.TEXT_DIM, wrap_w=W))
+    rv = R.Button("Revert all changes", "primary", 34)
+    rv.setToolTip("Puts your real account's cards, gold, trophies, chests and settings back, as they were when test mode opened.")
+
+    def revert() -> None:
+        tm.revert()
+        ctx.toast("All test changes reverted", "ok")
+        if after is not None:
+            after()
+    rv.clicked.connect(revert)
+    lay.addWidget(rv)
 
     def act(fn, then_battle=None):
         def go() -> None:
@@ -232,6 +241,10 @@ def auto_tick(ctx) -> None:
             return load(ctx)
         if (q is not None and q.alive) or lock_busy(ctx):
             return
+        now = time.monotonic()
+        if now - getattr(ctx, "rr_auto_try", 0.0) < 12.0:       # a failed start waits: never hammer the Battle button
+            return
+        ctx.rr_auto_try = now
         Battle.ranked(ctx)
     except Exception:  # noqa: BLE001
         R.log.exception("Ruben Royale auto player")
@@ -1748,8 +1761,8 @@ class Battle(QObject):
         if cls.need_tut(ctx):
             return
         st = state(ctx)
-        if not PVP_ON:
-            return cls(ctx, "ranked").search()
+        if not PVP_ON or testmode.active(ctx) or getattr(ctx, "rr_test", None) is not None:
+            return cls(ctx, "ranked").search()               # test mode has no other players: straight to a bot
         q = getattr(ctx, "rr_queue", None)
         if q is not None and q.alive:
             return
@@ -1995,9 +2008,8 @@ class Battle(QObject):
         lv_me = {c: min(cap, int((d.get("levels") or {}).get(c, 1))) for c in my_deck}
         rnd = random.Random(seed ^ 0x5EED)
         king = int(d.get("king") or 1)
-        # ranked: the bot mirrors your levels, so only how you play decides (practice keeps levels from its rank)
-        lv_bot, king_bot = B.bot_levels(pick["deck"], bt, pick["skill"], cap, rnd,
-                                        mine=lv_me if self.kind == "ranked" else None, king_me=min(king, cap))
+        # 15.2.2: every bot has levels of its own (its skill, its deck, its arena), never a copy of yours
+        lv_bot, king_bot = B.bot_levels(pick["deck"], bt, pick["skill"], cap, rnd)
         if self.kind == "placement":
             lv_bot = {c: 9 for c in pick["deck"]}
             king_bot = king

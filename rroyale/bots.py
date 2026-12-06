@@ -1049,30 +1049,21 @@ class Bot:
 
 
 def bot_levels(deck, trophies: int, skill: float, cap: int, rng: random.Random, mine: dict = None, king_me: int = None):
-    """The bot's card levels. In ranked play (mine = the player's levels in this battle, already capped) the bot
-    mirrors them: on average exactly the player's level, a card or two half a level either way, so levels never decide
-    a ranked battle and playing more without getting better doesn't climb. Without the player's levels: near the
-    arena's cap at the top of an arena, a bit under it at the bottom. Returns (levels, king level)."""
-    if mine:
-        avg = sum(mine.values()) / float(len(mine))
-        total = int(round(avg * len(deck)))                  # the same total of levels as the player's deck
-        base = total // len(deck)
-        up = set(rng.sample(range(len(deck)), total - base * len(deck)))
-        lv = {}
-        for i, c in enumerate(deck):
-            r = CARDS[c]["rar"]
-            v = base + (1 if i in up else 0)
-            lv[c] = max(1, min(cap, max(v, min(cap, START_LEVEL[r]))))
-        king = max(1, min(cap, int(king_me if king_me is not None else round(avg))))
-        return lv, king
+    """15.2.2: the bot's own card levels, never a copy of the player's. They come from the arena's cap, where the player
+    sits in the arena, the bot's skill (a stronger bot has built its cards up more), a 'budget' of its own (some bots
+    are richer than others) and its deck (Common cards are levelled most, then Rare; Epic, Legendary and Mythic cards
+    and the 5-cost heavies are levelled least, as they cost the most copies). `mine` is accepted but unused.
+    Returns (levels, king level)."""
     frac = (max(0, int(trophies)) % 500) / 500.0
-    base = cap - 1.4 + 1.2 * frac + 0.6 * (skill - skill_of(trophies))
+    budget = rng.gauss(0.0, 0.45)                           # this bot's own luck with chests
+    base = cap - 1.5 + 1.0 * frac + 1.6 * (skill - skill_of(trophies)) + 0.8 * (skill - 0.5) + budget
+    rar_off = {"C": 0.45, "R": 0.15, "E": -0.25, "L": -0.6, "M": -0.8}
     lv = {}
     for c in deck:
         r = CARDS[c]["rar"]
-        v = int(round(base + rng.uniform(-0.6, 0.6) - (0.3 if r in ("E", "L", "M") else 0.0)))
-        lv[c] = max(1, min(cap, max(v, min(cap, START_LEVEL[r]))))
-    king = max(1, min(cap, int(round(base + 0.3))))
+        v = base + rar_off.get(r, 0.0) - (0.2 if CARDS[c]["cost"] >= 5 else 0.0) + rng.uniform(-0.5, 0.5)
+        lv[c] = max(1, min(cap, max(int(round(v)), min(cap, START_LEVEL[r]))))
+    king = max(1, min(cap, int(round(base + 0.3 + rng.uniform(-0.3, 0.3)))))
     return lv, king
 
 

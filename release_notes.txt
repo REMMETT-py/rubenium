@@ -1,9 +1,6 @@
-Rubenium 15.2.3
+Rubenium 15.2.4
 
-- Ruben Royale replays: they now use the opponent's real king level, and an old replay that does not match the recorded result tells you so. Placement battles show "Placement" instead of a fake +650.
-- Ruben Royale: chests now open one at a time, by themselves, with a progress bar and a clear "Waiting" label. Keys open a waiting chest at once.
-- Ruben Royale decks save themselves: every change is saved and used at once. Suggest a deck now saves it and explains in short, real details why it works (in French when Rubenium is in French).
-- Ruben Royale: a warning shows when your cards are stronger than the level cap of your arena (they play at the cap until you reach a higher arena). The red dot on Cards goes away once you have seen the new cards.
-- Ruben Royale: ranked now looks for a real player first and falls back to a bot of your level. The in-game coach stops by itself after 3 battles (you can turn it back on).
-- Admin: all Ruben Royale tools moved into Admin > Dev > Ruben Royale: test tools, a Player bot (Legit player or God bot, queues and plays ranked battles by itself, thinking shown on screen), autoplay in ranked, and a separate reset of a player's graph and history for Hoops, Karting and Ruben Royale.
-- Inventory: "All" when selling skips what you are wearing, and limited items (winter, advent...) can no longer be sold.
+- Ruben Royale: bots no longer copy your card levels. Each bot has levels of its own, from its skill, its deck, its arena and its own luck with chests.
+- Ruben Royale: the chests are laid out clearly: four big slots in a row, then the free chest and the crown chest as two wide bars, each saying what it waits for. The Battle button no longer flashes by itself.
+- Admin: test mode no longer keeps queuing and cancelling ranked games, and every battle button works with the cheats on.
+- Admin: a Revert all changes button in Admin > Dev > Ruben Royale puts cards, gold, trophies, chests and settings back as they were. The test tools stay in the admin menu, and the "nothing is saved" wording is gone.

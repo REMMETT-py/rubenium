@@ -270,7 +270,7 @@ class BattleButton(QWidget):
         self._tm.timeout.connect(self._tick)
 
     def _tick(self) -> None:
-        if (time.monotonic() - self._t0) % 4.0 < 1.0 or (self._hover and time.monotonic() - self._h0 < 1.0):
+        if self._hover and time.monotonic() - self._h0 < 1.0:
             self.update()                                   # 15.2.2: the shine runs 1 s; no endless repaint under the pointer
 
     def showEvent(self, _e) -> None:
@@ -327,8 +327,8 @@ class BattleButton(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(255, 255, 255, 70))
         p.drawRoundedRect(QRectF(face.left() + S(6), face.top() + S(4), face.width() - S(12), face.height() * 0.38), rad * 0.7, rad * 0.7)
-        ph = (time.monotonic() - self._t0) % 4.0                  # a shine sweeping across
-        if ph < 1.0:
+        ph = time.monotonic() - self._h0                           # one shine sweeps across when the pointer arrives
+        if self._hover and ph < 1.0:
             x = face.left() - face.width() * 0.3 + face.width() * 1.6 * ph
             sh = QLinearGradient(QPointF(x - S(40), 0), QPointF(x + S(40), 0))
             sh.setColorAt(0, QColor(255, 255, 255, 0))
@@ -430,7 +430,7 @@ class ChestRow(QWidget):
     def __init__(self, ctx, width: int) -> None:
         super().__init__()
         self.ctx = ctx
-        self.setFixedSize(width, S(150))
+        self.setFixedSize(width, S(196))
         self.t = 0.0
         self._tm = QTimer(self)
         self._tm.setInterval(250)
@@ -504,83 +504,85 @@ class ChestRow(QWidget):
             return
 
     def paintEvent(self, _e) -> None:
+        """15.2.2: four big slots in a row, then the free chest and the crown chest as two wide bars under them."""
         st = state(self.ctx)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = self.width()
-        sw = (w - S(8) * 5) / 6
+        w, gap = self.width(), S(8)
+        sw = (w - gap * 3) / 4
         self.boxes = []
         slots = {int(c["slot"]): c for c in (st.get("chests") or []) if isinstance(c, dict)}
-        for i in range(6):
-            r = QRectF(i * (sw + S(8)), S(4), sw, S(140))
-            if i < 4:
-                c = slots.get(i)
-                self.boxes.append(("slot", c, r))
-                if c is None:
-                    R.paint_surface(p, r, S(14), 0.03, 0.0)
-                    p.setPen(QColor(150, 150, 165))
-                    p.setFont(R.font(9))
-                    p.drawText(r, int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), tr("Empty slot\nwin a battle"))
-                    continue
-                kind = c["kind"]
-                left = self._left(c.get("left"))
-                ready = c.get("left") is not None and left <= 0
-                col = QColor(econ.CHEST_COL.get(kind, "#FFFFFF"))
-                R.paint_surface(p, r, S(14), 0.06, 0.0, edge=art.a_(col, 0.8 if ready else 0.35), tint=col, tint_a=0.18 if ready else 0.06)
-                paint_chest(p, QPointF(r.center().x(), r.top() + S(52)), S(30), kind, self.t if ready else 0.0)
-                p.setFont(R.font(9, R.QFont.Weight.Bold))
-                p.setPen(QColor("#FFFFFF"))
-                nm = econ.CHESTS[kind][1 if fr() else 0]
-                p.drawText(QRectF(r.left() + S(4), r.top() + S(88), r.width() - S(8), S(18)), int(Qt.AlignmentFlag.AlignCenter), nm)
+        for i in range(4):
+            r = QRectF(i * (sw + gap), S(2), sw, S(122))
+            c = slots.get(i)
+            self.boxes.append(("slot", c, r))
+            if c is None:
+                R.paint_surface(p, r, S(14), 0.03, 0.0)
+                p.setPen(QPen(QColor(255, 255, 255, 40), 1, Qt.PenStyle.DashLine))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(S(6), S(6), -S(6), -S(6)), S(10), S(10))
+                p.setPen(QColor(150, 150, 165))
                 p.setFont(R.font(9))
-                if ready:
-                    p.setPen(QColor("#7CF29A"))
-                    sub = tr("Open!")
-                elif c.get("left") is None:
-                    p.setPen(QColor(210, 210, 220))
-                    sub = tr("Waiting") + "\n" + fmt_time(econ.CHESTS[kind][2] * 3600)
-                else:
-                    p.setPen(QColor("#FFD34D"))
-                    sub = fmt_time(left)
-                    tot = max(1.0, econ.CHESTS[kind][2] * 3600.0)
-                    bar = QRectF(r.left() + S(10), r.bottom() - S(10), r.width() - S(20), S(4))
-                    p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(QColor(255, 255, 255, 30))
-                    p.drawRoundedRect(bar, S(2), S(2))
-                    p.setBrush(col)
-                    p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(1.0, 1.0 - left / tot)), bar.height()), S(2), S(2))
-                    p.setPen(QColor("#FFD34D"))
-                p.drawText(QRectF(r.left() + S(4), r.top() + S(106), r.width() - S(8), S(30)),
-                           int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), sub)
-            elif i == 4:
-                left = self._left(st.get("free_in"))
-                self.boxes.append(("free", None, r))
-                ready = left is not None and left <= 0
-                col = QColor(econ.CHEST_COL["free"])
-                R.paint_surface(p, r, S(14), 0.05, 0.0, edge=art.a_(col, 0.8 if ready else 0.3))
-                paint_chest(p, QPointF(r.center().x(), r.top() + S(52)), S(26), "free", self.t if ready else 0.0)
-                p.setFont(R.font(9, R.QFont.Weight.Bold))
-                p.setPen(QColor("#FFFFFF"))
-                p.drawText(QRectF(r.left(), r.top() + S(88), r.width(), S(18)), int(Qt.AlignmentFlag.AlignCenter), tr("Free"))
-                p.setFont(R.font(9))
-                p.setPen(QColor("#7CF29A") if ready else QColor(210, 210, 220))
-                p.drawText(QRectF(r.left(), r.top() + S(106), r.width(), S(30)), int(Qt.AlignmentFlag.AlignCenter),
-                           tr("Open!") if ready else fmt_time(left or 0))
+                p.drawText(r.adjusted(S(10), 0, -S(10), 0), int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap),
+                           tr("Empty slot\nwin a battle"))
+                continue
+            kind = c["kind"]
+            left = self._left(c.get("left"))
+            running = c.get("left") is not None and left > 0
+            ready = c.get("left") is not None and left <= 0
+            col = QColor(econ.CHEST_COL.get(kind, "#FFFFFF"))
+            R.paint_surface(p, r, S(14), 0.06, 0.0, edge=art.a_(col, 0.85 if ready else (0.5 if running else 0.25)),
+                            tint=col, tint_a=0.18 if ready else 0.06)
+            paint_chest(p, QPointF(r.center().x(), r.top() + S(40)), S(24), kind, self.t if ready else 0.0)
+            p.setFont(R.font(9, R.QFont.Weight.Bold))
+            p.setPen(QColor("#FFFFFF"))
+            nm = econ.CHESTS[kind][1 if fr() else 0]
+            p.drawText(QRectF(r.left() + S(4), r.top() + S(70), r.width() - S(8), S(16)), int(Qt.AlignmentFlag.AlignCenter), nm)
+            p.setFont(R.font(10, R.QFont.Weight.Bold))
+            if ready:
+                p.setPen(QColor("#7CF29A"))
+                sub = tr("Open!")
+            elif running:
+                p.setPen(QColor("#FFD34D"))
+                sub = fmt_time(left)
             else:
-                n = int(st.get("crowns_n") or 0)
-                left = self._left(st.get("crown_in"))
-                self.boxes.append(("crown", None, r))
+                p.setPen(QColor(190, 190, 205))
+                sub = tr("Waiting") + " · " + fmt_time(econ.CHESTS[kind][2] * 3600)
+            p.drawText(QRectF(r.left() + S(4), r.top() + S(88), r.width() - S(8), S(18)), int(Qt.AlignmentFlag.AlignCenter), sub)
+            if running:
+                tot = max(1.0, econ.CHESTS[kind][2] * 3600.0)
+                bar = QRectF(r.left() + S(12), r.bottom() - S(12), r.width() - S(24), S(4))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255, 255, 255, 30))
+                p.drawRoundedRect(bar, S(2), S(2))
+                p.setBrush(col)
+                p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(1.0, 1.0 - left / tot)), bar.height()), S(2), S(2))
+        # the two bonus chests: wide bars, the chest on the left, its name and what it waits for on the right
+        bw = (w - gap) / 2
+        top = S(2) + S(122) + gap
+        n = int(st.get("crowns_n") or 0)
+        for j, (key, name, left) in enumerate((("free", tr("Free chest"), self._left(st.get("free_in"))),
+                                              ("crown", tr("Crown chest"), self._left(st.get("crown_in"))))):
+            r = QRectF(j * (bw + gap), top, bw, S(58))
+            self.boxes.append((key, None, r))
+            if key == "free":
+                ready = left is not None and left <= 0
+                txt = tr("Open!") if ready else tr("Next in {t}", t=fmt_time(left or 0))
+            else:
                 ready = n >= 10 and (left or 0) <= 0
-                col = QColor(econ.CHEST_COL["crown"])
-                R.paint_surface(p, r, S(14), 0.05, 0.0, edge=art.a_(col, 0.8 if ready else 0.3))
-                paint_chest(p, QPointF(r.center().x(), r.top() + S(52)), S(26), "crown", self.t if ready else 0.0)
-                p.setFont(R.font(9, R.QFont.Weight.Bold))
-                p.setPen(QColor("#FFFFFF"))
-                p.drawText(QRectF(r.left(), r.top() + S(88), r.width(), S(18)), int(Qt.AlignmentFlag.AlignCenter), tr("Crowns"))
-                p.setFont(R.font(9))
-                p.setPen(QColor("#7CF29A") if ready else QColor("#FFD34D"))
-                txt = tr("Open!") if ready else (f"👑 {n}/10" if (left or 0) <= 0 else fmt_time(left))
-                p.drawText(QRectF(r.left(), r.top() + S(106), r.width(), S(30)), int(Qt.AlignmentFlag.AlignCenter), txt)
+                txt = tr("Open!") if ready else ("👑 " + str(n) + "/10 " + tr("crowns")
+                                                 if (left or 0) <= 0 else tr("Next in {t}", t=fmt_time(left)))
+            col = QColor(econ.CHEST_COL[key])
+            R.paint_surface(p, r, S(14), 0.05, 0.0, edge=art.a_(col, 0.85 if ready else 0.3), tint=col, tint_a=0.14 if ready else 0.04)
+            paint_chest(p, QPointF(r.left() + S(34), r.center().y() + S(2)), S(15), key, self.t if ready else 0.0)
+            p.setFont(R.font(10.5, R.QFont.Weight.Bold))
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(r.left() + S(66), r.top() + S(9), r.width() - S(74), S(20)),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), name)
+            p.setFont(R.font(9.5, R.QFont.Weight.DemiBold))
+            p.setPen(QColor("#7CF29A") if ready else QColor("#FFD34D"))
+            p.drawText(QRectF(r.left() + S(66), r.top() + S(30), r.width() - S(74), S(20)),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), txt)
 
 
 def paint_chest(p, c: QPointF, size: float, kind: str, wob: float = 0.0) -> None:

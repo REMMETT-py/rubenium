@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.3"   # the version people see
-BUILD = "2026.12.06.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.4"   # the version people see
+BUILD = "2026.12.06.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12958,6 +12958,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.4', [
+        'Ruben Royale: bots no longer copy your card levels. Each bot has levels of its own, from its skill, its deck, its arena and its own luck with chests.',
+        'Ruben Royale: the chests are laid out clearly: four big slots in a row, then the free chest and the crown chest as two wide bars, each saying what it waits for. The Battle button no longer flashes by itself.',
+        'Admin: test mode no longer keeps queuing and cancelling ranked games, and every battle button works with the cheats on.',
+        'Admin: a Revert all changes button in Admin > Dev > Ruben Royale puts cards, gold, trophies, chests and settings back as they were. The test tools stay in the admin menu, and the "nothing is saved" wording is gone.',
+    ]),
     ('15.2.3', [
         'Ruben Royale replays: they now use the opponent\'s real king level, and an old replay that does not match the recorded result tells you so. Placement battles show "Placement" instead of a fake +650.',
         'Ruben Royale: chests now open one at a time, by themselves, with a progress bar and a clear "Waiting" label. Keys open a waiting chest at once.',
@@ -47865,7 +47871,7 @@ class AdminPage(Page):
         lk.setToolTip("Stops new battles at once. Cards, chests and trophies are safe.")
         lk.clicked.connect(lambda: self._feature("royale", "Ruben Royale", not locked))
         tm = Button("Leave test mode" if testing else "Open test mode", "primary" if testing else "ghost", 36)
-        tm.setToolTip("A sandbox with cheats. Nothing is saved: no trophies, chests, cards, stats, history or replays.")
+        tm.setToolTip("A copy of your account to try cheats on. Your real account is only touched when you press nothing: use Revert all changes to undo.")
 
         def test() -> None:
             if mod.testmode.active(self.ctx):
@@ -47873,10 +47879,12 @@ class AdminPage(Page):
                 return self.ctx.reload_page("admin")
             mod.testmode.enter(self.ctx)
             if mod.testmode.active(self.ctx):
-                open_games_part(self.ctx, "royale", back="admin")
+                self.ctx.reload_page("admin")                  # 15.2.2: stay here: the test tools are right below
         tm.clicked.connect(test)
-        self._grid(lay, [lk, tm], 2)
-        lay.addWidget(Label("Test mode: cheats and test buttons, nothing saved, everything back to normal when you leave.",
+        play = Button("Open Ruben Royale", "ghost", 36)
+        play.clicked.connect(lambda: open_games_part(self.ctx, "royale", back="admin"))
+        self._grid(lay, [lk, tm, play], 3)
+        lay.addWidget(Label("Test mode: a copy of your account with cheats. Use Revert all changes to undo, or Leave test mode.",
                             9.5, TEXT_FAINT, wrap_w=self.W))
         row = hbox(spacing=8)                                   # 14.0.2: the autoplay bot, with its thinking on screen
         col = vbox(spacing=0)
@@ -93706,6 +93714,10 @@ FR.update({'Finished game tutorials (Hoops, Karting) are remembered for good: th
 FR.update({'Ruben Royale: the chest timers (1 h chests, free chest, crowns) no longer flicker or jump: they keep counting while the page refreshes.': "Ruben Royale : les minuteurs des coffres (coffres d'1 h, gratuit, couronnes) ne clignotent plus et ne sautent plus : ils continuent de compter pendant le rafraîchissement de la page.", 'Ruben Royale: the page is only redrawn when something really changed, so the pointer no longer flickers over buttons.': "Ruben Royale : la page n'est redessinée que si quelque chose a vraiment changé, le pointeur ne clignote donc plus au-dessus des boutons.", 'Admin test mode: the Test tools window scrolls and always fits the window.': 'Mode test admin : la fenêtre Outils de test défile et tient toujours dans la fenêtre.', 'Ranked: clicking a player now shows a graph of their rating and record in Hoops, Karting and Ruben Royale.': 'Classé : un clic sur un joueur affiche maintenant un graphique de sa cote et de son bilan en Hoops, Karting et Ruben Royale.'})
 
 FR.update({'Ruben Royale replays: they now use the opponent\'s real king level, and an old replay that does not match the recorded result tells you so. Placement battles show "Placement" instead of a fake +650.': "Replays Ruben Royale : ils utilisent le vrai niveau de roi de l'adversaire, et un vieux replay qui ne correspond pas au résultat enregistré vous le dit. Les parties de placement affichent « Placement » au lieu d'un faux +650.", 'Ruben Royale: chests now open one at a time, by themselves, with a progress bar and a clear "Waiting" label. Keys open a waiting chest at once.': "Ruben Royale : les coffres s'ouvrent maintenant un par un, tout seuls, avec une barre de progression et l'étiquette « En attente ». Les clés ouvrent un coffre en attente tout de suite.", 'Ruben Royale decks save themselves: every change is saved and used at once. Suggest a deck now saves it and explains in short, real details why it works (in French when Rubenium is in French).': "Les decks Ruben Royale s'enregistrent tout seuls : chaque changement est enregistré et utilisé aussitôt. « Suggérer un deck » l'enregistre et explique en quelques détails réels pourquoi il marche (en français quand Rubenium est en français).", 'Ruben Royale: a warning shows when your cards are stronger than the level cap of your arena (they play at the cap until you reach a higher arena). The red dot on Cards goes away once you have seen the new cards.': "Ruben Royale : un avertissement s'affiche quand vos cartes dépassent le niveau maximum de votre arène (elles jouent au maximum jusqu'à une arène plus haute). Le point rouge sur Cartes disparaît une fois les nouvelles cartes vues.", 'Ruben Royale: ranked now looks for a real player first and falls back to a bot of your level. The in-game coach stops by itself after 3 battles (you can turn it back on).': "Ruben Royale : le classé cherche d'abord un vrai joueur puis passe à un bot de votre niveau. Le coach en jeu s'arrête tout seul après 3 parties (vous pouvez le remettre).", "Admin: all Ruben Royale tools moved into Admin > Dev > Ruben Royale: test tools, a Player bot (Legit player or God bot, queues and plays ranked battles by itself, thinking shown on screen), autoplay in ranked, and a separate reset of a player's graph and history for Hoops, Karting and Ruben Royale.": "Admin : tous les outils Ruben Royale sont dans Admin > Dev > Ruben Royale : outils de test, Bot joueur (Joueur réaliste ou Bot divin, il lance et joue le classé tout seul, sa réflexion à l'écran), pilote auto en classé, et remise à zéro séparée du graphique et de l'historique d'un joueur pour Hoops, Karting et Ruben Royale.", 'Inventory: "All" when selling skips what you are wearing, and limited items (winter, advent...) can no longer be sold.': 'Inventaire : « Tout » à la vente ignore ce que vous portez, et les objets limités (hiver, Avent...) ne peuvent plus être vendus.'})
+
+FR.update({'Ruben Royale: the chests are laid out clearly: four big slots in a row, then the free chest and the crown chest as two wide bars, each saying what it waits for. The Battle button no longer flashes by itself.': "Ruben Royale : les coffres sont rangés clairement : quatre grands emplacements, puis le coffre gratuit et le coffre couronnes en deux larges barres qui disent ce qu'ils attendent. Le bouton Combat ne clignote plus tout seul.", 'Admin: test mode no longer keeps queuing and cancelling ranked games, and every battle button works with the cheats on.': "Admin : le mode test ne lance plus et n'annule plus le classé en boucle, et tous les boutons de combat marchent avec les triches.", 'Admin: a Revert all changes button in Admin > Dev > Ruben Royale puts cards, gold, trophies, chests and settings back as they were. The test tools stay in the admin menu, and the "nothing is saved" wording is gone.': "Admin : un bouton Tout annuler dans Admin > Dev > Ruben Royale remet cartes, or, trophées, coffres et réglages comme avant. Les outils de test restent dans le menu admin, et le texte « rien n'est enregistré » a disparu."})
+
+FR.update({'Ruben Royale: bots no longer copy your card levels. Each bot has levels of its own, from its skill, its deck, its arena and its own luck with chests.': 'Ruben Royale : les bots ne copient plus vos niveaux de cartes. Chaque bot a ses propres niveaux, selon son niveau de jeu, son deck, son arène et sa chance aux coffres.'})
 
 
 if __name__ == "__main__":
