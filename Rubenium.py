@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.7"   # the version people see
-BUILD = "2026.12.06.7"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.8"   # the version people see
+BUILD = "2026.12.06.8"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -3796,6 +3796,10 @@ class Econ(QObject):
             if before != (self.coins, self.keys):
                 self.changed.emit()
         self.online.ask("rb_live", {}, got, raw=True)
+        try:                                                   # 15.2.8: a friend's Ruben Royale invite
+            royale_mod().invite_poll(self.ctx)
+        except Exception:  # noqa: BLE001
+            pass
         self.fetch_looks()
         self.fetch_tier()
 
@@ -12958,6 +12962,15 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.8', [
+        'Ruben Royale ranked: real players now face each other whenever they are within 2,500 trophies (the closest player first), and the search waits 15 seconds longer before a bot steps in.',
+        'Trophies follow the gap: losing to a much higher player costs almost nothing, beating them pays a lot, and the higher player has more to lose. A short note at the start of the battle shows what is at stake when you are more than 250 trophies apart.',
+        'Split arena: when two players from different arenas meet, each one fights in front of their own arena (your half is yours, theirs is theirs), towers included.',
+        'The gold ? button on the battlefield is gone (the guide is still on H or F1).',
+        'Friendly battles are real invites now: pick an online friend, they get a card with Accept or Decline wherever they are in Rubenium, and you are told if they say no.',
+        'Under the Battle button, Practice, Friendly battle and Training camp now each say what they are, and none of them changes your trophies.',
+        'The "Well played!" emote is now just "GG!" (in French too), and about one bot in five is a bit cheeky: it taunts when it takes one of your towers.',
+    ]),
     ('15.2.7', [
         'Ruben Royale tutorial: it could get stuck on "Defend! Drop the Coin Archers" (the autoplay had already played them). Every step now moves on by itself if its card was already played or is not in your hand, and no step can last more than 40 seconds.',
         'Admin autoplay (Legit player and God bot) now looks after the whole account like a player: it plays the tutorial itself on a new account, and between battles it opens the real menus to open chests, claim quests, the road and the season, upgrade every card it can, and pick and save the strongest deck from its cards. It never sells anything and never spends keys.',
@@ -93797,6 +93810,10 @@ FR.update({'Admin: ONE autoplay switch for Ruben Royale (Off, Plays my battles, 
 FR.update({'Ruben Royale: melee troops hit from too far away (more than a full tile from the body). Their reach is now halved, so they have to be really in contact: fights look right and tanks matter more.': "Ruben Royale : les troupes de mêlée tapaient de trop loin (plus d'une case du corps). Leur portée est maintenant réduite de moitié : elles doivent vraiment être au contact, les combats sont plus justes et les tanks comptent plus.", 'Ruben Royale: the coach warns you when a Vault Giant shows up (it only attacks buildings, and there is no building to pull it away in Arena 1): kill it with damage instead.': "Ruben Royale : le coach te prévient quand un Géant du coffre arrive (il n'attaque que les bâtiments, et il n'y en a pas pour le dévier en Arène 1) : tue-le à coups de dégâts."})
 
 FR.update({'Ruben Royale tutorial: it could get stuck on "Defend! Drop the Coin Archers" (the autoplay had already played them). Every step now moves on by itself if its card was already played or is not in your hand, and no step can last more than 40 seconds.': "Tutoriel de Ruben Royale : il pouvait rester bloqué sur « Défends ! Pose les Archers » (le pilote automatique les avait déjà posés). Chaque étape avance maintenant toute seule si sa carte est déjà jouée ou n'est pas dans ta main, et aucune étape ne dure plus de 40 secondes.", 'Admin autoplay (Legit player and God bot) now looks after the whole account like a player: it plays the tutorial itself on a new account, and between battles it opens the real menus to open chests, claim quests, the road and the season, upgrade every card it can, and pick and save the strongest deck from its cards. It never sells anything and never spends keys.': "Pilote automatique admin (Joueur réaliste et Bot divin) : il s'occupe maintenant de tout le compte comme un joueur : il joue lui-même le tutoriel sur un nouveau compte, et entre les combats il ouvre les vrais menus pour ouvrir les coffres, réclamer les quêtes, la route et la saison, améliorer toutes les cartes possibles, et choisir et enregistrer le meilleur deck de ses cartes. Il ne vend rien et ne dépense aucune clé.", "Admin autoplay never queues against real players any more (the bot's moves are not sent to an opponent's PC): it fights the training bots, so it cannot spoil anyone's ranked game.": "Le pilote automatique admin ne cherche plus jamais de vrais joueurs (ses coups ne sont pas envoyés au PC d'un adversaire) : il affronte les bots d'entraînement, donc il ne peut gâcher le combat classé de personne."})
+
+FR.update({'Ruben Royale ranked: real players now face each other whenever they are within 2,500 trophies (the closest player first), and the search waits 15 seconds longer before a bot steps in.': "Ruben Royale classé : les vrais joueurs s'affrontent maintenant dès qu'ils sont à moins de 2 500 trophées l'un de l'autre (le plus proche d'abord), et la recherche attend 15 secondes de plus avant qu'un bot prenne la place.", 'Trophies follow the gap: losing to a much higher player costs almost nothing, beating them pays a lot, and the higher player has more to lose. A short note at the start of the battle shows what is at stake when you are more than 250 trophies apart.': "Les trophées suivent l'écart : perdre contre un joueur bien plus haut ne coûte presque rien, le battre rapporte beaucoup, et le plus haut a plus à perdre. Une petite note au début du combat montre l'enjeu quand vous avez plus de 250 trophées d'écart.", 'Split arena: when two players from different arenas meet, each one fights in front of their own arena (your half is yours, theirs is theirs), towers included.': "Arène partagée : quand deux joueurs d'arènes différentes se rencontrent, chacun se bat devant sa propre arène (ta moitié est la tienne, la sienne est la sienne), tours comprises.", 'The gold ? button on the battlefield is gone (the guide is still on H or F1).': 'Le bouton ? doré sur le terrain a disparu (le guide est toujours sur H ou F1).'})
+
+FR.update({'Friendly battles are real invites now: pick an online friend, they get a card with Accept or Decline wherever they are in Rubenium, and you are told if they say no.': "Les combats amicaux sont maintenant de vraies invitations : choisis un ami en ligne, il reçoit une carte Accepter ou Refuser où qu'il soit dans Rubenium, et tu es prévenu s'il refuse.", 'Under the Battle button, Practice, Friendly battle and Training camp now each say what they are, and none of them changes your trophies.': "Sous le bouton Combat, Entraînement, Combat amical et Camp d'entraînement disent maintenant ce qu'ils sont, et aucun ne change tes trophées.", 'The "Well played!" emote is now just "GG!" (in French too), and about one bot in five is a bit cheeky: it taunts when it takes one of your towers.': "L'emote « Joli coup ! » est maintenant juste « GG ! » (en anglais aussi), et environ un bot sur cinq est un peu provocateur : il te nargue quand il prend une de tes tours."})
 
 
 if __name__ == "__main__":

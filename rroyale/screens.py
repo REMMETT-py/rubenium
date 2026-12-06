@@ -8,11 +8,11 @@ import time
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
-from PyQt6.QtWidgets import QLineEdit, QWidget
+from PyQt6.QtWidgets import QLineEdit, QPushButton, QWidget
 
 from . import art, book, econ, hub, net, testmode, view
 from . import bots as B
-from .cards import RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
+from .cards import arena_of, RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
 from .hub import (fold, reset_folds, CardGrid, CardInfo, CardStrip, ChestRow, ArenaHero, QuestRow, Tabs, call, cname, deck_of, fr, fmt_time,
                   load, my_level, rar_name, show_reward, state)
 
@@ -315,11 +315,7 @@ def _bt_show(ctx, tab: str, card=None) -> None:
         reset_folds(ctx)
         if ctx.window.showing("admin"):                       # you are in the admin panel: it does the work without pulling you away
             return
-        if not (ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "royale"):
-            ctx.games_sub = "royale"
-            ctx.window.nav("games")
-        else:
-            ctx.reload_page("games")
+        R.open_games_part(ctx, "royale", back="games")
     except Exception:  # noqa: BLE001
         pass
 
@@ -463,18 +459,17 @@ def tab_battle(page, lay, ctx, W) -> None:
         play = hub.BattleButton(tr("BATTLE"), W, 68)
         play.clicked.connect(lambda: Battle.ranked(ctx))
         lay.addWidget(play)
-        row = R.hbox(spacing=8)
-        pr = R.Button(tr("Practice"), "ghost", 38)
-        pr.clicked.connect(lambda: practice_menu(ctx))
-        row.addWidget(pr, 1)
+        row = R.hbox(spacing=8)                          # 15.2.8: each mode says what it is, no trophies on any of them
+        tiles = [("🎯", tr("Practice"), tr("Against a bot"), lambda: practice_menu(ctx))]
         if PVP_ON:
-            fb = R.Button(tr("Friendly battle"), "ghost", 38)
-            fb.clicked.connect(lambda: friendly_menu(ctx))
-            row.addWidget(fb, 1)
-        tc = R.Button(tr("Training camp"), "ghost", 38)
-        tc.clicked.connect(lambda: training_menu(ctx))
-        row.addWidget(tc, 1)
+            tiles.append(("🤝", tr("Friendly battle"), tr("Invite a friend"), lambda: friendly_menu(ctx)))
+        tiles.append(("📘", tr("Training camp"), tr("Short lessons"), lambda: training_menu(ctx)))
+        for icon, title, sub, fn in tiles:
+            t = ModeTile(icon, title, sub)
+            t.clicked.connect(fn)
+            row.addWidget(t, 1)
         lay.addLayout(row)
+        lay.addWidget(R.Label(tr("These three never change your trophies."), 9.5, R.TEXT_FAINT, wrap_w=W))
     lay.addWidget(R.heading(tr("Chests")))
     lay.addWidget(ChestRow(ctx, W))
     lay.addWidget(R.Label(tr("Chests open one at a time, by themselves. Tap a waiting chest to open it now with keys."), 9.5, R.TEXT_FAINT, wrap_w=W))
@@ -631,10 +626,12 @@ class QueuePanel(QWidget):
         p.setFont(R.font(15, R.QFont.Weight.Black))
         p.setPen(QColor("#FFFFFF"))
         p.drawText(QRectF(r.left() + S(84), r.top() + S(14), r.width() - S(100), S(26)), int(Qt.AlignmentFlag.AlignVCenter),
-                   tr("Finding an opponent…") + "  " + fmt_time(int(t)))
+                   (tr("Waiting for {f}…", f=self.q.friend) if self.q.friend else tr("Finding an opponent…")) + "  " + fmt_time(int(t)))
         p.setFont(R.font(10))
         p.setPen(QColor(210, 210, 220))
-        win = self.q.window
+        p.drawText(QRectF(r.left() + S(84), r.top() + S(42), r.width() - S(100), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("They got your invite. No trophies are won or lost.") if self.q.friend
+                   else tr("Looking for real players within 2,500 trophies of you"))
 
 
 
@@ -1625,23 +1622,144 @@ def practice_menu(ctx) -> None:
     ov = hub.Overlay(ctx.window, body, tr("Close"))
 
 
+class ModeTile(QPushButton):
+    """15.2.8: a small mode button: an icon, its name, and one short line saying what it is."""
+
+    def __init__(self, icon: str, title: str, sub: str) -> None:
+        super().__init__()
+        self.icon, self.title, self.sub = icon, title, sub
+        self.setFixedHeight(S(58))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setToolTip(title + ": " + sub)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        hov = self.underMouse()
+        p.setPen(QPen(QColor(255, 211, 77, 150 if hov else 60), 1.2))
+        p.setBrush(QColor(255, 255, 255, 22 if hov else 12))
+        p.drawRoundedRect(r, S(12), S(12))
+        p.setFont(R.font(16))
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(QRectF(r.left() + S(10), r.top(), S(30), r.height()), int(Qt.AlignmentFlag.AlignCenter), self.icon)
+        tx = QRectF(r.left() + S(46), r.top() + S(9), r.width() - S(52), S(22))
+        p.setFont(R.font(11, R.QFont.Weight.Bold))
+        p.drawText(tx, int(Qt.AlignmentFlag.AlignVCenter), p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(tx.width())))
+        p.setFont(R.font(9))
+        p.setPen(QColor(190, 190, 205))
+        sx = QRectF(tx.left(), tx.bottom(), tx.width(), S(18))
+        p.drawText(sx, int(Qt.AlignmentFlag.AlignVCenter), p.fontMetrics().elidedText(self.sub, Qt.TextElideMode.ElideRight, int(sx.width())))
+        p.end()
+
+
 def friendly_menu(ctx) -> None:
+    """15.2.8: pick a friend who is online: they get an invite with Accept / Decline, you wait up to 2 minutes."""
     body = QWidget()
     lay = R.vbox(body, 8)
     lay.addWidget(R.Label(tr("Friendly battle"), 16, "#FFFFFF", bold=True))
+    lay.addWidget(R.Label(tr("Pick a friend who is online. They get an invite to accept. No trophies are won or lost."),
+                          10, R.TEXT_DIM, wrap_w=S(420)))
+    wait = R.Label(tr("Loading your friends…"), 10, R.TEXT_FAINT)
+    lay.addWidget(wait)
     holder = {"ov": None}
 
     def got(ok, data) -> None:
+        try:
+            wait.hide()
+        except RuntimeError:
+            return
         rows = [f for f in (data or []) if isinstance(f, dict) and f.get("state", "friend") == "friend"] if ok else []
+        if not ok:
+            lay.addWidget(R.Label(tr("Couldn't load your friends. Try again in a moment."), 11, R.TEXT_DIM))
+            return
         if not rows:
             lay.addWidget(R.Label(tr("No friends yet: add some in Social."), 11, R.TEXT_DIM))
-        for f in rows[:12]:
-            nm = f.get("username") or f.get("name")
-            b = R.Button(("🟢 " if f.get("online") else "") + str(nm), "ghost", 30)
+            return
+        rows.sort(key=lambda f: (not f.get("online"), str(f.get("username") or "").lower()))
+        for f in rows[:14]:
+            nm = str(f.get("username") or f.get("name"))
+            on = bool(f.get("online"))
+            b = R.Button(("🟢  " + nm) if on else (nm + "  ·  " + tr("offline")), "ghost", 32)
+            b.setEnabled(on)
             b.clicked.connect(lambda _=False, nm=nm: (holder["ov"].close_me(), Battle.friendly(ctx, nm)))
             lay.addWidget(b)
     ctx.online.ask("rb_friends_list", {}, got)
     holder["ov"] = hub.Overlay(ctx.window, body, tr("Close"))
+
+
+def invite_poll(ctx) -> None:
+    """15.2.8: called with the live poll. A friend waiting for you in a friendly battle shows a card: Accept / Decline."""
+    try:
+        if not ctx.online.logged_in():
+            return
+        now = time.monotonic()
+        if now - getattr(ctx, "rr_inv_at", -99.0) < 4.0:
+            return
+        ctx.rr_inv_at = now
+        q = getattr(ctx, "rr_queue", None)
+        if Battle.busy(ctx) or (q is not None and q.alive) or getattr(ctx, "rr_inv_ov", None) is not None:
+            return
+
+        def got(ok, data) -> None:
+            if not ok or not isinstance(data, list) or not data:
+                return
+            seen = getattr(ctx, "rr_inv_seen", set())
+            ctx.rr_inv_seen = seen
+            for inv in data:
+                name = str(inv.get("name") or "")
+                key = (name, int(now - int(inv.get("age") or 0)) // 30)
+                if name and key not in seen:
+                    seen.add(key)
+                    return _invite_card(ctx, name)
+        ctx.online.ask("rb_rr_invites", {}, got)
+    except Exception:  # noqa: BLE001
+        R.log.exception("Ruben Royale invites")
+
+
+def _invite_card(ctx, name: str) -> None:
+    if Battle.busy(ctx) or getattr(ctx, "rr_inv_ov", None) is not None:
+        return
+    R.sfx.play("on")
+    body = QWidget()
+    lay = R.vbox(body, 10)
+    lay.addWidget(R.Label("🤝  " + tr("{f} wants a friendly battle", f=name), 15, "#FFFFFF", bold=True))
+    lay.addWidget(R.Label(tr("Ruben Royale, with your current deck. No trophies are won or lost."), 10, R.TEXT_DIM, wrap_w=S(380)))
+    row = R.hbox(spacing=8)
+    no = R.Button(tr("Decline"), "ghost", 40)
+    yes = R.Button(tr("Accept"), "primary", 40)
+    row.addWidget(no, 1)
+    row.addWidget(yes, 1)
+    lay.addLayout(row)
+    ov = hub.Overlay(ctx.window, body, "")
+    ctx.rr_inv_ov = ov
+
+    def close() -> None:
+        ctx.rr_inv_ov = None
+        try:
+            ov.close_me()
+        except RuntimeError:
+            pass
+
+    def decline() -> None:
+        close()
+        ctx.online.ask("rb_rr_invite_decline", {"name": name}, lambda ok, d: None)
+
+    def accept() -> None:
+        close()
+        ctx.rr_tab = "battle"
+        try:
+            R.open_games_part(ctx, "royale", back="games")
+        except Exception:  # noqa: BLE001
+            pass
+        if state(ctx):
+            Battle.friendly(ctx, name)
+        else:
+            hub.load(ctx, lambda: Battle.friendly(ctx, name))
+    no.clicked.connect(decline)
+    yes.clicked.connect(accept)
+    ov.destroyed.connect(lambda *_: setattr(ctx, "rr_inv_ov", None))
 
 
 DRILLS = [
@@ -2294,7 +2412,8 @@ class Battle(QObject):
                    levels=[{c: min(int(info["cap"]), int(v)) for c, v in (info.get("lv1") or {}).items()},
                            {c: min(int(info["cap"]), int(v)) for c, v in (info.get("lv2") or {}).items()}],
                    king_lvls=(int(info.get("king1") or 1), int(info.get("king2") or 1)), cap=int(info["cap"]), me=side,
-                   arena=int(info.get("arena") or 1), names=names, trophies=(info.get("t1"), info.get("t2")), net=self.netlink)
+                   arena=int(info.get("arena") or 1), names=names, trophies=(info.get("t1"), info.get("t2")), net=self.netlink,
+                   arenas=(arena_of(int(info.get("t1") or 0)), arena_of(int(info.get("t2") or 0))))   # 15.2.8: each side its own arena
         self._open_view(cfg)
         self.view.countdown = 4.0
         self._push.start()

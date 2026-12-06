@@ -66,10 +66,10 @@ PAGES = [
               "vite. Égalité à 3:00 ? Prolongation : la première tour qui tombe gagne, Rubium trois fois plus vite.")),
             (("The battle screen", "L'écran de combat"),
              ("Left: your opponent, the cards they have shown, and the battle feed. Right: the card you hold, your cycle, "
-              "their estimated Rubium and who leads each lane. Press H (or the ? button) in a battle to see every part "
+              "their estimated Rubium and who leads each lane. Press H (or F1) in a battle to see every part "
               "explained on screen.",
               "À gauche : ton adversaire, les cartes qu'il a montrées et le fil du combat. À droite : la carte tenue, ton "
-              "cycle, son Rubium estimé et qui mène dans chaque couloir. Appuie sur H (ou le bouton ?) en combat pour "
+              "cycle, son Rubium estimé et qui mène dans chaque couloir. Appuie sur H (ou F1) en combat pour "
               "voir chaque partie expliquée à l'écran.")),
             (("Trophies", "Trophées"),
              ("Win against someone at your level: about +30. Lose: about -30. Leaving a battle counts as a loss. Your "

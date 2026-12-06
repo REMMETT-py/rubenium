@@ -10,7 +10,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainterPath, QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF, QRadialGradient
 from PyQt6.QtWidgets import QWidget
 
-from . import art
+from . import art, econ
 from .cards import ARENAS, CARDS, RARITY_COLOUR
 from .sim import (BUILDING, DT, H, OT_TICKS, REG_TICKS, RUB, RUB_MAX, SURGE_FULL, TOWER, TPS, TROOP, W, Match,
                   mirror_y)
@@ -41,7 +41,7 @@ def sfx(name: str) -> None:
         pass
 
 
-EMOTE_TEXT = ["Good game!", "Well played!", "Oops!", "Wow!", "Thanks!", "Hello!", "Hmm…", "Nice try!",
+EMOTE_TEXT = ["Good game!", "GG!", "Oops!", "Wow!", "Thanks!", "Hello!", "Hmm…", "Nice try!",
               "Here comes the Giant!", "Not my towers!", "Crown me!", "That was close!"]
 EMOTE_ICON = ["👑", "👏", "😅", "😮", "🙏", "👋", "🤔", "😏", "💪", "🏰", "✨", "😰"]   # the last 4 unlock at 1 000 / 2 000 / 3 000 / 4 000 best trophies
 
@@ -69,6 +69,10 @@ class RoyaleView(QWidget):
         self.mode = cfg.get("mode", "bot")
         self.me = int(cfg.get("me", 0))
         self.arena = int(cfg.get("arena", 1))
+        ar2 = cfg.get("arenas")                      # 15.2.8: PvP: each player fights in front of their own arena
+        self.arenas = (int(ar2[0]), int(ar2[1])) if ar2 else (self.arena, self.arena)
+        if ar2:
+            self.arena = self.arenas[self.me]
         self.names = list(cfg.get("names", ("You", "Bot")))
         self.trophies = list(cfg.get("trophies", (0, 0)))
         self.m = Match(int(cfg["seed"]), cfg["decks"], levels=cfg.get("levels"), king_lvls=cfg.get("king_lvls", (9, 9)),
@@ -655,6 +659,30 @@ class RoyaleView(QWidget):
             if self._paint_errors == 1 and R is not None:
                 R.log.exception("Ruben Royale frame")
 
+    def _make_floor(self, dev: float):
+        """The board. 15.2.8: when the two players are in different arenas, each half is its own arena (the bottom half of
+        the board is team 0's), joined in the middle of the river by a soft seam."""
+        ts = self.ts
+        w, h = 18 * ts, 32 * ts
+        a0, a1 = self.arenas
+        if a0 == a1:
+            return art.arena_floor(a0, w, h, ts, dev)
+        top = art.arena_floor(a1, w, h, ts, dev)
+        bot = art.arena_floor(a0, w, h, ts, dev)
+        p = QPainter(top)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        mid = 16 * ts
+        p.setClipRect(QRectF(0, mid, w, h - mid))
+        p.drawPixmap(QPointF(0, 0), bot)
+        p.setClipping(False)
+        band = QLinearGradient(QPointF(0, mid - ts * 0.35), QPointF(0, mid + ts * 0.35))
+        band.setColorAt(0, QColor(255, 255, 255, 0))
+        band.setColorAt(0.5, QColor(255, 255, 255, 70))
+        band.setColorAt(1, QColor(255, 255, 255, 0))
+        p.fillRect(QRectF(0, mid - ts * 0.35, w, ts * 0.7), band)
+        p.end()
+        return top
+
     def _backdrop(self, w: int, h: int, dev: float):
         """The arena's floor, blurred, darkened and stretched over the whole screen, with a soft light under the
         arena and the arena's colour at the edges: the battle sits in a place, not on black. Made once per size."""
@@ -699,9 +727,9 @@ class RoyaleView(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         dev = max(1.0, min(3.0, self.devicePixelRatioF()))
         w, h = self.width(), self.height()
-        if self.floor is None or self.floor_key != (self.arena, round(self.ts, 2), dev):
-            self.floor = art.arena_floor(self.arena, 18 * self.ts, 32 * self.ts, self.ts, dev)
-            self.floor_key = (self.arena, round(self.ts, 2), dev)
+        if self.floor is None or self.floor_key != (self.arenas, round(self.ts, 2), dev):
+            self.floor = self._make_floor(dev)
+            self.floor_key = (self.arenas, round(self.ts, 2), dev)
         key = (self.arena, w, h, dev)
         if getattr(self, "_bd_key", None) != key:                  # 15.0: the arena's own scenery all around it
             self._bd_key, self._bd = key, self._backdrop(w, h, dev)
@@ -746,6 +774,7 @@ class RoyaleView(QWidget):
         self._paint_banner(p)
         if self.countdown > 0:
             self._paint_count(p)
+        self._paint_stakes(p)
         if self.wait_msg:
             self._center_text(p, self.wait_msg, ar.center().y() - self.ts * 4, 16, "#FFFFFF")
         if self.paused and self.mode in ("practice", "tutorial"):
@@ -1087,7 +1116,7 @@ class RoyaleView(QWidget):
                     art.draw_rubble(p, sx, sy, ts, e.uid == "king")
                     continue
                 hitf = max(0.0, 1.0 - (T - self.flash.get(e.id, -9)) / 0.2)
-                art.draw_tower(p, e.uid, sx, sy, ts, rel, self.arena, T, awake=e.wake, hit=hitf, aim=aim.get(e.id))
+                art.draw_tower(p, e.uid, sx, sy, ts, rel, self.arenas[e.team], T, awake=e.wake, hit=hitf, aim=aim.get(e.id))
                 self._bar(p, e, sx, sy - ts * (2.3 if e.uid == "king" else 1.9), ts * (2.8 if e.uid == "king" else 2.2), rel, True)
                 continue
             if not e.alive:
@@ -1342,7 +1371,7 @@ class RoyaleView(QWidget):
         # top: time and crowns
         top = QRectF(ar.right() - ts * 4.6, ar.top() + ts * 0.25, ts * 4.3, ts * 1.6)
         self.spots.append((top, "timer"))
-        self._paint_guide_btn(p, QRectF(ar.right() - ts * 1.55, ar.top() + ts * 2.75, ts * 1.25, ts * 1.25))
+        self.guide_btn = QRectF()                      # 15.2.8: no ? on the board any more (the guide is on H / F1)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(10, 8, 16, 190))
         p.drawRoundedRect(top, ts * 0.5, ts * 0.5)
@@ -1780,6 +1809,51 @@ class RoyaleView(QWidget):
             p.setFont(self._f(ts * 0.55, False))
             p.setPen(QColor(230, 230, 236))
             p.drawText(QRectF(r.left(), r.top() + ts * 1.8, r.width(), ts * 1.0), int(Qt.AlignmentFlag.AlignCenter), sub)
+        p.restore()
+
+    def _stakes(self):
+        """15.2.8: in a ranked PvP battle more than 250 trophies apart: (text, colour) of what this battle risks, or None."""
+        if self.mode != "pvp" or self.trophies[0] is None or self.trophies[1] is None:
+            return None
+        me, op = int(self.trophies[self.me]), int(self.trophies[1 - self.me])
+        gap = op - me
+        if abs(gap) <= 250:
+            return None
+        win = econ.trophy_change(me, op, 1.0, 1)
+        loss = -econ.trophy_change(me, op, 0.0, 1)
+        if gap > 0:
+            return (tr("They have {n} more trophies: little to lose (-{l}), a lot to win (+{w})", n=gap, l=loss, w=win), "#7CE3A0")
+        return (tr("They have {n} fewer trophies: little to win (+{w}), more to lose (-{l})", n=-gap, l=loss, w=win), "#FFC56B")
+
+    def _paint_stakes(self, p) -> None:
+        """A small calm pill under the clock while the battle starts (and 6 s after), then it fades away."""
+        if not hasattr(self, "_stk"):
+            self._stk = self._stakes()
+        if self._stk is None:
+            return
+        if self.countdown > 0:
+            a = 1.0
+        else:
+            if getattr(self, "_stk_t0", None) is None:
+                self._stk_t0 = self.T
+            el = self.T - self._stk_t0
+            if el > 7.0:
+                return
+            a = 1.0 if el < 6.0 else 7.0 - el
+        text, col = self._stk
+        ts = self.ts
+        ar = self.arena_rect()
+        p.save()
+        p.setFont(self._f(ts * 0.5, False))
+        fm = p.fontMetrics()
+        tw = min(ar.width() - ts * 1.0, fm.horizontalAdvance(text) + ts * 1.6)
+        r = QRectF(ar.center().x() - tw / 2, ar.top() + ts * 8.6, tw, ts * 1.15)
+        p.setOpacity(max(0.0, min(1.0, a)))
+        p.setPen(QPen(QColor(col), max(1.0, ts * 0.05)))
+        p.setBrush(QColor(14, 11, 22, 225))
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        p.setPen(QColor(col))
+        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), fm.elidedText(text, Qt.TextElideMode.ElideRight, int(r.width() - ts * 0.8)))
         p.restore()
 
     def _paint_count(self, p) -> None:

@@ -28,7 +28,7 @@ class Queue(QObject):
         self.t0 = time.monotonic()
         self.window = 150
         self.alive = True
-        self.limit = 120 if friend else int(min(35, 12 + trophies / 250))
+        self.limit = 120 if friend else int(min(50, 27 + trophies / 250))     # 15.2.8: +15 s, so real players find each other
         self.busy = False
         self._t = QTimer(self)
         self._t.setInterval(1000)
@@ -63,6 +63,8 @@ class Queue(QObject):
                 self.on_match(d)
                 return
             if d.get("none"):
+                if self.friend:                                   # 15.2.8: the friend said no (or the invite ran out)
+                    self.ctx.toast(R.tr("{f} said no to the friendly battle", f=self.friend), "warn")
                 return self.stop(False)
             self.window = int(d.get("window") or self.window)
         self._refresh()

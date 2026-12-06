@@ -57,6 +57,8 @@ BOT_NAMES = [
     "Rico Rubium", "Sunny Sovereign", "Tilly Token", "Ula Umbra", "Wren Wager", "Yara Yeti", "Zed Zap",
 ]
 EMOTES = 8
+TAUNTS_TOWER = (7, 10, 1)        # 15.2.8: Nice try! / Crown me! / GG! (a cheeky one, mid-battle)
+TAUNTS = (7, 2, 3, 10, 1)        # Nice try! / Oops! / Wow! / Crown me! / GG!
 
 
 # How strong each skill really plays, measured (tools/rr/calibrate.py, neighbouring skills head to head, 14.0):
@@ -250,6 +252,11 @@ class Bot:
         self.towers_lost = 0
         self.plays = []
         self.emoted = 0
+        # 15.2.8: about 1 opponent bot in 5 is a bit toxic: it taunts when it takes a tower and teases more often
+        # (its own random stream, so its plays are exactly what they would be otherwise). Never the admin autoplay.
+        self.trng = random.Random((seed or 0) * 7919 + 17)
+        self.toxic = team == 1 and self.trng.random() < 0.2
+        self.crowns_seen = 0
         self.pending = 0                               # Rubium promised to an input not yet applied
         self.counted_plays = 0
         self.log = []                                  # 14.0.2: the admin autoplay's debug: the last plays and why
@@ -343,9 +350,18 @@ class Bot:
                 return
         if m.tick < self.first_play:
             return
+        if self.toxic:
+            cr = my.crowns
+            if cr > self.crowns_seen and self.emoted < 8:          # it just took one of your towers
+                self.emoted += 1
+                m.push_input((m.tick + 1, self.team, "e", self.trng.choice(TAUNTS_TOWER), "", 0, 0))
+            self.crowns_seen = cr
+            if m.tick > 200 and self.emoted < 7 and self.trng.random() < 0.006:
+                self.emoted += 1
+                m.push_input((m.tick + 1, self.team, "e", self.trng.choice(TAUNTS), "", 0, 0))
         act = self.decide(m, rub)
         if act is None or act == "job":
-            if act is None and self.rng.random() < 0.0015 * (0.5 + self.nerves) and self.emoted < 4 and m.tick > 200:
+            if not self.toxic and act is None and self.rng.random() < 0.0015 * (0.5 + self.nerves) and self.emoted < 4 and m.tick > 200:
                 self.emoted += 1
                 m.push_input((m.tick + 1, self.team, "e", self.rng.randrange(EMOTES), "", 0, 0))
             if act == "job":
