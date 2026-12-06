@@ -2,6 +2,8 @@
 on, spawns the enemy troops it needs and checks what the player did."""
 from __future__ import annotations
 
+import time
+
 import math
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
@@ -270,6 +272,14 @@ class Tutorial(Director):
         s = self.step
         foes = [e for e in m.ents if e.alive and e.team == 1 and e.kind != TOWER]
         mine = [e for e in m.ents if e.alive and e.team == 0 and e.kind != TOWER]
+        for e in mine:                                           # 15.2.7: a troop already on the field counts as played (never stuck)
+            if getattr(e, "cid", None) and e.cid not in self.played_cards:
+                self.played_cards.append(e.cid)
+        if s in (0, 3, 4, 6) and el > 40 * TPS:                  # 15.2.7: a step never lasts forever
+            self.hold = False
+            self.want = None
+            self.go({0: 1, 3: 4, 4: 5, 6: 7}[s], m)
+            return
         if s == 0:                                               # 1. place a troop
             self.say(view, tr("Drag the Key Knight onto the glowing circle"))
             self.want = ("key_knight", 3.5, 21.5)
@@ -299,7 +309,7 @@ class Tutorial(Director):
             self.want = ("coin_archers", 3.5, 27.0)
             self.callout = ("rub", tr("Rubium: every card costs some. It refills by itself"))
             tm.rub = max(tm.rub, 4 * RUB)
-            self.hold = "coin_archers" not in self.played_cards
+            self.hold = "coin_archers" not in self.played_cards and "coin_archers" in tm.hand
             if not self.hold:
                 self.want = None
                 self.callout = None
@@ -362,6 +372,28 @@ class Tutorial(Director):
             self.say(view, tr("Tower down! You won your first battle"))
             if el > int(2.2 * TPS):
                 m._end(0, "tutorial")
+
+    def auto_drive(self, view, m) -> None:
+        """15.2.7: the admin autoplay plays the lesson itself: the one move a held step asks for, like a person would."""
+        if not self.hold or self.want is None:
+            self._ad_t = None
+            return
+        now = time.monotonic()
+        if getattr(self, "_ad_t", None) is None:
+            self._ad_t = now
+        if now - self._ad_t < 1.6:                               # it looks at the screen for a moment first
+            return
+        self._ad_t = None
+        cid, x, y = self.want
+        tm = m.teams[0]
+        if cid not in tm.hand:
+            return
+        slot = tm.hand.index(cid)
+        wx, wy = float(x), float(y)
+        if m.can_play(0, slot, cid, wx, wy):                       # a text: not legal right now
+            return
+        m.push_input((m.tick + 1, 0, "p", slot, cid, int(round(wx * 4)), int(round(wy * 4))))
+        self.played(view, cid, wx, wy)
 
     def passed(self, view) -> bool:
         """Done unless you left it: winning early, or the clock running out, still counts."""

@@ -164,6 +164,8 @@ class RoyaleView(QWidget):
             if self.script is not None and not self.m.over:
                 try:
                     self.script.update(self, self.m)
+                    if self.cfg.get("tut_auto") and hasattr(self.script, "auto_drive") and not self.guide:
+                        self.script.auto_drive(self, self.m)       # 15.2.7: the held step: the bot makes the move
                 except Exception:  # noqa: BLE001
                     pass
         if not self.paused and not local_pause and not self.m.over:
@@ -201,6 +203,8 @@ class RoyaleView(QWidget):
                     R.log.exception("Ruben Royale autoplay")
         if self.script is not None:
             self.script.update(self, m)
+            if self.cfg.get("tut_auto") and hasattr(self.script, "auto_drive") and not self.guide:
+                self.script.auto_drive(self, m)               # 15.2.7: the admin autoplay plays the lesson
         if self.net is not None:
             self.net.pull(m)
         m.step()

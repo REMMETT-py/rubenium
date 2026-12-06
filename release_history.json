@@ -1,4 +1,8 @@
 {
+ "2026.12.06.7": {
+  "name": "2026.12.06.7 - Rubenium 15.2.7",
+  "body": "Rubenium 15.2.7\n\n- Ruben Royale tutorial: it could get stuck on \"Defend! Drop the Coin Archers\" (the autoplay had already played them). Every step now moves on by itself if its card was already played or is not in your hand, and no step can last more than 40 seconds.\n- Admin autoplay (Legit player and God bot) now looks after the whole account like a player: it plays the tutorial itself on a new account, and between battles it opens the real menus to open chests, claim quests, the road and the season, upgrade every card it can, and pick and save the strongest deck from its cards. It never sells anything and never spends keys.\n- Admin autoplay never queues against real players any more (the bot's moves are not sent to an opponent's PC): it fights the training bots, so it cannot spoil anyone's ranked game.\n"
+ },
  "2026.12.06.6": {
   "name": "2026.12.06.6 - Rubenium 15.2.6",
   "body": "Rubenium 15.2.6\n\n- Ruben Royale: melee troops hit from too far away (more than a full tile from the body). Their reach is now halved, so they have to be really in contact: fights look right and tanks matter more.\n- Ruben Royale: the coach warns you when a Vault Giant shows up (it only attacks buildings, and there is no building to pull it away in Arena 1): kill it with damage instead.\n"

@@ -203,7 +203,7 @@ def autoplay_ok(ctx, kind: str) -> bool:
     every test mode battle (admins only)."""
     if auto_mode(ctx) == "off":
         return False
-    return kind in ("practice", "drill", "tutorial", "ranked") or testmode.active(ctx)
+    return kind in ("practice", "drill", "ranked") or testmode.active(ctx)
 
 
 AUTO_MODES = ("off", "assist", "legit", "god")
@@ -228,12 +228,15 @@ def auto_set(ctx, mode: str) -> None:
     if mode in ("legit", "god"):
         if t is None:
             t = ctx.rr_auto_t = QTimer()
-            t.setInterval(2500)
+            t.setInterval(800)
             t.timeout.connect(lambda: auto_tick(ctx))
         ctx.rr_auto_try = 0.0
+        ctx.rr_bt = None
+        ctx.rr_bt_need = True                                    # 15.2.7: first the butler looks after the account, then it queues
         t.start()
         auto_tick(ctx)
     else:
+        ctx.rr_bt = None
         if t is not None:
             t.stop()
         b = Battle.cur
@@ -259,11 +262,12 @@ def auto_tick(ctx) -> None:
             return auto_set(ctx, auto_mode(ctx))                 # no longer a queuing mode: the loop stops
         b = Battle.cur
         if b is not None and not b.closed:
-            if b.result is not None and b.kind in ("ranked", "pvp", "practice"):
+            if b.result is not None and b.kind in ("ranked", "pvp", "practice", "tutorial"):
                 now = time.monotonic()
                 if getattr(b, "_auto_at", None) is None:
                     b._auto_at = now
-                elif now - b._auto_at > 4.0:              # the result card was shown a few seconds: next battle
+                elif now - b._auto_at > 4.0:              # the result card was shown a few seconds: the butler, then the next battle
+                    ctx.rr_bt_need = True
                     b.close()
             return
         q = getattr(ctx, "rr_queue", None)
@@ -272,12 +276,153 @@ def auto_tick(ctx) -> None:
         if (q is not None and q.alive) or lock_busy(ctx):
             return
         now = time.monotonic()
+        if not tut_ok(ctx):                                   # a new account: the bot plays the lesson first
+            if now - getattr(ctx, "rr_auto_try", 0.0) >= 12.0:
+                ctx.rr_auto_try = now
+                Battle.tutorial(ctx)
+            return
+        bt = getattr(ctx, "rr_bt", None)
+        if bt is None and getattr(ctx, "rr_bt_need", True):
+            ctx.rr_bt = bt = butler(ctx)                       # between games it looks after the account, in the real menus
+            ctx.rr_bt_wait = 0.0
+        if bt is not None:
+            if now < getattr(ctx, "rr_bt_wait", 0.0):
+                return
+            try:
+                ctx.rr_bt_wait = now + float(next(bt) or 1.0)
+            except StopIteration:
+                ctx.rr_bt = None
+                ctx.rr_bt_need = False
+                ctx.rr_auto_try = 0.0
+            except Exception:  # noqa: BLE001
+                R.log.exception("Ruben Royale auto manager")
+                ctx.rr_bt = None
+                ctx.rr_bt_need = False
+            return
         if now - getattr(ctx, "rr_auto_try", 0.0) < 12.0:       # a failed start waits: never hammer the Battle button
             return
         ctx.rr_auto_try = now
         Battle.ranked(ctx)
     except Exception:  # noqa: BLE001
         R.log.exception("Ruben Royale auto player")
+
+
+def _bt_show(ctx, tab: str, card=None) -> None:
+    """The butler opens a tab of Ruben Royale for real (so you can watch it work)."""
+    ctx.rr_tab = tab
+    ctx.rr_card = card
+    try:
+        reset_folds(ctx)
+        if ctx.window.showing("admin"):                       # you are in the admin panel: it does the work without pulling you away
+            return
+        if not (ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "royale"):
+            ctx.games_sub = "royale"
+            ctx.window.nav("games")
+        else:
+            ctx.reload_page("games")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _bt_say(ctx, text: str) -> None:
+    if not getattr(R, "ADMIN_HIDE", False):
+        ctx.toast("Auto: " + text, "ok")
+
+
+def _deck_power(ctx, deck) -> float:
+    cap = econ_cap(ctx)
+    return float(sum(min(int(my_level(ctx, c) or 1), cap) for c in deck))
+
+
+def best_deck(ctx):
+    """The strongest sensible deck from your cards at your arena: every archetype is built, the one whose cards are the
+    highest level (at the arena cap) wins; the same cards always give the same deck."""
+    pool = [c for c in (state(ctx).get("cards") or {}) if c in CARDS]
+    best, arch_b, sc_b = None, "", -1.0
+    for arch in B.ARCHETYPES:
+        nd = B.build_deck(pool, arch, random.Random(11), 0.95)
+        if deck_ok(nd):
+            continue
+        sc = _deck_power(ctx, nd) + 0.01 * sum(1 for c in nd if "wincon" in CARDS[c]["tags"])
+        if sc > sc_b:
+            best, arch_b, sc_b = nd, arch, sc
+    return best, arch_b
+
+
+def butler(ctx):
+    """15.2.7: what the admin autoplay does between two battles, in the real menus, step by step (each yield is a pause):
+    claims the chests, quests, road and season, upgrades every card it can, picks the best deck and saves it, then the
+    next battle. It never sells anything and never spends gems."""
+    _bt_show(ctx, "battle")
+    yield 1.6
+    st = state(ctx)
+    for c in [c for c in (st.get("chests") or []) if isinstance(c, dict) and c.get("left") is not None and int(c["left"]) <= 0][:4]:
+        _bt_say(ctx, tr("Chest opened"))
+        call(ctx, "rb_rr_chest_open", {"cid_": c["id"], "keys_ok": False}, lambda ok, d: None)
+        yield 2.2
+    for which, key in (("free", "free_in"), ("crown", "crown_in")):
+        if state(ctx).get(key) is not None and int(state(ctx).get(key) or 1) <= 0:
+            _bt_say(ctx, tr("Chest opened"))
+            hub.bonus(ctx, which)
+            yield 2.2
+    for i, qq in enumerate(list(state(ctx).get("quests") or [])):
+        if not qq.get("claimed") and int(qq.get("got") or 0) >= int(qq.get("n") or 1):
+            _bt_say(ctx, tr("Quest claimed"))
+            call(ctx, "rb_rr_quest_claim", {"i": i}, lambda ok, d: None)
+            yield 2.0
+    if int(state(ctx).get("week_wins") or 0) >= 20 and not state(ctx).get("week_claimed"):
+        call(ctx, "rb_rr_quest_claim", {"i": -1}, lambda ok, d: None)
+        yield 2.0
+    # the cards: upgrade everything that can be upgraded, the deck's cards first
+    tried = set()
+    for _ in range(14):
+        deck = deck_of(ctx)
+        ready = [c for c in CARD_IDS if c not in tried and _ready(ctx, c)]
+        if not ready:
+            break
+        ready.sort(key=lambda c: (c not in deck, int(my_level(ctx, c) or 1)))
+        cid = ready[0]
+        tried.add(cid)
+        ctx.rr_sort = "up"
+        _bt_show(ctx, "cards", cid)
+        yield 1.6
+        _bt_say(ctx, tr("{c} is now level {n}!", c=cname(cid), n=int(my_level(ctx, cid) or 1) + 1))
+        call(ctx, "rb_rr_upgrade", {"card": cid}, lambda ok, d: None)
+        yield 2.2
+    # the deck: the best one from the cards it has, saved and in use
+    _bt_show(ctx, "decks")
+    yield 1.4
+    st = state(ctx)
+    sel = int(st.get("deck_sel") or 0)
+    cur = deck_of(ctx)
+    nd, arch = best_deck(ctx)
+    if nd is not None and (deck_ok(cur) or _deck_power(ctx, nd) >= _deck_power(ctx, cur) + 2) and list(nd) != list(cur):
+        ctx.rr_deck_i = sel
+        ctx.rr_work = (sel, nd)
+        ctx.rr_dirty = sel
+        ctx.rr_why = (sel, arch, list(nd))
+        _bt_say(ctx, tr("A {a} deck from your cards, saved and in use.", a=tr(arch_name(arch))))
+        _bt_show(ctx, "decks")
+        yield 2.6
+    # the road and the season
+    st = state(ctx)
+    best = int(st.get("best") or 0)
+    claimed = set(st.get("road") or [])
+    todo = [t for t, _rw in econ.road() if t <= best and t not in claimed][:6]
+    sc = int(st.get("season_crowns") or 0)
+    got = set(st.get("season_claimed") or [])
+    tiers = [t for t in range(1, econ.SEASON_TIERS + 1) if t * econ.CROWNS_PER_TIER <= sc and t not in got][:3]
+    if todo or tiers:
+        _bt_show(ctx, "road")
+        yield 1.4
+        for t in todo:
+            call(ctx, "rb_rr_road_claim", {"t": t}, lambda ok, d: None)
+            yield 1.2
+        for t in tiers:
+            call(ctx, "rb_rr_season_claim", {"tier": t}, lambda ok, d: None)
+            yield 1.2
+    _bt_show(ctx, "battle")
+    yield 1.2
 
 
 def lock_busy(ctx) -> bool:
@@ -1791,7 +1936,7 @@ class Battle(QObject):
         if cls.need_tut(ctx):
             return
         st = state(ctx)
-        if not PVP_ON or testmode.active(ctx) or getattr(ctx, "rr_test", None) is not None:
+        if not PVP_ON or testmode.active(ctx) or getattr(ctx, "rr_test", None) is not None or auto_mode(ctx) in ("legit", "god"):
             return cls(ctx, "ranked").search()               # test mode has no other players: straight to a bot
         q = getattr(ctx, "rr_queue", None)
         if q is not None and q.alive:
@@ -1971,6 +2116,8 @@ class Battle(QObject):
         if self.kind in ("ranked", "placement", "practice", "pvp", "friendly") and n_guided < 3:
             cfg["guide_pulse"] = True                          # the ? pulses in your first battles
             self.ctx.cfg["rr_guide_n"] = n_guided + 1
+        if self.kind == "tutorial" and auto_mode(self.ctx) != "off":
+            cfg["tut_auto"] = True                           # 15.2.7: the admin autoplay plays the lesson itself
         if autoplay_ok(self.ctx, self.kind) and cfg.get("mode") not in ("replay", "spectate") and cfg.get("decks"):
             me = int(cfg.get("me", 0) or 0)                    # 14.0.2: admin autoplay: the best bot plays your cards
             mode = auto_mode(self.ctx)

@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.6"   # the version people see
-BUILD = "2026.12.06.6"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.7"   # the version people see
+BUILD = "2026.12.06.7"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12958,6 +12958,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.7', [
+        'Ruben Royale tutorial: it could get stuck on "Defend! Drop the Coin Archers" (the autoplay had already played them). Every step now moves on by itself if its card was already played or is not in your hand, and no step can last more than 40 seconds.',
+        'Admin autoplay (Legit player and God bot) now looks after the whole account like a player: it plays the tutorial itself on a new account, and between battles it opens the real menus to open chests, claim quests, the road and the season, upgrade every card it can, and pick and save the strongest deck from its cards. It never sells anything and never spends keys.',
+        "Admin autoplay never queues against real players any more (the bot's moves are not sent to an opponent's PC): it fights the training bots, so it cannot spoil anyone's ranked game.",
+    ]),
     ('15.2.6', [
         'Ruben Royale: melee troops hit from too far away (more than a full tile from the body). Their reach is now halved, so they have to be really in contact: fights look right and tanks matter more.',
         'Ruben Royale: the coach warns you when a Vault Giant shows up (it only attacks buildings, and there is no building to pull it away in Arena 1): kill it with damage instead.',
@@ -93790,6 +93795,8 @@ FR.update({'Ruben Royale: bots no longer copy your card levels. Each bot has lev
 FR.update({'Admin: ONE autoplay switch for Ruben Royale (Off, Plays my battles, Legit player, God bot) that really stops everything when it is off, plus an Auto button in the game to change it in one tap.': "Admin : UN seul interrupteur de pilote automatique pour Ruben Royale (Off, Joue mes combats, Joueur réaliste, Bot divin) qui arrête vraiment tout quand il est sur Off, et un bouton Auto dans le jeu pour le changer d'un clic.", 'Admin: autoplay for Hoops and Karting in their cheats (Off, Legit, God), switchable at any time, even in the middle of a race or a match.': 'Admin : pilote automatique pour Hoops et Karting dans leurs triches (Off, Légitime, Divin), activable à tout moment, même en pleine course ou en plein match.', 'Admin: Hide cheat indicators, for screen shares: no test-mode bar, no autoplay thinking box, no Auto button.': "Admin : Masquer les indicateurs de triche, pour les partages d'écran : plus de barre du mode test, de boîte de réflexion ni de bouton Auto.", 'Admin: separate resets for each game (Hoops, Karting, Ruben Royale): graph and history, wins and losses, rank and rating, trophies, chests, cards, tutorial, and a full reset.': 'Admin : des remises à zéro séparées pour chaque jeu (Hoops, Karting, Ruben Royale) : graphique et historique, victoires et défaites, rang et cote, trophées, coffres, cartes, tutoriel, et une remise à zéro complète.'})
 
 FR.update({'Ruben Royale: melee troops hit from too far away (more than a full tile from the body). Their reach is now halved, so they have to be really in contact: fights look right and tanks matter more.': "Ruben Royale : les troupes de mêlée tapaient de trop loin (plus d'une case du corps). Leur portée est maintenant réduite de moitié : elles doivent vraiment être au contact, les combats sont plus justes et les tanks comptent plus.", 'Ruben Royale: the coach warns you when a Vault Giant shows up (it only attacks buildings, and there is no building to pull it away in Arena 1): kill it with damage instead.': "Ruben Royale : le coach te prévient quand un Géant du coffre arrive (il n'attaque que les bâtiments, et il n'y en a pas pour le dévier en Arène 1) : tue-le à coups de dégâts."})
+
+FR.update({'Ruben Royale tutorial: it could get stuck on "Defend! Drop the Coin Archers" (the autoplay had already played them). Every step now moves on by itself if its card was already played or is not in your hand, and no step can last more than 40 seconds.': "Tutoriel de Ruben Royale : il pouvait rester bloqué sur « Défends ! Pose les Archers » (le pilote automatique les avait déjà posés). Chaque étape avance maintenant toute seule si sa carte est déjà jouée ou n'est pas dans ta main, et aucune étape ne dure plus de 40 secondes.", 'Admin autoplay (Legit player and God bot) now looks after the whole account like a player: it plays the tutorial itself on a new account, and between battles it opens the real menus to open chests, claim quests, the road and the season, upgrade every card it can, and pick and save the strongest deck from its cards. It never sells anything and never spends keys.': "Pilote automatique admin (Joueur réaliste et Bot divin) : il s'occupe maintenant de tout le compte comme un joueur : il joue lui-même le tutoriel sur un nouveau compte, et entre les combats il ouvre les vrais menus pour ouvrir les coffres, réclamer les quêtes, la route et la saison, améliorer toutes les cartes possibles, et choisir et enregistrer le meilleur deck de ses cartes. Il ne vend rien et ne dépense aucune clé.", "Admin autoplay never queues against real players any more (the bot's moves are not sent to an opponent's PC): it fights the training bots, so it cannot spoil anyone's ranked game.": "Le pilote automatique admin ne cherche plus jamais de vrais joueurs (ses coups ne sont pas envoyés au PC d'un adversaire) : il affronte les bots d'entraînement, donc il ne peut gâcher le combat classé de personne."})
 
 
 if __name__ == "__main__":

@@ -385,6 +385,7 @@ FR_RR.update({
 FR_RR.update({
     'Coach tips in my first battles and in practice': "Conseils du coach dans mes premiers combats et à l'entraînement",
     'A Vault Giant only attacks buildings: it ignores your troops. Without a building to pull it away, kill it with damage: Gilded Brute or Key Knight in front, Crystal Sharpshooter behind.': "Le Géant du coffre n'attaque que les bâtiments : il ignore tes troupes. Sans bâtiment pour le dévier, tue-le à coups de dégâts : Brute doré ou Chevalier à clé devant, Tireur de cristal derrière.",
+    'Quest claimed': 'Quête récupérée',
     'Your Rubium is full: play a card, or what fills from now on is lost.': 'Ton Rubium est plein : joue une carte, sinon ce qui se remplit maintenant est perdu.',
     'They are attacking your left tower! Place a defender between your two towers: it pulls the attacker into the fire of both.':
         "Ils attaquent ta tour de gauche ! Pose un défenseur entre tes deux tours : il attire l'attaquant sous le tir des deux.",
