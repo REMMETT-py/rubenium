@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.3.1"   # the version people see
-BUILD = "2026.12.06.11"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.4.0"   # the version people see
+BUILD = "2026.12.07.1"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12972,6 +12972,17 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.4.0', [
+        'New left tab "Online": Stats and Leaderboards are now together in one place.',
+        '"Profile" is now "Inventory" in the left bar.',
+        'Fixed: pressing Social while in STYLE no longer keeps you stuck in STYLE.',
+        'Ranked: Ruben Royale is now a bar banner above Hoops, with clear TOP PLAYERS sections for Royale, Hoops, Karting and Karting map times. The same player no longer shows as 1st, 2nd and 3rd.',
+        'Offline Style and App look: shop items are gone from the bottom (owned ones stay, sorted); colour sliders grey out when a shop cosmetic overrides them.',
+        'The RL SWAP tab hides itself unless Rocket League is found on your PC, and comes back when it is.',
+        'Settings tidied: fewer tabs, Backup moved into Account, far fewer notification types, no more test notification.',
+        'Trophies: double-click a ready trophy to claim it. XP coupons: scratch them all at once, or use every coupon in one click.',
+        'Admin: bot speed 1x/2x/5x/10x (vs bots only) and a GO button, the bot no longer queues until you press GO.',
+    ]),
     ('15.3.1', [
         'Fixed two R balls showing at once after spamming the R or the ONLINE button. A leftover ball is now put away on its own, and the online menu no longer leaves its ball behind when it is rebuilt.',
     ]),
@@ -25616,6 +25627,23 @@ class BallPreview(QWidget):
         paint_edge(p, self.ctx, shape, d / 2, level)
 
 
+def grey(w, on: bool) -> None:
+    """15.4: a control that does nothing right now: faded and not clickable (and back to normal when it works again)."""
+    if w is None:
+        return
+    from PyQt6.QtWidgets import QGraphicsOpacityEffect
+    try:
+        w.setEnabled(not on)
+        if on:
+            eff = QGraphicsOpacityEffect(w)
+            eff.setOpacity(0.38)
+            w.setGraphicsEffect(eff)
+        else:
+            w.setGraphicsEffect(None)
+    except RuntimeError:
+        pass
+
+
 class StylePart:
     """Your ball, its effects, your colours, the R and ring styles you unlock with time and the themes. 4.2: the
     Shop's Style again (in 4.0 and 4.1 it was Settings > Look)."""
@@ -25668,20 +25696,28 @@ class StylePart:
         pass
         ctx = self.ctx
         lay.addWidget(heading(tr("Colour")))                 # 9.1: the main buttons follow the song by themselves
-        lay.addWidget(Label(tr("Colour 1"), 12.5))
+        self.colour_note = Label("", 10, TEXT_DIM, wrap_w=self.W)           # 15.4: why the colours are greyed out
+        lay.addWidget(self.colour_note)
+        self.colour_box = QWidget()
+        cb = vbox(self.colour_box, 6)
+        cb.setContentsMargins(0, 0, 0, 0)
+        cb.addWidget(Label(tr("Colour 1"), 12.5))
         self.c1 = ColourRow(self, "c1", "custom_accent")
-        lay.addWidget(self.c1)
+        cb.addWidget(self.c1)
         t2 = Toggle(bool(ctx.cfg["accent2_on"]))           # 5.4: a second colour of your own
 
         def on2(v: bool) -> None:
             ctx.cfg["accent2_on"] = bool(v)
             ctx.refresh_accent()
         t2.toggled_by_user.connect(on2)
-        lay.addWidget(row(tr("Colour 2 (outline and glow)"), t2))
+        cb.addWidget(row(tr("Colour 2 (outline and glow)"), t2))
         self.c2 = ColourRow(self, "c2", "accent2")
-        lay.addWidget(self.c2)
+        cb.addWidget(self.c2)
+        lay.addWidget(self.colour_box)
 
         lay.addWidget(heading(tr("Progression")))
+        self.prog_note = Label("", 10, TEXT_DIM, wrap_w=self.W)
+        lay.addWidget(self.prog_note)
         lay.addWidget(UnlockBar(self))
         for kind, styles, key in (("r", extras.R_STYLES, "ball_style"), ("ring", extras.RING_STYLES, "ring_style")):
             line = hbox(spacing=0)
@@ -25699,13 +25735,26 @@ class StylePart:
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(S(2))
         pass
-        every = list(extras.THEMES) + [shop_theme("theme:" + t[0]) for t in THEME_LOOKS]   # 3.0.0: shop themes too
+        owned = [shop_theme("theme:" + t[0]) for t in THEME_LOOKS if ctx.wallet.owns("theme:" + t[0])]
+        owned = sorted((t for t in owned if t), key=lambda t: str(t.get("name") or t.get("id")))
+        every = list(extras.THEMES) + owned                    # 15.4: the ones you own only; buying is in the Shop
+        cur = ctx.cfg["theme"]
+        every.sort(key=lambda t: 0 if t.get("id") == cur else 1)  # the one you wear first, then the rest in order
         for i, th in enumerate(t for t in every if t):
             card = ThemeCard(th, self)
             card.clicked.connect(lambda _=False, t=th: self._pick(t))
             grid.addWidget(card, i // 2, i % 2)
             self.cards.append(card)
         lay.addLayout(grid)
+        if ctx.online.logged_in() and getattr(ctx, "online_mode", False):
+            more = Button(tr("Get more themes in the Shop"), "ghost", 30, icon="gem")
+
+            def to_shop() -> None:
+                ctx.shop_tab, ctx.shop_kind = 1, 3
+                ctx.shop_badge = ctx.shop_case = ctx.shop_design = None
+                ctx.window.nav("shop")
+            more.clicked.connect(to_shop)
+            lay.addWidget(more)
         self._refresh_style()
 
     # -- colours
@@ -25725,6 +25774,16 @@ class StylePart:
         wallet = self.ctx.wallet
         auto = (bool(self.ctx.cfg["accent_from_art"]) and wallet.owns("music")) or bool(self.ctx.cfg["accent_from_screen"])
         self.c1.set_state(auto, False)
+        # 15.4: a shop theme brings its own colours, so your own colour sliders would do nothing: greyed out and not clickable
+        tint = bool(self.ctx.theme().get("tint"))
+        grey(getattr(self, "colour_box", None), tint)
+        if getattr(self, "colour_note", None) is not None:
+            self.colour_note.setText(tr("Your theme brings its own colours. Wear a basic theme to use your own.") if tint else "")
+        shop_ball = str(self.ctx.cfg["ball_style"] or "").startswith("ball:")
+        for t in self.unlocks:
+            grey(t, shop_ball)
+        if getattr(self, "prog_note", None) is not None:
+            self.prog_note.setText(tr("You wear a ball from the Shop, so these styles do nothing for now.") if shop_ball else "")
 
     # -- ball styles and themes
     def _unlock_pick(self, tile) -> None:
@@ -25791,12 +25850,16 @@ class SettingsPage(StylePart, Page):
 
         pass
         sec = int(getattr(ctx, "settings_tab", 0) or 0)
-        shown = [0, 1, 2, 3, 4, 5]                      # 4.5: Style is here too (also in the Shop), online or not
+        in_online = bool(getattr(ctx, "online_mode", False)) and ctx.online.logged_in()
+        shown = [0, 2, 3, 5] if in_online else [0, 1, 2, 3, 5]      # 15.4: Style is in STYLE online; Backup is in Account
+        if sec == 4:
+            sec = ctx.settings_tab = 3
         if sec not in shown:
             sec = ctx.settings_tab = 0
-        tiles = NavTiles([(tr("General"), "cog"), (tr("Style"), "spark"), (tr("Sounds"), "volume"), (tr("Account"), "users"),
-                          (tr("Backup"), "folder"), (tr("RUBENIUM"), "refresh")], shown.index(sec), per_row=3,
-                         badges={5: 1} if ctx.updater.latest else None, glow={5})
+        labels = {0: (tr("General"), "cog"), 1: (tr("Style"), "spark"), 2: (tr("Sounds"), "volume"), 3: (tr("Account"), "users"),
+                  5: (tr("RUBENIUM"), "refresh")}
+        tiles = NavTiles([labels[k] for k in shown], shown.index(sec), per_row=len(shown),
+                         badges={shown.index(5): 1} if ctx.updater.latest else None, glow={shown.index(5)})
 
         def pick(i: int) -> None:
             ctx.settings_tab = shown[i]
@@ -25807,11 +25870,6 @@ class SettingsPage(StylePart, Page):
         def note(text: str) -> None:                    # a short explanation under a setting, never off the edge
             lay.addWidget(Label(text, 10, TEXT_DIM, wrap_w=self.W))
 
-        if sec == 0 and ctx.online.logged_in() and ctx.econ.admin:     # 9.1: the admin's LOCKDOWN, also offline
-            lay.addWidget(heading(en("Admin")))
-            lockdown_row(ctx, lay)
-            note(en("Stops every online part for players at once (open games, trades and coinflips are given back). "
-                    "Players cannot press ONLINE while it is on. You keep everything."))
         if sec == 0:                                    # ---------------------------------------------- General
             lay.addWidget(heading(tr("Language")))             # 11.7: first
             seg = Segmented(["English", "Français"], 1 if lang() == "fr" else 0)
@@ -25884,6 +25942,12 @@ class SettingsPage(StylePart, Page):
                 t.toggled_by_user.connect(lambda v, k=key: ctx.set_tab(k, v))
                 lay.addWidget(row(tr(label), t))
 
+            if ctx.online.logged_in() and ctx.econ.admin:           # 15.4: the admin's LOCKDOWN, at the end of General
+                lay.addSpacing(S(10))
+                lay.addWidget(heading(en("Admin")))
+                lockdown_row(ctx, lay)
+                note(en("Stops every online part for players at once (open games, trades and coinflips are given back). "
+                        "Players cannot press ONLINE while it is on. You keep everything."))
         elif sec == 1:                                  # ---------------------------------------------- Style
             if getattr(ctx, "online_mode", False) and ctx.online.logged_in():     # 15.3: online, it all lives in STYLE
                 go = Button(tr("Open STYLE"), "primary", 34, icon="palette")
@@ -25927,6 +25991,7 @@ class SettingsPage(StylePart, Page):
         elif sec == 3:                                  # ---------------------------------------------- Account
             if not ctx.online.logged_in():
                 lay.addWidget(notice("users", tr("Not logged in"), tr("Log in to see your account."), self.W))   # 8.0
+                backup_section(ctx, lay, self.W)
             else:
                 hours = ctx.online.hours()
                 lay.addWidget(heading(tr("Account")))
@@ -25964,6 +26029,7 @@ class SettingsPage(StylePart, Page):
                 ends.addStretch(1)
                 ends.addWidget(gone)
                 lay.addLayout(ends)
+                backup_section(ctx, lay, self.W)                    # 15.4: Backup lives in Account now
 
         elif sec == 4:                                  # ---------------------------------------------- Backup
             pass
@@ -28032,6 +28098,16 @@ class TrophyBoard(QWidget):
             sfx.play("pick")
             self.update()
 
+    def mouseDoubleClickEvent(self, e) -> None:
+        """15.4: double-click a ready trophy to claim it, no scrolling down to the button."""
+        e.accept()
+        aid = self._at(e.position())
+        a = self.items().get(aid or "")
+        if aid and a and self._kind(a) == "claim":
+            self.sel = aid
+            sfx.play("pick")
+            self._claim(aid, a)
+
     def _claim(self, aid: str, a: dict) -> None:
         def got(ok: bool, d) -> None:
             if not ok:
@@ -28154,7 +28230,7 @@ class TrophyBoard(QWidget):
         else:
             p.setPen(QColor(TEXT_DIM))
             p.setFont(font(10.5, QFont.Weight.DemiBold))
-            p.drawText(self._panel(), int(Qt.AlignmentFlag.AlignCenter), tr("Tap a trophy to see how to get it"))
+            p.drawText(self._panel(), int(Qt.AlignmentFlag.AlignCenter), tr("Tap a trophy to see how to get it. Double-click a ready one to claim it."))
 
 
 class TrophyShelf(QWidget):
@@ -48100,6 +48176,26 @@ class AdminPage(Page):
         seg = Segmented([mod.AUTO_NAMES[m] for m in modes], modes.index(mod.auto_mode(self.ctx)))
         seg.changed.connect(lambda i: (mod.auto_set(self.ctx, modes[i]), self.ctx.reload_page("admin")))
         lay.addWidget(seg)
+        am = mod.auto_mode(self.ctx)
+        if am in ("legit", "god"):                              # 15.3.2: armed, then GO: it never queues by itself on pick
+            if mod.auto_go(self.ctx):
+                lay.addWidget(Label("Running: it queues ranked battles by itself. Pick Off to stop.", 10, "#7CF29A", bold=True, wrap_w=self.W))
+            else:
+                go = Button("GO: start the bot", "primary", 40, icon="play")
+                go.setToolTip("The bot is armed but does nothing until you press this.")
+                go.clicked.connect(lambda: (mod.auto_press_go(self.ctx), self.ctx.reload_page("admin")))
+                lay.addWidget(go)
+                lay.addWidget(Label("Armed and waiting. It will not queue until you press GO.", 9.5, TEXT_FAINT, wrap_w=self.W))
+        if am != "off":
+            lay.addWidget(Label("Speed of the bot's ranked battles against bots", 10.5, TEXT, bold=True))
+            sp = list(mod.AUTO_SPEEDS)
+            cur = int(getattr(self.ctx, "rr_auto_speed", 1) or 1)
+            sseg = Segmented([f"{v}x" for v in sp], sp.index(cur) if cur in sp else 0)
+            sseg.changed.connect(lambda i: (setattr(self.ctx, "rr_auto_speed", sp[i]), self.ctx.reload_page("admin")))
+            lay.addWidget(sseg)
+            lay.addWidget(Label("Only battles against bots. A battle against a real player always runs at normal speed. "
+                                "Needs the 15.3.2 server update (sql_15_3) for the server to count a fast ranked battle.",
+                                9.5, TEXT_FAINT, wrap_w=self.W))
         self._hide_row(lay)
         if testing:                                             # 15.2.2: the test cheats live here, not in the game
             lay.addWidget(heading("Test tools"))
@@ -48572,12 +48668,10 @@ from PyQt6.QtWidgets import QWidget
 
 # kind -> (setting name, colour)
 NOTE_KINDS = {"trade": ("Trade requests", "#E8C26A"), "friend": ("Friend requests and friends online", "#3DDC84"),
-         "market": ("Market: new items, sales and offers", "#4FC3FF"), "gift": ("Gifts, giveaways and rewards", "#FF5CC8"),
-         "ready": ("Free spin, daily case and quests ready", "#B36BFF"), "tips": ("Tips to keep going", "#9AA4AD"),
-         "message": ("Messages from friends", "#2EE6D6"), "duel": ("Duels: Mini Golf and Coinflip", "#FF8A3D"),
-         "level": ("Levels and XP", "#FFE08A"), "admin": ("Rubenium news and safety", "#FF5C5C"),
-         "events": ("Jackpot and Horse Racing opening", "#FFC94D")}
-OFF_BY_DEFAULT = ("events",)                           # 11.3: these start switched off
+         "message": ("Messages from friends", "#2EE6D6"), "gift": ("Gifts, giveaways and rewards", "#FF5CC8"),
+         "duel": ("Duels: Mini Golf and Coinflip", "#FF8A3D"), "ready": ("Reminders: daily reward and your timer", "#B36BFF"),
+         "admin": ("Rubenium news and safety", "#FF5C5C")}          # 15.4: market, tips, levels, jackpot... are gone
+OFF_BY_DEFAULT = ()
 DEFAULT = {k: k not in OFF_BY_DEFAULT for k in NOTE_KINDS}
 
 
@@ -48812,7 +48906,7 @@ class Notifier(QObject):
 
     def push(self, kind: str, title: str, text: str, action=None) -> None:
         """Show one notification (if that kind is on) and keep it in the history (always, unless it is only a tip)."""
-        if not self.ctx.online.logged_in():
+        if not self.ctx.online.logged_in() or kind not in NOTE_KINDS:     # 15.4: the removed kinds never show
             return
         if getattr(self.ctx, "panic_hidden", False):          # 12.0: Panic mode: nothing shows up
             if kind != "tips":
@@ -49372,9 +49466,6 @@ def settings_section(ctx, lay) -> None:
     lay.addWidget(vol)
     for kind in NOTE_KINDS:
         lay.addWidget(KindRow(ctx, kind))
-    b = Button(tr("Show a test notification"), "ghost", 28)
-    b.clicked.connect(lambda: ctx.notifier.push("tips", tr("RUBENIUM"), tr("Notifications look like this"), "notifications"))
-    lay.addWidget(b)
 
 
 # ==================================================================================================
@@ -57362,6 +57453,38 @@ LOCK_PAGES = {"hub", "rewards", "stats", "leaders", "games", "themes", "friends"
 TEMP_TABS: set = set()      # tabs shown only until the user leaves them
 
 
+RL_PRESENT = [True]        # 15.4: is Rocket League on this PC? (the RL SWAP tab hides itself when it is not)
+
+
+class RLProbe(QObject):
+    """15.4: looks for Rocket League in the background (a Steam or Epic install, or a folder you picked) and says
+    whether it is there, so the RL SWAP tab shows only when it is useful."""
+    result = pyqtSignal(bool)
+
+    def __init__(self, cfg) -> None:
+        super().__init__()
+        self.cfg, self._busy = cfg, False
+
+    def check(self) -> None:
+        if self._busy:
+            return
+        self._busy = True
+
+        def work() -> None:
+            ok = False
+            try:
+                ok = bool(find_installs())
+                if not ok:
+                    for e in (self.cfg["rl"].get("installs") or {}).values():
+                        if isinstance(e, dict) and e.get("manual") and rocket_league_ok(e.get("folder", "")):
+                            ok = True
+            except Exception:  # noqa: BLE001
+                ok = RL_PRESENT[0]
+            self._busy = False
+            self.result.emit(ok)
+        threading.Thread(target=work, daemon=True).start()
+
+
 def visible_tabs(cfg) -> list:
     """The tabs the user keeps in the menu bar (Home, Lyrics and Settings cannot be hidden)."""
     off = cfg["tabs_off"] if isinstance(cfg["tabs_off"], dict) else {}
@@ -57375,6 +57498,8 @@ def visible_tabs(cfg) -> list:
             return True
         if key == "new":                        # off by default; shows by itself after an update
             return bool(cfg["news_tab"])
+        if key == "rl":                          # 15.4: only when Rocket League is on this PC
+            return RL_PRESENT[0] and not off.get(key)
         return not off.get(key)
     return [t for t in TABS if shown(t[0])]
 
@@ -63790,6 +63915,9 @@ class CouponOpen(QWidget):
         self.result = Label("", 12, TEXT, bold=True, wrap_w=self.width())
         lay.addWidget(self.result)
         line = hbox(spacing=6)                               # 9.1: no Reveal button: you scratch it
+        self.reveal_btn = Button(tr("Scratch it all"), "primary", 32)      # 15.4: or scratch it all at once
+        self.reveal_btn.clicked.connect(lambda: (self.card.reveal(), self.reveal_btn.hide()))
+        line.addWidget(self.reveal_btn, 1)
         self.close_btn = Button(tr("Close"), "ghost", 32)
         self.close_btn.clicked.connect(self._close)
         line.addWidget(self.close_btn, 1)
@@ -63817,6 +63945,36 @@ class CouponOpen(QWidget):
         self.deleteLater()
 
 
+def use_all_coupons(ctx, ids: list) -> None:
+    """15.4: use every XP coupon, one after the other, with nothing to scratch; one message at the end."""
+    import uuid
+    total = {"xp": 0, "n": 0, "level": None}
+    todo = list(ids)
+
+    def step() -> None:
+        if not todo:
+            ctx.econ.refresh()
+            ctx.toast(tr("{n} coupons used: +{xp} XP", n=total["n"], xp=f"{total['xp']:,}".replace(",", " "))
+                      + (("  ·  " + tr("Level {n}", n=total["level"])) if total["level"] is not None else ""), "ok")
+            sfx.tune("coupon")
+            return ctx.reload_page()
+        cid = todo.pop(0)
+
+        def got(ok: bool, data) -> None:
+            if ok and isinstance(data, dict):
+                total["n"] += 1
+                total["xp"] += int(data.get("xp") or 0)
+                if data.get("level") is not None:
+                    total["level"] = data.get("level")
+                try:
+                    ctx.econ.take_xp(data.get("info"))
+                except Exception:  # noqa: BLE001
+                    pass
+            QTimer.singleShot(120, step)
+        ctx.econ.call("rb_coupon_use", {"item_id": cid, "req": uuid.uuid4().hex}, got)
+    step()
+
+
 def open_coupon(ctx, instance: str, item: str) -> None:
     ctx.window.embed(CouponOpen(ctx, instance, item))
 
@@ -63836,6 +63994,10 @@ def build_levels(page, lay) -> None:
     coupons = [it for it in ctx.econ.items if str(it.get("item", "")).startswith("coupon:")]
     if coupons:
         lay.addWidget(heading(tr("XP coupons")))
+        if len(coupons) > 1:                                     # 15.4: every coupon at once, already scratched
+            allb = Button(tr("Use all {n} coupons now", n=len(coupons)), "primary", 32)
+            allb.clicked.connect(lambda: use_all_coupons(ctx, [c["id"] for c in coupons]))
+            lay.addWidget(allb)
         for it in coupons:
             line = hbox(spacing=8)
             tile = _CouponTile(it["item"])
@@ -64855,20 +65017,23 @@ class GoldButton(QWidget):
 # (and, for Shop / Collection, which part of it). Coins, keys and the level live in the top bar on every page.
 # 15.0: six places instead of eleven. Home, Profile and Social hold several pages, shown as tabs at the top.
 NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Ranked"), ("shop", "gem", "Shop"),
-       ("me", "medal", "Profile"), ("style", "palette", "STYLE"), ("friends", "users", "Social"), ("settings", "cog", "Settings")]
+       ("me", "folder", "Inventory"), ("style", "palette", "STYLE"), ("friends", "users", "Social"), ("onl", "globe", "Online"),
+       ("settings", "cog", "Settings")]
 NAV_GROUPS = {"hub": (("hub", "home", "Home"), ("rewards", "gift", "Rewards"), ("notes", "bell", "Notifications")),
-              "me": (("collection", "folder", "Collection"), ("trophies", "medal", "Trophies"), ("stats", "chart", "Stats")),
+              "me": (("collection", "folder", "Collection"), ("trophies", "medal", "Trophies")),
+              "onl": (("stats", "chart", "Stats"), ("leaders", "trophy", "Leaderboards")),
               "style": (("st_profile", "users", "Profile"), ("st_items", "gem", "Wardrobe"), ("st_badge", "medal", "Badge"),
                         ("st_anim", "spark", "Animations"), ("st_style", "palette", "App look")),
-              "friends": (("friends", "users", "Friends"), ("leaders", "trophy", "Leaderboards"))}
+              }
 GROUP_OF = {m: g for g, ms in NAV_GROUPS.items() for m, _i, _t in ms}
 NAV_HELP = {"hub": ("Home", "Your profile, your music, and the free rewards waiting for you."),
             "games": ("Play", "The casino and the free mini games. Mini games pay coins by how well you play."),
             "ranked": ("Ranked", "Ruben Royale, Hoops and Karting. Win to climb the ranks."),
             "shop": ("Shop", "Spend your coins and keys: items, deals and cases."),
-            "me": ("Profile", "Everything that is yours: your items, your trophies and your stats."),
+            "me": ("Inventory", "Everything that is yours: your items and your trophies."),
+            "onl": ("Online", "Your stats and the leaderboards."),
             "style": ("STYLE", "Your profile, everything you own to wear, and how Rubenium looks. Pick one and preview it first."),
-            "friends": ("Social", "Friends, chat, trades, and the leaderboards."),
+            "friends": ("Social", "Friends, chat and trades."),
             "settings": ("Settings", "Language, sounds, your account and more.")}
 
 
@@ -66103,6 +66268,8 @@ def _make_class():
                 key = last.get("style", "st_profile")
             if key == "me":
                 key = last.get("me", "collection")
+            elif key == "onl":                                 # 15.4: Stats and Leaderboards are one place
+                key = last.get("onl", "stats")
             elif key == "friends" and not getattr(self, "_from_tab", False):
                 key = last.get("friends", "friends")
             self._from_tab = False
@@ -66149,7 +66316,12 @@ def _make_class():
                     return self.reload_page("friends")
                 key = "friends"
             elif key == "friends":
+                was_style = bool(getattr(ctx, "social_edit", False))
                 ctx.social_edit = False
+                if self.current == "friends" and was_style:   # 15.4: it said Social but stayed on STYLE: reload it
+                    ctx.friends_profile = None
+                    sfx.play("pick")
+                    return self.reload_page("friends")
             elif key == "games" and getattr(ctx, "games_sub", None) in ("ranked_home", "ranked", "kart_ranked", "rquests", "royale"):
                 ctx.games_sub = None                           # 11.14: Play from inside Ranked really goes to Play (it stayed on Ranked)
                 ctx.quests_open = ctx.mini_open = ctx.park_open = False
@@ -73645,6 +73817,13 @@ class App(QObject):
         self._audio.timeout.connect(self._sample_audio)
         self._safe("online swaps cache", extras.load_online_swaps_cache)   # before the engine: swaps that are on
         self.rocket = extras.RocketSwaps(self.cfg)
+        self._rl_probe = RLProbe(self.cfg)               # 15.4: the RL SWAP tab shows only while Rocket League is found
+        self._rl_probe.result.connect(self._rl_seen)
+        self._rl_timer = QTimer(self)
+        self._rl_timer.setInterval(45000)
+        self._rl_timer.timeout.connect(self._rl_probe.check)
+        self._rl_timer.start()
+        QTimer.singleShot(1500, self._rl_probe.check)
         self.splash = extras.Splash(self.cfg, self.rocket)
         self.rocket.busy.connect(self._rocket_busy)
         self.rocket.done.connect(self._rocket_done)
@@ -75284,7 +75463,7 @@ class App(QObject):
             except (RuntimeError, AttributeError):
                 pass
         sfx.play("on" if on else "off")
-        self.notifier.push("ready", tr("GAME MODE"), tr("On: Rubenium ignores the mouse") if on else tr("Off: Rubenium is back"))
+        pass
 
     def _apply_game_lock(self) -> None:
         """Every visible Rubenium window (menus, notifications, little windows, tooltips) lets the mouse through while
@@ -75850,6 +76029,19 @@ class App(QObject):
         QTimer.singleShot(0, lambda: self.window.reload_page(key))
 
     # ------------------------------------------------------------------ 3.2: online mode
+    def _rl_seen(self, found: bool) -> None:
+        """15.4: Rocket League appeared or went away: the RL SWAP tab follows (it comes back by itself)."""
+        if found == RL_PRESENT[0]:
+            return
+        RL_PRESENT[0] = found
+        try:
+            mw = self.main_window
+            if not found and mw.current == "rl":
+                mw.goto("home")
+            mw.tabs_changed()
+        except Exception:  # noqa: BLE001
+            log.exception("RL tab refresh")
+
     def _ball_guard(self) -> None:
         """15.3.1: spamming the R or the ONLINE button could leave two balls on the screen. Whatever the cause, a ball
         that belongs to nothing, or a second one that is not the current window's, is put away after one more look."""
@@ -88215,10 +88407,10 @@ class RubenRoyaleBanner(QWidget):
     and gold. On the left a blue tower with a cannon lobbing bombs; on the right the red king's tower under a beam of
     gold with a crown floating in it. The chip is a padlock; no words but the name. It can't be clicked."""
 
-    def __init__(self, ctx=None) -> None:
+    def __init__(self, ctx=None, height: int = 132) -> None:
         super().__init__()
         self.ctx = ctx
-        self.setFixedHeight(S(132))
+        self.setFixedHeight(S(height))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._hover = False
         self._t = QTimer(self)
@@ -88520,6 +88712,7 @@ class RankedHub(QWidget):
         lay.setContentsMargins(S(10), S(10), S(10), S(12))
         lay.setSpacing(S(8))
         lay.addWidget(Label(tr("RANKED"), 11, GOLD_TEXT, bold=True))
+        lay.addWidget(RubenRoyaleBanner(ctx, 92))              # 15.4: Ruben Royale is a bar like the other two, on top
         lay.addWidget(RankedBanner(ctx, on_hoops))
         lay.addWidget(KartRankedBanner(ctx, on_kart))
 
@@ -93916,12 +94109,102 @@ def build_royale(page, lay) -> None:
         lay.addWidget(Label(tr("Ruben Royale couldn't open. Try again in a moment."), 12, TEXT_DIM, wrap_w=page.W))
 
 
+def build_ranked_tops(page, lay) -> None:
+    """15.4: the top players of every ranked game, one clear section at a time: Ruben Royale (trophies), Hoops and
+    Karting (rating) and the best Karting lap times of each circuit (one row per player)."""
+    ctx = page.ctx
+    me = (ctx.online.username() or "").lower()
+    names = (("royale", "Ruben Royale"), ("hoops", "Hoops"), ("kart", "Karting"), ("times", "Karting times"))
+    i = min(int(getattr(ctx, "rk_top_i", 0) or 0), len(names) - 1)
+    lay.addWidget(Label(tr("TOP PLAYERS"), 11, GOLD_TEXT, bold=True))
+    pick = GamePicker([tr(n) for _k, n in names], i)
+    pick.changed.connect(lambda k: (setattr(ctx, "rk_top_i", k), ctx.reload_page("games")))
+    lay.addWidget(pick)
+    kind = names[i][0]
+    W = page.W
+    if kind == "royale":
+        lay.addWidget(Label(tr("Ranked by trophies."), 10.5, TEXT_DIM))
+        d = getattr(ctx, "rr_top_home", None)
+        if d is None:
+            def got(ok: bool, r) -> None:
+                if not (ok and isinstance(r, dict)):
+                    return
+                old = getattr(ctx, "rr_top_home", None)
+                ctx.rr_top_home = r
+                if old != r and ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked_home":
+                    ctx.reload_page("games")
+            ctx.online.ask("rb_rr_top", {"scope": "all"}, got)
+            return lay.addWidget(Loader(tr("Loading…")))
+        rows = [r_ for r_ in (d.get("rows") or []) if isinstance(r_, dict)]
+        if not rows:
+            return lay.addWidget(Label(tr("Nobody has played ranked yet. Be the first."), 10.5, TEXT_FAINT))
+        for n, row in enumerate(rows[:25], 1):
+            r_ = hbox(spacing=8)
+            num = Label(f"{n}.", 11.5, MEDALS.get(n, TEXT_DIM), bold=True)
+            num.setFixedWidth(S(34))
+            r_.addWidget(num)
+            r_.addWidget(Label(str(row.get("name") or "?"), 12, GOLD_TEXT if str(row.get("name") or "").lower() == me else TEXT,
+                               bold=True), 1)
+            r_.addWidget(Label(tr("Arena {n}", n=int(row.get("arena") or 1)), 10, TEXT_FAINT).fit())
+            r_.addSpacing(S(8))
+            r_.addWidget(Label(f"{int(row.get('trophies') or 0):,}".replace(",", " ") + " 🏆", 12, GOLD_TEXT, bold=True).fit())
+            lay.addLayout(r_)
+        lay.addWidget(Label(tr("Your rank: #{n}", n=d.get("my_rank", "?")), 10.5, TEXT_DIM))
+        load_ranked_tops(ctx)
+        return
+    if kind in ("hoops", "kart"):
+        key = "hoops_top" if kind == "hoops" else "kart_top"
+        rows = [r for r in (getattr(ctx, key, None) or []) if isinstance(r, dict)]
+        lay.addWidget(Label(tr("Ranked by rating."), 10.5, TEXT_DIM))
+        if not rows:
+            lay.addWidget(Label(tr("Nobody has played ranked yet. Be the first.") if getattr(ctx, key, None) is not None
+                                else tr("Loading…"), 10.5, TEXT_FAINT))
+        for n, row in enumerate(rows[:25], 1):
+            lay.addWidget(TopRow(kind, n, row, me, lambda g=kind, nm=str(row.get("name", "?")): PlayerRankWindow(ctx, g, nm)))
+        return load_ranked_tops(ctx)
+    # the fastest 3-lap race of each player on each circuit
+    tab = min(int(getattr(ctx, "kart_times_tab", 0) or 0), 2)
+    lay.addWidget(Label(tr("The fastest 3 lap race of each player on each circuit."), 10.5, TEXT_DIM))
+    seg = Segmented([tr(kart_track(k).name) for k in range(3)], tab)
+    seg.changed.connect(lambda k: (setattr(ctx, "kart_times_tab", k), ctx.reload_page("games")))
+    lay.addWidget(seg)
+    cache = getattr(ctx, "kart_times", None)
+    if not isinstance(cache, dict):
+        cache = ctx.kart_times = {}
+    data = cache.get(tab)
+    if data is None:
+        def got_t(ok: bool, r) -> None:
+            if ok:
+                ctx.kart_times[tab] = r if isinstance(r, dict) else {"top": []}
+                if ctx.window.showing("games") and getattr(ctx, "games_sub", None) == "ranked_home":
+                    ctx.reload_page("games")
+        ctx.online.ask("rb_kart_times", {"track": tab}, got_t)
+        return lay.addWidget(Loader(tr("Loading…")))
+    top = list(data.get("top") or [])
+    if not top:
+        return lay.addWidget(Label(tr("No player times yet. Finish a 3 lap race to be the first."), 10.5, TEXT_FAINT, wrap_w=W))
+    seen = set()
+    n = 0
+    for t in top:
+        nm = str(t.get("name") or "?")
+        if nm.lower() in seen:                                   # one row per player, whatever the server sends
+            continue
+        seen.add(nm.lower())
+        n += 1
+        r_ = hbox(spacing=8)
+        num = Label(f"{n}.", 11.5, MEDALS.get(n, TEXT_DIM), bold=True)
+        num.setFixedWidth(S(34))
+        r_.addWidget(num)
+        r_.addWidget(Label(nm, 12, GOLD_TEXT if nm.lower() == me else TEXT, bold=True), 1)
+        r_.addWidget(Label(kart_time(int(t.get("ms") or 0) / 1000), 12, GOLD_TEXT, bold=True).fit())
+        lay.addLayout(r_)
+
+
 def build_ranked_home(page, lay) -> None:
     """13.0: the Competitive rail entry: the ranked games and Ruben Royale, then the top players. Quests,
     Garage and Performance live inside each game's own menu now, not out here."""
     ctx = page.ctx
     lay.addWidget(titled(tr("Ranked"), tr("Win to climb the ranks. Trophies and ranks never reset."), 24))   # 15.2: same title as every page
-    lay.addWidget(RubenRoyaleBanner(ctx))             # 14.0: Ruben Royale is open
     if getattr(ctx, "rr", None) is None and ctx.online.logged_in():
         try:
             royale_mod()
@@ -93932,20 +94215,8 @@ def build_ranked_home(page, lay) -> None:
     lay.addWidget(RankedHub(ctx, lambda: open_games_part(ctx, "ranked", back="games"),
                             lambda: open_games_part(ctx, "kart_ranked", back="games")))
     lay.addSpacing(S(6))
-    me = (ctx.online.username() or "").lower()
-    cols = hbox(spacing=14)
-    for game, title, key in (("hoops", "Hoops", "hoops_top"), ("kart", "Karting", "kart_top")):
-        col = vbox(spacing=4)
-        col.addWidget(Label(tr("TOP PLAYERS") + "  ·  " + tr(title), 11, GOLD_TEXT, bold=True))
-        rows = [r for r in (getattr(ctx, key, None) or []) if isinstance(r, dict)]
-        if not rows:
-            col.addWidget(Label(tr("Nobody has played ranked yet. Be the first.") if getattr(ctx, key, None) is not None else tr("Loading…"),
-                                10.5, TEXT_FAINT, wrap_w=int(page.W / 2 - S(10))))
-        for n, row in enumerate(rows[:10], 1):
-            col.addWidget(TopRow(game, n, row, me, lambda g=game, nm=str(row.get("name", "?")): PlayerRankWindow(ctx, g, nm)))
-        col.addStretch(1)
-        cols.addLayout(col, 1)
-    lay.addLayout(cols)
+    lay.addSpacing(S(6))
+    build_ranked_tops(page, lay)
     load_ranked_tops(ctx)
 
 
@@ -94347,6 +94618,31 @@ FR.update({
 FR.update({"New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.": "Nouvel endroit STYLE dans la barre de gauche : ton profil, tout ce que tu possèdes à porter, ton badge de récompense, les animations et le look de l'appli, tout au même endroit avec des onglets en haut.", 'STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.': "STYLE > Garde-robe montre ce que tu possèdes (bannières, cadres, boules, lignes, polices, thèmes). Clique pour l'essayer, puis appuie sur Porter. Rien ne change avant.", 'The online style settings (colours, themes, ball, app size) moved from Settings to STYLE > App look. Offline, Settings keeps them.': "Les réglages de style en ligne (couleurs, thèmes, boule, taille de l'appli) passent de Réglages à STYLE > Look de l'appli. Hors ligne, Réglages les garde."})
 
 FR.update({'Fixed two R balls showing at once after spamming the R or the ONLINE button. A leftover ball is now put away on its own, and the online menu no longer leaves its ball behind when it is rebuilt.': 'Correction : deux boules R affichées en même temps quand on spammait le R ou le bouton ONLINE. Une boule en trop est maintenant rangée toute seule, et le menu en ligne ne laisse plus sa boule derrière lui quand il est reconstruit.'})
+
+
+FR.update({"Inventory": "Inventaire", "Online": "En ligne",
+           "Everything that is yours: your items and your trophies.": "Tout ce qui est à toi : tes objets et tes trophées.",
+           "Your stats and the leaderboards.": "Tes stats et les classements.",
+           "Friends, chat and trades.": "Amis, chat et échanges."})
+
+
+FR.update({"TOP PLAYERS": "MEILLEURS JOUEURS", "Karting times": "Temps de karting", "Ranked by trophies.": "Classés par trophées.",
+           "Ranked by rating.": "Classés par niveau.",
+           "The fastest 3 lap race of each player on each circuit.": "La course de 3 tours la plus rapide de chaque joueur sur chaque circuit."})
+
+
+FR.update({"Your theme brings its own colours. Wear a basic theme to use your own.": "Ton thème apporte ses propres couleurs. Porte un thème de base pour utiliser les tiennes.",
+           "You wear a ball from the Shop, so these styles do nothing for now.": "Tu portes une boule de la boutique : ces styles ne servent à rien pour l'instant.",
+           "Get more themes in the Shop": "Plus de thèmes dans la boutique"})
+
+
+FR.update({"Scratch it all": "Tout gratter", "Use all {n} coupons now": "Utiliser les {n} coupons maintenant",
+           "{n} coupons used: +{xp} XP": "{n} coupons utilisés : +{xp} XP"})
+
+
+FR.update({"Tap a trophy to see how to get it. Double-click a ready one to claim it.": "Touche un trophée pour voir comment l'obtenir. Double-clique sur un trophée prêt pour le récupérer."})
+
+FR.update({'New left tab "Online": Stats and Leaderboards are now together in one place.': 'Nouvel onglet « Online » : Stats et Classements sont réunis au même endroit.', '"Profile" is now "Inventory" in the left bar.': '« Profil » devient « Inventaire » dans la barre de gauche.', 'Fixed: pressing Social while in STYLE no longer keeps you stuck in STYLE.': 'Corrigé : appuyer sur Social depuis STYLE ne vous bloque plus dans STYLE.', 'Ranked: Ruben Royale is now a bar banner above Hoops, with clear TOP PLAYERS sections for Royale, Hoops, Karting and Karting map times. The same player no longer shows as 1st, 2nd and 3rd.': "Classé : Ruben Royale est maintenant une bannière au-dessus de Hoops, avec des sections TOP JOUEURS claires pour Royale, Hoops, Karting et les temps par circuit. Un même joueur n'apparaît plus 1er, 2e et 3e.", 'Offline Style and App look: shop items are gone from the bottom (owned ones stay, sorted); colour sliders grey out when a shop cosmetic overrides them.': 'Style hors ligne et Apparence : les articles de la boutique ne sont plus en bas (ceux que vous possédez restent, triés) ; les curseurs de couleur se grisent quand un cosmétique de la boutique les remplace.', 'The RL SWAP tab hides itself unless Rocket League is found on your PC, and comes back when it is.': "L'onglet RL SWAP se cache sauf si Rocket League est détecté sur votre PC, et revient quand il l'est.", 'Settings tidied: fewer tabs, Backup moved into Account, far fewer notification types, no more test notification.': "Réglages rangés : moins d'onglets, Sauvegarde dans Compte, beaucoup moins de types de notifications, plus de notification de test.", 'Trophies: double-click a ready trophy to claim it. XP coupons: scratch them all at once, or use every coupon in one click.': "Trophées : double-clic sur un trophée prêt pour le récupérer. Coupons XP : tout gratter d'un coup, ou tous les utiliser en un clic.", 'Admin: bot speed 1x/2x/5x/10x (vs bots only) and a GO button, the bot no longer queues until you press GO.': "Admin : vitesse du bot 1x/2x/5x/10x (contre des bots uniquement) et bouton GO, le bot ne lance plus de partie avant d'appuyer sur GO."})
 
 
 if __name__ == "__main__":

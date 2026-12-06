@@ -1,4 +1,8 @@
 {
+ "2026.12.07.1": {
+  "name": "2026.12.07.1 - Rubenium 15.4.0",
+  "body": "Rubenium 15.4.0\n\n- New left tab \"Online\": Stats and Leaderboards are now together in one place.\n- \"Profile\" is now \"Inventory\" in the left bar.\n- Fixed: pressing Social while in STYLE no longer keeps you stuck in STYLE.\n- Ranked: Ruben Royale is now a bar banner above Hoops, with clear TOP PLAYERS sections for Royale, Hoops, Karting and Karting map times. The same player no longer shows as 1st, 2nd and 3rd.\n- Offline Style and App look: shop items are gone from the bottom (owned ones stay, sorted); colour sliders grey out when a shop cosmetic overrides them.\n- The RL SWAP tab hides itself unless Rocket League is found on your PC, and comes back when it is.\n- Settings tidied: fewer tabs, Backup moved into Account, far fewer notification types, no more test notification.\n- Trophies: double-click a ready trophy to claim it. XP coupons: scratch them all at once, or use every coupon in one click.\n- Admin: bot speed 1x/2x/5x/10x (vs bots only) and a GO button, the bot no longer queues until you press GO.\n"
+ },
  "2026.12.06.11": {
   "name": "2026.12.06.11 - Rubenium 15.3.1",
   "body": "Rubenium 15.3.1\n\n- Fixed two R balls showing at once after spamming the R or the ONLINE button. A leftover ball is now put away on its own, and the online menu no longer leaves its ball behind when it is rebuilt.\n"

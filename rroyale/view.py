@@ -81,6 +81,7 @@ class RoyaleView(QWidget):
         self.bot = cfg.get("bot")
         self.auto = cfg.get("auto")                  # 14.0.2: the admin autoplay (a bot playing your side), with its debug
         self.net = cfg.get("net")
+        self.auto_speed = cfg.get("auto_speed")      # 15.3.2: admin bot vs a bot only: 1x to 10x
         self.script = cfg.get("script")              # the tutorial's director
         self.replay_log = list(cfg.get("log") or [])
         if self.mode in ("replay", "spectate"):
@@ -174,9 +175,15 @@ class RoyaleView(QWidget):
                 except Exception:  # noqa: BLE001
                     pass
         if not self.paused and not local_pause and not self.m.over:
-            self._acc += dt * self.speed
+            spd = self.speed
+            if self.auto is not None and self.auto_speed is not None and self.net is None and self.mode == "bot":
+                try:
+                    spd *= max(1.0, min(10.0, float(self.auto_speed())))
+                except Exception:  # noqa: BLE001
+                    pass
+            self._acc += dt * spd
             steps = 0
-            while self._acc >= DT and steps < 12:
+            while self._acc >= DT and steps < 40:
                 if self.net is not None and not self.net.ready_to(self.m.tick):
                     self.wait_msg = tr("Waiting for your opponent…")
                     self._acc = min(self._acc, DT)

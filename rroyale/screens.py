@@ -220,9 +220,35 @@ def auto_mode(ctx) -> str:
     return m if m in AUTO_MODES else "off"
 
 
+AUTO_SPEEDS = (1, 2, 5, 10)
+
+
+def auto_speed(ctx) -> float:
+    """15.3.2: how fast the admin bot's ranked battle against a BOT runs (1x, 2x, 5x, 10x). Never against a real player."""
+    if not getattr(ctx.econ, "admin", False) or auto_mode(ctx) == "off":
+        return 1.0
+    v = int(getattr(ctx, "rr_auto_speed", 1) or 1)
+    return float(v if v in AUTO_SPEEDS else 1)
+
+
+def auto_go(ctx) -> bool:
+    """15.3.2: Legit and God only queue after you pressed GO once (they used to start the moment you picked them)."""
+    return bool(getattr(ctx, "rr_auto_go", False))
+
+
+def auto_press_go(ctx) -> None:
+    ctx.rr_auto_go = True
+    ctx.rr_auto_try = 0.0
+    ctx.rr_bt = None
+    ctx.rr_bt_need = True
+    auto_tick(ctx)
+
+
 def auto_set(ctx, mode: str) -> None:
     """Switches autoplay; 'off' really stops it: the queue loop, and the bot already playing in a battle."""
     mode = mode if mode in AUTO_MODES else "off"
+    if mode != getattr(ctx, "rr_auto_mode", "off"):
+        ctx.rr_auto_go = False                                   # 15.3.2: a new mode waits for GO
     ctx.rr_auto_mode = mode
     ctx.rr_autoplay = mode != "off"
     t = getattr(ctx, "rr_auto_t", None)
@@ -235,7 +261,8 @@ def auto_set(ctx, mode: str) -> None:
         ctx.rr_bt = None
         ctx.rr_bt_need = True                                    # 15.2.7: first the butler looks after the account, then it queues
         t.start()
-        auto_tick(ctx)
+        if auto_go(ctx):
+            auto_tick(ctx)
     else:
         ctx.rr_bt = None
         if t is not None:
@@ -270,6 +297,8 @@ def auto_tick(ctx) -> None:
                 elif now - b._auto_at > 4.0:              # the result card was shown a few seconds: the butler, then the next battle
                     ctx.rr_bt_need = True
                     b.close()
+            return
+        if not auto_go(ctx):                                  # 15.3.2: armed, waiting for GO in the admin panel
             return
         q = getattr(ctx, "rr_queue", None)
         if not state(ctx):                                    # Ruben Royale was never opened: fetch the account first
@@ -1013,7 +1042,7 @@ class SeasonBar(QWidget):
 def tab_social(page, lay, ctx, W) -> None:
     sub = getattr(ctx, "rr_social", "history")
     row = R.hbox(spacing=6)
-    for k, n in (("history", tr("My battles")), ("top", tr("Top players")), ("live", tr("Watch live")), ("find", tr("Find a player"))):
+    for k, n in (("history", tr("My battles")), ("live", tr("Watch live")), ("find", tr("Find a player"))):
         b = R.Button(n, "primary" if sub == k else "ghost", 30)
         b.clicked.connect(lambda _=False, k=k: (setattr(ctx, "rr_social", k), setattr(ctx, "rr_prof", None), ctx.reload_page("games")))
         row.addWidget(b, 1)
@@ -2248,6 +2277,8 @@ class Battle(QObject):
             cfg["auto"] = B.Bot(me, sk, list(cfg["decks"][me]), int(cfg.get("seed", 0)) + 977, "beatdown",
                                 nerves=0.5 if mode != "legit" else 0.8)
             cfg["coach"] = False
+            if self.kind == "ranked" and cfg.get("mode") == "bot" and cfg.get("net") is None and not testmode.active(self.ctx):
+                cfg["auto_speed"] = lambda: auto_speed(self.ctx)        # 15.3.2: admin only, against a bot only
         v = view.RoyaleView(cfg)
         v.finished.connect(self._finished)
         v.quit_req.connect(self.win.ask_leave)
