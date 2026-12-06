@@ -1,5 +1,3 @@
-Rubenium 15.3.0
+Rubenium 15.3.1
 
-- New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.
-- STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.
-- The online style settings (colours, themes, ball, app size) moved from Settings to STYLE > App look. Offline, Settings keeps them.
+- Fixed two R balls showing at once after spamming the R or the ONLINE button. A leftover ball is now put away on its own, and the online menu no longer leaves its ball behind when it is rebuilt.

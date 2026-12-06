@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.3.0"   # the version people see
-BUILD = "2026.12.06.10"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.3.1"   # the version people see
+BUILD = "2026.12.06.11"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12972,6 +12972,9 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.3.1', [
+        'Fixed two R balls showing at once after spamming the R or the ONLINE button. A leftover ball is now put away on its own, and the online menu no longer leaves its ball behind when it is rebuilt.',
+    ]),
     ('15.3.0', [
         "New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.",
         'STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.',
@@ -70913,8 +70916,14 @@ def work_area(point: QPoint) -> QRect:
 # The ball
 # --------------------------------------------------------------------------- #
 class BallWindow(QWidget):
+    _all = None                                           # 15.3.1: every ball ever made, to find a stray one
+
     def __init__(self, owner: "MainWindow") -> None:
         super().__init__()
+        import weakref
+        if BallWindow._all is None:
+            BallWindow._all = weakref.WeakSet()
+        BallWindow._all.add(self)
         self.owner, self.ctx = owner, owner.ctx
         self.setWindowTitle("Rubenium")
         self.setWindowFlags(WINDOW_FLAGS)
@@ -73695,6 +73704,11 @@ class App(QObject):
         self._usage.setInterval(60000)
         self._usage.timeout.connect(self._count_usage)
         self._usage.start()
+        self._ball_seen = 0                                 # 15.3.1: never two R balls on the screen
+        self._ball_timer = QTimer(self)
+        self._ball_timer.setInterval(500)
+        self._ball_timer.timeout.connect(self._ball_guard)
+        self._ball_timer.start()
         self.window = MainWindow(self)
         self.main_window = self.window              # 3.2: the small menu; self.window is the online menu while it is on
         self.online_mode = False
@@ -75836,6 +75850,38 @@ class App(QObject):
         QTimer.singleShot(0, lambda: self.window.reload_page(key))
 
     # ------------------------------------------------------------------ 3.2: online mode
+    def _ball_guard(self) -> None:
+        """15.3.1: spamming the R or the ONLINE button could leave two balls on the screen. Whatever the cause, a ball
+        that belongs to nothing, or a second one that is not the current window's, is put away after one more look."""
+        try:
+            if getattr(self, "_online_busy", False) or not BallWindow._all:
+                self._ball_seen = 0
+                return
+            main, ow = self.main_window, self._online_win
+            allowed = {id(main.ball)} | ({id(ow.ball)} if ow is not None else set())
+            def vis(b) -> bool:
+                try:
+                    return b.isVisible()
+                except RuntimeError:                       # already deleted
+                    return False
+            stray = [b for b in list(BallWindow._all) if id(b) not in allowed and vis(b)]
+            for b in stray:
+                b.hide()
+                b.deleteLater()
+            show = [b for b in (main.ball, ow.ball if ow is not None else None) if b is not None and vis(b)]
+            if len(show) > 1:
+                self._ball_seen += 1
+                if self._ball_seen >= 2:                   # twice in a row: not a flight, a duplicate
+                    keep = (ow.ball if (self.online_mode and ow is not None) else main.ball)
+                    for b in show:
+                        if b is not keep:
+                            b.hide()
+                    self._ball_seen = 0
+            else:
+                self._ball_seen = 0
+        except Exception:  # noqa: BLE001
+            log.exception("ball guard")
+
     def enter_online(self, focus: str = None) -> None:
         """The ONLINE button: the menu folds into the ball, the ball flies up off the screen and the online menu
         drops down from the top."""
@@ -75906,6 +75952,8 @@ class App(QObject):
                     if self._online_win is not None:       # built at another size: built again
                         try:
                             self._online_win.hide()
+                            self._online_win.ball.hide()          # 15.3.1: its ball is a window of its own: it stayed behind
+                            self._online_win.ball.deleteLater()
                             self._online_win.deleteLater()
                         except RuntimeError:
                             pass
@@ -94297,6 +94345,8 @@ FR.update({
 })
 
 FR.update({"New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.": "Nouvel endroit STYLE dans la barre de gauche : ton profil, tout ce que tu possèdes à porter, ton badge de récompense, les animations et le look de l'appli, tout au même endroit avec des onglets en haut.", 'STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.': "STYLE > Garde-robe montre ce que tu possèdes (bannières, cadres, boules, lignes, polices, thèmes). Clique pour l'essayer, puis appuie sur Porter. Rien ne change avant.", 'The online style settings (colours, themes, ball, app size) moved from Settings to STYLE > App look. Offline, Settings keeps them.': "Les réglages de style en ligne (couleurs, thèmes, boule, taille de l'appli) passent de Réglages à STYLE > Look de l'appli. Hors ligne, Réglages les garde."})
+
+FR.update({'Fixed two R balls showing at once after spamming the R or the ONLINE button. A leftover ball is now put away on its own, and the online menu no longer leaves its ball behind when it is rebuilt.': 'Correction : deux boules R affichées en même temps quand on spammait le R ou le bouton ONLINE. Une boule en trop est maintenant rangée toute seule, et le menu en ligne ne laisse plus sa boule derrière lui quand il est reconstruit.'})
 
 
 if __name__ == "__main__":
