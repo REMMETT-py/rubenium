@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.2"   # the version people see
-BUILD = "2026.12.06.2"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.3"   # the version people see
+BUILD = "2026.12.06.3"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12958,6 +12958,15 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.3', [
+        'Ruben Royale replays: they now use the opponent\'s real king level, and an old replay that does not match the recorded result tells you so. Placement battles show "Placement" instead of a fake +650.',
+        'Ruben Royale: chests now open one at a time, by themselves, with a progress bar and a clear "Waiting" label. Keys open a waiting chest at once.',
+        'Ruben Royale decks save themselves: every change is saved and used at once. Suggest a deck now saves it and explains in short, real details why it works (in French when Rubenium is in French).',
+        'Ruben Royale: a warning shows when your cards are stronger than the level cap of your arena (they play at the cap until you reach a higher arena). The red dot on Cards goes away once you have seen the new cards.',
+        'Ruben Royale: ranked now looks for a real player first and falls back to a bot of your level. The in-game coach stops by itself after 3 battles (you can turn it back on).',
+        "Admin: all Ruben Royale tools moved into Admin > Dev > Ruben Royale: test tools, a Player bot (Legit player or God bot, queues and plays ranked battles by itself, thinking shown on screen), autoplay in ranked, and a separate reset of a player's graph and history for Hoops, Karting and Ruben Royale.",
+        'Inventory: "All" when selling skips what you are wearing, and limited items (winter, advent...) can no longer be sold.',
+    ]),
     ('15.2.2', [
         'Ruben Royale: the chest timers (1 h chests, free chest, crowns) no longer flicker or jump: they keep counting while the page refreshes.',
         'Ruben Royale: the page is only redrawn when something really changed, so the pointer no longer flickers over buttons.',
@@ -30663,7 +30672,18 @@ def _inventory_items(page, lay, tab: int) -> None:
     sel = [k for k in (getattr(ctx, "inv_sel", None) or []) if k in groups]
     ctx.inv_sel = sel
 
+    worn_now = set(worn(ctx))
+
+    def equipped(k: str) -> bool:
+        """15.2.2: what you wear or have switched on (a theme, a ball, a font, a badge...) is never sold by mistake."""
+        try:
+            return k in worn_now or bool(ctx.shop_item_worn(k)) or (k.split(":")[0] in LOOKS and bool(look_worn(ctx, k)))
+        except Exception:  # noqa: BLE001
+            return False
+
     def sellable(k: str) -> list:
+        if ec.info(k).get("limited") or equipped(k):       # 15.2.2: limited items (winter, advent...) are never sold
+            return []
         return [c["id"] for c in groups[k] if not c.get("locked")] \
             if ec.info(k).get("tradeable") and ec.quick_value(k) > 0 and k != "tag:og" else []
     srow = hbox(spacing=8)
@@ -30731,7 +30751,8 @@ def _inventory_items(page, lay, tab: int) -> None:
         if selecting:
             k = order[i]
             if not sellable(k):
-                return ctx.toast(tr("This one can't be sold"), "warn")
+                return ctx.toast(tr("A limited item or one you are wearing can't be sold") if (ec.info(k).get("limited") or equipped(k))
+                                 else tr("This one can't be sold"), "warn")
             ctx.inv_sel = [x for x in sel if x != k] if k in sel else sel + [k]
             return ctx.reload_page()
         ctx.inv_pick = "" if order[i] == pick else order[i]
@@ -31046,7 +31067,7 @@ def _inventory_detail(page, lay, item: str, copies: list) -> None:
             ctx.reload_page()
         b.clicked.connect(wear)
     line.addWidget(b, 1)
-    sellable = bool(free) and bool(ec.info(item).get("tradeable"))
+    sellable = bool(free) and bool(ec.info(item).get("tradeable")) and not ec.info(item).get("limited")   # 15.2.2
     line2 = hbox(spacing=6)                               # 9.0: the market is gone: quick sell only
     quick = SellButton("pawn", tr("Quick sell"), tr("About {n} coins now", n=coins_text(ec.quick_value(item))))
     quick.setEnabled(sellable and ec.quick_value(item) > 0)
@@ -47860,14 +47881,55 @@ class AdminPage(Page):
         row = hbox(spacing=8)                                   # 14.0.2: the autoplay bot, with its thinking on screen
         col = vbox(spacing=0)
         col.addWidget(Label("Autoplay", 11.5, TEXT, bold=True))
-        col.addWidget(Label("The best bot plays your cards, its thinking shown beside the arena. Practice, training and "
-                            "test mode only: never in a real ranked battle. Off when Rubenium closes.", 9.5, TEXT_DIM,
+        col.addWidget(Label("The best bot plays your cards, its thinking shown beside the arena. Practice, training, ranked and "
+                            "test mode. Off when Rubenium closes.", 9.5, TEXT_DIM,
                             wrap_w=self.W - S(80)))
         row.addLayout(col, 1)
         t = Toggle(bool(getattr(self.ctx, "rr_autoplay", False)))
         t.toggled_by_user.connect(lambda v: (setattr(self.ctx, "rr_autoplay", bool(v)), self.ctx.reload_page("admin")))
         row.addWidget(t)
         lay.addLayout(row)
+        lay.addWidget(heading("Player bot"))
+        lay.addWidget(Label("The bot queues Ruben Royale ranked battles by itself and plays them one after another, with "
+                            "your deck. Legit: plays evenly with its opponent, a little better, wins and loses like a "
+                            "player. God: plays perfectly against weak opponents and wins every game. Stays on while "
+                            "Rubenium is open.", 9.5, TEXT_DIM, wrap_w=self.W))
+        modes = ["off", "legit", "god"]
+        cur_m = getattr(self.ctx, "rr_auto_mode", "off")
+        seg = Segmented(["Off", "Legit player", "God bot"], modes.index(cur_m) if cur_m in modes else 0)
+        seg.changed.connect(lambda i: (mod.auto_set(self.ctx, modes[i]), self.ctx.reload_page("admin")))
+        lay.addWidget(seg)
+        if testing:                                             # 15.2.2: the test cheats live here, not in the game
+            lay.addWidget(heading("Test tools"))
+            mod.tools_panel(self.ctx, lay, self.W, after=lambda: self.ctx.reload_page("admin"),
+                                    go_game=lambda: open_games_part(self.ctx, "royale", back="admin"))
+        self._royale_reset(lay)
+
+    def _royale_reset(self, lay) -> None:
+        """15.2.2: wipe one player's graph and match history in one ranked game, each game separately. The rating,
+        rank, wins and losses stay as they are."""
+        lay.addWidget(heading("Reset a player's graph and history"))
+        lay.addWidget(Label("Deletes the match list and the rating graph of one ranked game. The rating and rank do not change.",
+                            9.5, TEXT_DIM, wrap_w=self.W))
+
+        def ask(game: str, label: str) -> None:
+            def go(v: dict, dlg) -> None:
+                who = (v.get("n") or "").strip()
+                if not who:
+                    return dlg.say("Type the player's name")
+                dlg.close()
+                self.ctx.window.confirm(
+                    f"Delete all {label} history and graph of {who}? This cannot be undone.",
+                    lambda: self.do("rb_admin_reset_history", {"name": who, "game": game}, f"{label} history of {who} cleared"),
+                    yes="Delete")
+            FormDialog(self.ctx, f"Reset {label} history", [("n", "Player name", "")], "Next", go,
+                       "Only the match list and the graph. Rating and rank stay.")
+        btns = []
+        for game, label in (("hoops", "Hoops"), ("kart", "Karting"), ("royale", "Ruben Royale")):
+            b = Button(label, "ghost", 34)
+            b.clicked.connect(lambda _c=False, g=game, l=label: ask(g, l))
+            btns.append(b)
+        self._grid(lay, btns, 3)
 
     def _locks(self, lay) -> None:
         d = self.fetch("rb_admin_features", {})
@@ -73457,6 +73519,7 @@ class App(QObject):
         from rroyale import selftest_data
         from rroyale import bots as RB
         rr = royale_mod()
+        rr.PVP_ON = False                          # 15.2.2: the sample server has no second player: bot queue
         if what in ("queue_vs", "queue_end"):
             b = rr.Battle.cur
             if b is None or b.intro is None and what == "queue_vs":
@@ -92861,6 +92924,7 @@ FR.update({
     'Could not load this player.': 'Impossible de charger ce joueur.',
     'Last matches': 'Derniers matchs',
     'Progress': 'Progression',
+    "A limited item or one you are wearing can't be sold": "Un objet limité ou que vous portez ne peut pas être vendu",
     'No ranked matches yet.': 'Pas encore de parties classées.',
     'Not enough matches for a graph yet.': 'Pas encore assez de parties pour un graphique.',
     'W': 'V',
@@ -93640,6 +93704,8 @@ FR.update({'The main menu explains itself: hover any icon to see its name and wh
 FR.update({'Finished game tutorials (Hoops, Karting) are remembered for good: they were forgotten each time Rubenium restarted, so after every update.': 'Les tutoriels de jeu terminés (Hoops, Karting) sont gardés pour de bon : ils étaient oubliés à chaque redémarrage de Rubenium, donc après chaque mise à jour.', 'The menu tour stays on top: the Rubenium menu no longer comes back over its text.': 'La visite du menu reste au premier plan : le menu Rubenium ne repasse plus par-dessus son texte.', 'Admin: Ruben Royale test mode opens even after a queue that ended badly.': "Admin : le mode test de Ruben Royale s'ouvre même après une file d'attente mal terminée."})
 
 FR.update({'Ruben Royale: the chest timers (1 h chests, free chest, crowns) no longer flicker or jump: they keep counting while the page refreshes.': "Ruben Royale : les minuteurs des coffres (coffres d'1 h, gratuit, couronnes) ne clignotent plus et ne sautent plus : ils continuent de compter pendant le rafraîchissement de la page.", 'Ruben Royale: the page is only redrawn when something really changed, so the pointer no longer flickers over buttons.': "Ruben Royale : la page n'est redessinée que si quelque chose a vraiment changé, le pointeur ne clignote donc plus au-dessus des boutons.", 'Admin test mode: the Test tools window scrolls and always fits the window.': 'Mode test admin : la fenêtre Outils de test défile et tient toujours dans la fenêtre.', 'Ranked: clicking a player now shows a graph of their rating and record in Hoops, Karting and Ruben Royale.': 'Classé : un clic sur un joueur affiche maintenant un graphique de sa cote et de son bilan en Hoops, Karting et Ruben Royale.'})
+
+FR.update({'Ruben Royale replays: they now use the opponent\'s real king level, and an old replay that does not match the recorded result tells you so. Placement battles show "Placement" instead of a fake +650.': "Replays Ruben Royale : ils utilisent le vrai niveau de roi de l'adversaire, et un vieux replay qui ne correspond pas au résultat enregistré vous le dit. Les parties de placement affichent « Placement » au lieu d'un faux +650.", 'Ruben Royale: chests now open one at a time, by themselves, with a progress bar and a clear "Waiting" label. Keys open a waiting chest at once.': "Ruben Royale : les coffres s'ouvrent maintenant un par un, tout seuls, avec une barre de progression et l'étiquette « En attente ». Les clés ouvrent un coffre en attente tout de suite.", 'Ruben Royale decks save themselves: every change is saved and used at once. Suggest a deck now saves it and explains in short, real details why it works (in French when Rubenium is in French).': "Les decks Ruben Royale s'enregistrent tout seuls : chaque changement est enregistré et utilisé aussitôt. « Suggérer un deck » l'enregistre et explique en quelques détails réels pourquoi il marche (en français quand Rubenium est en français).", 'Ruben Royale: a warning shows when your cards are stronger than the level cap of your arena (they play at the cap until you reach a higher arena). The red dot on Cards goes away once you have seen the new cards.': "Ruben Royale : un avertissement s'affiche quand vos cartes dépassent le niveau maximum de votre arène (elles jouent au maximum jusqu'à une arène plus haute). Le point rouge sur Cartes disparaît une fois les nouvelles cartes vues.", 'Ruben Royale: ranked now looks for a real player first and falls back to a bot of your level. The in-game coach stops by itself after 3 battles (you can turn it back on).': "Ruben Royale : le classé cherche d'abord un vrai joueur puis passe à un bot de votre niveau. Le coach en jeu s'arrête tout seul après 3 parties (vous pouvez le remettre).", "Admin: all Ruben Royale tools moved into Admin > Dev > Ruben Royale: test tools, a Player bot (Legit player or God bot, queues and plays ranked battles by itself, thinking shown on screen), autoplay in ranked, and a separate reset of a player's graph and history for Hoops, Karting and Ruben Royale.": "Admin : tous les outils Ruben Royale sont dans Admin > Dev > Ruben Royale : outils de test, Bot joueur (Joueur réaliste ou Bot divin, il lance et joue le classé tout seul, sa réflexion à l'écran), pilote auto en classé, et remise à zéro séparée du graphique et de l'historique d'un joueur pour Hoops, Karting et Ruben Royale.", 'Inventory: "All" when selling skips what you are wearing, and limited items (winter, advent...) can no longer be sold.': 'Inventaire : « Tout » à la vente ignore ce que vous portez, et les objets limités (hiver, Avent...) ne peuvent plus être vendus.'})
 
 
 if __name__ == "__main__":

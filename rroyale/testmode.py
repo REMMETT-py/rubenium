@@ -136,7 +136,12 @@ class TestMode:
 
     def handle(self, fn: str, a: dict):
         st = self.st
-        if fn in ("rb_rr_me", "rb_rr_seen", "rb_rr_set"):
+        if fn == "rb_rr_seen":
+            for c in a.get("cids") or []:
+                if c in st["cards"]:
+                    st["cards"][c]["new"] = False
+            return self.state()
+        if fn in ("rb_rr_me", "rb_rr_set"):
             if fn == "rb_rr_set" and a.get("what") == "skin":
                 st["skin"] = int(a.get("val") or 0)
             return self.state()

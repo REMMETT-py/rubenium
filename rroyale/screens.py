@@ -111,7 +111,7 @@ def test_bar(ctx, lay, W) -> None:
     bar = QWidget()
     bl = R.hbox(bar, 8, (S(10), S(6), S(10), S(6)))
     bl.addWidget(R.Label("TEST MODE  ·  nothing is saved", 11, "#FF9AE8", bold=True), 1)
-    tools = R.Button("Test tools", "primary", 32)
+    tools = R.Button("Admin tools", "primary", 32)
     tools.clicked.connect(lambda: test_tools(ctx))
     bl.addWidget(tools)
     out = R.Button("Leave test mode", "ghost", 32)
@@ -121,24 +121,22 @@ def test_bar(ctx, lay, W) -> None:
     lay.addWidget(bar)
 
 
-def test_tools(ctx) -> None:
+def tools_panel(ctx, lay, W, after=None, go_game=None) -> None:
+    """15.2.2: the test cheats, drawn straight into the admin menu (Admin > Dev > Ruben Royale). They only change the
+    test copy. `after` redraws the admin page; `go_game` opens Ruben Royale before a battle starts."""
     tm = ctx.rr_test
-    body = QWidget()
-    body.setFixedWidth(S(560))
-    lay = R.vbox(body, 8)
-    lay.addWidget(R.Label("Ruben Royale test tools", 16, "#FFFFFF", bold=True))
-    lay.addWidget(R.Label("Everything here only changes the test copy. Exit test mode and your real account is untouched. "
-                          "In a test battle: F5 win now · F6 lose now · F7 full Rubium · F8 speed x4.", 10.5, R.TEXT_DIM,
-                          wrap_w=S(540)))
-    holder = {"ov": None}
+    lay.addWidget(R.Label("Everything here only changes the test copy. Leave test mode and your real account is untouched. "
+                          "In a test battle: F5 win now · F6 lose now · F7 full Rubium · F8 speed x4.", 10, R.TEXT_DIM, wrap_w=W))
 
     def act(fn, then_battle=None):
         def go() -> None:
-            holder["ov"].close_me()
             fn()
-            hub.refresh(ctx)
             if then_battle is not None:
-                QTimer.singleShot(300, then_battle)
+                if go_game is not None:
+                    go_game()
+                QTimer.singleShot(500, then_battle)
+            elif after is not None:
+                after()
         return go
 
     def row(items):
@@ -163,30 +161,84 @@ def test_tools(ctx) -> None:
     lay.addWidget(R.heading("Practice against a bot (any arena)"))
     row([("A%d" % a, act(lambda: None, lambda a=a: Battle.practice(ctx, a * 500 - 250))) for a in range(1, 6)])
     row([("A%d" % a, act(lambda: None, lambda a=a: Battle.practice(ctx, a * 500 - 250))) for a in range(6, 11)])
-    from PyQt6.QtWidgets import QScrollArea
-    sc = QScrollArea()
-    sc.setWidgetResizable(True)
-    sc.setFrameShape(QScrollArea.Shape.NoFrame)
-    sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    sc.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }")
-    sc.setWidget(body)
-    sc.setFixedWidth(S(580))
-    sc.setFixedHeight(max(S(240), min(body.sizeHint().height() + S(6), ctx.window.height() - S(190))))
-    holder["ov"] = hub.Overlay(ctx.window, sc, tr("Close"))
+
+
+def test_tools(ctx) -> None:
+    """The old in-game window: it now sends you to the admin menu, where the tools live."""
+    try:
+        st = getattr(ctx, "admin_state", None)
+        if st is None:
+            st = ctx.admin_state = {}
+        st.setdefault("dev", {})["sub"] = "royale"
+        ctx.admin_tab = 7
+        ctx.window.nav("admin")
+    except Exception:  # noqa: BLE001
+        ctx.toast(tr("Open Admin > Dev > Ruben Royale for the test tools."), "warn")
 
 
 # Online player-vs-player (lockstep over Supabase Realtime) is built but switched off until it has been tested between two
 # real PCs: ranked battles are against bots of your level until then.
-PVP_ON = False
+PVP_ON = True
 
 
 # ------------------------------------------------------------------------------------------------ tutorial gate
 def autoplay_ok(ctx, kind: str) -> bool:
-    """14.0.2: the admin autoplay (switched on in Admin > Dev > Ruben Royale) runs in practice, training and every test
-    mode battle. Never in a real ranked battle: no trophies are won by a bot."""
+    """15.2.2: the admin autoplay (switched on in Admin > Dev > Ruben Royale) runs in practice, training, ranked and
+    every test mode battle (admins only)."""
     if not getattr(ctx, "rr_autoplay", False) or not getattr(ctx.econ, "admin", False):
         return False
-    return kind in ("practice", "drill", "tutorial") or testmode.active(ctx)
+    return kind in ("practice", "drill", "tutorial", "ranked") or testmode.active(ctx)
+
+
+def auto_mode(ctx) -> str:
+    """'off', 'legit' (an even player, a little better than its opponent, who wins and loses) or 'god' (wins every game)."""
+    if not getattr(ctx.econ, "admin", False):
+        return "off"
+    return getattr(ctx, "rr_auto_mode", "off") or "off"
+
+
+def auto_set(ctx, mode: str) -> None:
+    """15.2.2: admin 'player' mode: queues ranked battles by itself and plays them, one after another."""
+    ctx.rr_auto_mode = mode
+    t = getattr(ctx, "rr_auto_t", None)
+    if mode == "off":
+        if t is not None:
+            t.stop()
+        return
+    ctx.rr_autoplay = True
+    if t is None:
+        t = ctx.rr_auto_t = QTimer()
+        t.setInterval(2500)
+        t.timeout.connect(lambda: auto_tick(ctx))
+    t.start()
+    auto_tick(ctx)
+
+
+def auto_tick(ctx) -> None:
+    try:
+        if auto_mode(ctx) == "off":
+            return auto_set(ctx, "off")
+        b = Battle.cur
+        if b is not None and not b.closed:
+            if b.result is not None and b.kind in ("ranked", "pvp", "practice"):
+                now = time.monotonic()
+                if getattr(b, "_auto_at", None) is None:
+                    b._auto_at = now
+                elif now - b._auto_at > 4.0:              # the result card was shown a few seconds: next battle
+                    b.close()
+            return
+        q = getattr(ctx, "rr_queue", None)
+        if not state(ctx):                                    # Ruben Royale was never opened: fetch the account first
+            return load(ctx)
+        if (q is not None and q.alive) or lock_busy(ctx):
+            return
+        Battle.ranked(ctx)
+    except Exception:  # noqa: BLE001
+        R.log.exception("Ruben Royale auto player")
+
+
+def lock_busy(ctx) -> bool:
+    return bool(getattr(ctx, "rr_loading", False))
 
 
 def tut_ok(ctx) -> bool:
@@ -237,12 +289,20 @@ def tab_battle(page, lay, ctx, W) -> None:
         lay.addLayout(row)
     lay.addWidget(R.heading(tr("Chests")))
     lay.addWidget(ChestRow(ctx, W))
+    lay.addWidget(R.Label(tr("Chests open one at a time, by themselves. Tap a waiting chest to open it now with keys."), 9.5, R.TEXT_FAINT, wrap_w=W))
     # 14.0.2: the deck right under the chests (it is what you battle with), the quests in a dropdown that opens by
     # itself when something is ready to claim, and the rules in one more dropdown at the bottom
     lay.addWidget(R.heading(tr("Your deck")))
     d = deck_of(ctx)
     levels = {c: my_level(ctx, c) for c in d}
     lay.addWidget(CardStrip(d, W, levels, per_row=8))
+    cap_ = econ_cap(ctx)
+    over = [c for c in d if levels.get(c, 1) > cap_]
+    if over:                                               # 15.2.2: why strong cards seem weak in a low arena
+        lay.addWidget(R.Label("⚠  " + tr("Arena {n} caps every card at level {c}: your {k} stronger cards play at level {c} here. "
+                                         "Reach a higher arena to use their full level.",
+                                         n=int(state(ctx).get("trophies") or 0) // 500 + 1, c=cap_, k=len(over)),
+                              10, "#F5C04A", wrap_w=W))
     info = R.hbox(spacing=8)
     info.addWidget(R.Label(tr("Average cost {a}", a=f"{deck_avg(d):.1f}"), 10.5, R.TEXT_DIM), 1)
     ups = sum(1 for c in d if _ready(ctx, c))
@@ -337,6 +397,11 @@ def _dt_parse(s: str) -> float:
                 break
         s = head + tz
     return _dt.datetime.fromisoformat(s).timestamp()
+
+
+def econ_cap(ctx) -> int:
+    from .cards import level_cap
+    return level_cap(int(state(ctx).get("trophies") or 0))
 
 
 def _ready(ctx, c) -> bool:
@@ -484,6 +549,36 @@ def parse_code(s: str):
         return None
 
 
+def explain_deck(ctx, deck, arch: str) -> list:
+    """15.2.2: why a suggested deck is good, in a few short real facts about this very deck (translated by tr)."""
+    out = []
+    cs = [CARDS[c] for c in deck if c in CARDS]
+    names = lambda sel: ", ".join(cname(c["id"]) for c in sel[:3])
+    av = deck_avg(deck)
+    cyc = sum(sorted(c["cost"] for c in cs)[:4])
+    pace = tr("fast: you come back to your best cards quickly") if av <= 3.3 else (
+        tr("balanced: steady Rubium use") if av <= 4.0 else tr("heavy: slow to start but hits hard"))
+    out.append(tr("Average cost {a}, 4-card cycle {c}: {p}.", a=f"{av:.1f}", c=cyc, p=pace))
+    win = [c for c in cs if "wincon" in c["tags"]]
+    out.append((tr("Wins towers with {n}.", n=names(win)) if win else tr("No single win condition: it wins by pressure with many troops.")))
+    air = [c for c in cs if ("antiair" in c["tags"] or "air" in c["tags"] or (c["spec"].get("tgt") == "ga" and c["kind"] != "spell"))]
+    spl = [c for c in cs if "splash" in c["tags"]]
+    defs = []
+    if air:
+        defs.append(tr("{n} cards hit flying troops", n=len(air)))
+    if spl:
+        defs.append(tr("{n} deal splash damage to swarms", n=len(spl)))
+    if defs:
+        out.append(tr("Defence: {d}.", d=" · ".join(defs)))
+    sp = [c for c in cs if c["kind"] == "spell"]
+    if sp:
+        out.append(tr("Spells to finish towers or clear a push: {n}.", n=names(sp)))
+    lv = sorted(((my_level(ctx, c["id"]), c["id"]) for c in cs), reverse=True)
+    if lv:
+        out.append(tr("Built around your strongest cards: {n} is level {l}.", n=cname(lv[0][1]), l=lv[0][0]))
+    return out
+
+
 def tab_decks(page, lay, ctx, W) -> None:
     st = state(ctx)
     mine = st.get("cards") or {}
@@ -516,14 +611,23 @@ def tab_decks(page, lay, ctx, W) -> None:
     lay.addLayout(info)
     for wmsg in deck_warnings(d):
         lay.addWidget(R.Label("⚠  " + tr(wmsg), 10, "#F5C04A", wrap_w=W))
+    # 15.2.2: nothing to remember: every change to a valid deck is saved and used at once
+    if not deck_ok(d) and getattr(ctx, "rr_dirty", None) == edit:
+        ctx.rr_dirty = None
+        call(ctx, "rb_rr_deck_save", {"slot": edit, "cards": d, "sel": True}, None, once=False)
+        ctx.toast(tr("Deck saved and in use"), "ok")
+    saved = [c for c in deck_of(ctx, edit)] == d
+    lay.addWidget(R.Label(("✔  " + tr("Saved. This is the deck you battle with.")) if (saved and edit == sel)
+                          else ("✔  " + tr("Saved. Press ★ to use it.")) if saved else "…  " + tr("Saving…"),
+                          10.5, "#7CF29A" if saved else R.TEXT_DIM, bold=True))
     btns = R.hbox(spacing=8)
-    sv = R.Button(tr("Save and use this deck"), "primary", 38)
+    use = R.Button(tr("Use this deck") if edit != sel else tr("In use ★"), "primary" if edit != sel else "ghost", 38)
 
-    def save() -> None:
+    def pick_use() -> None:
         call(ctx, "rb_rr_deck_save", {"slot": edit, "cards": d, "sel": True},
-             lambda ok, _d: ctx.toast(tr("Deck saved"), "ok") if ok else None)
-    sv.clicked.connect(save)
-    btns.addWidget(sv, 1)
+             lambda ok, _d: ctx.toast(tr("Deck saved and in use"), "ok") if ok else None)
+    use.clicked.connect(pick_use)
+    btns.addWidget(use, 1)
     sg = R.Button(tr("Suggest a deck"), "ghost", 38)
 
     def suggest() -> None:
@@ -532,11 +636,22 @@ def tab_decks(page, lay, ctx, W) -> None:
         nd = B.build_deck(pool, arch, random.Random(), 0.9)
         if not deck_ok(nd):
             ctx.rr_work = (edit, nd)
-            ctx.toast(tr("A {a} deck from your cards. Save it if you like it.", a=tr(arch_name(arch))), "ok")
+            ctx.rr_dirty = edit
+            ctx.rr_why = (edit, arch, list(nd))
+            ctx.toast(tr("A {a} deck from your cards, saved and in use.", a=tr(arch_name(arch))), "ok")
             ctx.reload_page("games")
     sg.clicked.connect(suggest)
     btns.addWidget(sg, 1)
     lay.addLayout(btns)
+    why = getattr(ctx, "rr_why", None)
+    if why and why[0] == edit and list(why[2]) == list(d):
+        box = QWidget()
+        bl = R.vbox(box, 3, (S(12), S(8), S(12), S(8)))
+        bl.addWidget(R.Label(tr("Why this deck works") + "  ·  " + tr(arch_name(why[1])), 11.5, "#FFD34D", bold=True, wrap_w=W - S(30)))
+        for line in explain_deck(ctx, d, why[1]):
+            bl.addWidget(R.Label("•  " + line, 10.5, R.TEXT, wrap_w=W - S(30)))
+        box.setStyleSheet("background: rgba(255, 211, 77, 22); border-radius: %dpx;" % S(10))
+        lay.addWidget(box)
     if fold(ctx, lay, "codes", tr("Share a deck with a code"), W):            # 14.0.2: used now and then: a dropdown
         code_row = R.hbox(spacing=8)
         code = QLineEdit()
@@ -562,6 +677,7 @@ def tab_decks(page, lay, ctx, W) -> None:
             if missing:
                 return ctx.toast(tr("You don't have {list} yet", list=", ".join(cname(c) for c in missing)), "warn")
             ctx.rr_work = (edit, nd)
+            ctx.rr_dirty = edit
             ctx.reload_page("games")
         ps.clicked.connect(use)
         code_row.addWidget(ps)
@@ -584,6 +700,7 @@ def tab_decks(page, lay, ctx, W) -> None:
         if err:
             return ctx.toast(tr(err), "warn")
         ctx.rr_work = (edit, nd)
+        ctx.rr_dirty = edit
         ctx.rr_slot = -1
         ctx.reload_page("games")
     grid.picked.connect(swap)
@@ -814,7 +931,9 @@ class HistoryRow(QWidget):
         top.addWidget(R.Label(tr("vs {n}", n=opp), 11, R.TEXT), 1)
         d = h.get("delta")
         kind = {"practice": tr("Practice"), "friendly": tr("Friendly"), "placement": tr("Placement")}.get(h.get("kind"), "")
-        if d is not None and h.get("kind") in ("ranked", "pvp", "placement"):
+        if h.get("kind") == "placement":
+            top.addWidget(R.Label(tr("Placement"), 10, R.TEXT_DIM).fit())
+        elif d is not None and h.get("kind") in ("ranked", "pvp"):
             top.addWidget(R.Label(("+" if d >= 0 else "") + str(d) + " 🏆", 11, "#7CF29A" if d >= 0 else "#FF6B78", bold=True).fit())
         elif kind:
             top.addWidget(R.Label(kind, 10, R.TEXT_DIM).fit())
@@ -828,7 +947,7 @@ class HistoryRow(QWidget):
         btns.addWidget(R.Label(str(h.get("at", ""))[:16].replace("T", "  "), 9, R.TEXT_FAINT), 1)
         if h.get("replay"):
             b = R.Button(tr("Replay"), "ghost", 26)
-            b.clicked.connect(lambda: Battle.replay(ctx, h["id"]))
+            b.clicked.connect(lambda: Battle.replay(ctx, h["id"], h.get("won")))
             btns.addWidget(b)
             cp = R.Button(tr("Share code"), "ghost", 26)
 
@@ -1629,7 +1748,7 @@ class Battle(QObject):
         if cls.need_tut(ctx):
             return
         st = state(ctx)
-        if not PVP_ON or int(st.get("placed") or 0) < 3:
+        if not PVP_ON:
             return cls(ctx, "ranked").search()
         q = getattr(ctx, "rr_queue", None)
         if q is not None and q.alive:
@@ -1671,10 +1790,11 @@ class Battle(QObject):
         cls(ctx, "drill").start_local(Drill(key))
 
     @classmethod
-    def replay(cls, ctx, mid: str) -> None:
+    def replay(cls, ctx, mid: str, won=None) -> None:
         if cls.busy(ctx):
             return
         b = cls(ctx, "replay")
+        b.expect = won
         ctx.econ.call("rb_rr_replay", {"mid": mid}, b._got_replay)
 
     @classmethod
@@ -1803,14 +1923,21 @@ class Battle(QObject):
         st = state(self.ctx)
         played = int(st.get("wins") or 0) + int(st.get("losses") or 0) + int(st.get("draws") or 0)
         cfg["coach"] = self.kind in ("ranked", "placement", "practice") and self.ctx.cfg.get("rr_coach", True) is not False \
-            and (played < 25 or self.kind == "practice")
+            and (played < 3 or self.kind == "practice")
         n_guided = int(self.ctx.cfg.get("rr_guide_n", 0) or 0)
         if self.kind in ("ranked", "placement", "practice", "pvp", "friendly") and n_guided < 3:
             cfg["guide_pulse"] = True                          # the ? pulses in your first battles
             self.ctx.cfg["rr_guide_n"] = n_guided + 1
         if autoplay_ok(self.ctx, self.kind) and cfg.get("mode") not in ("replay", "spectate") and cfg.get("decks"):
             me = int(cfg.get("me", 0) or 0)                    # 14.0.2: admin autoplay: the best bot plays your cards
-            cfg["auto"] = B.Bot(me, 1.0, list(cfg["decks"][me]), int(cfg.get("seed", 0)) + 977, "beatdown", nerves=0.5)
+            mode = auto_mode(self.ctx)
+            opp = float((self.bot_info or {}).get("skill", 0.7))
+            if mode == "legit":                                 # even with its opponent, a little better, and human
+                sk = max(0.05, min(1.0, opp + 0.05 + random.gauss(0.0, 0.07)))
+            else:
+                sk = 1.0
+            cfg["auto"] = B.Bot(me, sk, list(cfg["decks"][me]), int(cfg.get("seed", 0)) + 977, "beatdown",
+                                nerves=0.5 if mode != "legit" else 0.8)
             cfg["coach"] = False
         v = view.RoyaleView(cfg)
         v.finished.connect(self._finished)
@@ -1861,6 +1988,8 @@ class Battle(QObject):
         mem = [(m.get("arch"), tuple(m.get("deck") or ()), m.get("op")) for m in (d.get("bot_mem") or []) if isinstance(m, dict)]
         seed = int(d.get("seed") or 1)
         pick = B.pick_bot(bt, pool, mem, seed=seed)
+        if autoplay_ok(self.ctx, self.kind) and auto_mode(self.ctx) == "god" and self.kind in ("ranked", "practice"):
+            pick["skill"] = min(float(pick["skill"]), 0.12)     # the god bot never meets a real fight
         self.bot_info = pick
         my_deck = list(d.get("deck") or [])
         lv_me = {c: min(cap, int((d.get("levels") or {}).get(c, 1))) for c in my_deck}
@@ -1879,6 +2008,7 @@ class Battle(QObject):
                    me=0, arena=arena, names=(me_name, pick["name"]), trophies=(int(d.get("trophies") or 0), bt), bot=bot,
                    hint=self._hint())
         self.bot_lv = lv_bot
+        self.bot_king = int(king_bot)
         intro = getattr(self, "intro", None)
         if intro is not None:
             intro.show_vs(cfg, king, king_bot, lambda: self._intro_done(cfg))
@@ -1914,7 +2044,7 @@ class Battle(QObject):
             return
         bt = None
         if self.bot_info is not None:
-            bt = {"name": self.bot_info["name"], "deck": self.bot_info["deck"], "lv": getattr(self, "bot_lv", {}),
+            bt = {"name": self.bot_info["name"], "deck": self.bot_info["deck"], "lv": dict(getattr(self, "bot_lv", {}), _king=int(getattr(self, "bot_king", 1))),
                   "arch": self.bot_info["arch"]}
         self.ctx.econ.call("rb_rr_live_push", {"mid": self.mid, "lg": json.dumps(self.view.m.log), "tk": self.view.m.tick,
                                                "bt": bt}, lambda ok, d: None)
@@ -1925,6 +2055,10 @@ class Battle(QObject):
         if self.kind in ("tutorial", "drill"):
             return self._local_done(res)
         if self.kind in ("replay", "spectate"):
+            exp = getattr(self, "expect", None)
+            if self.kind == "replay" and exp is not None and (res.get("winner") == 0) != bool(exp) and res.get("winner") != 2:
+                self.ctx.toast(tr("This old replay does not match the real result: the recorded result is {r}.",
+                                  r=tr("Victory") if exp else tr("Defeat")), "warn")
             return
         if self.kind in ("pvp", "friendly"):
             return self.netlink.report(res, self._pvp_reported)
@@ -2031,7 +2165,8 @@ class Battle(QObject):
         except ValueError:
             log = []
         lv1 = d.get("lv1") or {}
-        lv2 = d.get("lv2") or {}
+        lv2 = dict(d.get("lv2") or {})
+        k2 = lv2.pop("_king", None)                      # 15.2.2: the opponent's king level, kept with its card levels
         deck2 = d.get("deck2") or []
         if not deck2:
             self.ctx.toast(tr("This battle can't be shown yet: try again in a few seconds"), "warn")
@@ -2039,7 +2174,7 @@ class Battle(QObject):
             Battle.cur = None
             return
         cfg = dict(mode=self.kind, seed=int(d["seed"]), decks=[d["deck1"], deck2], levels=[lv1, lv2],
-                   king_lvls=(int(d.get("king1") or 1), int(d.get("king2") or 1)), cap=int(d.get("cap") or 12), me=0,
+                   king_lvls=(int(d.get("king1") or 1), int(k2 or d.get("king2") or 1)), cap=int(d.get("cap") or 12), me=0,
                    arena=int(d.get("arena") or 1), names=(str(d.get("n1")), str(d.get("n2"))),
                    trophies=(d.get("t1"), d.get("t2")), log=log)
         self._open_view(cfg)

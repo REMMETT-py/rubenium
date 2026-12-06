@@ -63,6 +63,21 @@ def stamp(ctx) -> None:
     ctx.rr_t0 = time.monotonic()
 
 
+def auto_unlock(ctx) -> None:
+    """15.2.2: chests open one at a time on their own: when none is counting down, the next waiting one starts at once."""
+    try:
+        chs = [c for c in (state(ctx).get("chests") or []) if isinstance(c, dict)]
+        if any(c.get("left") is not None and int(c["left"]) > 0 for c in chs):
+            return
+        wait = sorted((c for c in chs if c.get("left") is None), key=lambda c: int(c.get("slot") or 0))
+        if not wait or time.monotonic() - getattr(ctx, "rr_au", 0.0) < 6.0:
+            return
+        ctx.rr_au = time.monotonic()
+        call(ctx, "rb_rr_chest_unlock", {"cid_": wait[0]["id"]})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _sig(d):
     """The state without its running clocks: a refresh that only moves the clocks needs no redraw."""
     if not isinstance(d, dict):
@@ -92,6 +107,7 @@ def load(ctx, then=None) -> None:
             old = getattr(ctx, "rr", None)
             ctx.rr = d
             stamp(ctx)
+            auto_unlock(ctx)
             ctx.rr_missing = False
             if _sig(old) != _sig(d):
                 refresh(ctx)
@@ -117,6 +133,7 @@ def apply_state(ctx, d) -> None:
         if isinstance(st, dict):
             ctx.rr = st
             stamp(ctx)
+            auto_unlock(ctx)
             refresh(ctx)
 
 
@@ -521,10 +538,18 @@ class ChestRow(QWidget):
                     sub = tr("Open!")
                 elif c.get("left") is None:
                     p.setPen(QColor(210, 210, 220))
-                    sub = tr("Tap to unlock") + "\n" + fmt_time(econ.CHESTS[kind][2] * 3600)
+                    sub = tr("Waiting") + "\n" + fmt_time(econ.CHESTS[kind][2] * 3600)
                 else:
                     p.setPen(QColor("#FFD34D"))
                     sub = fmt_time(left)
+                    tot = max(1.0, econ.CHESTS[kind][2] * 3600.0)
+                    bar = QRectF(r.left() + S(10), r.bottom() - S(10), r.width() - S(20), S(4))
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor(255, 255, 255, 30))
+                    p.drawRoundedRect(bar, S(2), S(2))
+                    p.setBrush(col)
+                    p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(1.0, 1.0 - left / tot)), bar.height()), S(2), S(2))
+                    p.setPen(QColor("#FFD34D"))
                 p.drawText(QRectF(r.left() + S(4), r.top() + S(106), r.width() - S(8), S(30)),
                            int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), sub)
             elif i == 4:
@@ -876,6 +901,7 @@ class CardInfo(QWidget):
                 for t in tips:
                     lay.addWidget(R.Label("•  " + t, 10.5, R.TEXT, wrap_w=width))
         if mine and mine.get("new"):
+            mine["new"] = False                          # 15.2.2: cleared here at once, so the red dot goes with it
             ctx.econ.call("rb_rr_seen", {"cids": [cid]}, lambda ok, d: None)
         lay.addStretch(1)
 
