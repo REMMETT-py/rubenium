@@ -1616,7 +1616,7 @@ class RoyaleView(QWidget):
         if self.width() - rx < ts * 6:
             return
         rw = min(self.width() - rx - ts * 0.4, ts * 13)
-        if self.auto is not None:                                  # 14.0.2: the admin autoplay's thinking
+        if self.auto is not None and not getattr(R, "ADMIN_HIDE", False):   # 14.0.2: the admin autoplay's thinking (15.2.5: can be hidden)
             try:
                 lines = self.auto.debug_lines(m)
             except Exception as ex:  # noqa: BLE001

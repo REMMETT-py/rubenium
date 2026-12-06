@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.4"   # the version people see
-BUILD = "2026.12.06.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.2.5"   # the version people see
+BUILD = "2026.12.06.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12958,6 +12958,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.2.5', [
+        'Admin: ONE autoplay switch for Ruben Royale (Off, Plays my battles, Legit player, God bot) that really stops everything when it is off, plus an Auto button in the game to change it in one tap.',
+        'Admin: autoplay for Hoops and Karting in their cheats (Off, Legit, God), switchable at any time, even in the middle of a race or a match.',
+        'Admin: Hide cheat indicators, for screen shares: no test-mode bar, no autoplay thinking box, no Auto button.',
+        'Admin: separate resets for each game (Hoops, Karting, Ruben Royale): graph and history, wins and losses, rank and rating, trophies, chests, cards, tutorial, and a full reset.',
+    ]),
     ('15.2.4', [
         'Ruben Royale: bots no longer copy your card levels. Each bot has levels of its own, from its skill, its deck, its arena and its own luck with chests.',
         'Ruben Royale: the chests are laid out clearly: four big slots in a row, then the free chest and the crown chest as two wide bars, each saying what it waits for. The Battle button no longer flashes by itself.',
@@ -46862,10 +46868,35 @@ class AdminPage(Page):
             return self._loading(lay)
         self._royale_admin(lay, d or {})
 
+    def _hide_row(self, lay) -> None:
+        """15.2.5: hides every sign of admin cheats and autoplay on screen (for screen shares)."""
+        row = hbox(spacing=8)
+        col = vbox(spacing=0)
+        col.addWidget(Label("Hide cheat indicators", 11.5, TEXT, bold=True))
+        col.addWidget(Label("For screen shares: no test-mode bar, no autoplay thinking box, no Auto button, no test toasts.",
+                            9.5, TEXT_DIM, wrap_w=self.W - S(80)))
+        row.addLayout(col, 1)
+        t = Toggle(bool(ADMIN_HIDE))
+        t.toggled_by_user.connect(lambda v: (globals().__setitem__("ADMIN_HIDE", bool(v)), self.ctx.reload_page("admin")))
+        row.addWidget(t)
+        lay.addLayout(row)
+
+    def _auto_row(self, lay, game: str) -> None:
+        """15.2.5: autoplay for Hoops and Karting: off, a very good player (Legit) or a perfect one (God). Live."""
+        lay.addWidget(heading("Autoplay"))
+        lay.addWidget(Label("Plays the whole game for you: Legit drives or plays like a very good player, God like the best "
+                            "bot. Switch it on or off at any time, even in the middle of a race or a match.", 9.5, TEXT_DIM, wrap_w=self.W))
+        modes = ["off", "legit", "god"]
+        seg = Segmented(["Off", "Legit", "God"], modes.index(ADMIN_AUTO.get(game, "off")))
+        seg.changed.connect(lambda i: (ADMIN_AUTO.__setitem__(game, modes[i]), self.ctx.reload_page("admin")))
+        lay.addWidget(seg)
+        self._hide_row(lay)
+
     def _cheat_toggles(self, lay, game: str) -> None:
         """11.11: Ruben's own cheats for Hoops and Karting (this PC only)."""
         if (self.ctx.online.username() or "").lower() != "ruben":
             return
+        self._auto_row(lay, game)
         cheats = {"hoops": (("legs", "Quick feet", "a little faster than everyone"),
                             ("aim", "Steady hands", "a much bigger green on every shot"),
                             ("hands", "Sticky hands", "nobody takes the ball off you, your swipes always work"),
@@ -46919,6 +46950,7 @@ class AdminPage(Page):
             btns.append(b)
         self._grid(lay, btns, 2)
         self._cheat_toggles(lay, "hoops")
+        self._reset_block(lay, "hoops")
 
     def _dev_kart(self, lay, me: str) -> None:
         lay.addWidget(heading("Set"))
@@ -46946,6 +46978,7 @@ class AdminPage(Page):
             btns.append(b)
         self._grid(lay, btns, 2)
         self._cheat_toggles(lay, "kart")
+        self._reset_block(lay, "kart")
 
     def _dev_wave(self, lay, me: str) -> None:
         lay.addWidget(heading("Cheats"))
@@ -47886,58 +47919,63 @@ class AdminPage(Page):
         self._grid(lay, [lk, tm, play], 3)
         lay.addWidget(Label("Test mode: a copy of your account with cheats. Use Revert all changes to undo, or Leave test mode.",
                             9.5, TEXT_FAINT, wrap_w=self.W))
-        row = hbox(spacing=8)                                   # 14.0.2: the autoplay bot, with its thinking on screen
-        col = vbox(spacing=0)
-        col.addWidget(Label("Autoplay", 11.5, TEXT, bold=True))
-        col.addWidget(Label("The best bot plays your cards, its thinking shown beside the arena. Practice, training, ranked and "
-                            "test mode. Off when Rubenium closes.", 9.5, TEXT_DIM,
-                            wrap_w=self.W - S(80)))
-        row.addLayout(col, 1)
-        t = Toggle(bool(getattr(self.ctx, "rr_autoplay", False)))
-        t.toggled_by_user.connect(lambda v: (setattr(self.ctx, "rr_autoplay", bool(v)), self.ctx.reload_page("admin")))
-        row.addWidget(t)
-        lay.addLayout(row)
-        lay.addWidget(heading("Player bot"))
-        lay.addWidget(Label("The bot queues Ruben Royale ranked battles by itself and plays them one after another, with "
-                            "your deck. Legit: plays evenly with its opponent, a little better, wins and loses like a "
-                            "player. God: plays perfectly against weak opponents and wins every game. Stays on while "
-                            "Rubenium is open.", 9.5, TEXT_DIM, wrap_w=self.W))
-        modes = ["off", "legit", "god"]
-        cur_m = getattr(self.ctx, "rr_auto_mode", "off")
-        seg = Segmented(["Off", "Legit player", "God bot"], modes.index(cur_m) if cur_m in modes else 0)
+        lay.addWidget(heading("Autoplay"))
+        lay.addWidget(Label("One switch. Plays my battles: the best bot plays the battles you start. Legit player: queues ranked "
+                            "battles by itself and plays evenly with its opponent, a little better, winning and losing like a player. "
+                            "God bot: queues by itself and wins every game. Its thinking shows beside the arena. Off stops everything at "
+                            "once, and it is also off when Rubenium closes.", 9.5, TEXT_DIM, wrap_w=self.W))
+        modes = list(mod.AUTO_MODES)
+        seg = Segmented([mod.AUTO_NAMES[m] for m in modes], modes.index(mod.auto_mode(self.ctx)))
         seg.changed.connect(lambda i: (mod.auto_set(self.ctx, modes[i]), self.ctx.reload_page("admin")))
         lay.addWidget(seg)
+        self._hide_row(lay)
         if testing:                                             # 15.2.2: the test cheats live here, not in the game
             lay.addWidget(heading("Test tools"))
             mod.tools_panel(self.ctx, lay, self.W, after=lambda: self.ctx.reload_page("admin"),
                                     go_game=lambda: open_games_part(self.ctx, "royale", back="admin"))
         self._royale_reset(lay)
 
-    def _royale_reset(self, lay) -> None:
-        """15.2.2: wipe one player's graph and match history in one ranked game, each game separately. The rating,
-        rank, wins and losses stay as they are."""
-        lay.addWidget(heading("Reset a player's graph and history"))
-        lay.addWidget(Label("Deletes the match list and the rating graph of one ranked game. The rating and rank do not change.",
-                            9.5, TEXT_DIM, wrap_w=self.W))
+    RESETS = {"hoops": (("history", "Graph and history"), ("stats", "Wins and losses"), ("rank", "Rank and rating"), ("full", "FULL reset")),
+              "kart": (("history", "Graph and history"), ("stats", "Wins and losses"), ("rank", "Rank and rating"), ("full", "FULL reset")),
+              "royale": (("history", "Graph and history"), ("stats", "Wins and losses"), ("trophies", "Trophies and road"),
+                         ("chests", "Chests"), ("cards", "Cards, gold and decks"), ("tutorial", "Tutorial"), ("full", "FULL reset"))}
+    RESET_HELP = {"history": "deletes the match list and the graph; rating and rank stay",
+                  "stats": "sets wins, losses and streak back to 0; rating and rank stay",
+                  "rank": "rating, best and placements back to the start: the player places again",
+                  "trophies": "trophies, best, Trophy Road and season crowns back to 0",
+                  "chests": "deletes every chest",
+                  "cards": "back to the starter cards, 100 gold and the starter decks",
+                  "tutorial": "the player plays the tutorial again",
+                  "full": "everything in this game, as a brand-new account"}
 
-        def ask(game: str, label: str) -> None:
+    def _reset_block(self, lay, game: str) -> None:
+        """15.2.5: the resets of one game for one player, each kind on its own, and a full reset. Admin only, logged."""
+        lay.addWidget(heading("Reset a player"))
+        lay.addWidget(Label("Pick a kind, type the player's name, confirm. Each kind only touches what its name says.",
+                            9.5, TEXT_DIM, wrap_w=self.W))
+        label_of = dict(self.RESETS[game])
+
+        def ask(what: str) -> None:
             def go(v: dict, dlg) -> None:
                 who = (v.get("n") or "").strip()
                 if not who:
                     return dlg.say("Type the player's name")
                 dlg.close()
+                fn, args = (("rb_admin_reset_history", {"name": who, "game": game}) if what == "history"
+                            else ("rb_admin_reset_game", {"name": who, "game": game, "what": what}))
                 self.ctx.window.confirm(
-                    f"Delete all {label} history and graph of {who}? This cannot be undone.",
-                    lambda: self.do("rb_admin_reset_history", {"name": who, "game": game}, f"{label} history of {who} cleared"),
-                    yes="Delete")
-            FormDialog(self.ctx, f"Reset {label} history", [("n", "Player name", "")], "Next", go,
-                       "Only the match list and the graph. Rating and rank stay.")
+                    f"{label_of[what]} of {who}: {self.RESET_HELP[what]}. This cannot be undone.",
+                    lambda: self.do(fn, args, f"{label_of[what]} reset for {who}"), yes="Reset")
+            FormDialog(self.ctx, "Reset: " + label_of[what], [("n", "Player name", "")], "Next", go, self.RESET_HELP[what])
         btns = []
-        for game, label in (("hoops", "Hoops"), ("kart", "Karting"), ("royale", "Ruben Royale")):
-            b = Button(label, "ghost", 34)
-            b.clicked.connect(lambda _c=False, g=game, l=label: ask(g, l))
+        for what, label in self.RESETS[game]:
+            b = Button(label, "primary" if what == "full" else "ghost", 34)
+            b.clicked.connect(lambda _c=False, w=what: ask(w))
             btns.append(b)
         self._grid(lay, btns, 3)
+
+    def _royale_reset(self, lay) -> None:
+        self._reset_block(lay, "royale")
 
     def _locks(self, lay) -> None:
         d = self.fetch("rb_admin_features", {})
@@ -76921,6 +76959,7 @@ class KartRace:
         self.opts = {"collide": collide, "boost": boost, "damage": damage_on}
         self.karts = {}
         self.bots = {}
+        self.auto_seat = None                      # 15.2.5: the admin's own seat: ADMIN_AUTO drives it with a KartBot
         self.t = -KART_COUNT                  # race clock: 10 … 1, GO at 0
         self.go_press = {}
         self.remote = set()
@@ -76948,6 +76987,18 @@ class KartRace:
         self.t += dt
         on = self.t >= 0
         allk = list(self.karts.values())
+        a_ = ADMIN_AUTO.get("kart", "off") if self.auto_seat is not None else "off"
+        sa = self.auto_seat
+        if a_ != "off" and sa in self.karts and sa not in self.bots:
+            kk = self.karts[sa]
+            saved = (kk.pw, kk.gp, getattr(kk, "wc", False))       # before the bot's own numbers go on the kart
+            bot_ = KartBot(kk, self.tr, 3000 if a_ == "god" else 2000, seed=11)
+            bot_.saved = saved
+            self.bots[sa] = bot_
+        elif a_ == "off" and sa in self.bots and getattr(self.bots[sa], "saved", None):
+            kk = self.karts[sa]
+            kk.pw, kk.gp, kk.wc = self.bots[sa].saved        # the kart is yours again, exactly as it was
+            del self.bots[sa]
         for seat, bot in self.bots.items():
             if seat in self.remote:
                 continue
@@ -77707,6 +77758,7 @@ class KartView(QWidget):
         self.kart = self.race.karts[me]
         if not self.seats.get(me, {}).get("bot"):           # 11.11: my garage setup
             garage_apply_kart(self.kart, GARAGE_NOW.get("kart"))
+            self.race.auto_seat = me                           # 15.2.5: the admin's autoplay may drive it
             ch = tuple(ADMIN_CHEATS.get("kart", ()))           # 11.11: the admin's test cheats
             if ch:
                 self.kart.ch = ch
@@ -81724,6 +81776,7 @@ class HoopsGame:
         self.last_pass = None      # (passer, team, t) for assists
         self.result = None
         self.human_teams = {p.team for p in self.players if p.human}
+        self.human_idx = {p.i for p in self.players if p.human}
         self._ctrl_poss = {}       # team -> the team that had the ball last time we checked (auto switch once)
         self.bots = {}
         for p in self.players:
@@ -81974,13 +82027,22 @@ class HoopsGame:
         ins = {}
         src = inputs or self.inputs
         live = [q for q in self.players if not q.gone]
+        auto_h = ADMIN_AUTO.get("hoops", "off") if (not self.locked and 0 in self.human_idx) else "off"   # 15.2.5
         for p in live:
             # the player a human controls (on a team with a human) takes that human's input; everyone else is a bot
             p.ctrl = (p.team in self.human_teams and self.ctrl.get(p.team, -1) == p.i) or p.i in self.locked
             if p.i in self.locked:
                 ins[p.i] = src.get(self.locked[p.i], HoopsInput())
+            elif auto_h != "off" and p.team == self.players[0].team:
+                ins[p.i] = None                                # the admin's autoplay plays the whole team
+                if p.i not in self.bots:
+                    self.bots[p.i] = HoopsBot(self, p)
+                self.bots[p.i].k = HOOPS_BOT["NBA" if auto_h == "god" else "Professional"]
             else:
                 ins[p.i] = src.get(p.i, src.get(-p.team - 1, HoopsInput())) if p.ctrl else None
+                bb = self.bots.get(p.i)
+                if bb is not None and bb.k is not HOOPS_BOT.get(p.level, bb.k):
+                    bb.k = HOOPS_BOT.get(p.level, bb.k)        # autoplay went off: the team-mate is himself again
         # a human's team-mate who is not controlled is driven by a bot brain too
         for p in live:
             if ins[p.i] is None:
@@ -90579,7 +90641,9 @@ FR.update({
 # spends them; Save is only possible once every point is placed again. The same setup is used in every race or match
 # you play (solo, online and ranked). Bots from Expert (karting) or Professional (Hoops) up pick their own.
 GARAGE_NOW = {"kart": garage_default("kart"), "hoops": garage_default("hoops")}
-ADMIN_CHEATS = {"kart": set(), "hoops": set()}      # 11.11: Admin > Dev (Ruben only), never saved
+ADMIN_CHEATS = {"kart": set(), "hoops": set()}
+ADMIN_AUTO = {"kart": "off", "hoops": "off"}     # 15.2.5: admin autoplay per game: off, legit or god (live: takes effect at once)
+ADMIN_HIDE = False                                # 15.2.5: hide every sign of admin cheats and autoplay (for screen shares)      # 11.11: Admin > Dev (Ruben only), never saved
 # the setup the karting bots from Expert up use on each circuit (found by racing every setup and keeping the fastest)
 KART_BOT_SETUP = {0: {"grip": 110, "top": 150, "accel": 90, "brake": 50},
                   1: {"grip": 150, "top": 120, "accel": 80, "brake": 50},
@@ -93718,6 +93782,8 @@ FR.update({'Ruben Royale replays: they now use the opponent\'s real king level, 
 FR.update({'Ruben Royale: the chests are laid out clearly: four big slots in a row, then the free chest and the crown chest as two wide bars, each saying what it waits for. The Battle button no longer flashes by itself.': "Ruben Royale : les coffres sont rangés clairement : quatre grands emplacements, puis le coffre gratuit et le coffre couronnes en deux larges barres qui disent ce qu'ils attendent. Le bouton Combat ne clignote plus tout seul.", 'Admin: test mode no longer keeps queuing and cancelling ranked games, and every battle button works with the cheats on.': "Admin : le mode test ne lance plus et n'annule plus le classé en boucle, et tous les boutons de combat marchent avec les triches.", 'Admin: a Revert all changes button in Admin > Dev > Ruben Royale puts cards, gold, trophies, chests and settings back as they were. The test tools stay in the admin menu, and the "nothing is saved" wording is gone.': "Admin : un bouton Tout annuler dans Admin > Dev > Ruben Royale remet cartes, or, trophées, coffres et réglages comme avant. Les outils de test restent dans le menu admin, et le texte « rien n'est enregistré » a disparu."})
 
 FR.update({'Ruben Royale: bots no longer copy your card levels. Each bot has levels of its own, from its skill, its deck, its arena and its own luck with chests.': 'Ruben Royale : les bots ne copient plus vos niveaux de cartes. Chaque bot a ses propres niveaux, selon son niveau de jeu, son deck, son arène et sa chance aux coffres.'})
+
+FR.update({'Admin: ONE autoplay switch for Ruben Royale (Off, Plays my battles, Legit player, God bot) that really stops everything when it is off, plus an Auto button in the game to change it in one tap.': "Admin : UN seul interrupteur de pilote automatique pour Ruben Royale (Off, Joue mes combats, Joueur réaliste, Bot divin) qui arrête vraiment tout quand il est sur Off, et un bouton Auto dans le jeu pour le changer d'un clic.", 'Admin: autoplay for Hoops and Karting in their cheats (Off, Legit, God), switchable at any time, even in the middle of a race or a match.': 'Admin : pilote automatique pour Hoops et Karting dans leurs triches (Off, Légitime, Divin), activable à tout moment, même en pleine course ou en plein match.', 'Admin: Hide cheat indicators, for screen shares: no test-mode bar, no autoplay thinking box, no Auto button.': "Admin : Masquer les indicateurs de triche, pour les partages d'écran : plus de barre du mode test, de boîte de réflexion ni de bouton Auto.", 'Admin: separate resets for each game (Hoops, Karting, Ruben Royale): graph and history, wins and losses, rank and rating, trophies, chests, cards, tutorial, and a full reset.': 'Admin : des remises à zéro séparées pour chaque jeu (Hoops, Karting, Ruben Royale) : graphique et historique, victoires et défaites, rang et cote, trophées, coffres, cartes, tutoriel, et une remise à zéro complète.'})
 
 
 if __name__ == "__main__":

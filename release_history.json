@@ -1,4 +1,8 @@
 {
+ "2026.12.06.5": {
+  "name": "2026.12.06.5 - Rubenium 15.2.5",
+  "body": "Rubenium 15.2.5\n\n- Admin: ONE autoplay switch for Ruben Royale (Off, Plays my battles, Legit player, God bot) that really stops everything when it is off, plus an Auto button in the game to change it in one tap.\n- Admin: autoplay for Hoops and Karting in their cheats (Off, Legit, God), switchable at any time, even in the middle of a race or a match.\n- Admin: Hide cheat indicators, for screen shares: no test-mode bar, no autoplay thinking box, no Auto button.\n- Admin: separate resets for each game (Hoops, Karting, Ruben Royale): graph and history, wins and losses, rank and rating, trophies, chests, cards, tutorial, and a full reset.\n"
+ },
  "2026.12.06.4": {
   "name": "2026.12.06.4 - Rubenium 15.2.4",
   "body": "Rubenium 15.2.4\n\n- Ruben Royale: bots no longer copy your card levels. Each bot has levels of its own, from its skill, its deck, its arena and its own luck with chests.\n- Ruben Royale: the chests are laid out clearly: four big slots in a row, then the free chest and the crown chest as two wide bars, each saying what it waits for. The Battle button no longer flashes by itself.\n- Admin: test mode no longer keeps queuing and cancelling ranked games, and every battle button works with the cheats on.\n- Admin: a Revert all changes button in Admin > Dev > Ruben Royale puts cards, gold, trophies, chests and settings back as they were. The test tools stay in the admin menu, and the \"nothing is saved\" wording is gone.\n"

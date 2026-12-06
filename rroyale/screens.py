@@ -62,6 +62,12 @@ def build(page, lay) -> None:
         tb.setToolTip("Admin: a copy of your account to try cheats on. Revert all changes is in Admin > Dev > Ruben Royale.")
         tb.clicked.connect(lambda: (testmode.enter(ctx), ctx.reload_page("games")))
         top.addWidget(tb)
+    if admin and not getattr(R, "ADMIN_HIDE", False):    # 15.2.5: one tap switches autoplay on and off, from the game
+        am = auto_mode(ctx)
+        ab = R.Button("Auto: " + AUTO_NAMES[am], "primary" if am != "off" else "ghost", 30)
+        ab.setToolTip("Admin autoplay. Tap to change: Off, Plays my battles, Legit player, God bot.")
+        ab.clicked.connect(lambda: (auto_cycle(ctx), ctx.reload_page("games")))
+        top.addWidget(ab)
     gear = R.Button("⚙", "ghost", 30)
     gear.setToolTip(tr("Battle settings"))
     gear.setFixedWidth(S(36))
@@ -110,14 +116,15 @@ def test_bar(ctx, lay, W) -> None:
     """The pink strip of the admin test mode, with the test tools and the way out."""
     bar = QWidget()
     bl = R.hbox(bar, 8, (S(10), S(6), S(10), S(6)))
-    bl.addWidget(R.Label("TEST MODE", 11, "#FF9AE8", bold=True), 1)
+    bl.addWidget(R.Label("" if getattr(R, "ADMIN_HIDE", False) else "TEST MODE", 11, "#FF9AE8", bold=True), 1)
     tools = R.Button("Admin tools", "primary", 32)
     tools.clicked.connect(lambda: test_tools(ctx))
     bl.addWidget(tools)
     out = R.Button("Leave test mode", "ghost", 32)
     out.clicked.connect(lambda: (testmode.leave(ctx), ctx.reload_page("games")))
     bl.addWidget(out)
-    bar.setStyleSheet("background: rgba(255, 79, 216, 38); border-radius: %dpx;" % S(10))
+    bar.setStyleSheet(("background: transparent;" if getattr(R, "ADMIN_HIDE", False) else "background: rgba(255, 79, 216, 38);")
+                      + " border-radius: %dpx;" % S(10))
     lay.addWidget(bar)
 
 
@@ -194,39 +201,62 @@ PVP_ON = True
 def autoplay_ok(ctx, kind: str) -> bool:
     """15.2.2: the admin autoplay (switched on in Admin > Dev > Ruben Royale) runs in practice, training, ranked and
     every test mode battle (admins only)."""
-    if not getattr(ctx, "rr_autoplay", False) or not getattr(ctx.econ, "admin", False):
+    if auto_mode(ctx) == "off":
         return False
     return kind in ("practice", "drill", "tutorial", "ranked") or testmode.active(ctx)
 
 
+AUTO_MODES = ("off", "assist", "legit", "god")
+AUTO_NAMES = {"off": "Off", "assist": "Plays my battles", "legit": "Legit player", "god": "God bot"}
+
+
 def auto_mode(ctx) -> str:
-    """'off', 'legit' (an even player, a little better than its opponent, who wins and loses) or 'god' (wins every game)."""
+    """15.2.5: ONE autoplay switch (admins only). off; assist: the best bot plays the battles you start; legit: queues ranked
+    battles by itself, plays evenly with its opponent, a little better, wins and loses; god: queues by itself, wins every game."""
     if not getattr(ctx.econ, "admin", False):
         return "off"
-    return getattr(ctx, "rr_auto_mode", "off") or "off"
+    m = getattr(ctx, "rr_auto_mode", "off") or "off"
+    return m if m in AUTO_MODES else "off"
 
 
 def auto_set(ctx, mode: str) -> None:
-    """15.2.2: admin 'player' mode: queues ranked battles by itself and plays them, one after another."""
+    """Switches autoplay; 'off' really stops it: the queue loop, and the bot already playing in a battle."""
+    mode = mode if mode in AUTO_MODES else "off"
     ctx.rr_auto_mode = mode
+    ctx.rr_autoplay = mode != "off"
     t = getattr(ctx, "rr_auto_t", None)
-    if mode == "off":
+    if mode in ("legit", "god"):
+        if t is None:
+            t = ctx.rr_auto_t = QTimer()
+            t.setInterval(2500)
+            t.timeout.connect(lambda: auto_tick(ctx))
+        ctx.rr_auto_try = 0.0
+        t.start()
+        auto_tick(ctx)
+    else:
         if t is not None:
             t.stop()
-        return
-    ctx.rr_autoplay = True
-    if t is None:
-        t = ctx.rr_auto_t = QTimer()
-        t.setInterval(2500)
-        t.timeout.connect(lambda: auto_tick(ctx))
-    t.start()
-    auto_tick(ctx)
+        b = Battle.cur
+        if mode == "off" and b is not None and b.view is not None:
+            b.view.auto = None                                   # the bot lets go of the battle at once
+        q = getattr(ctx, "rr_queue", None)
+        if mode == "off" and q is not None and getattr(q, "alive", False) and getattr(q, "friend", "") == "":
+            try:
+                q.stop(False)                                   # a ranked search it started
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def auto_cycle(ctx) -> str:
+    m = AUTO_MODES[(AUTO_MODES.index(auto_mode(ctx)) + 1) % len(AUTO_MODES)]
+    auto_set(ctx, m)
+    return m
 
 
 def auto_tick(ctx) -> None:
     try:
-        if auto_mode(ctx) == "off":
-            return auto_set(ctx, "off")
+        if auto_mode(ctx) not in ("legit", "god"):
+            return auto_set(ctx, auto_mode(ctx))                 # no longer a queuing mode: the loop stops
         b = Battle.cur
         if b is not None and not b.closed:
             if b.result is not None and b.kind in ("ranked", "pvp", "practice"):

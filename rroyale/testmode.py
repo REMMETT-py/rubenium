@@ -46,7 +46,8 @@ def enter(ctx) -> None:
         ctx.toast("Finish the battle you are in first", "warn")
         return
     ctx.rr_test = TestMode(ctx)
-    ctx.toast("Ruben Royale test mode: a copy of your account. Admin > Dev > Ruben Royale > Revert all changes undoes it", "warn")
+    if not getattr(R, "ADMIN_HIDE", False):
+        ctx.toast("Ruben Royale test mode: a copy of your account. Admin > Dev > Ruben Royale > Revert all changes undoes it", "warn")
 
 
 def leave(ctx) -> None:
