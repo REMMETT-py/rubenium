@@ -10,7 +10,7 @@ from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QLineEdit, QPushButton, QWidget
 
-from . import art, book, econ, hub, net, testmode, view
+from . import art, book, econ, emotes, hub, net, testmode, view
 from . import bots as B
 from .names import is_bot_name
 from .cards import arena_of, RARITY_COLOUR, ARENAS, CARDS, CARD_IDS, cards_unlocked, deck_avg, deck_ok, deck_warnings
@@ -1119,16 +1119,9 @@ def tab_social(page, lay, ctx, W) -> None:
                                                            lambda ok, d: (setattr(ctx, "rr_live", d), hub.refresh(ctx))
                                                            if ok and d != getattr(ctx, "rr_live", None) else None)))
     else:
-        row = R.hbox(spacing=8)
-        box = QLineEdit()
-        box.setPlaceholderText(tr("Player name"))
-        box.setFixedHeight(S(34))
-        row.addWidget(box, 1)
-        go = R.Button(tr("Look up"), "primary", 34)
-        go.clicked.connect(lambda: (setattr(ctx, "rr_prof", box.text().strip()), setattr(ctx, "rr_prof_d", None),
-                                    ctx.reload_page("games")) if box.text().strip() else None)
-        row.addWidget(go)
-        lay.addLayout(row)
+        lay.addWidget(R.Label(tr("Click a player to see their profile."), 11, R.TEXT_DIM))
+        lay.addWidget(R.PlayerList(ctx, None, lambda n: (setattr(ctx, "rr_prof", n), setattr(ctx, "rr_prof_d", None),
+                                                          ctx.reload_page("games")), W - S(20)))
 
 
 class HistoryRow(QWidget):
@@ -1604,6 +1597,80 @@ def settings_menu(ctx) -> None:
                 pass
         b.clicked.connect(flip)
         lay.addWidget(b)
+    eb = R.Button("💬  " + tr("My emotes"), "ghost", 34)
+    eb.clicked.connect(lambda: emote_menu(ctx))
+    lay.addWidget(eb)
+    hub.Overlay(ctx.window, body, tr("Close"))
+
+
+def emote_menu(ctx) -> None:
+    """15.4: pick the 8 emotes you carry into battle. Click one in your loadout, then click a new one to swap it in."""
+    best = int(state(ctx).get("best") or 0)
+    sel = {"slot": 0}
+    body = QWidget()
+    lay = R.vbox(body, 8)
+    lay.addWidget(R.Label(tr("My emotes"), 16, "#FFFFFF", bold=True))
+    lay.addWidget(R.Label(tr("Click a slot, then click an emote to put in it. Chill, cool or toxic: your call."), 11, R.TEXT_DIM,
+                          wrap_w=S(380)))
+    holder = QWidget()
+    hl = R.vbox(holder, 6)
+    lay.addWidget(holder)
+    TONE_COL = {"chill": "#8FD3FF", "cool": "#FFD34D", "toxic": "#FF6B78"}
+
+    def draw() -> None:
+        while hl.count():
+            it = hl.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+            elif it.layout():
+                while it.layout().count():
+                    x = it.layout().takeAt(0)
+                    if x.widget():
+                        x.widget().deleteLater()
+        cur = emotes.loadout(ctx.cfg, best)
+        hl.addWidget(R.Label(tr("In battle").upper(), 10, R.TEXT_DIM, bold=True))
+        for r0 in range(0, emotes.SLOTS, 2):
+            row = R.hbox(spacing=6)
+            for k in range(r0, min(r0 + 2, emotes.SLOTS)):
+                i = cur[k] if k < len(cur) else 0
+                b = R.Button(emotes.ICON[i] + " " + tr(emotes.TEXT[i]), "primary" if sel["slot"] == k else "ghost", 32)
+                b.clicked.connect(lambda _c=False, k=k: (sel.update(slot=k), draw()))
+                row.addWidget(b, 1)
+            hl.addLayout(row)
+        for tone in emotes.TONES:
+            hl.addSpacing(S(4))
+            hl.addWidget(R.Label(tr(tone.capitalize()).upper(), 10, TONE_COL[tone], bold=True))
+            ids = [i for i, t in enumerate(emotes.TONE) if t == tone]
+            for r0 in range(0, len(ids), 2):
+                row = R.hbox(spacing=6)
+                for i in ids[r0:r0 + 2]:
+                    ok = emotes.unlocked(i, best)
+                    need = emotes.LIB[i][3]
+                    b = R.Button(emotes.ICON[i] + " " + tr(emotes.TEXT[i]) + ("" if ok else "  🔒 " + str(need)),
+                                 "ghost", 30)
+                    if ok:
+                        b.clicked.connect(lambda _c=False, i=i: put(i))
+                    else:
+                        b.setEnabled(False)
+                    row.addWidget(b, 1)
+                if len(ids[r0:r0 + 2]) == 1:
+                    row.addStretch(1)
+                hl.addLayout(row)
+
+    def put(i: int) -> None:
+        cur = emotes.loadout(ctx.cfg, best)
+        while len(cur) < emotes.SLOTS:
+            cur.append(0)
+        k = sel["slot"]
+        if i in cur:
+            j = cur.index(i)
+            cur[j], cur[k] = cur[k], cur[j]
+        else:
+            cur[k] = i
+        ctx.cfg["rr_emotes"] = cur
+        sel["slot"] = (k + 1) % emotes.SLOTS
+        draw()
+    draw()
     hub.Overlay(ctx.window, body, tr("Close"))
 
 
@@ -2255,6 +2322,7 @@ class Battle(QObject):
         cfg.setdefault("dmg_numbers", bool(self.ctx.cfg.get("rr_dmg", True)))
         cfg.setdefault("shake", bool(self.ctx.cfg.get("rr_shake", True)))
         cfg.setdefault("emotes", econ.emotes_unlocked(int(state(self.ctx).get("best") or 0)))
+        cfg.setdefault("loadout", emotes.loadout(self.ctx.cfg, int(state(self.ctx).get("best") or 0)))      # 15.4
         cfg["test"] = testmode.active(self.ctx)
         st = state(self.ctx)
         played = int(st.get("wins") or 0) + int(st.get("losses") or 0) + int(st.get("draws") or 0)
@@ -2566,6 +2634,9 @@ class ResultCard(QWidget):
             col = "#7CF29A" if delta >= 0 else "#FF6B78"
             lay.addWidget(R.Label(("+" if delta >= 0 else "") + str(delta) + " 🏆   →  " + str(d.get("trophies")), 18, col, bold=True,
                                   align=Qt.AlignmentFlag.AlignCenter))
+            if int(d.get("bonus") or 0) > 0:                 # 15.4: win streak
+                lay.addWidget(R.Label("🔥 " + tr("Win streak x{n}: +{b} bonus trophies", n=int(d.get("streak") or 0), b=int(d["bonus"])),
+                                      12, "#FFB347", bold=True, align=Qt.AlignmentFlag.AlignCenter))
             na = int(d.get("arena") or 1)
             if na > max(1, st_t // 500 + 1):
                 lay.addWidget(R.Label(tr("Welcome to Arena {n}: {name}!", n=na, name=econ.arena_name(na, fr())), 15,

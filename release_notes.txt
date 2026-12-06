@@ -1,11 +1,7 @@
-Rubenium 15.4.0
+Rubenium 15.4.1
 
-- New left tab "Online": Stats and Leaderboards are now together in one place.
-- "Profile" is now "Inventory" in the left bar.
-- Fixed: pressing Social while in STYLE no longer keeps you stuck in STYLE.
-- Ranked: Ruben Royale is now a bar banner above Hoops, with clear TOP PLAYERS sections for Royale, Hoops, Karting and Karting map times. The same player no longer shows as 1st, 2nd and 3rd.
-- Offline Style and App look: shop items are gone from the bottom (owned ones stay, sorted); colour sliders grey out when a shop cosmetic overrides them.
-- The RL SWAP tab hides itself unless Rocket League is found on your PC, and comes back when it is.
-- Settings tidied: fewer tabs, Backup moved into Account, far fewer notification types, no more test notification.
-- Trophies: double-click a ready trophy to claim it. XP coupons: scratch them all at once, or use every coupon in one click.
-- Admin: bot speed 1x/2x/5x/10x (vs bots only) and a GO button, the bot no longer queues until you press GO.
+- No more typing player names: every "Find a player" (Social, Ruben Royale, Stats, admin menus) is now a clickable list with Friends, Online now and Everyone else.
+- Ruben Royale emotes: 38 emotes (chill, cool and toxic) and a menu in the battle settings to swap the 8 you carry. Bots use emotes too: some never, some a lot, and most answer yours.
+- Report a bug button in Settings > Account (one report every 10 minutes). Admins see the reports in a new Bugs section and can pin or delete them.
+- Karting and Hoops bots now have real names with an AI tag.
+- Win streak bonus trophies in Ruben Royale ranked: +1 per win in a row, up to +10 (needs the server update).

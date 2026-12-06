@@ -346,6 +346,8 @@ class Match:
             if self.record:
                 self.log.append(tuple(inp))
             self._ev(("emote", team, int(a)))
+            self.last_emote = getattr(self, "last_emote", {})
+            self.last_emote[team] = (self.tick, int(a))                  # 15.4: bots can answer it
             return
         if kind == "a":
             if self._ability(team):

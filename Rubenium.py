@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.4.0"   # the version people see
-BUILD = "2026.12.07.1"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.4.1"   # the version people see
+BUILD = "2026.12.07.2"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12972,6 +12972,13 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.4.1', [
+        'No more typing player names: every "Find a player" (Social, Ruben Royale, Stats, admin menus) is now a clickable list with Friends, Online now and Everyone else.',
+        'Ruben Royale emotes: 38 emotes (chill, cool and toxic) and a menu in the battle settings to swap the 8 you carry. Bots use emotes too: some never, some a lot, and most answer yours.',
+        'Report a bug button in Settings > Account (one report every 10 minutes). Admins see the reports in a new Bugs section and can pin or delete them.',
+        'Karting and Hoops bots now have real names with an AI tag.',
+        'Win streak bonus trophies in Ruben Royale ranked: +1 per win in a row, up to +10 (needs the server update).',
+    ]),
     ('15.4.0', [
         'New left tab "Online": Stats and Leaderboards are now together in one place.',
         '"Profile" is now "Inventory" in the left bar.',
@@ -26029,6 +26036,11 @@ class SettingsPage(StylePart, Page):
                 ends.addStretch(1)
                 ends.addWidget(gone)
                 lay.addLayout(ends)
+                lay.addWidget(heading(tr("Report a bug")))
+                note(tr("Something broken? Tell the admin. You can send one report every 10 minutes."))
+                rb = Button(tr("Report a bug"), "ghost", 32, icon="flag")
+                rb.clicked.connect(lambda: report_bug(ctx))
+                lay.addWidget(rb)
                 backup_section(ctx, lay, self.W)                    # 15.4: Backup lives in Account now
 
         elif sec == 4:                                  # ---------------------------------------------- Backup
@@ -43519,6 +43531,24 @@ def restore_from_file(ctx) -> None:
     QTimer.singleShot(400, ctx.apply_restored)
 
 
+def report_bug(ctx) -> None:
+    """15.4: a short bug report that goes to the admin panel (Bugs). The server allows one every 10 minutes."""
+    def send(text: str, dlg) -> None:
+        text = text.strip()
+        if len(text) < 5:
+            return dlg.say(tr("Write a little more so it can be found."))
+
+        def back(ok: bool, data) -> None:
+            if ok:
+                dlg.close()
+                ctx.toast(tr("Thank you! The admin got your report."))
+            else:
+                dlg.say(tr("Please wait a few minutes before the next report.") if "cooldown" in str(data) else tr(str(data)))
+        ctx.online.ask("rb_bug_report", {"msg": text}, back)
+    AskDialog(ctx, tr("Report a bug"), tr("What went wrong?"), tr("Send"), send, 500,
+              tr("Say what you pressed and what happened."))
+
+
 def backup_section(ctx, lay, width: int) -> None:
     """Settings tab: back up and restore."""
     lay.addWidget(Label(tr("BACKUP"), 10, TEXT_DIM, weight=QFont.Weight.Bold))
@@ -46620,8 +46650,8 @@ class AdminPage(Page):
     """4.4: the admin panel, rebuilt to be clicked, not typed: pick players and things from lists, see the result
     in the list. English only."""
     key = "admin"
-    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev", "Balance", "Ranks"]   # 11.12: Ranks
-    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown", "chart", "trophy"]
+    SECTIONS = ["Players", "Give", "Rig", "Coinflips", "Bots", "Swaps", "Locks", "Dev", "Balance", "Ranks", "Bugs"]   # 15.4: Bugs
+    ICONS = ["users", "gift", "spark", "swap", "robot", "shuffle", "lock", "crown", "chart", "trophy", "flag"]
 
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
@@ -46636,7 +46666,7 @@ class AdminPage(Page):
         lay.addWidget(pick)
         self._lockdown_row(lay)
         [self._players, self._give, self._rig, self._flips, self._bots, self._swaps, self._locks, self._dev, self._balance,
-         self._ranks][tab](lay)
+         self._ranks, self._bugs][tab](lay)
 
     # -- helpers
     def state(self, name: str) -> dict:
@@ -46681,8 +46711,7 @@ class AdminPage(Page):
 
         def toggle(n) -> None:
             if n == "?":
-                return FormDialog(self.ctx, "Find a player", [("n", "Username", "")], "Pick",
-                                  lambda v, d: (d.close(), toggle(v["n"].strip()) if v["n"].strip() else None))
+                return PlayerPicker(self.ctx, lambda n: toggle(n))
             cur = list(st.get("to") or [])
             if n in cur:
                 cur.remove(n)
@@ -46784,8 +46813,7 @@ class AdminPage(Page):
         seg.changed.connect(lambda i: (setattr(self.ctx, "admin_sort", i), self.ctx.reload_page("admin")))
         lay.addWidget(seg)
         find = Button("Find a player", "ghost", 28, icon="search")
-        find.clicked.connect(lambda: FormDialog(self.ctx, "Find a player", [("n", "Username", "")], "Open",
-                                                lambda v, d: (d.close(), self._open(v["n"]))))
+        find.clicked.connect(lambda: PlayerPicker(self.ctx, lambda n: self._open(n)))
         lay.addWidget(find)
         rows = self.fetch("rb_admin_players", {"search": "", "sort": ["", "coins", "hours"][sort], "page": 0})
         if rows is None:
@@ -47249,6 +47277,35 @@ class AdminPage(Page):
             lay.addLayout(row)
 
     # -- 11.12: Ranks: any player's or bot's ranked record, Hoops or karting (English only, like all of Admin)
+    def _bugs(self, lay) -> None:
+        """15.4: what players reported (Settings > Account > Report a bug). Pin the ones to keep, delete the rest."""
+        rows = self.fetch("rb_bug_list", {})
+        if rows is None:
+            return self._loading(lay)
+        if not rows or not isinstance(rows, list):
+            return lay.addWidget(Label(en("No bug reports. (Needs the 15.4 server update.)") if rows == {} else en("No bug reports."),
+                                       11, TEXT_DIM, wrap_w=self.W))
+        for r in rows:
+            card = QWidget()
+            cl = vbox(card, 4, (S(10), S(8), S(10), S(8)))
+            top = hbox(spacing=8)
+            top.addWidget(Label(("📌 " if r.get("pinned") else "") + str(r.get("name") or "?"), 12, TEXT, bold=True), 1)
+            top.addWidget(Label(str(r.get("at") or "")[5:16].replace("T", " "), 10, TEXT_DIM).fit())
+            cl.addLayout(top)
+            cl.addWidget(Label(str(r.get("body") or ""), 11, TEXT_DIM, wrap_w=self.W - S(40)))
+            btn = hbox(spacing=6)
+            pin = Button(en("Unpin") if r.get("pinned") else en("Pin"), "ghost", 28)
+            pin.clicked.connect(lambda _c=False, i=r["id"], p=bool(r.get("pinned")):
+                                self.do("rb_bug_set", {"bug_id": i, "act": "unpin" if p else "pin"}))
+            gone = Button(en("Delete"), "ghost", 28)
+            gone.clicked.connect(lambda _c=False, i=r["id"]: self.do("rb_bug_set", {"bug_id": i, "act": "delete"}))
+            btn.addWidget(pin)
+            btn.addWidget(gone)
+            btn.addStretch(1)
+            cl.addLayout(btn)
+            card.setStyleSheet("background:rgba(255,255,255,0.04);border-radius:10px")
+            lay.addWidget(card)
+
     def _ranks(self, lay) -> None:
         game = getattr(self.ctx, "admin_rank_game", "hoops")
         seg = Segmented(["Hoops", "Karting"], 0 if game == "hoops" else 1)
@@ -47257,13 +47314,13 @@ class AdminPage(Page):
         search = str(getattr(self.ctx, "admin_rank_search", "") or "")
         top = hbox(spacing=8)
         top.addWidget(Label(f"Search: {search}" if search else "Everyone with a ranked record, highest first", 10.5, TEXT_DIM), 1)
-        sb = Button("Search a name", "ghost", 32, icon="search")
+        sb = Button("Pick a player", "ghost", 32, icon="search")
 
         def set_search(v, dlg) -> None:
             dlg.close()
             self.ctx.admin_rank_search = str(v["n"] or "").strip()
             self.ctx.reload_page("admin")
-        sb.clicked.connect(lambda: FormDialog(self.ctx, "Search", [("n", "Name (empty: everyone)", search)], "Search", set_search))
+        sb.clicked.connect(lambda: PlayerPicker(self.ctx, lambda n: set_search({"n": n}, type("D", (), {"close": lambda *_a: None})())))
         top.addWidget(sb)
         lay.addLayout(top)
         rows = self.fetch("rb_admin_rank_list", {"game": game, "search": search})
@@ -48224,17 +48281,16 @@ class AdminPage(Page):
         label_of = dict(self.RESETS[game])
 
         def ask(what: str) -> None:
-            def go(v: dict, dlg) -> None:
-                who = (v.get("n") or "").strip()
+            def go(who: str) -> None:
+                who = (who or "").strip()
                 if not who:
-                    return dlg.say("Type the player's name")
-                dlg.close()
+                    return
                 fn, args = (("rb_admin_reset_history", {"name": who, "game": game}) if what == "history"
                             else ("rb_admin_reset_game", {"name": who, "game": game, "what": what}))
                 self.ctx.window.confirm(
                     f"{label_of[what]} of {who}: {self.RESET_HELP[what]}. This cannot be undone.",
                     lambda: self.do(fn, args, f"{label_of[what]} reset for {who}"), yes="Reset")
-            FormDialog(self.ctx, "Reset: " + label_of[what], [("n", "Player name", "")], "Next", go, self.RESET_HELP[what])
+            PlayerPicker(self.ctx, go)
         btns = []
         for what, label in self.RESETS[game]:
             b = Button(label, "primary" if what == "full" else "ghost", 34)
@@ -57109,48 +57165,98 @@ def open_player_stats(ctx, name=None) -> None:
     w.nav("stats") if hasattr(w, "nav") else w.goto("stats")
 
 
+def fetch_player_list(ctx, done) -> None:
+    """15.4: players to click (online first, then the most trophies/XP). One list for every "find a player" place.
+    Uses rb_player_list; on an older server it falls back to the ranked top and your friends."""
+    def fallback() -> None:
+        def got(ok, data) -> None:
+            rows = []
+            if ok and isinstance(data, dict):
+                for r in data.get("rows") or []:
+                    n = str(r.get("name") or r.get("username") or "")
+                    if n:
+                        rows.append({"name": n, "level": int(r.get("level") or 0), "bot": bool(r.get("bot"))})
+            done(rows)
+        ctx.online.ask("rb_rr_top", {"scope": "all"}, got)
+
+    def got(ok, data) -> None:
+        if ok and isinstance(data, list):
+            done([r for r in data if r.get("name")])
+        else:
+            fallback()
+    ctx.online.ask("rb_player_list", {}, got)
+
+
+class PlayerList(QWidget):
+    """15.4: a list of players, click one. Sections: Friends, Online now, Everyone else. No typing."""
+
+    def __init__(self, ctx, rows_into, on_pick, width: int) -> None:
+        super().__init__()
+        self.ctx, self.on_pick = ctx, on_pick
+        self.lay = vbox(self, 4)
+        self.setFixedWidth(width)
+        self.lay.addWidget(Label(tr("Loading…"), 11, TEXT_DIM))
+        fetch_player_list(ctx, self._show)
+
+    def _show(self, rows: list) -> None:
+        try:
+            while self.lay.count():
+                it = self.lay.takeAt(0)
+                if it.widget():
+                    it.widget().deleteLater()
+        except RuntimeError:
+            return
+        if not rows:
+            self.lay.addWidget(Label(tr("Nobody to show yet"), 11, TEXT_DIM))
+            return
+        groups = [(tr("Friends"), [r for r in rows if r.get("friend")]),
+                  (tr("Online now"), [r for r in rows if r.get("online") and not r.get("friend")]),
+                  (tr("Everyone else"), [r for r in rows if not r.get("online") and not r.get("friend")])]
+        for title, grp in groups:
+            if not grp:
+                continue
+            self.lay.addSpacing(S(4))
+            self.lay.addWidget(Label(title.upper(), 10, TEXT_DIM, bold=True))
+            for r in grp[:40]:
+                name = str(r.get("name") or "")
+                b = Button(("● " if r.get("online") else "") + name + "   ·   " + tr("Lv {n}", n=int(r.get("level") or 0))
+                           + ("  ·  AI" if r.get("bot") else ""), "ghost", 30)
+                b.clicked.connect(lambda _c=False, n=name: self.on_pick(n))
+                self.lay.addWidget(b)
+        self.lay.addStretch(1)
+
+
 class PlayerPicker(QWidget):
-    """9.2: find a player by typing part of the name: matching names appear under the box as you type; pick one."""
+    """15.4: pick a player from a list (was: type part of the name). The callback gets the name."""
 
     def __init__(self, ctx, on_pick) -> None:
         super().__init__()
-        from PyQt6.QtWidgets import QLineEdit
         self.ctx, self.on_pick = ctx, on_pick
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedWidth(S(320))
+        self.setFixedWidth(S(340))
         lay = vbox(self, 8, (18, 18, 18, 18))
         lay.addWidget(Label(tr("Find a player"), 15, bold=True))
-        lay.addWidget(Label(tr("Type a few letters of the name, then pick it from the list."), 11, TEXT_DIM, wrap_w=S(284)))
-        self.edit = QLineEdit()
-        self.edit.setMaxLength(12)
-        self.edit.setPlaceholderText(tr("Name"))
-        self.edit.setFixedHeight(S(34))
-        self.edit.setStyleSheet(field_css(13))
-        self.edit.textChanged.connect(self._typed)
-        self.edit.returnPressed.connect(self._first)
-        lay.addWidget(self.edit)
-        self.list_w = QWidget()
-        self.list_l = vbox(self.list_w, 4)
-        self.list_w.setFixedHeight(S(8 * 34))
-        lay.addWidget(self.list_w)
-        self.note = Label("", 11, TEXT_DIM)
-        lay.addWidget(self.note)
+        lay.addWidget(Label(tr("Click a player in the list."), 11, TEXT_DIM, wrap_w=S(304)))
+        from PyQt6.QtWidgets import QScrollArea
+        sc = QScrollArea()
+        sc.setFixedHeight(S(330))
+        sc.setWidgetResizable(True)
+        sc.setFrameShape(QScrollArea.Shape.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sc.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        inner = PlayerList(ctx, None, self._pick, S(290))
+        inner.setStyleSheet("background:transparent")
+        sc.setWidget(inner)
+        lay.addWidget(sc)
         cancel = Button(tr("Cancel"), "ghost", 32)
         cancel.clicked.connect(self.close)
         lay.addWidget(cancel)
-        self._names: list = []
-        self._ask = QTimer(self)
-        self._ask.setSingleShot(True)
-        self._ask.setInterval(220)
-        self._ask.timeout.connect(self._search)
         self.adjustSize()
-        self.focus_me = self.edit.setFocus
         if not present(self, ctx, keys=True):
             area = work_area(ctx.window.card_global().center())
             self.move(area.center().x() - self.width() // 2, area.center().y() - self.height() // 2)
             self.show()
-            self.edit.setFocus()
 
     def close(self) -> bool:
         return close_embedded(self) or super().close()
@@ -57158,41 +57264,6 @@ class PlayerPicker(QWidget):
     def keyPressEvent(self, e) -> None:
         if e.key() == Qt.Key.Key_Escape:
             self.close()
-
-    def _typed(self, _t: str) -> None:
-        self._ask.start()
-
-    def _search(self) -> None:
-        q = self.edit.text().strip()
-        if not q:
-            return self._show([])
-
-        def got(ok: bool, data) -> None:
-            try:
-                if q == self.edit.text().strip():
-                    self._show(list(data) if ok and isinstance(data, list) else [])
-            except RuntimeError:
-                pass
-        self.ctx.online.ask("rb_find_players", {"q": q}, got)
-
-    def _show(self, rows: list) -> None:
-        while self.list_l.count():
-            it = self.list_l.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
-        self._names = [str(r.get("name")) for r in rows if r.get("name")]
-        for r in rows[:8]:
-            name = str(r.get("name") or "")
-            b = Button(f"{name}   ·   " + tr("Lv {n}", n=int(r.get("level") or 0)) + ("  ·  BOT" if r.get("bot") else ""),
-                       "ghost", 30)
-            b.clicked.connect(lambda _c=False, n=name: self._pick(n))
-            self.list_l.addWidget(b)
-        self.list_l.addStretch(1)
-        self.note.set_text("" if rows or not self.edit.text().strip() else tr("Nobody with that name"))
-
-    def _first(self) -> None:
-        if self._names:
-            self._pick(self._names[0])
 
     def _pick(self, name: str) -> None:
         sfx.play("pick")
@@ -77283,6 +77354,18 @@ _BOT_KEYS = ("elo", "pace", "wobble", "react", "late", "mistakes", "drift", "boo
              "look0", "lookk", "gain", "damp", "pw", "gp", "line", "soft")
 
 
+def kart_bot_title(elo, seat=0) -> str:
+    """15.4: a Karting bot has a real name and an AI tag now (the name follows its level and seat, so it stays the same
+    all race); its level still shows after it."""
+    try:
+        from rroyale.names import FIRST, SECOND
+        rr = random.Random(int(elo) * 131 + int(seat) * 7919 + 17)
+        nm = rr.choice(FIRST) + " " + rr.choice(SECOND)
+    except Exception:  # noqa: BLE001
+        nm = tr("BOT")
+    return nm + " [AI] · " + tr(bot_level_name(elo))
+
+
 def bot_level_name(elo):
     elo = int(elo)
     best = BOT_LEVELS[0][1]
@@ -79052,7 +79135,7 @@ class KartView(QWidget):
                 continue
             info = self.seats.get(k.seat, {})
             bot = bool(info.get("bot"))
-            label = "" if k.seat == self.me else (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(k.seat))) if bot else str(info.get("name", "?")))
+            label = "" if k.seat == self.me else (kart_bot_title(self.elo_of(k.seat), k.seat) if bot else str(info.get("name", "?")))
             p.setOpacity(max(0.0, min(1.0, fade)))
             col = kart_col(k.seat, bot, self.elo_of(k.seat))
             if bot and self.elo_of(k.seat) >= 3000 and k.dead <= 0:          # 11.0: the World Champion shines, rainbow
@@ -79177,7 +79260,7 @@ class KartView(QWidget):
             p.drawRoundedRect(QRectF(r.left(), r.top(), S(5), r.height()), S(2), S(2))
             p.setFont(font(11.5, QFont.Weight.Bold))
             p.setPen(QColor("#FFFFFF"))
-            name = (tr("BOT") + " " + tr(bot_level_name(self.elo_of(kk.seat)))) if bot else str(info.get("name", "?"))
+            name = kart_bot_title(self.elo_of(kk.seat), kk.seat) if bot else str(info.get("name", "?"))
             if kk.seat == self.me and not self.watch_only:
                 name += "  (" + tr("you") + ")"
             p.drawText(r.adjusted(S(14), 0, -S(8), 0), int(Qt.AlignmentFlag.AlignVCenter),
@@ -79232,7 +79315,7 @@ class KartView(QWidget):
             yy += S(54 if big else 36)
         if (self.kart.done or self.dq) and self.spectate != self.me and self.watchable():
             info = self.seats.get(self.spectate, {})
-            who = (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(self.spectate)))) if info.get("bot") else str(info.get("name", "?"))
+            who = kart_bot_title(self.elo_of(self.spectate), self.spectate) if info.get("bot") else str(info.get("name", "?"))
             self._banner(p, w, h - S(80), tr("Watching {name}  ·  ← →: next kart", name=who), "#B8BCC8", 13)
         if self.dq and not self.watch_only:
             self._banner(p, w, h - S(124), tr("DISQUALIFIED  ·  spectating"), "#FF4D4D", 16)
@@ -79320,7 +79403,7 @@ class KartView(QWidget):
             info = self.seats.get(kk.seat, {})
             bot = bool(info.get("bot"))
             me = kk.seat == self.me
-            name = (tr("BOT") + " · " + tr(bot_level_name(self.elo_of(kk.seat))) + f" ({self.elo_of(kk.seat)})") if bot else str(info.get("name", "?"))
+            name = (kart_bot_title(self.elo_of(kk.seat), kk.seat) + f" ({self.elo_of(kk.seat)})") if bot else str(info.get("name", "?"))
             if me and not self.watch_only:
                 name += "  (" + tr("you") + ")"
             pos = tr("DQ") if (me and self.dq) else str(self.place(kk.seat))
@@ -80498,7 +80581,7 @@ class KartResults(QWidget):
             for i, e in enumerate(elos[:3]):
                 src = st if i == 0 else (xb[i - 1] if i - 1 < len(xb) else {})
                 laps = (st.get("bot_laps") if i == 0 else src.get("laps")) or []
-                rows.append({"name": tr("BOT") + " · " + tr(bot_level_name(e)), "seat": 3 + i, "bot": True, "elo": e,
+                rows.append({"name": kart_bot_title(e, 3 + i), "seat": 3 + i, "bot": True, "elo": e,
                              "ms": st.get("bot_ms") if i == 0 else src.get("ms"), "best": min(laps) if laps else None, "blowups": None,
                              "score": st.get("bot_score") if i == 0 else src.get("score"),
                              "place": st.get("bot_place") if i == 0 else src.get("place"), "paid": 0, "me": False, "gone": False})
@@ -87516,6 +87599,15 @@ class HoopsView(QWidget):
             p.setBrush(QColor(15, 15, 15) if i % 2 == 0 else QColor(240, 240, 240))
             p.drawRect(QRectF(x, top.y(), 0.1 * s, bot.y() - top.y()))
 
+    def _bot_team_name(self) -> str:
+        """15.4: the red team's bots have a real name now (and an AI tag next to it)."""
+        try:
+            from rroyale.names import FIRST, SECOND
+            rr = random.Random(int(getattr(self.g, "seed", 0) or 0) * 31 + 5)
+            return rr.choice(FIRST) + " " + rr.choice(SECOND)
+        except Exception:  # noqa: BLE001
+            return tr("BOT")
+
     def _hud(self, p: QPainter) -> None:
         g = self.g
         w = self.width()
@@ -87562,7 +87654,8 @@ class HoopsView(QWidget):
             p.restore()
             p.setFont(font(10, QFont.Weight.Black, 1.5))
             p.setPen(QColor(255, 255, 255, 200))
-            nm = (tr("BLUE") + "  ·  " + tr("YOU")) if team == 0 else (tr("RED") + "  ·  " + hoops_lv(self.level).upper())
+            nm = (tr("BLUE") + "  ·  " + tr("YOU")) if team == 0 else (tr("RED") + "  ·  " + self._bot_team_name() + " [AI]  ·  "
+                                                                       + hoops_lv(self.level).upper())
             if team == 1 and getattr(g, "free", False):
                 nm = tr("NOBODY")
             if team == 1 and self.mode == "vs" and self.names:       # 9.6: online, the other player's name
@@ -94643,6 +94736,10 @@ FR.update({"Scratch it all": "Tout gratter", "Use all {n} coupons now": "Utilise
 FR.update({"Tap a trophy to see how to get it. Double-click a ready one to claim it.": "Touche un trophée pour voir comment l'obtenir. Double-clique sur un trophée prêt pour le récupérer."})
 
 FR.update({'New left tab "Online": Stats and Leaderboards are now together in one place.': 'Nouvel onglet « Online » : Stats et Classements sont réunis au même endroit.', '"Profile" is now "Inventory" in the left bar.': '« Profil » devient « Inventaire » dans la barre de gauche.', 'Fixed: pressing Social while in STYLE no longer keeps you stuck in STYLE.': 'Corrigé : appuyer sur Social depuis STYLE ne vous bloque plus dans STYLE.', 'Ranked: Ruben Royale is now a bar banner above Hoops, with clear TOP PLAYERS sections for Royale, Hoops, Karting and Karting map times. The same player no longer shows as 1st, 2nd and 3rd.': "Classé : Ruben Royale est maintenant une bannière au-dessus de Hoops, avec des sections TOP JOUEURS claires pour Royale, Hoops, Karting et les temps par circuit. Un même joueur n'apparaît plus 1er, 2e et 3e.", 'Offline Style and App look: shop items are gone from the bottom (owned ones stay, sorted); colour sliders grey out when a shop cosmetic overrides them.': 'Style hors ligne et Apparence : les articles de la boutique ne sont plus en bas (ceux que vous possédez restent, triés) ; les curseurs de couleur se grisent quand un cosmétique de la boutique les remplace.', 'The RL SWAP tab hides itself unless Rocket League is found on your PC, and comes back when it is.': "L'onglet RL SWAP se cache sauf si Rocket League est détecté sur votre PC, et revient quand il l'est.", 'Settings tidied: fewer tabs, Backup moved into Account, far fewer notification types, no more test notification.': "Réglages rangés : moins d'onglets, Sauvegarde dans Compte, beaucoup moins de types de notifications, plus de notification de test.", 'Trophies: double-click a ready trophy to claim it. XP coupons: scratch them all at once, or use every coupon in one click.': "Trophées : double-clic sur un trophée prêt pour le récupérer. Coupons XP : tout gratter d'un coup, ou tous les utiliser en un clic.", 'Admin: bot speed 1x/2x/5x/10x (vs bots only) and a GO button, the bot no longer queues until you press GO.': "Admin : vitesse du bot 1x/2x/5x/10x (contre des bots uniquement) et bouton GO, le bot ne lance plus de partie avant d'appuyer sur GO."})
+
+FR.update({'Report a bug': 'Signaler un bug', 'What went wrong?': "Qu'est-ce qui s'est mal passé ?", 'Say what you pressed and what happened.': "Dis sur quoi tu as appuyé et ce qui s'est passé.", 'Write a little more so it can be found.': 'Écris un peu plus pour qu’on puisse le trouver.', 'Everyone else': 'Tous les autres', 'Click a player in the list.': 'Clique un joueur dans la liste.', 'Thank you! The admin got your report.': "Merci ! L'admin a reçu ton signalement.", 'Nobody to show yet': "Personne à afficher pour l'instant", 'Please wait a few minutes before the next report.': 'Attends quelques minutes avant le prochain signalement.', 'Something broken? Tell the admin. You can send one report every 10 minutes.': "Un truc cassé ? Dis-le à l'admin. Tu peux envoyer un signalement toutes les 10 minutes.", 'Online now': 'En ligne'})
+
+FR.update({'No more typing player names: every "Find a player" (Social, Ruben Royale, Stats, admin menus) is now a clickable list with Friends, Online now and Everyone else.': 'Plus de noms à taper : chaque « Trouver un joueur » (Social, Ruben Royale, Stats, menus admin) est maintenant une liste cliquable : Amis, En ligne, Tous les autres.', 'Ruben Royale emotes: 38 emotes (chill, cool and toxic) and a menu in the battle settings to swap the 8 you carry. Bots use emotes too: some never, some a lot, and most answer yours.': "Émotes Ruben Royale : 38 émotes (calmes, cool et toxiques) et un menu dans les réglages de combat pour changer les 8 que tu portes. Les bots en utilisent aussi : certains jamais, d'autres beaucoup, et la plupart répondent aux tiennes.", 'Report a bug button in Settings > Account (one report every 10 minutes). Admins see the reports in a new Bugs section and can pin or delete them.': 'Bouton « Signaler un bug » dans Réglages > Compte (un signalement toutes les 10 minutes). Les admins voient les signalements dans une nouvelle section Bugs et peuvent les épingler ou les supprimer.', 'Karting and Hoops bots now have real names with an AI tag.': 'Les bots de Karting et de Hoops ont maintenant de vrais noms avec une étiquette AI.', 'Win streak bonus trophies in Ruben Royale ranked: +1 per win in a row, up to +10 (needs the server update).': "Trophées bonus de série de victoires en classé Ruben Royale : +1 par victoire d'affilée, jusqu'à +10 (nécessite la mise à jour serveur)."})
 
 
 if __name__ == "__main__":

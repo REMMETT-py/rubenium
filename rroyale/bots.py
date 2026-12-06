@@ -57,6 +57,7 @@ BOT_NAMES = [
     "Rico Rubium", "Sunny Sovereign", "Tilly Token", "Ula Umbra", "Wren Wager", "Yara Yeti", "Zed Zap",
 ]
 EMOTES = 8
+from . import emotes as EM
 TAUNTS_TOWER = (7, 10, 1)        # 15.2.8: Nice try! / Crown me! / GG! (a cheeky one, mid-battle)
 TAUNTS = (7, 2, 3, 10, 1)        # Nice try! / Oops! / Wow! / Crown me! / GG!
 
@@ -256,6 +257,15 @@ class Bot:
         # (its own random stream, so its plays are exactly what they would be otherwise). Never the admin autoplay.
         self.trng = random.Random((seed or 0) * 7919 + 17)
         self.toxic = team == 1 and self.trng.random() < 0.2
+        # 15.4: how chatty this bot is. Some never emote, most answer you, a few talk a lot. Own random stream again.
+        roll = self.trng.random()
+        self.chat = "never" if roll < 0.22 else ("rare" if roll < 0.55 else ("chatty" if roll < 0.85 else "spam"))
+        if self.toxic and self.chat == "never":
+            self.chat = "rare"
+        self.answered = 0
+        self.heard = -1                                 # tick of the last player emote this bot already saw
+        self.reply_at = -1
+        self.reply_to = None
         self.crowns_seen = 0
         self.pending = 0                               # Rubium promised to an input not yet applied
         self.counted_plays = 0
@@ -323,10 +333,39 @@ class Bot:
         return not self.track
 
     # -- the loop
+    # -- 15.4: talking back
+    def _chat(self, m) -> None:
+        """Answer the player's emotes in a way that fits (never every time; some bots never talk at all)."""
+        if self.team != 1 or self.chat == "never" or getattr(m, "testmode", False):
+            return
+        le = getattr(m, "last_emote", {}).get(1 - self.team)
+        if le and le[0] != self.heard:
+            self.heard = le[0]
+            chance = {"rare": 0.35, "chatty": 0.8, "spam": 1.0}[self.chat]
+            if self.answered < 6 and self.trng.random() < chance:
+                self.reply_at = m.tick + int(TPS * self.trng.uniform(0.8, 2.8))
+                self.reply_to = EM.TONE[le[1] % EM.N]
+        if self.reply_at >= 0 and m.tick >= self.reply_at:
+            tone = self.reply_to or "chill"
+            self.reply_at = -1
+            if tone == "toxic":
+                pool = EM.by_tone("toxic") if self.toxic or self.chat == "spam" else [2, 6, 15, 19]
+            elif tone == "cool":
+                pool = EM.by_tone("cool") + [3] if self.chat != "rare" else [3, 1, 12]
+            else:
+                pool = [4, 1, 13, 12, 16, 0, 5] if not self.toxic else [1, 4, 7]
+            self.answered += 1
+            m.push_input((m.tick + 1, self.team, "e", self.trng.choice(pool), "", 0, 0))
+            return
+        if self.chat == "spam" and self.emoted < 6 and m.tick > 300 and self.trng.random() < 0.004:
+            self.emoted += 1
+            m.push_input((m.tick + 1, self.team, "e", self.trng.choice(EM.by_tone("cool") + EM.by_tone("chill")), "", 0, 0))
+
     def update(self, m) -> None:
         if m.over:
             return
         self._observe(m)
+        self._chat(m)
         if self.job is not None:
             act = self._work(m)
             if act is None:
@@ -361,7 +400,7 @@ class Bot:
                 m.push_input((m.tick + 1, self.team, "e", self.trng.choice(TAUNTS), "", 0, 0))
         act = self.decide(m, rub)
         if act is None or act == "job":
-            if not self.toxic and act is None and self.rng.random() < 0.0015 * (0.5 + self.nerves) and self.emoted < 4 and m.tick > 200:
+            if not self.toxic and self.chat != "never" and act is None and self.rng.random() < 0.0015 * (0.5 + self.nerves) and self.emoted < 4 and m.tick > 200:
                 self.emoted += 1
                 m.push_input((m.tick + 1, self.team, "e", self.rng.randrange(EMOTES), "", 0, 0))
             if act == "job":

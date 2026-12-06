@@ -42,9 +42,7 @@ def sfx(name: str) -> None:
         pass
 
 
-EMOTE_TEXT = ["Good game!", "GG!", "Oops!", "Wow!", "Thanks!", "Hello!", "Hmm…", "Nice try!",
-              "Here comes the Giant!", "Not my towers!", "Crown me!", "That was close!"]
-EMOTE_ICON = ["👑", "👏", "😅", "😮", "🙏", "👋", "🤔", "😏", "💪", "🏰", "✨", "😰"]   # the last 4 unlock at 1 000 / 2 000 / 3 000 / 4 000 best trophies
+from .emotes import TEXT as EMOTE_TEXT, ICON as EMOTE_ICON      # 15.4: 38 emotes; the 8 you carry are your loadout
 
 
 class Fx:
@@ -454,7 +452,9 @@ class RoyaleView(QWidget):
         if not self.can_input():
             return
         if self.emote_open:
+            load = list(self.cfg.get("loadout") or list(range(int(self.cfg.get("emotes", 8)))))
             for i, rr in enumerate(self.emote_rects):
+                i = load[i] if i < len(load) else i
                 if rr.contains(pos):
                     self._emote(i)
             self.emote_open = False
@@ -1535,10 +1535,11 @@ class RoyaleView(QWidget):
         if self.emote_open:
             self.emote_rects = []
             ew, eh = ts * 4.3, ts * 1.1
-            n_em = int(self.cfg.get("emotes", 8))
+            load = list(self.cfg.get("loadout") or list(range(int(self.cfg.get("emotes", 8)))))
+            n_em = len(load)
             rows = (n_em + 1) // 2
-            for i in range(n_em):
-                r = QRectF(panel.left() + ts * 0.4 + (i % 2) * (ew + ts * 0.2), panel.top() - ts * (0.25 + 1.25 * rows) + (i // 2) * (eh + ts * 0.15), ew, eh)
+            for slot, i in enumerate(load):
+                r = QRectF(panel.left() + ts * 0.4 + (slot % 2) * (ew + ts * 0.2), panel.top() - ts * (0.25 + 1.25 * rows) + (slot // 2) * (eh + ts * 0.15), ew, eh)
                 self.emote_rects.append(r)
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(255, 255, 255, 235))
