@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.4.2"   # the version people see
-BUILD = "2026.12.07.3"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.4.3"   # the version people see
+BUILD = "2026.12.07.4"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12972,6 +12972,9 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.4.3', [
+        'New bot names: Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric and Kelly as first names; Goulas, Le-Faou, Jannier and Emmett as second names.',
+    ]),
     ('15.4.2', [
         'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.',
         'Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.',
@@ -94789,6 +94792,8 @@ FR.update({'No more typing player names: every "Find a player" (Social, Ruben Ro
 FR.update({'Shortcuts': 'Raccourcis', 'Done': 'Terminé', 'Edit': 'Modifier', 'Pick up to 4 places you open a lot.': 'Choisis jusqu’à 4 endroits que tu ouvres souvent.', 'No shortcuts yet. Press Edit to pick your favourite places.': 'Pas encore de raccourcis. Appuie sur Modifier pour choisir tes endroits préférés.'})
 
 FR.update({'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.': "Raccourcis : choisis jusqu'à 4 endroits préférés en haut de STYLE > Profil et ouvre-les en un clic.", 'Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.': 'Mise à jour serveur en ligne : listes de joueurs cliquables, signalements de bugs, temps de Karting à une ligne par joueur, parties de bot admin rapides et bonus de série de victoires Ruben Royale fonctionnent maintenant.'})
+
+FR.update({'New bot names: Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric and Kelly as first names; Goulas, Le-Faou, Jannier and Emmett as second names.': 'Nouveaux noms de bots : Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric et Kelly comme prénoms ; Goulas, Le-Faou, Jannier et Emmett comme noms de famille.'})
 
 
 if __name__ == "__main__":

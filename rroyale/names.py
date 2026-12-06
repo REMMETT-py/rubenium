@@ -15,6 +15,7 @@ FIRST = (
     "Cheddar", "Chico", "Chip", "Cletus", "Coco", "Cosmo", "Dingle", "Dipper", "Django", "Elmer",
     "Elvis", "Ernest", "Félix", "Filou", "Gigi", "Gino", "Goober", "Gordo", "Gus", "Igor",
     "Kiki", "Loulou", "Norbert", "Waldo",
+    "Ewenn", "Jules", "Ruben", "Jaouen", "Clément", "Spyro", "Titouan", "Eric", "Kelly",
 )
 
 SECOND = (
@@ -26,6 +27,7 @@ SECOND = (
     "Booger", "Boulette", "Bumble", "Butterpants", "Crumpet", "Doodle", "Flapdoodle", "Fondue", "Fudd", "Gobble",
     "Gump", "Hogwash", "Mayo", "McCheese", "McMuffin", "Muffintop", "Noodleman", "Pants", "Pickle", "Pigeon",
     "Pumpernickel", "Raclette", "Snickerdoodle", "Winkle",
+    "Goulas", "Le-Faou", "Jannier", "Emmett",
 )
 
 _F, _S = frozenset(FIRST), frozenset(SECOND)

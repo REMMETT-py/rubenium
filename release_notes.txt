@@ -1,4 +1,3 @@
-Rubenium 15.4.2
+Rubenium 15.4.3
 
-- Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.
-- Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.
+- New bot names: Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric and Kelly as first names; Goulas, Le-Faou, Jannier and Emmett as second names.
