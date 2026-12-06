@@ -1,4 +1,8 @@
 {
+ "2026.12.06.10": {
+  "name": "2026.12.06.10 - Rubenium 15.3.0",
+  "body": "Rubenium 15.3.0\n\n- New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.\n- STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.\n- The online style settings (colours, themes, ball, app size) moved from Settings to STYLE > App look. Offline, Settings keeps them.\n"
+ },
  "2026.12.06.9": {
   "name": "2026.12.06.9 - Rubenium 15.2.9",
   "body": "Rubenium 15.2.9\n\n- New online opening: Rubium Ignition. Sparks in your own theme colours gather into a ruby, it charges up and shatters, and a hexagon opens on the menu. It replaces the garage doors.\n- Ruben Royale bots have real names now, a first name and a second name mixed at random every battle (like Jean-Kévin Snickerdoodle), with a robotic AI tag next to them so you always know it's a bot.\n"

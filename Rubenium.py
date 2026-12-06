@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.2.9"   # the version people see
-BUILD = "2026.12.06.9"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.3.0"   # the version people see
+BUILD = "2026.12.06.10"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -7260,6 +7260,16 @@ def draw_icon(p: QPainter, kind: str, fg: QColor, hover: float = 0.0) -> None:
         star = _poly((0, -8.5), (2.2, -2.2), (8.5, 0), (2.2, 2.2), (0, 8.5), (-2.2, 2.2), (-8.5, 0), (-2.2, -2.2))
         star.closeSubpath()
         p.drawPath(star)
+    elif kind == "palette":                      # 15.3: STYLE
+        pal = QPainterPath()
+        pal.moveTo(0, -8.5)
+        pal.cubicTo(-8, -8.5, -9.5, -1, -7, 4)
+        pal.cubicTo(-5, 8.5, -1, 8.5, 0.5, 6.5)
+        pal.cubicTo(1.5, 5, 3.5, 4.5, 5.5, 5.5)
+        pal.cubicTo(9.5, 6, 10, -8.5, 0, -8.5)
+        p.drawPath(pal)
+        for dx, dy in ((-3.6, -3.4), (1.2, -4.8), (5, -1.2), (-4.4, 1.6)):
+            p.drawEllipse(QPointF(dx, dy), 1.15, 1.15)
     elif kind == "grid":
         for gx, gy in ((-7.5, -7.5), (1.5, -7.5), (-7.5, 1.5), (1.5, 1.5)):
             p.drawRoundedRect(QRectF(gx, gy, 6, 6), 1.5, 1.5)
@@ -12962,6 +12972,11 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.3.0', [
+        "New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.",
+        'STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.',
+        'The online style settings (colours, themes, ball, app size) moved from Settings to STYLE > App look. Offline, Settings keeps them.',
+    ]),
     ('15.2.9', [
         'New online opening: Rubium Ignition. Sparks in your own theme colours gather into a ruby, it charges up and shatters, and a hexagon opens on the menu. It replaces the garage doors.',
         "Ruben Royale bots have real names now, a first name and a second name mixed at random every battle (like Jean-Kévin Snickerdoodle), with a robotic AI tag next to them so you always know it's a bot.",
@@ -17142,10 +17157,10 @@ TUTORIAL = [      # 9.1: the guide follows the app as it is now (Play, mini game
     ("alerts", "Notifications and sounds", "Small pop-ups tell you about trades, gifts, keys found and level ups. Choose what you want:"),
     ("coins", "Coins and keys", "Coins and keys come in just by having Rubenium open. Keys open cases in the Shop. Rewards has a free spin, a scratch card, a daily reward and quests."),
     ("online", "ONLINE mode", "The Online button (the globe, far right) opens the big menu: games, Ruben Royale, the shop, rewards and your friends."),
-    ("panel", "The side panel", "On the left of the big menu: Home, Play, Ranked, Shop, Profile, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around."),
+    ("panel", "The side panel", "On the left of the big menu: Home, Play, Ranked, Shop, Profile, STYLE, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around."),
     ("play", "Play", "Mini games are free and pay by how well you do. The casino is behind its doors: there you bet coins. Karting and Hoops start with a short tutorial."),
     ("ranked", "Ranked", "Hoops (3 v 3) and Karting against bots, from Rookie to Rubenite. Each has quests every hour, day and week, a garage to tune your kart or player, and an eye to watch others live."),
-    ("custom", "Customise", "In Profile: your picture, banner, frame and badges, animations and the app's style, all in one place."),
+    ("custom", "STYLE", "In STYLE: your profile, everything you own to wear (preview it first), your reward badge, animations and the app's look, all in one place."),
     ("tiers", "Tiers and Stats", "What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Profile > Stats shows graphs of everything you play."),
     ("done", "You're all set!", "Everything you chose can be changed any time in Settings. Have fun!"),
 ]
@@ -25867,7 +25882,14 @@ class SettingsPage(StylePart, Page):
                 lay.addWidget(row(tr(label), t))
 
         elif sec == 1:                                  # ---------------------------------------------- Style
-            self.build_style(lay)
+            if getattr(ctx, "online_mode", False) and ctx.online.logged_in():     # 15.3: online, it all lives in STYLE
+                go = Button(tr("Open STYLE"), "primary", 34, icon="palette")
+                go.clicked.connect(lambda: ctx.window.nav("st_style"))
+                lay.addWidget(notice("palette", tr("Your style moved to STYLE"),
+                                     tr("Profile, items you own, badge, animations, colours, themes and app size are in STYLE, on the left bar."),
+                                     self.W, go))
+            else:
+                self.build_style(lay)
         elif sec == 2:                                  # ---------------------------------------------- Sounds
             lay.addWidget(heading(tr("Sounds")))
 
@@ -31376,6 +31398,121 @@ def build_profile_style(page, lay) -> None:
             ctx.reload_page()
         clear.clicked.connect(clear_all)
         lay.addWidget(clear)
+
+
+WARDROBE_KINDS = (("banner", "Banners"), ("frame", "Frames"), ("ball", "Balls"), ("line", "Lines"),
+                  ("font", "Fonts"), ("theme", "Themes"))
+
+
+class ItemStage(QWidget):
+    """15.3: one big, moving picture of an item you own, so you can look at it before you wear it."""
+
+    def __init__(self, ctx, item: str, width: int, on: bool) -> None:
+        super().__init__()
+        self.ctx, self.item, self.on = ctx, item, on
+        self.setFixedSize(width, S(150))
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._timer = QTimer(self)
+        self._timer.setInterval(50)
+        self._timer.timeout.connect(self.update)
+
+    def showEvent(self, _e) -> None:
+        self._timer.start()
+
+    def hideEvent(self, _e) -> None:
+        self._timer.stop()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        paint_surface(p, r, S(DS.R_LG), 0.04)
+        col = QColor(RARITY_COLOURS.get(self.ctx.econ.rarity(self.item), ui.accent))
+        glow = QRadialGradient(QPointF(r.left() + S(90), r.center().y()), S(110))
+        glow.setColorAt(0, alpha(col, 0.28))
+        glow.setColorAt(1, alpha(col, 0.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(glow)
+        p.drawRect(r)
+        box = QRectF(r.left() + S(18), r.center().y() - S(52), S(104), S(104))
+        try:
+            paint_item(p, self.item, box, time.monotonic(), True)
+        except Exception:  # noqa: BLE001
+            log.exception("item preview failed")
+        x = box.right() + S(18)
+        p.setPen(QColor(TEXT))
+        p.setFont(font(15, QFont.Weight.ExtraBold))
+        p.drawText(QRectF(x, r.top() + S(24), r.right() - x - S(10), S(26)), int(Qt.AlignmentFlag.AlignVCenter),
+                   p.fontMetrics().elidedText(item_name(self.item), Qt.TextElideMode.ElideRight, int(r.right() - x - S(14))))
+        p.setPen(col)
+        p.setFont(font(10.5, QFont.Weight.Bold))
+        p.drawText(QRectF(x, r.top() + S(52), r.right() - x - S(10), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   rarity_line(self.ctx, self.item))
+        p.setPen(QColor(GOLD) if self.on else QColor(TEXT_DIM))
+        p.setFont(font(10.5, QFont.Weight.DemiBold))
+        p.drawText(QRectF(x, r.top() + S(78), r.right() - x - S(10), S(20)), int(Qt.AlignmentFlag.AlignVCenter),
+                   tr("You are wearing this") if self.on else tr("Preview: not worn yet"))
+
+
+def build_wardrobe(page, lay) -> None:
+    """15.3: STYLE > Wardrobe: everything you own to wear, by kind. Click one to preview it, then wear it or take it off."""
+    ctx, ec = page.ctx, page.ctx.econ
+    if not ec.ready:
+        return lay.addWidget((Loader(tr("Connecting…")) if ctx.online.logged_in() else Label(tr("Log in to see your items"), 12, TEXT_DIM)))
+    ki = min(int(getattr(ctx, "ward_kind", 0) or 0), len(WARDROBE_KINDS) - 1)
+    kind = WARDROBE_KINDS[ki][0]
+    counts = {k: len({i["item"] for i in ec.items if i["item"].split(":")[0] == k}) for k, _n in WARDROBE_KINDS}
+    picker = GamePicker([f"{tr(n)} {counts[k]}" for k, n in WARDROBE_KINDS], ki)
+
+    def switch(i: int) -> None:
+        ctx.ward_kind, ctx.ward_pick = i, ""
+        ctx.reload_page()
+    picker.changed.connect(switch)
+    lay.addWidget(picker)
+    mine = sorted({i["item"] for i in ec.items if i["item"].split(":")[0] == kind}, key=lambda k: (-ec.worth(k), k))
+
+    def is_on(k: str) -> bool:
+        return look_worn(ctx, k) if kind in LOOKS else bool(ctx.shop_item_worn(k))
+    if not mine:
+        go = Button(tr("Open the Shop"), "primary", 32, icon="gem")
+
+        def to_shop() -> None:
+            ctx.shop_tab, ctx.shop_kind = 1, {"banner": 4, "frame": 5, "ball": 0, "line": 0, "font": 2, "theme": 3}.get(kind, 0)
+            ctx.shop_badge = ctx.shop_case = ctx.shop_design = None
+            ctx.window.nav("shop")
+        go.clicked.connect(to_shop)
+        lay.addSpacing(S(4))
+        return lay.addWidget(notice("gem", tr("Nothing here yet"),
+                                    tr("Items you buy or win show up here, and you can try them on first."), page.W, go))
+    pick = getattr(ctx, "ward_pick", "") or ""
+    if pick not in mine:
+        pick = next((k for k in mine if is_on(k)), mine[0])
+    on = is_on(pick)
+    if kind in ("banner", "frame"):
+        lay.addWidget(LookPreview(ctx, pick, page.W, tr("Preview on your profile")))
+    else:
+        lay.addWidget(ItemStage(ctx, pick, page.W, on))
+    btn = Button(tr("Take off") if on else tr("Wear"), "ghost" if on else "primary", 34)
+
+    def wear() -> None:
+        if kind in LOOKS:
+            return wear_look(ctx, pick, not on)
+        sfx.play("pick")
+        ctx.take_off_shop_item(kind) if on else ctx.wear_shop_item(pick)
+        ctx.reload_page()
+    btn.clicked.connect(wear)
+    lay.addWidget(btn)
+    cols = 3 if kind == "banner" else 5
+    entries = [{"item": k, "text": tr("Worn") if is_on(k) else "", "mark": "worn" if is_on(k) else ""} for k in mine]
+    grid = ItemGrid(ctx, entries, page.W, cols, 80 if kind == "banner" else 72, mine.index(pick))
+
+    def choose(i: int) -> None:
+        sfx.play("pick")
+        ctx.ward_pick = mine[i]
+        ctx.reload_page()
+    grid.picked.connect(choose)
+    lay.addWidget(grid)
+    lay.addWidget(Label(tr("Click an item to preview it. It only changes when you press Wear."), 10, TEXT_FAINT, wrap_w=page.W))
 
 
 def market_sell(ctx, item: str) -> None:
@@ -45278,31 +45415,37 @@ class FriendsPage(StylePart, Page):
 
     def _edit_profile(self) -> None:
         pass
-        top = hbox(spacing=8)                        # 15.0: a tab of Profile, so no back arrow
-        top.addWidget(Label(tr("Customise"), 16, bold=True), 1)
-        self.lay.addLayout(top)
-        # 11.11: everything you can change about how you and Rubenium look, in one place
-        tabs = [("profile", "Profile"), ("badge", "Reward Badge"), ("anim", "Animations"), ("style", "App style")]
-        cur = getattr(self.ctx, "custom_tab", "profile")
-        if cur not in dict(tabs):
+        # 15.3: STYLE. The tabs are at the top of the page (Profile, Wardrobe, Badge, Animations, App look)
+        cur = str(getattr(self.ctx, "custom_tab", "profile") or "profile")
+        if cur not in ("profile", "items", "badge", "anim", "style"):
             cur = "profile"
-        seg = Segmented([tr(n) for _k, n in tabs], [k for k, _n in tabs].index(cur))
-        seg.changed.connect(lambda i: (setattr(self.ctx, "custom_tab", tabs[i][0]), self.ctx.reload_page()))
-        self.lay.addWidget(seg)
         if cur == "badge":
             return build_levels(self, self.lay)
         if cur == "anim":
             return build_animations(self, self.lay, False)
         if cur == "style":
             return self.build_style(self.lay)
+        if cur == "items":
+            return build_wardrobe(self, self.lay)
+        me = getattr(self.ctx, "social_me", None) or {}
+        card = StatsCard(self.ctx, me, self.W)            # your card, then what everyone else sees, then what you can change
+        card.picture.connect(self._picture_menu)
+        self.lay.addWidget(card)
         line = hbox(spacing=6)
         pic = Button(tr("Change Picture"), "ghost", 30)
         pic.setToolTip(tr("PNG or JPG"))
         pic.clicked.connect(self._picture_menu)
         rename = Button(tr("Change Name"), "ghost", 30)
         rename.clicked.connect(self._rename)
+        see_me = Button(tr("VIEW PROFILE"), "ghost", 30, icon="eye")
+
+        def open_preview() -> None:
+            self.ctx.friends_preview = True
+            self.open_profile(self.ctx.online.username())
+        see_me.clicked.connect(open_preview)
         line.addWidget(pic, 1)
         line.addWidget(rename, 1)
+        line.addWidget(see_me, 1)
         self.lay.addLayout(line)
         build_profile_style(self, self.lay)
 
@@ -64709,17 +64852,19 @@ class GoldButton(QWidget):
 # (and, for Shop / Collection, which part of it). Coins, keys and the level live in the top bar on every page.
 # 15.0: six places instead of eleven. Home, Profile and Social hold several pages, shown as tabs at the top.
 NAV = [("hub", "home", "Home"), ("games", "dice", "Play"), ("ranked", "trophy", "Ranked"), ("shop", "gem", "Shop"),
-       ("me", "medal", "Profile"), ("friends", "users", "Social"), ("settings", "cog", "Settings")]
+       ("me", "medal", "Profile"), ("style", "palette", "STYLE"), ("friends", "users", "Social"), ("settings", "cog", "Settings")]
 NAV_GROUPS = {"hub": (("hub", "home", "Home"), ("rewards", "gift", "Rewards"), ("notes", "bell", "Notifications")),
-              "me": (("collection", "folder", "Collection"), ("custom", "spark", "Customise"), ("trophies", "medal", "Trophies"),
-                     ("stats", "chart", "Stats")),
+              "me": (("collection", "folder", "Collection"), ("trophies", "medal", "Trophies"), ("stats", "chart", "Stats")),
+              "style": (("st_profile", "users", "Profile"), ("st_items", "gem", "Wardrobe"), ("st_badge", "medal", "Badge"),
+                        ("st_anim", "spark", "Animations"), ("st_style", "palette", "App look")),
               "friends": (("friends", "users", "Friends"), ("leaders", "trophy", "Leaderboards"))}
 GROUP_OF = {m: g for g, ms in NAV_GROUPS.items() for m, _i, _t in ms}
 NAV_HELP = {"hub": ("Home", "Your profile, your music, and the free rewards waiting for you."),
             "games": ("Play", "The casino and the free mini games. Mini games pay coins by how well you play."),
             "ranked": ("Ranked", "Ruben Royale, Hoops and Karting. Win to climb the ranks."),
             "shop": ("Shop", "Spend your coins and keys: items, deals and cases."),
-            "me": ("Profile", "Everything that is yours: your items, your look, your trophies and your stats."),
+            "me": ("Profile", "Everything that is yours: your items, your trophies and your stats."),
+            "style": ("STYLE", "Your profile, everything you own to wear, and how Rubenium looks. Pick one and preview it first."),
             "friends": ("Social", "Friends, chat, trades, and the leaderboards."),
             "settings": ("Settings", "Language, sounds, your account and more.")}
 
@@ -64752,7 +64897,8 @@ def nav_of(ctx, page_key: str) -> str:
             return "trophies"                                     # 9.2: Trophies have their own rail entry
         return "collection" if int(getattr(ctx, "shop_tab", 1) or 0) in SHOP_MINE else "shop"
     if page_key == "friends" and getattr(ctx, "social_edit", False) and not getattr(ctx, "friends_profile", None):
-        return "custom"                                           # 11.11
+        t = str(getattr(ctx, "custom_tab", "profile") or "profile")
+        return "st_" + (t if t in ("profile", "items", "badge", "anim", "style") else "profile")     # 15.3: STYLE
     if page_key == "games" and getattr(ctx, "games_sub", None) in ("ranked", "kart_ranked", "ranked_home", "rquests", "royale") \
             and not ctx.casino:
         return "ranked"                                           # 11.11
@@ -65613,7 +65759,7 @@ FR.update({
     "Show your 3 best items here": "Montre tes 3 plus beaux objets ici",
     "Win to climb the ranks. Trophies and ranks never reset.": "Gagne pour monter dans les rangs. Les trophées et les rangs ne sont jamais remis à zéro.",
     "The Online button (the globe, far right) opens the big menu: games, Ruben Royale, the shop, rewards and your friends.": "Le bouton En ligne (le globe, tout à droite) ouvre le grand menu : jeux, Ruben Royale, boutique, récompenses et tes amis.",
-    "On the left of the big menu: Home, Play, Ranked, Shop, Profile, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around.": "À gauche du grand menu : Accueil, Jouer, Classé, Boutique, Profil, Social et Réglages. Les onglets en haut mènent au reste, et le ? te fait visiter.",
+    "On the left of the big menu: Home, Play, Ranked, Shop, Profile, STYLE, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around.": "À gauche du grand menu : Accueil, Jouer, Classé, Boutique, Profil, Social et Réglages. Les onglets en haut mènent au reste, et le ? te fait visiter.",
     "In Profile: your picture, banner, frame and badges, animations and the app's style, all in one place.": "Dans Profil : ta photo, ta bannière, ton cadre et tes badges, les animations et le style de l’appli, tout au même endroit.",
     "What you own (coins and items) sets your tier, from Poor to Casino Legend. A tier you reach is yours for good and pays more. Profile > Stats shows graphs of everything you play.": "Ce que tu possèdes (pièces et objets) fixe ton rang, de Pauvre à Légende du casino. Un rang atteint est à toi pour de bon et rapporte plus. Profil > Stats montre des graphiques de tout ce que tu joues.",
     "Folds the menu into the little R ball. Click the ball to open it again.": "Replie le menu dans la petite boule R. Clique sur la boule pour le rouvrir.",
@@ -65948,6 +66094,10 @@ def _make_class():
                 return
             ctx = self.ctx
             last = ctx.__dict__.setdefault("nav_last", {})
+            if key == "custom":                                # 15.3: the old Customise is STYLE now
+                key = "st_" + str(getattr(ctx, "custom_tab", "profile") or "profile")
+            if key == "style":
+                key = last.get("style", "st_profile")
             if key == "me":
                 key = last.get("me", "collection")
             elif key == "friends" and not getattr(self, "_from_tab", False):
@@ -65988,7 +66138,8 @@ def _make_class():
                     sfx.play("pick")
                     return self.reload_page("games")
                 key = "games"
-            elif key == "custom":                              # 11.11: everything you can customise
+            elif key.startswith("st_"):                        # 15.3: STYLE: profile, wardrobe, badge, animations, app look
+                ctx.custom_tab = key[3:] if key[3:] in ("profile", "items", "badge", "anim", "style") else "profile"
                 ctx.social_edit, ctx.friends_profile = True, None
                 if self.current == "friends":
                     sfx.play("pick")
@@ -94123,6 +94274,29 @@ FR.update({'Ruben Royale ranked: real players now face each other whenever they 
 FR.update({'Friendly battles are real invites now: pick an online friend, they get a card with Accept or Decline wherever they are in Rubenium, and you are told if they say no.': "Les combats amicaux sont maintenant de vraies invitations : choisis un ami en ligne, il reçoit une carte Accepter ou Refuser où qu'il soit dans Rubenium, et tu es prévenu s'il refuse.", 'Under the Battle button, Practice, Friendly battle and Training camp now each say what they are, and none of them changes your trophies.': "Sous le bouton Combat, Entraînement, Combat amical et Camp d'entraînement disent maintenant ce qu'ils sont, et aucun ne change tes trophées.", 'The "Well played!" emote is now just "GG!" (in French too), and about one bot in five is a bit cheeky: it taunts when it takes one of your towers.': "L'emote « Joli coup ! » est maintenant juste « GG ! » (en anglais aussi), et environ un bot sur cinq est un peu provocateur : il te nargue quand il prend une de tes tours."})
 
 FR.update({'New online opening: Rubium Ignition. Sparks in your own theme colours gather into a ruby, it charges up and shatters, and a hexagon opens on the menu. It replaces the garage doors.': "Nouvelle ouverture du mode en ligne : Rubium Ignition. Des étincelles aux couleurs de ton thème forment un rubis, il se charge puis éclate, et un hexagone s'ouvre sur le menu. Elle remplace les portes de garage.", "Ruben Royale bots have real names now, a first name and a second name mixed at random every battle (like Jean-Kévin Snickerdoodle), with a robotic AI tag next to them so you always know it's a bot.": "Les bots de Ruben Royale ont maintenant de vrais noms, un prénom et un nom mélangés au hasard à chaque combat (comme Jean-Kévin Snickerdoodle), avec une étiquette AI robotique à côté pour toujours savoir que c'est un bot."})
+
+
+FR.update({
+    "STYLE": "STYLE",
+    "Wardrobe": "Garde-robe",
+    "Badge": "Badge",
+    "App look": "Look de l'appli",
+    "Preview on your profile": "Aperçu sur ton profil",
+    "You are wearing this": "Tu portes ceci",
+    "Preview: not worn yet": "Aperçu : pas encore porté",
+    "Open the Shop": "Ouvrir la boutique",
+    "Items you buy or win show up here, and you can try them on first.": "Les objets que tu achètes ou gagnes apparaissent ici, et tu peux les essayer d'abord.",
+    "Click an item to preview it. It only changes when you press Wear.": "Clique sur un objet pour l'essayer. Rien ne change tant que tu n'appuies pas sur Porter.",
+    "Open STYLE": "Ouvrir STYLE",
+    "Your style moved to STYLE": "Ton style est passé dans STYLE",
+    "Profile, items you own, badge, animations, colours, themes and app size are in STYLE, on the left bar.": "Profil, objets que tu possèdes, badge, animations, couleurs, thèmes et taille de l'appli sont dans STYLE, dans la barre de gauche.",
+    "Your profile, everything you own to wear, and how Rubenium looks. Pick one and preview it first.": "Ton profil, tout ce que tu possèdes à porter, et le look de Rubenium. Choisis et essaie d'abord.",
+    "Everything that is yours: your items, your trophies and your stats.": "Tout ce qui est à toi : tes objets, tes trophées et tes stats.",
+    "In STYLE: your profile, everything you own to wear (preview it first), your reward badge, animations and the app's look, all in one place.": "Dans STYLE : ton profil, tout ce que tu possèdes à porter (essaie-le d'abord), ton badge de récompense, les animations et le look de l'appli, tout au même endroit.",
+    "On the left of the big menu: Home, Play, Ranked, Shop, Profile, STYLE, Social and Settings. Tabs at the top lead to the rest, and the ? shows you around.": "À gauche du grand menu : Accueil, Jouer, Classé, Boutique, Profil, STYLE, Social et Réglages. Les onglets en haut mènent au reste, et le ? te fait visiter.",
+})
+
+FR.update({"New STYLE place in the left bar: your profile, everything you own to wear, your reward badge, animations and the app's look, all in one place with tabs at the top.": "Nouvel endroit STYLE dans la barre de gauche : ton profil, tout ce que tu possèdes à porter, ton badge de récompense, les animations et le look de l'appli, tout au même endroit avec des onglets en haut.", 'STYLE > Wardrobe shows what you own (banners, frames, balls, lines, fonts, themes). Click one to preview it, then press Wear. Nothing changes until you do.': "STYLE > Garde-robe montre ce que tu possèdes (bannières, cadres, boules, lignes, polices, thèmes). Clique pour l'essayer, puis appuie sur Porter. Rien ne change avant.", 'The online style settings (colours, themes, ball, app size) moved from Settings to STYLE > App look. Offline, Settings keeps them.': "Les réglages de style en ligne (couleurs, thèmes, boule, taille de l'appli) passent de Réglages à STYLE > Look de l'appli. Hors ligne, Réglages les garde."})
 
 
 if __name__ == "__main__":
