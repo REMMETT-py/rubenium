@@ -61,6 +61,10 @@ class Coach:
         foes = [e for e in m.ents if e.alive and e.team != self.me and e.kind != TOWER and my_side(e.y)]
         mine_near = [e for e in m.ents if e.alive and e.team == self.me and e.kind != TOWER and my_side(e.y)]
         if foes:
+            if any(getattr(e, "cid", None) == "vault_giant" for e in foes):        # 15.2.6: no building yet to pull it away
+                msg = tr("A Vault Giant only attacks buildings: it ignores your troops. Without a building to pull it "
+                         "away, kill it with damage: Gilded Brute or Key Knight in front, Crystal Sharpshooter behind.")
+                self._say(m, "vgiant", msg, "warn")
             if not self.enemy_push:
                 self.enemy_push = True
                 self.push_value = sum(CARDS.get(e.cid, {}).get("cost", 1) for e in foes if getattr(e, "cid", None) in CARDS)

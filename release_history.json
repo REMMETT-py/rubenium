@@ -1,4 +1,8 @@
 {
+ "2026.12.06.6": {
+  "name": "2026.12.06.6 - Rubenium 15.2.6",
+  "body": "Rubenium 15.2.6\n\n- Ruben Royale: melee troops hit from too far away (more than a full tile from the body). Their reach is now halved, so they have to be really in contact: fights look right and tanks matter more.\n- Ruben Royale: the coach warns you when a Vault Giant shows up (it only attacks buildings, and there is no building to pull it away in Arena 1): kill it with damage instead.\n"
+ },
  "2026.12.06.5": {
   "name": "2026.12.06.5 - Rubenium 15.2.5",
   "body": "Rubenium 15.2.5\n\n- Admin: ONE autoplay switch for Ruben Royale (Off, Plays my battles, Legit player, God bot) that really stops everything when it is off, plus an Auto button in the game to change it in one tap.\n- Admin: autoplay for Hoops and Karting in their cheats (Off, Legit, God), switchable at any time, even in the middle of a race or a match.\n- Admin: Hide cheat indicators, for screen shares: no test-mode bar, no autoplay thinking box, no Auto button.\n- Admin: separate resets for each game (Hoops, Karting, Ruben Royale): graph and history, wins and losses, rank and rating, trophies, chests, cards, tutorial, and a full reset.\n"

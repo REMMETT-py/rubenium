@@ -63,9 +63,10 @@ class Ent:
                  "spawn_t", "lane", "charge_d", "charged", "ramp_t", "keyhits", "invis", "invuln", "buff",
                  "air_t", "air_from", "air_to", "air_land", "burrow", "last_team", "idle", "alive", "dead_quiet",
                  "next_look", "dash_cd", "leap_cd", "nexthit_x", "pump_t", "heal_t", "born", "surge", "attacking",
-                 "spl_cnt", "tower_pct", "wake", "ability_cd", "big", "shield_t", "heal_acc", "detour", "detour_t")
+                 "spl_cnt", "tower_pct", "wake", "ability_cd", "big", "shield_t", "heal_acc", "detour", "detour_t", "melee")
 
     def __init__(self) -> None:
+        self.melee = False
         self.target = None
         self.locked = False
         self.dep = 0
@@ -238,6 +239,9 @@ class Match:
         e.hit_t = float(sp.get("hit", 1.0)) * TPS
         e.load_t = float(sp.get("load", sp.get("hit", 1.0) * 0.5)) * TPS
         e.rng = float(sp.get("rng", 1.0))
+        e.melee = kind == TROOP and e.rng < 2.0 and float(sp.get("proj", 0.0)) <= 0     # 15.2.6: melee reaches half as far
+        if e.melee:
+            e.rng *= 0.5
         e.sight = max(float(sp.get("sight", 5.5)), e.rng + 0.5)
         e.spl = float(sp.get("spl", 0.0))
         e.spl_self = bool(sp.get("spl_self", False))
@@ -740,7 +744,7 @@ class Match:
         if t is not None and (not t.alive or t.invis > 0 or t.burrow > 0 or (t.air_t > 0 and t.air_land is not None)):
             t = None
         if t is not None and e.locked:
-            if not self._in_range(e, t, 0.6 if e.kind == TROOP else 0.05):
+            if not self._in_range(e, t, (0.2 if e.melee else 0.6) if e.kind == TROOP else 0.05):
                 t = None
             elif "minrng" in sp and self._edge(e, t) < float(sp["minrng"]):
                 t = None
