@@ -1,0 +1,37 @@
+# One-off: builds the classic Rubenium 0.4 (patched: normal resizable window, no updates, own settings folder)
+# as a single Rubenium-0.4-classic.exe and keeps it as a downloadable build artifact. Publishes nothing.
+name: Classic 0.4
+
+on:
+  push:
+    branches: [classic-04]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          python make_icon.py
+          python make_version_info.py "0.4.0"
+          pyinstaller --noconfirm --clean Rubenium.spec
+          mkdir out
+          cp dist/Rubenium.exe out/Rubenium-0.4-classic.exe
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rubenium-0.4-classic
+          path: out/Rubenium-0.4-classic.exe
+          retention-days: 14
