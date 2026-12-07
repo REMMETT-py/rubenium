@@ -192,7 +192,7 @@ def single_instance(wait: float = 0.0) -> bool:
     import time
     deadline = time.monotonic() + wait
     while True:
-        _mutex = kernel32.CreateMutexW(None, False, "Local\\Rubenium.SingleInstance")
+        _mutex = kernel32.CreateMutexW(None, False, "Local\\Rubenium04Classic.SingleInstance")
         if ctypes.get_last_error() != 183:          # ERROR_ALREADY_EXISTS
             return True
         if _mutex:
@@ -1185,7 +1185,7 @@ log = logging.getLogger("rubenium")
 # Paths (one place for data)
 # --------------------------------------------------------------------------- #
 DOCS = win.documents_dir()
-DATA_DIR = DOCS / "Rubenium"
+DATA_DIR = DOCS / "Rubenium 0.4 classic"
 CONFIG_PATH = DATA_DIR / "settings.json"          # one folder in Documents, kept across updates
 OLD_CONFIG_PATH = DOCS / "RubeniumConfig.json"
 BACKUP_DIR = DATA_DIR / "backups"
@@ -5454,9 +5454,8 @@ class Updater(QObject):
         self._timer.setInterval(6 * 3600 * 1000)
         self._timer.timeout.connect(lambda: self.check(manual=False))
 
-    def start(self) -> None:
-        self._timer.start()
-        QTimer.singleShot(15000, lambda: self.check(manual=False))
+    def start(self) -> None:                       # classic build: no automatic checks
+        return
 
     def stop(self) -> None:
         self._timer.stop()
@@ -5478,6 +5477,10 @@ class Updater(QObject):
         return data
 
     def check(self, manual: bool = False) -> None:
+        if True:                                    # classic build: never goes online, never updates itself
+            if manual:
+                self.checked.emit(False, "offline")
+            return
         if self.busy:
             return
         self.busy = True
@@ -8238,6 +8241,7 @@ class Body(QWidget):
         level = self.win.chrome.level
         self.to_ball.move(w - pad - self.to_ball.width() + S(2),
                           S(HEADER_TOP) + (S(HEADER_H) - self.to_ball.height()) // 2)
+        self.to_ball.hide()                                  # classic build: a normal window, no ball
         self.tabbar.setGeometry(pad, S(HEADER_TOP + HEADER_H + 8), w - 2 * pad, max(1, int(round(S(TAB_H) * level))))
         self.host.setGeometry(pad, S(CHROME_TOP) - off, w - 2 * pad + S(ScrollArea.GUTTER),
                               max(0, self.height() - S(CHROME_TOP + CHROME_BOTTOM) + off))
@@ -8962,6 +8966,135 @@ class MainWindow(QWidget):
 
 
 # ==================================================================================================
+# SECTION: classic window (this build only): a normal window, any size, title bar, always open
+# ==================================================================================================
+class FreeWindow(MainWindow):
+    """Rubenium 0.4 in a normal window: Windows title bar (minimise, maximise, close), resize to any size,
+    no ball. The pages are laid out again for the new width a moment after you stop resizing."""
+
+    def __init__(self, ctx) -> None:
+        super().__init__(ctx)
+        from PyQt6.QtGui import QPalette
+        self._free_on = False
+        self.setWindowFlags(Qt.WindowType.Window)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        pal = self.palette()
+        pal.setColor(QPalette.ColorRole.Window, QColor("#0B0F10"))
+        self.setPalette(pal)
+        self.setAutoFillBackground(True)
+        self.setMinimumSize(200, 240)
+        self.setWindowTitle("Rubenium 0.4 (classic, resizable)")
+        self._free_t = QTimer(self)
+        self._free_t.setSingleShot(True)
+        self._free_t.setInterval(180)
+        self._free_t.timeout.connect(self._free_apply)
+
+    # one card that is the whole window
+    def _sync_card_w(self) -> None:
+        global CARD_W
+        CARD_W = max(240, int(self.width() / max(0.5, ui.scale)))
+
+    def _place(self, ball=None, card_tl=None) -> None:
+        self._place_free()
+
+    def _place_free(self) -> None:
+        w, h = self.width(), self.height()
+        self._max_l = QRectF(0, 0, w, h)
+        self._ball_l = QRectF(w / 2 - 1, h / 2 - 1, 2, 2)
+        self.card_max_h = h
+        self._anchor_bottom = False
+        self._sparks = extras.theme_sparkles(self.ctx.theme(), w, h, S(BAND))
+
+    def _card_rect(self) -> QRectF:
+        return QRectF(0, 0, self.width(), self.height())
+
+    def _shape(self):
+        return self._card_rect(), 0.0
+
+    def _card_h(self, key: str) -> float:
+        return float(self.height())
+
+    def _save_card(self) -> None:
+        pass
+
+    def begin_drag(self, global_pos) -> None:
+        pass
+
+    def drag_to(self, global_pos) -> None:
+        pass
+
+    def end_drag(self) -> None:
+        pass
+
+    def reset_position(self) -> None:
+        self.move(80, 60)
+
+    def save_position(self) -> None:
+        pass
+
+    # open / close are minimise / restore
+    def show_ball(self) -> None:
+        self.start_free()
+
+    def start_free(self) -> None:
+        self.expanded = True
+        self.chrome.jump(1.0)
+        self.morph.jump(1.0)
+        wa = QGuiApplication.primaryScreen().availableGeometry()
+        self.resize(min(S(470), wa.width() - 80), min(S(800), wa.height() - 100))
+        self.move(wa.left() + 60, wa.top() + 40)
+        self._sync_card_w()
+        self._place_free()
+        sa, page, _h = self._ensure_page(self.current)
+        self.pageh.jump(self._card_h(self.current))
+        self._free_on = True
+        self.show()
+        self._layout_body()
+        self.body.resizeEvent(None)
+        self.body.show()
+        sa.show()
+        page.on_show()
+        self._retime()
+        self.ctx.on_visibility()
+
+    def toggle(self) -> None:
+        if self.isMinimized() or not self.isVisible():
+            self.expand()
+        else:
+            self.collapse()
+
+    def expand(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def collapse(self) -> None:
+        self.showMinimized()
+
+    # live layout while resizing, pages rebuilt for the new width once you stop
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        if not self._free_on:
+            return
+        self._place_free()
+        self._layout_body()
+        self.body.resizeEvent(None)
+        self._free_t.start()
+
+    def _free_apply(self) -> None:
+        old = CARD_W
+        self._sync_card_w()
+        if CARD_W != old:
+            self.rebuild()
+        else:
+            self.update()
+
+    def _chrome_allowed(self) -> bool:
+        return False
+
+
+# ==================================================================================================
 # SECTION: app
 # ==================================================================================================
 import atexit
@@ -9088,7 +9221,7 @@ class App(QObject):
         self._usage.setInterval(60000)
         self._usage.timeout.connect(self._count_usage)
         self._usage.start()
-        self.window = MainWindow(self)
+        self.window = FreeWindow(self)
 
         self.media.state_changed.connect(self._on_state)
         self.media.artwork_ready.connect(self._on_artwork)
