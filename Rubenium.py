@@ -12973,7 +12973,7 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
     ('15.4.3', [
-        'New bot names: Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric and Kelly as first names; Goulas, Le-Faou, Jannier and Emmett as second names.',
+        'More variety in bot names for Ruben Royale, Karting and Hoops.',
     ]),
     ('15.4.2', [
         'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.',
@@ -94793,7 +94793,7 @@ FR.update({'Shortcuts': 'Raccourcis', 'Done': 'Terminé', 'Edit': 'Modifier', 'P
 
 FR.update({'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.': "Raccourcis : choisis jusqu'à 4 endroits préférés en haut de STYLE > Profil et ouvre-les en un clic.", 'Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.': 'Mise à jour serveur en ligne : listes de joueurs cliquables, signalements de bugs, temps de Karting à une ligne par joueur, parties de bot admin rapides et bonus de série de victoires Ruben Royale fonctionnent maintenant.'})
 
-FR.update({'New bot names: Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric and Kelly as first names; Goulas, Le-Faou, Jannier and Emmett as second names.': 'Nouveaux noms de bots : Ewenn, Jules, Ruben, Jaouen, Clément, Spyro, Titouan, Eric et Kelly comme prénoms ; Goulas, Le-Faou, Jannier et Emmett comme noms de famille.'})
+FR.update({'More variety in bot names for Ruben Royale, Karting and Hoops.': 'Plus de variété dans les noms des bots Ruben Royale, Karting et Hoops.'})
 
 
 if __name__ == "__main__":
