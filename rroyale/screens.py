@@ -1120,8 +1120,18 @@ def tab_social(page, lay, ctx, W) -> None:
                                                            if ok and d != getattr(ctx, "rr_live", None) else None)))
     else:
         lay.addWidget(R.Label(tr("Click a player to see their profile."), 11, R.TEXT_DIM))
-        lay.addWidget(R.PlayerList(ctx, None, lambda n: (setattr(ctx, "rr_prof", n), setattr(ctx, "rr_prof_d", None),
-                                                          ctx.reload_page("games")), W - S(20)))
+        from PyQt6.QtWidgets import QScrollArea                  # 15.4.4: own scroll area, the rows were piling up
+        sc = QScrollArea()
+        sc.setFixedHeight(S(400))
+        sc.setWidgetResizable(True)
+        sc.setFrameShape(QScrollArea.Shape.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sc.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        inner = R.PlayerList(ctx, None, lambda n: (setattr(ctx, "rr_prof", n), setattr(ctx, "rr_prof_d", None),
+                                                   ctx.reload_page("games")), W - S(30))
+        inner.setStyleSheet("background:transparent")
+        sc.setWidget(inner)
+        lay.addWidget(sc)
 
 
 class HistoryRow(QWidget):
@@ -1293,25 +1303,57 @@ def profile_page(ctx, lay, W, name: str) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ Shop
+def shop_clock(ctx) -> tuple:
+    """15.4.4: (period key, seconds until the offers change). Every 2 hours once the server has the 15.4.4 shop update
+    (Paris time, like the server), once a day before that."""
+    import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        now = datetime.datetime.now(ZoneInfo("Europe/Paris"))
+    except Exception:  # noqa: BLE001
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1)))
+    if getattr(ctx, "rr_shop_2h", False):
+        h0 = (now.hour // 2) * 2
+        start = now.replace(hour=h0, minute=0, second=0, microsecond=0)
+        left = int((start + datetime.timedelta(hours=2) - now).total_seconds())
+        return now.strftime("%Y%m%d-") + str(now.hour // 2), left
+    nxt = (now + datetime.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return now.strftime("%Y%m%d"), int((nxt - now).total_seconds())
+
+
 def tab_shop(page, lay, ctx, W) -> None:
     st = state(ctx)
+    if getattr(ctx, "rr_shop_2h", None) is None:               # does the server have the 2 hour shop? (asked once)
+        ctx.rr_shop_2h = False
+        ctx.online.ask("rb_rr_shop_key", {}, lambda ok, d: (setattr(ctx, "rr_shop_2h", bool(ok)), setattr(ctx, "rr_shop", None),
+                                                           ctx.reload_page("games") if ok else None))
+    key = shop_clock(ctx)[0]
     offers = getattr(ctx, "rr_shop", None)
-    if offers is None or getattr(ctx, "rr_shop_day", None) != st.get("shop_day"):
+    if offers is None or getattr(ctx, "rr_shop_key", None) != key:
+        ctx.rr_shop_key = key
         ctx.rr_shop_day = st.get("shop_day")
-        ctx.econ.call("rb_rr_shop", {}, lambda ok, d: (setattr(ctx, "rr_shop", d if ok else []), hub.refresh(ctx)))
+        ctx.econ.call("rb_rr_shop", {}, lambda ok, d: (setattr(ctx, "rr_shop", d if ok else []),
+                                                       hub.refresh(ctx), hub.load(ctx) if ok else None))
         lay.addWidget(R.Label(tr("Loading…"), 11, R.TEXT_DIM))
         return
     bought = set(st.get("shop_bought") or [])
     lay.addWidget(ShopInfo(ctx, W))                        # 14.0.2: your money and the clock, in one bar on top
     tw = (W - S(10)) // 2
-    items = [(j, o) for j, o in enumerate(offers or []) if isinstance(o, dict) and not o.get("none")]   # best first
-    for i in range(0, len(items), 2):
-        row = R.hbox(spacing=10)
-        for j, o in items[i:i + 2]:
-            row.addWidget(ShopTile(ctx, j, o, j in bought, tw))
-        if len(items[i:i + 2]) == 1:
-            row.addStretch(1)
-        lay.addLayout(row)
+    allo = [(j, o) for j, o in enumerate(offers or []) if isinstance(o, dict) and not o.get("none")]
+    free = [(j, o) for j, o in allo if o.get("cur") == "free" or o.get("chest")]       # 15.4.4: always on top
+    cards = [(j, o) for j, o in allo if (j, o) not in free]
+    for title, items in ((tr("Free and chests"), free), (tr("Cards"), cards)):
+        if not items:
+            continue
+        lay.addSpacing(S(4))
+        lay.addWidget(R.Label(title.upper(), 10.5, "#FFD34D" if items is free else R.TEXT_DIM, bold=True))
+        for i in range(0, len(items), 2):
+            row = R.hbox(spacing=10)
+            for j, o in items[i:i + 2]:
+                row.addWidget(ShopTile(ctx, j, o, j in bought, tw))
+            if len(items[i:i + 2]) == 1:
+                row.addStretch(1)
+            lay.addLayout(row)
 
 
 class Purse(QWidget):
@@ -1392,8 +1434,11 @@ class ShopInfo(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         R.paint_surface(p, r, S(12), 0.04, 0.0)
-        now = datetime.datetime.now()
-        left = int((datetime.datetime.combine(now.date() + datetime.timedelta(days=1), datetime.time()) - now).total_seconds())
+        left = shop_clock(self.ctx)[1]
+        if left > getattr(self, "_left", 0) + 5 and getattr(self, "_left", 0) > 0:      # 15.4.4: a new set of offers
+            self._left = left
+            QTimer.singleShot(200, lambda: self.ctx.reload_page("games"))
+        self._left = left
         p.setFont(R.font(11, R.QFont.Weight.Bold))
         x = r.left() + S(14)
         for txt, col in (("⏱ " + tr("New offers in {t}", t=fmt_time(left)), "#C9C4D6"),):
@@ -1501,8 +1546,9 @@ class ShopTile(QWidget):
         else:
             col = QColor("#FFD34D")
             name = tr("{n} gold", n=o.get("gold"))
-            sub = tr("Free today") if o.get("cur") == "free" else tr("Gold pack")
-            detail = tr("A daily gift: tap to collect") if o.get("cur") == "free" else \
+            two = getattr(self.ctx, "rr_shop_2h", False)
+            sub = (tr("Free this round") if two else tr("Free today")) if o.get("cur") == "free" else tr("Gold pack")
+            detail = (tr("A free gift every 2 hours, more in higher arenas") if two else tr("A daily gift: tap to collect")) if o.get("cur") == "free" else \
                 tr("Turn Rubenium coins into gold, once a day")
         R.paint_surface(p, r, S(14), 0.06 if self.hover else 0.04, 0.0, edge=art.a_(col, 0.35 if self.bought else 0.75),
                         tint=col, tint_a=0.08)

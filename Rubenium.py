@@ -1622,8 +1622,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt  # noqa: E402,F811
 
 APP_NAME = "Rubenium"
 VERSION = "1.0.0"            # file version of the .exe and setup
-VERSION_NAME = "15.4.3"   # the version people see
-BUILD = "2026.12.07.4"      # release tag (a date). It only ever goes up: this is what the updater compares
+VERSION_NAME = "15.4.4"   # the version people see
+BUILD = "2026.12.07.5"      # release tag (a date). It only ever goes up: this is what the updater compares
 
 
 def build_number(build: str = "") -> int:
@@ -12972,6 +12972,12 @@ FR.update({'Watch how to play': 'Voir comment jouer', 'Searching for a game…  
 
 NEWS = [        # every version, newest first: (version, [lines]). 10.0: rewritten in plain words, nothing about
     # features that are gone or hidden, and 9.6 to 9.9 between 9.5 and 10.0
+    ('15.4.4', [
+        'Fixed: Settings > Style (offline) could show "This part could not open". Error pages now always have Back to Home, Try again and Repair buttons.',
+        'Settings tabs shrink their text a little instead of cutting words with "...".',
+        "Ranked > Karting times: the bots' best times are shown between the players, greyed out and tagged AI, so you can see where you place against them.",
+        'Ruben Royale: Find a player works again (a scrolling list). The shop has the free gold and the Royal Chest on top, then the cards. Offers change every 2 hours with the server update, and card stacks grow with your arena.',
+    ]),
     ('15.4.3', [
         'More variety in bot names for Ruben Royale, Karting and Hoops.',
     ]),
@@ -25792,12 +25798,12 @@ class StylePart:
         tint = bool(self.ctx.theme().get("tint"))
         grey(getattr(self, "colour_box", None), tint)
         if getattr(self, "colour_note", None) is not None:
-            self.colour_note.setText(tr("Your theme brings its own colours. Wear a basic theme to use your own.") if tint else "")
+            self.colour_note.set_text(tr("Your theme brings its own colours. Wear a basic theme to use your own.") if tint else "")
         shop_ball = str(self.ctx.cfg["ball_style"] or "").startswith("ball:")
         for t in self.unlocks:
             grey(t, shop_ball)
         if getattr(self, "prog_note", None) is not None:
-            self.prog_note.setText(tr("You wear a ball from the Shop, so these styles do nothing for now.") if shop_ball else "")
+            self.prog_note.set_text(tr("You wear a ball from the Shop, so these styles do nothing for now.") if shop_ball else "")
 
     # -- ball styles and themes
     def _unlock_pick(self, tile) -> None:
@@ -42402,6 +42408,17 @@ class NavTiles(QWidget):
             fm = QFontMetrics(f)
             iw = S(15)
             room = r.width() - S(14)
+            if fm.horizontalAdvance(label) > room:                # 15.4.4: shrink the text a little before cutting it ("...")
+                f0 = f.pointSizeF() if f.pointSizeF() > 0 else 0
+                for step in range(1, 7):
+                    f2 = QFont(f)
+                    if f0 > 0:
+                        f2.setPointSizeF(f0 * (1 - 0.06 * step))
+                    else:
+                        f2.setPixelSize(max(6, int(f.pixelSize() * (1 - 0.06 * step))))
+                    if QFontMetrics(f2).horizontalAdvance(label) <= room or step == 6:
+                        f, fm = f2, QFontMetrics(f2)
+                        break
             show_icon = fm.horizontalAdvance(label) + iw + S(6) <= room and icon
             tw = min(fm.horizontalAdvance(label), room - (iw + S(6) if show_icon else 0))
             x = r.center().x() - (tw + (iw + S(6) if show_icon else 0)) / 2
@@ -57634,6 +57651,18 @@ class ErrorPage(Page):
         lay.addWidget(Label(tr("Go back and try again. If it keeps happening, press Repair in Settings."), 10.5, TEXT_DIM, wrap_w=self.W))
         if what:
             lay.addWidget(Label(what[:300], 9.5, TEXT_FAINT, wrap_w=self.W))
+        # 15.4.4: always a way out (you were stuck here before, even when it happened inside Settings)
+        row = hbox(spacing=8)
+        home = Button(tr("Back to Home"), "primary", 34)
+        home.clicked.connect(lambda: ctx.window.nav("hub"))
+        again = Button(tr("Try again"), "ghost", 34)
+        again.clicked.connect(lambda: ctx.window.reload_page())
+        row.addWidget(home, 1)
+        row.addWidget(again, 1)
+        lay.addLayout(row)
+        fix = Button(tr("Repair Rubenium"), "ghost", 34, icon="refresh")
+        fix.clicked.connect(lambda: repair_dialog(ctx))
+        lay.addWidget(fix)
 
 
 def make_page(ctx, key: str) -> Page:
@@ -94322,22 +94351,37 @@ def build_ranked_tops(page, lay) -> None:
         ctx.online.ask("rb_kart_times", {"track": tab}, got_t)
         return lay.addWidget(Loader(tr("Loading…")))
     top = list(data.get("top") or [])
+    lay.addWidget(Label(tr("Bots are greyed out and take no place in the ranking: see where you stand against them."),
+                        10, TEXT_FAINT, wrap_w=W))
     if not top:
-        return lay.addWidget(Label(tr("No player times yet. Finish a 3 lap race to be the first."), 10.5, TEXT_FAINT, wrap_w=W))
+        lay.addWidget(Label(tr("No player times yet. Finish a 3 lap race to be the first."), 10.5, TEXT_FAINT, wrap_w=W))
     seen = set()
-    n = 0
+    players = []
     for t in top:
         nm = str(t.get("name") or "?")
         if nm.lower() in seen:                                   # one row per player, whatever the server sends
             continue
         seen.add(nm.lower())
-        n += 1
+        players.append((int(t.get("ms") or 0) / 1000, 0, nm))
+    # 15.4.4: the bots' best times slotted in by time, greyed out, so players see where they place against them
+    rows = players + [(sec, 1, elo) for elo, sec in KART_BOT_TIMES.get(tab, {}).items()]
+    rows.sort(key=lambda x: (x[0], x[1]))
+    n = 0
+    for sec, is_bot, who in rows:
         r_ = hbox(spacing=8)
-        num = Label(f"{n}.", 11.5, MEDALS.get(n, TEXT_DIM), bold=True)
-        num.setFixedWidth(S(34))
-        r_.addWidget(num)
-        r_.addWidget(Label(nm, 12, GOLD_TEXT if nm.lower() == me else TEXT, bold=True), 1)
-        r_.addWidget(Label(kart_time(int(t.get("ms") or 0) / 1000), 12, GOLD_TEXT, bold=True).fit())
+        if is_bot:
+            num = Label("AI", 9.5, TEXT_FAINT, bold=True)
+            num.setFixedWidth(S(34))
+            r_.addWidget(num)
+            r_.addWidget(Label(tr(bot_level_name(who)) + "  ·  " + str(who) + " Elo", 11.5, TEXT_FAINT), 1)
+            r_.addWidget(Label(kart_time(sec), 11.5, TEXT_FAINT).fit())
+        else:
+            n += 1
+            num = Label(f"{n}.", 11.5, MEDALS.get(n, TEXT_DIM), bold=True)
+            num.setFixedWidth(S(34))
+            r_.addWidget(num)
+            r_.addWidget(Label(who, 12, GOLD_TEXT if who.lower() == me else TEXT, bold=True), 1)
+            r_.addWidget(Label(kart_time(sec), 12, GOLD_TEXT, bold=True).fit())
         lay.addLayout(r_)
 
 
@@ -94794,6 +94838,12 @@ FR.update({'Shortcuts': 'Raccourcis', 'Done': 'Terminé', 'Edit': 'Modifier', 'P
 FR.update({'Shortcuts: pick up to 4 favourite places at the top of STYLE > Profile and open them in one click.': "Raccourcis : choisis jusqu'à 4 endroits préférés en haut de STYLE > Profil et ouvre-les en un clic.", 'Server update is live: clickable player lists, bug reports, Karting times with one row per player, fast admin bot games and Ruben Royale win streak bonuses all work now.': 'Mise à jour serveur en ligne : listes de joueurs cliquables, signalements de bugs, temps de Karting à une ligne par joueur, parties de bot admin rapides et bonus de série de victoires Ruben Royale fonctionnent maintenant.'})
 
 FR.update({'More variety in bot names for Ruben Royale, Karting and Hoops.': 'Plus de variété dans les noms des bots Ruben Royale, Karting et Hoops.'})
+
+FR.update({'Back to Home': "Retour à l'accueil", 'Try again': 'Réessayer'})
+
+FR.update({'Bots are greyed out and take no place in the ranking: see where you stand against them.': 'Les bots sont grisés et n’ont pas de place au classement : vois où tu te situes face à eux.'})
+
+FR.update({'Fixed: Settings > Style (offline) could show "This part could not open". Error pages now always have Back to Home, Try again and Repair buttons.': "Corrigé : Réglages > Style (hors ligne) pouvait afficher « Cette partie n'a pas pu s'ouvrir ». Les pages d'erreur ont maintenant toujours les boutons Retour à l'accueil, Réessayer et Réparer.", 'Settings tabs shrink their text a little instead of cutting words with "...".': 'Les onglets des Réglages réduisent un peu leur texte au lieu de couper les mots avec « ... ».', "Ranked > Karting times: the bots' best times are shown between the players, greyed out and tagged AI, so you can see where you place against them.": 'Classé > Temps Karting : les meilleurs temps des bots sont affichés entre ceux des joueurs, grisés et marqués AI, pour voir ta place face à eux.', 'Ruben Royale: Find a player works again (a scrolling list). The shop has the free gold and the Royal Chest on top, then the cards. Offers change every 2 hours with the server update, and card stacks grow with your arena.': "Ruben Royale : Trouver un joueur refonctionne (liste défilante). La boutique met l'or gratuit et le Coffre Royal en haut, puis les cartes. Les offres changent toutes les 2 heures avec la mise à jour serveur, et les lots de cartes grandissent avec ton arène."})
 
 
 if __name__ == "__main__":

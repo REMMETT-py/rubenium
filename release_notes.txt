@@ -1,3 +1,6 @@
-Rubenium 15.4.3
+Rubenium 15.4.4
 
-- More variety in bot names for Ruben Royale, Karting and Hoops.
+- Fixed: Settings > Style (offline) could show "This part could not open". Error pages now always have Back to Home, Try again and Repair buttons.
+- Settings tabs shrink their text a little instead of cutting words with "...".
+- Ranked > Karting times: the bots' best times are shown between the players, greyed out and tagged AI, so you can see where you place against them.
+- Ruben Royale: Find a player works again (a scrolling list). The shop has the free gold and the Royal Chest on top, then the cards. Offers change every 2 hours with the server update, and card stacks grow with your arena.
