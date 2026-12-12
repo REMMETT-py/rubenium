@@ -82,8 +82,9 @@ code wholesale; rewrite it cleanly in the new stack. Nothing from the old databa
 - Native (Rust, `windows` crate): media sessions (GSMTC), per-app audio volume (Core Audio), gamma ramps
   (`SetDeviceGammaRamp`), Magnification API colour matrix, NVAPI vibrance (dynamic load, optional), monitors and DPI,
   layered click-through overlay windows, foreground process detection, global hotkeys.
-- Backend: a **new Supabase project** (Auth, Postgres with Row Level Security, Realtime, Storage, Edge Functions if
-  needed). Use the official `@supabase/supabase-js` client.
+- Backend: **Supabase, in a brand new Supabase project** (not the old Rubenium project): Auth, Postgres with Row
+  Level Security, Realtime, Storage and Edge Functions. Use the official `@supabase/supabase-js` client in the app.
+  The service-role key lives only in Edge Function secrets, never in the app or the repository.
 - Packaging: Tauri bundler, **NSIS per-user installer** (no admin rights), the Tauri updater plugin with signed
   updates, GitHub Actions on `windows-latest` that builds, tests and publishes releases.
 - Tooling: pnpm, ESLint + Prettier, `cargo clippy` + `rustfmt`, Vitest for the interface, `cargo test` for Rust,
@@ -256,7 +257,8 @@ mini player updates instantly as they change it. Provide 3 or 4 good starting pr
   unique ignoring capitals, checked by the database as well as the app. Passwords at least 8 characters, with a
   strength meter. Supabase needs an e-mail, so map the username to an internal address
   (`<username>@users.rubenium.app`, never shown, never mailed; "Confirm email" off), as the old app did.
-  Add an optional recovery e-mail later only if it is easy and safe.
+  Users can add an optional recovery e-mail in Settings > Account (verified before it is used). Without one,
+  password recovery goes through support (section 11b).
 - Log in, stay logged in (the session token kept in the Windows Credential Manager, not in a plain file), log out,
   change password, delete account (type the username, then confirm), and see active sessions if practical.
 - Rubenium works fully **without an account and offline**; an account adds online saves and Social.
@@ -284,6 +286,41 @@ mini player updates instantly as they change it. Provide 3 or 4 good starting pr
 - Online indicator and a list of who is online now (Realtime presence).
 - **No** friends system, no direct messages, no games, no economy, no trading. Keep it professional and sleek.
 - Privacy controls: hide what I play, hide what I listen to, appear offline.
+
+---
+
+### 11b. Admin tab (admins only)
+
+- Visible only to accounts with the admin role (`<<ADMIN_USERNAME>>` at first; admins can grant or remove the role
+  for others, which is logged). **Hiding the tab is not the protection:** every admin read and write goes through
+  Row Level Security policies that check an `is_admin()` function, or through Edge Functions that check the
+  caller's role on the server. A normal account calling the same endpoints gets nothing.
+- **Accounts:** list with search, filters (online now, new this week, banned, muted, reported) and sorting.
+- **Account details:** profile (picture, banner, bio), username history, sign-up time, last seen, last app version
+  and Windows version, current status and what they are playing, time on Rubenium, their chat messages, reports
+  made by and against them, past moderation actions, and their synced settings (read-only view).
+- **Actions:** mute or ban for a set time or permanently (with a reason the user sees), unban, delete messages,
+  force log-out of all sessions, reset profile picture / banner, delete account (typed confirmation). Every action
+  is confirmed and has a reason field.
+- **Audit log:** every admin action (who, what, on whom, when, reason) is written by the server to a table that
+  admins can read but nobody can edit or delete. A filterable view of it in the tab.
+- **Password recovery support:** admins never see, set by hand or store anyone's password, and passwords are never
+  stored in plain text anywhere. For a user who lost their password, the admin generates a **one-time reset code**
+  (Edge Function, valid 15 minutes, single use, stored only as a hash). The admin gives the code to the user, who
+  enters it on the log-in screen ("Have a reset code?") and chooses a new password; all their other sessions are
+  signed out. If the user has a verified recovery e-mail, the admin can instead send the standard reset e-mail.
+- **Screen sharing for support (consent only):** a user can start **"Share my screen with support"** from
+  Settings > Help, or accept an admin's request shown as a clear prompt naming the admin ("Ruben wants to see
+  your screen to help you. Allow / Decline"). Nothing starts without that click. While sharing, a bright
+  always-visible banner shows "Your screen is being shared with support" with a **Stop** button; the user can stop
+  at any time and it stops by itself after 30 minutes or when the app closes. The admin sees a live, low frame rate
+  view in the Admin tab (peer-to-peer WebRTC with Supabase Realtime for signalling, or a similar direct approach).
+  **Nothing is recorded or stored**, the user picks which monitor to share, and there is **no silent, hidden or
+  background screen capture of any kind**, and no way for an admin to turn sharing on remotely. Each session
+  (start, end, who) is written to the audit log.
+- **Reports and chat:** the queue of reported messages with one-click actions, and the pinned message editor.
+- **Overview:** total accounts, online now, sign-ups per day, messages per day.
+- Mention the support screen sharing and what admins can see in `docs/PRIVACY.md` and in the sign-up terms.
 
 ---
 
@@ -334,8 +371,9 @@ Finish each phase, test it, commit, update `docs/LOG.md`, then move on.
 4. **Crosshair + Display:** native overlay window, crosshair editor and preview, slots and share codes; display
    engine with gamma / magnification / vibrance, previews, profiles, recovery and panic key.
 5. **Timers.**
-6. **Accounts, online saves, Social:** new Supabase project and migrations, sign up / log in, sync, chat,
-   profiles with uploads, presence, moderation.
+6. **Accounts, online saves, Social, Admin:** new Supabase project and migrations, sign up / log in, sync,
+   chat, profiles with uploads, presence, moderation, the Admin tab with reset codes, audit log and consent-based
+   support screen sharing.
 7. **Extras** from section 12, then **Rocket Swap** (section 8).
 8. **Polish and performance pass:** animation timing, empty states, error states, accessibility, the
    performance budget below, installer, updater, release workflow, docs.
@@ -372,6 +410,10 @@ Finish each phase, test it, commit, update `docs/LOG.md`, then move on.
   works without an account. No old account can log in.
 - Social chat delivers messages to another PC within 1 s, slow mode and filters work, profile pictures and
   banners upload with server-side checks, "Playing ..." shows the detected game, admin moderation works.
+- The Admin tab works only for admin accounts: a normal account calling the admin endpoints or tables directly
+  gets nothing (tested). Every admin action appears in the audit log. A reset code lets a user set a new password
+  once and expires; no password is ever visible to anyone. Screen sharing only starts after the user clicks
+  Allow or starts it themselves, shows the banner the whole time, stops instantly with Stop, and records nothing.
 - No friends, DMs, games or economy anywhere.
 - Rocket Swap: the rebuilt features work, originals are backed up and restored (or the polished placeholder is in
   place if no link was given).
